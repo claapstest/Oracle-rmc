@@ -47,6 +47,7 @@
     "test:vyr36": "node scripts/test_story_036_key_rotation.cjs",
     "test:vyr37": "node scripts/test_story_037_plaintext_migration.cjs",
     "test:vyr38": "node scripts/test_story_038_crypto_failure_audit.cjs",
+    "test:vyr39": "node scripts/test_story_039_scheduler_inventory.cjs",
     "test:vyr40": "node scripts/test_story_040_ingestion_pipeline.cjs",
     "test:vyr42": "node scripts/test_story_042_service_identity.cjs",
     "test:vyr43": "node scripts/test_story_043_distributed_locking.cjs",
