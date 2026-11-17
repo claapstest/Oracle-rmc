@@ -3,7 +3,6 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import fs from 'fs';
 import crypto from 'crypto';
-import { validateStartupConfig } from './security/configValidator.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -79,56 +78,76 @@ export const config = {
 
 const CONFIG_FILE_PATH = path.join(__dirname, '../oracle_config.json');
 
-// Derive 32-byte encryption key
-const ENCRYPTION_KEY_RAW = process.env.ORACLE_ENCRYPTION_KEY || 'default-fallback-security-key-oracle-fusion';
-const ENCRYPTION_KEY = crypto.createHash('sha256').update(ENCRYPTION_KEY_RAW).digest();
-const LEGACY_CBC_ALGORITHM = 'aes-256-cbc';
-const GCM_ALGORITHM = 'aes-256-gcm';
+// VYR-055 / GAP-004: No hardcoded fallback — require explicit key or generate ephemeral for dev
+const ENCRYPTION_KEY_RAW = process.env.ORACLE_ENCRYPTION_KEY || '';
+let ENCRYPTION_KEY: Buffer;
 
-// VYR-063: Encrypt persisted Oracle config secrets using authenticated AES-256-GCM (v2).
+if (ENCRYPTION_KEY_RAW) {
+  ENCRYPTION_KEY = crypto.createHash('sha256').update(ENCRYPTION_KEY_RAW).digest();
+} else {
+  const nodeEnv = (process.env.NODE_ENV || '').toLowerCase();
+  if (nodeEnv === 'production' || nodeEnv === 'prod') {
+    console.error('[Config] FATAL: ORACLE_ENCRYPTION_KEY is required in production (GAP-004).');
+    process.exit(1);
+  }
+  console.warn('[Config] ORACLE_ENCRYPTION_KEY not set — using ephemeral key. Encrypted data will not survive restarts.');
+  ENCRYPTION_KEY = crypto.randomBytes(32);
+}
+
+// VYR-055 / GAP-012: Upgraded from AES-256-CBC to AES-256-GCM (authenticated encryption)
+const GCM_ALGORITHM = 'aes-256-gcm';
+const GCM_IV_LENGTH = 12;
+const GCM_AUTH_TAG_LENGTH = 16;
+
 export function encrypt(text: string): string {
   if (!text) return '';
-  const iv = crypto.randomBytes(12);
-  const cipher = crypto.createCipheriv(GCM_ALGORITHM, ENCRYPTION_KEY, iv);
+  const iv = crypto.randomBytes(GCM_IV_LENGTH);
+  const cipher = crypto.createCipheriv(GCM_ALGORITHM, ENCRYPTION_KEY, iv, { authTagLength: GCM_AUTH_TAG_LENGTH });
   let encrypted = cipher.update(text, 'utf8', 'hex');
   encrypted += cipher.final('hex');
   const authTag = cipher.getAuthTag().toString('hex');
-  return `v2:${iv.toString('hex')}:${authTag}:${encrypted}`;
+  return 'gcm:' + iv.toString('hex') + ':' + encrypted + ':' + authTag;
 }
 
 export function decrypt(text: string): string {
   if (!text) return '';
-  if (text.startsWith('v2:')) {
-    const parts = text.split(':');
-    if (parts.length !== 4) {
-      throw new Error('Invalid encrypted config format (v2).');
+  const parts = text.split(':');
+
+  // GCM format: gcm:<iv>:<ciphertext>:<authTag>
+  if (parts.length === 4 && parts[0] === 'gcm') {
+    try {
+      const iv = Buffer.from(parts[1], 'hex');
+      const encryptedText = Buffer.from(parts[2], 'hex');
+      const authTag = Buffer.from(parts[3], 'hex');
+      const decipher = crypto.createDecipheriv(GCM_ALGORITHM, ENCRYPTION_KEY, iv, { authTagLength: GCM_AUTH_TAG_LENGTH });
+      decipher.setAuthTag(authTag);
+      let decrypted = decipher.update(encryptedText, undefined, 'utf8') as string;
+      decrypted += decipher.final('utf8') as string;
+      return decrypted;
+    } catch (err) {
+      console.error('[Crypto Error] GCM decryption failed — ciphertext may be tampered.', (err as Error).message);
+      return '';
     }
-    const iv = Buffer.from(parts[1], 'hex');
-    const authTag = Buffer.from(parts[2], 'hex');
-    const encryptedText = Buffer.from(parts[3], 'hex');
-    const decipher = crypto.createDecipheriv(GCM_ALGORITHM, ENCRYPTION_KEY, iv);
-    decipher.setAuthTag(authTag);
-    let decrypted = decipher.update(encryptedText, undefined, 'utf8') as string;
-    decrypted += decipher.final('utf8') as string;
-    return decrypted;
   }
 
-  const parts = text.split(':');
-  if (parts.length !== 2) {
-    // Migration fallback for existing plaintext config files
-    return text;
+  // Legacy CBC migration: iv:ciphertext (2 parts)
+  if (parts.length === 2) {
+    try {
+      const iv = Buffer.from(parts[0], 'hex');
+      const encryptedText = Buffer.from(parts[1], 'hex');
+      const decipher = crypto.createDecipheriv('aes-256-cbc', ENCRYPTION_KEY, iv);
+      let decrypted = decipher.update(encryptedText, undefined, 'utf8') as string;
+      decrypted += decipher.final('utf8') as string;
+      console.warn('[Crypto] Decrypted legacy CBC ciphertext. It will be re-encrypted as GCM on next save.');
+      return decrypted;
+    } catch {
+      // Not valid CBC either — treat as plaintext migration
+      return text;
+    }
   }
-  try {
-    const iv = Buffer.from(parts[0], 'hex');
-    const encryptedText = Buffer.from(parts[1], 'hex');
-    const decipher = crypto.createDecipheriv(LEGACY_CBC_ALGORITHM, ENCRYPTION_KEY, iv);
-    let decrypted = decipher.update(encryptedText, undefined, 'utf8') as string;
-    decrypted += decipher.final('utf8') as string;
-    return decrypted;
-  } catch (err) {
-    console.error('[Crypto Error] Failed to decrypt legacy secret.', (err as Error).message);
-    throw new Error('Failed to decrypt persisted config secret.');
-  }
+
+  // Plaintext migration fallback
+  return text;
 }
 
 export function loadPersistedConfig() {
@@ -187,10 +206,34 @@ export function savePersistedConfig() {
 }
 
 export function validateConfig() {
-  // Delegate comprehensive environment & secrets audit to configValidator (VYR-055)
-  validateStartupConfig({
-    environment: config.nodeEnv,
-  });
+  const isProd = (config.nodeEnv || '').toLowerCase() === 'production' || (config.nodeEnv || '').toLowerCase() === 'prod';
+
+  // VYR-055: Production secrets enforcement
+  if (isProd) {
+    const missingCritical: string[] = [];
+
+    if (!process.env.ORACLE_ENCRYPTION_KEY) {
+      missingCritical.push('ORACLE_ENCRYPTION_KEY (GAP-004)');
+    }
+    if (!process.env.JWT_PRIVATE_KEY && !process.env.JWT_PRIVATE_KEY_PATH) {
+      missingCritical.push('JWT_PRIVATE_KEY or JWT_PRIVATE_KEY_PATH (GAP-022)');
+    }
+    if (!process.env.DATABASE_URL && !process.env.DATABASE_URI && !process.env.POSTGRES_HOST) {
+      missingCritical.push('DATABASE_URL / DATABASE_URI / POSTGRES_HOST');
+    }
+    const needsEncMaster = !(process.env.VEYRA_ENCRYPTION_MASTER_KEY || process.env.VEYRA_KMS_MASTER_KEY || process.env.ORACLE_ENCRYPTION_KEY);
+    if (needsEncMaster) {
+      missingCritical.push('VEYRA_ENCRYPTION_MASTER_KEY or VEYRA_KMS_MASTER_KEY');
+    }
+
+    if (missingCritical.length > 0) {
+      throw new Error(
+        `[Config Error] Production deployment blocked — missing critical secrets:\n` +
+        missingCritical.map(s => `  • ${s}`).join('\n') +
+        `\nConfigure these secrets before deploying to production.`
+      );
+    }
+  }
 
   // 1. Validate AUTH_PROVIDER deployment configuration (fails closed if invalid or missing required keys)
   const providerType = config.authProvider;
@@ -203,14 +246,13 @@ export function validateConfig() {
     if (!config.entra.tenantId || config.entra.tenantId.trim() === '') missing.push('ENTRA_TENANT_ID');
     if (!config.entra.clientId || config.entra.clientId.trim() === '') missing.push('ENTRA_CLIENT_ID');
     if (!config.entra.redirectUri || config.entra.redirectUri.trim() === '') missing.push('ENTRA_REDIRECT_URI');
+    if (isProd && !config.entra.clientSecret) missing.push('ENTRA_CLIENT_SECRET');
     if (missing.length > 0) {
       throw new Error(`[Config Error] AUTH_PROVIDER is set to ENTRA, but required configuration is missing: ${missing.join(', ')}.`);
     }
   }
 
   if (providerType === 'LOCAL') {
-    // In LOCAL mode, Entra credentials are NOT validated or required.
-    // Ensure database connection parameters are available.
     const hasDb = Boolean(process.env.DATABASE_URL || process.env.DATABASE_URI || process.env.POSTGRES_HOST);
     if (!hasDb) {
       console.warn('[Config Warning] AUTH_PROVIDER is set to LOCAL, but no PostgreSQL configuration (DATABASE_URL / DATABASE_URI / POSTGRES_HOST) was detected.');

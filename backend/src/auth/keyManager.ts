@@ -142,7 +142,16 @@ class KeyManager {
       }
     }
 
-    // Ephemeral RSA 2048-bit keypair generation for development & testing
+    // VYR-055 / GAP-022: Block ephemeral keys in production
+    const nodeEnv = (process.env.NODE_ENV || '').toLowerCase();
+    if (nodeEnv === 'production' || nodeEnv === 'prod') {
+      throw new Error(
+        '[KeyManager] FATAL: No RSA signing keys configured. ' +
+        'Set JWT_PRIVATE_KEY or JWT_PRIVATE_KEY_PATH for production. (GAP-022)'
+      );
+    }
+
+    console.warn('[KeyManager] No RSA keys configured — generating ephemeral 2048-bit keypair. Tokens will not survive restarts.');
     const { publicKey, privateKey } = await jose.generateKeyPair(VEYRA_JWT_ALGORITHM, {
       modulusLength: 2048,
       extractable: true
