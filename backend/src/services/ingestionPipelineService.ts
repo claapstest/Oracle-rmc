@@ -258,11 +258,25 @@ async function syncUsersRoles(oracleService: any): Promise<Omit<DomainResult, 'd
     }
   }
 
+  // Refresh authoritative BIP Roles catalog & Dashboard Role Distribution counts
+  let authoritativeRolesCount: number | null = null;
+  if (typeof oracleService?.syncAuthoritativeRoles === 'function') {
+    const { result: authRolesRes, attempts } = await executeWithRetry<any>(
+      () => oracleService.syncAuthoritativeRoles(),
+      {},
+      'UsersRoles (syncAuthoritativeRoles)'
+    );
+    totalRetries += Math.max(0, attempts - 1);
+    if (typeof authRolesRes?.totalRoles === 'number') {
+      authoritativeRolesCount = authRolesRes.totalRoles;
+    }
+  }
+
   return {
     success: true,
     domain: 'usersRoles',
     label: DOMAIN_LABELS.usersRoles,
-    detail: { roles: syncedRolesCount, users: syncedUsersCount },
+    detail: { roles: syncedRolesCount, users: syncedUsersCount, authoritativeRoles: authoritativeRolesCount },
     duplicatesFiltered,
     retriesAttempted: totalRetries,
   };
