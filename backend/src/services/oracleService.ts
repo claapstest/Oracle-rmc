@@ -2383,73 +2383,52 @@ class OracleService {
     const formattedDate = this.formatAuditDateTime(rawDate);
     const baseId = a.id || `aud_${(a.userName || 'sys').replace(/[^a-zA-Z0-9]/g, '_')}_${idx}_${Date.now()}`;
 
-    // If no attribute details array exists, return 1 row with null attribute / old / new
-    if (rawAttrDetails.length === 0) {
-      const topAttr = a.attribute || a.attributeInternalName || null;
-      const topOld = a.oldValue !== undefined && a.oldValue !== null ? String(a.oldValue) : null;
-      const topNew = a.newValue !== undefined && a.newValue !== null ? String(a.newValue) : null;
+    const firstAttr = rawAttrDetails[0];
+    const baseAttr = a.attribute || a.attributeInternalName || firstAttr?.attribute || firstAttr?.attributeInternalName || null;
+    const topAttr = rawAttrDetails.length > 1 && baseAttr
+      ? `${baseAttr} (+${rawAttrDetails.length - 1} more)`
+      : baseAttr;
 
-      return [{
-        id: `${baseId}_0`,
-        date: formattedDate,
-        timestamp: rawDate,
-        user,
-        userId,
-        eventType,
-        businessObjectType,
-        description,
-        attribute: topAttr,
-        oldValue: topOld,
-        newValue: topNew,
-        // Backward-compatible fields
-        username: user,
-        userInternalName: userId,
-        action: eventType,
-        event: eventType,
-        businessObject: businessObjectType,
-        qualifiedBusinessObject: a.qualifiedBusinessObject || restBusinessObjectType,
-        identifier: description,
-        details: topAttr ? `${topAttr}: ${topOld ?? 'null'} -> ${topNew ?? 'null'}` : description,
-        attributeDetails: undefined,
-        raw: a
-      }];
-    }
+    const rawTopOld = a.oldValue !== undefined && a.oldValue !== null ? a.oldValue : firstAttr?.oldValue;
+    const rawTopNew = a.newValue !== undefined && a.newValue !== null ? a.newValue : firstAttr?.newValue;
+    const topOld = rawTopOld !== undefined && rawTopOld !== null ? String(rawTopOld) : null;
+    const topNew = rawTopNew !== undefined && rawTopNew !== null ? String(rawTopNew) : null;
 
-    // When attribute details exist, return 1 discrete row per changed attribute
-    return rawAttrDetails.map((attr: any, attrIdx: number) => {
-      const attrName = attr.attribute || attr.attributeInternalName || a.attribute || 'Attribute';
-      const oldVal = attr.oldValue !== undefined && attr.oldValue !== null
-        ? String(attr.oldValue)
-        : (attrIdx === 0 && a.oldValue !== undefined && a.oldValue !== null ? String(a.oldValue) : null);
-      const newVal = attr.newValue !== undefined && attr.newValue !== null
-        ? String(attr.newValue)
-        : (attrIdx === 0 && a.newValue !== undefined && a.newValue !== null ? String(a.newValue) : null);
+    const details = rawAttrDetails.length > 0
+      ? rawAttrDetails
+          .map((attr: any) => {
+            const name = attr.attribute || attr.attributeInternalName || 'Attribute';
+            const ov = attr.oldValue !== undefined && attr.oldValue !== null ? String(attr.oldValue) : 'null';
+            const nv = attr.newValue !== undefined && attr.newValue !== null ? String(attr.newValue) : 'null';
+            return `${name}: ${ov} -> ${nv}`;
+          })
+          .join('; ')
+      : (topAttr ? `${topAttr}: ${topOld ?? 'null'} -> ${topNew ?? 'null'}` : description);
 
-      return {
-        id: `${baseId}_${attrIdx}`,
-        date: formattedDate,
-        timestamp: rawDate,
-        user,
-        userId,
-        eventType,
-        businessObjectType,
-        description,
-        attribute: attrName,
-        oldValue: oldVal,
-        newValue: newVal,
-        // Backward-compatible fields
-        username: user,
-        userInternalName: userId,
-        action: eventType,
-        event: eventType,
-        businessObject: businessObjectType,
-        qualifiedBusinessObject: a.qualifiedBusinessObject || restBusinessObjectType,
-        identifier: description,
-        details: `${attrName}: ${oldVal ?? 'null'} -> ${newVal ?? 'null'}`,
-        attributeDetails: [attr],
-        raw: a
-      };
-    });
+    return [{
+      id: `${baseId}_0`,
+      date: formattedDate,
+      timestamp: rawDate,
+      user,
+      userId,
+      eventType,
+      businessObjectType,
+      description,
+      attribute: topAttr,
+      oldValue: topOld,
+      newValue: topNew,
+      // Backward-compatible fields
+      username: user,
+      userInternalName: userId,
+      action: eventType,
+      event: eventType,
+      businessObject: businessObjectType,
+      qualifiedBusinessObject: a.qualifiedBusinessObject || restBusinessObjectType,
+      identifier: description,
+      details,
+      attributeDetails: rawAttrDetails.length > 0 ? rawAttrDetails : undefined,
+      raw: a
+    }];
   }
 
   public mapRawAuditItem(a: any, idx: number, boDisplayName: string, restBusinessObjectType?: string): any {
