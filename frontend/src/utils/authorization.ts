@@ -24,7 +24,7 @@ const PAGE_PRIVILEGES: Record<string, string[]> = {
   reports: ['REPORTS', 'REPORTS_READ'],
   settings: ['ORACLE_INTEGRATION'],
   'command-center': ['ORACLE_API_CONSOLE'],
-  'pii-protection': []
+  'pii-protection': ['PII_ADMIN']
 };
 
 export function normalizePrivileges(permissions?: string[]): string[] {
