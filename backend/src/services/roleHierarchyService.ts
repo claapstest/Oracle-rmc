@@ -7,6 +7,7 @@ import { query } from '../db.js';
 import { config } from '../config.js';
 import { BipClient } from '../oracle/bipClient.js';
 import { rolePrivilegeCatalogService } from './rolePrivilegeCatalogService.js';
+import { rolePrivilegeSummaryService } from './rolePrivilegeSummaryService.js';
 import { encryptRawField, trackingColumns } from '../security/encryptedRecordWriter.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -936,6 +937,15 @@ export class RoleHierarchyService {
     if (!code) return { success: false, error: 'Role code is required.' };
     const cacheKey = code.toLowerCase();
 
+    // Primary source: PostgreSQL oracle_role_privilege_summary
+    if (!forceRefresh) {
+      const dbDetail = await rolePrivilegeSummaryService.getRoleDetailFromDb(code);
+      if (dbDetail) {
+        this.completePrivilegeCountCache.set(cacheKey, { data: dbDetail, ts: Date.now() });
+        return { ...dbDetail, cached: true };
+      }
+    }
+
     // In-memory cache
     const cached = this.completePrivilegeCountCache.get(cacheKey);
     if (!forceRefresh && cached && Date.now() - cached.ts < this.completePrivilegeCountTtl) {
@@ -956,6 +966,7 @@ export class RoleHierarchyService {
       if (result && result.success && Array.isArray(result.details) && result.details.length > 0) {
         this.completePrivilegeCountCache.set(cacheKey, { data: result, ts: Date.now() });
         this.saveToPersistentPrivilegeCountCache(cacheKey, result);
+        rolePrivilegeSummaryService.upsertRoleDetail(result).catch(() => {});
         return { ...result, cached: false };
       }
     } catch (err: any) {
@@ -1106,6 +1117,22 @@ export class RoleHierarchyService {
     totalCount: number;
     lastSyncedAt: string | null;
   }> {
+    if (forceRefresh) {
+      await rolePrivilegeSummaryService.syncFromBip();
+    }
+
+    // Primary source: PostgreSQL oracle_role_privilege_summary (populated by bulk Privilege Count Check XML sync)
+    const dbSummary = await rolePrivilegeSummaryService.getSummaryFromDb();
+    if (dbSummary && dbSummary.items.length > 0) {
+      return {
+        success: true,
+        dataSource: 'PostgreSQL Database (BIP Privilege Count)',
+        items: dbSummary.items,
+        totalCount: dbSummary.items.length,
+        lastSyncedAt: dbSummary.lastSyncedAt,
+      };
+    }
+
     if (forceRefresh) {
       await this.ensureLoadedFromDb(true);
     } else if (!this.dbLoaded) {
