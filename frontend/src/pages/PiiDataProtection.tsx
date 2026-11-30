@@ -37,10 +37,11 @@ interface PiiPolicy {
 
 interface PiiHealth {
   status: string;
-  policyLoaded: boolean;
-  fieldCount: number;
-  ruleCount: number;
-  lastReload: string;
+  policyVersion: number;
+  registeredFields: number;
+  configuredRules: number;
+  lastLoaded: string | null;
+  error: string | null;
 }
 
 interface PiiFieldRule {
@@ -400,7 +401,7 @@ export default function PiiDataProtection({ isActive = true }: PiiDataProtection
     <div style={{ padding: '0 1.5rem 2rem', maxWidth: '100%', overflowX: 'hidden' }}>
       {/* ─── Header ──────────────────────────────────────────────────────────── */}
       <div style={{
-        background: 'linear-gradient(135deg, #1e3a5f 0%, #0f172a 100%)',
+        background: 'linear-gradient(135deg, #1E40AF 0%, #2563EB 60%, #3B82F6 100%)',
         borderRadius: '12px',
         padding: '1.75rem 2rem',
         marginBottom: '1.5rem',
@@ -526,22 +527,22 @@ export default function PiiDataProtection({ isActive = true }: PiiDataProtection
               {health && (
                 <div className="glass-panel" style={{ padding: '1.25rem' }}>
                   <h3 style={{ fontSize: '0.9rem', fontWeight: 600, marginBottom: '0.75rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                    <Activity size={15} style={{ color: health.policyLoaded ? 'var(--accent-green, #22c55e)' : 'var(--accent-red)' }} />
+                    <Activity size={15} style={{ color: health.status === 'HEALTHY' ? 'var(--accent-green, #22c55e)' : 'var(--accent-red)' }} />
                     Enforcement Health
                   </h3>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.85rem' }}>
-                    {health.policyLoaded ? (
+                    {health.status === 'HEALTHY' ? (
                       <CheckCircle2 size={16} style={{ color: 'var(--accent-green, #22c55e)' }} />
                     ) : (
                       <AlertCircle size={16} style={{ color: 'var(--accent-red)' }} />
                     )}
-                    <span>Engine {health.policyLoaded ? 'loaded and enforcing' : 'not loaded'}</span>
+                    <span>Engine {health.status === 'HEALTHY' ? 'loaded and enforcing' : 'not loaded'}</span>
                     <span style={{ color: 'var(--text-muted)', fontSize: '0.78rem' }}>
-                      ({health.fieldCount} fields, {health.ruleCount} rules)
+                      ({health.registeredFields} fields, {health.configuredRules} rules)
                     </span>
-                    {health.lastReload && (
+                    {health.lastLoaded && (
                       <span style={{ color: 'var(--text-muted)', fontSize: '0.78rem' }}>
-                        — Last reload: {fmtDate(health.lastReload)}
+                        — Last reload: {fmtDate(health.lastLoaded)}
                       </span>
                     )}
                   </div>
