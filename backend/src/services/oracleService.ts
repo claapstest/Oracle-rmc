@@ -2752,18 +2752,21 @@ class OracleService {
       );
 
       // Filter in memory if username or action filter specified
-      if (params.username) {
-        const term = safeLower(params.username);
+      const hasUsernameFilter = Boolean(params.username && params.username.trim());
+      const hasActionFilter = Boolean(params.action && safeUpper(params.action) !== 'ALL');
+
+      if (hasUsernameFilter) {
+        const term = safeLower(params.username!.trim());
         if (term) {
           mappedLogs = mappedLogs.filter((a: any) =>
             safeLower(a.user).includes(term) ||
             safeLower(a.userId).includes(term) ||
             safeLower(a.username).includes(term) ||
-            safeLower(a.details).includes(term)
+            safeLower(a.userInternalName).includes(term)
           );
         }
       }
-      if (params.action && safeUpper(params.action) !== 'ALL') {
+      if (hasActionFilter) {
         const act = safeLower(params.action);
         const isInsert = act.includes('insert');
         const isUpdate = act.includes('update');
@@ -2788,7 +2791,9 @@ class OracleService {
         success: true,
         dataSource: 'Live Oracle Fusion REST API',
         logs: mappedLogs,
-        totalRecords: totalResultsSum || mappedLogs.length,
+        totalRecords: (hasUsernameFilter || hasActionFilter)
+          ? mappedLogs.length
+          : (totalResultsSum || mappedLogs.length),
         pageNumber,
         pageSize: queryPageSize,
         product: resolution.product?.id,
