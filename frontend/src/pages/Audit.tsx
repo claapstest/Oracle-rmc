@@ -1,14 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { 
-  Search, 
-  FileClock, 
-  Filter, 
-  ShieldAlert, 
+import {
+  Search,
+  FileClock,
+  Filter,
+  ShieldAlert,
   RefreshCw,
-  ChevronDown, 
-  ChevronRight, 
-  Calendar, 
-  AlertCircle, 
+  ChevronDown,
+  ChevronRight,
+  Calendar,
+  AlertCircle,
   Layers,
   ArrowLeft
 } from 'lucide-react';
@@ -229,8 +229,8 @@ export default function Audit({
   const rawInitialBO = typeof initialBOId === 'string'
     ? initialBOId
     : (typeof initialBOId === 'object' && initialBOId !== null
-        ? ((initialBOId as any).businessObject || (initialBOId as any).id || '')
-        : '');
+      ? ((initialBOId as any).businessObject || (initialBOId as any).id || '')
+      : '');
   const [selectedBOId, setSelectedBOId] = useState<string>(rawInitialBO || 'document_records');
 
   // Filter state - default to Last 30 Days for fast live REST API queries
@@ -331,7 +331,7 @@ export default function Audit({
         if (isCancelled) return;
         if (res?.success && Array.isArray(res.products)) {
           setProducts(res.products);
-          
+
           let targetProd: AuditProduct | undefined;
           if (initialProductId) {
             const normTarget = initialProductId.trim().toLowerCase();
@@ -357,8 +357,8 @@ export default function Audit({
                 const rawBO = typeof initialBOId === 'string'
                   ? initialBOId
                   : (typeof initialBOId === 'object' && initialBOId !== null
-                      ? ((initialBOId as any).businessObject || (initialBOId as any).id || '')
-                      : String(initialBOId || ''));
+                    ? ((initialBOId as any).businessObject || (initialBOId as any).id || '')
+                    : String(initialBOId || ''));
                 const normBO = rawBO.trim().toLowerCase();
                 if (normBO) {
                   targetBO = (targetProd.businessObjects || []).find((b: AuditProductBO) =>
@@ -368,10 +368,10 @@ export default function Audit({
                 }
               }
               if (!targetBO) {
-                targetBO = (targetProd.businessObjects || []).find((b: AuditProductBO) => 
+                targetBO = (targetProd.businessObjects || []).find((b: AuditProductBO) =>
                   b.isSupported !== false && (b.id.toLowerCase() === 'account' || b.displayName.toLowerCase() === 'account')
                 ) || (targetProd.businessObjects || []).find((b: AuditProductBO) => b.isSupported !== false) ||
-                targetProd.businessObjects?.[0];
+                  targetProd.businessObjects?.[0];
               }
               setSelectedBOId(targetBO?.id || '');
             }
@@ -489,6 +489,8 @@ export default function Audit({
     setIsSearching(true);
     setError('');
     setConfigNotice('');
+    setCurrentPage(1);
+    setExpandedRowIds(new Set());
 
     const currentProdId = overrideProdId || selectedProductId;
     const currentBOId = overrideBOId !== undefined ? overrideBOId : selectedBOId;
@@ -572,19 +574,26 @@ export default function Audit({
     }
   };
 
-  // Clear filters
+  // Reset / Clear filters back to default Last 30 Days scope
   const handleClearFilters = () => {
     const hcm = products.find(p => p.id === 'hcm');
     const targetProdId = hcm ? 'hcm' : (products[0]?.id || 'hcm');
     const firstSupported = (hcm?.businessObjects || []).find(b => b.isSupported !== false);
     const targetBOId = firstSupported ? firstSupported.id : (hcm?.businessObjects?.[0]?.id || 'person');
 
+    const defaultTo = getTodayIsoDate();
+    const defaultFromDate = new Date(defaultTo);
+    defaultFromDate.setDate(defaultFromDate.getDate() - 29);
+    const defaultFrom = defaultFromDate.toISOString().split('T')[0];
+
     setSelectedProductId(targetProdId);
     setSelectedBOId(targetBOId);
-    setFromDate('2026-10-03');
-    setToDate('2026-10-13');
+    setFromDate(defaultFrom);
+    setToDate(defaultTo);
     setUserQuery('');
     setActionFilter('ALL');
+    setCurrentPage(1);
+    setExpandedRowIds(new Set());
     setError('');
     setConfigNotice('');
     setDateWarning('');
@@ -627,7 +636,7 @@ export default function Audit({
 
   return (
     <div className="page-container">
-      
+
       {/* 1. Header Banner */}
       <div className="page-header-banner animate-fade-in" style={{
         display: 'flex',
@@ -642,9 +651,9 @@ export default function Audit({
         boxShadow: '0 4px 20px rgba(37, 99, 235, 0.2)'
       }}>
         {/* Subtle Wave Curve overlay */}
-        <svg 
-          viewBox="0 0 1440 240" 
-          preserveAspectRatio="none" 
+        <svg
+          viewBox="0 0 1440 240"
+          preserveAspectRatio="none"
           style={{ position: 'absolute', bottom: 0, left: 0, width: '100%', height: '100%', pointerEvents: 'none', zIndex: 1, opacity: 0.9 }}
         >
           <path fill="rgba(255, 255, 255, 0.08)" d="M0,120 C320,190,480,50,800,130 C1120,210,1280,80,1440,120 L1440,240 L0,240 Z" />
@@ -689,11 +698,11 @@ export default function Audit({
 
       {/* Date Span Warning */}
       {dateWarning && (
-        <div className="glass-panel animate-fade-in" style={{ 
-          padding: '0.75rem 1.25rem', 
-          borderLeft: '4px solid var(--accent-gold)', 
-          marginBottom: '1.25rem', 
-          background: 'rgba(245, 158, 11, 0.05)' 
+        <div className="glass-panel animate-fade-in" style={{
+          padding: '0.75rem 1.25rem',
+          borderLeft: '4px solid var(--accent-gold)',
+          marginBottom: '1.25rem',
+          background: 'rgba(245, 158, 11, 0.05)'
         }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
             <ShieldAlert size={16} style={{ color: 'var(--accent-gold)', flexShrink: 0 }} />
@@ -712,7 +721,7 @@ export default function Audit({
         </div>
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))', gap: '1rem', alignItems: 'flex-end' }}>
-          
+
           {/* A. Product */}
           <div>
             <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '0.35rem' }}>
@@ -751,11 +760,11 @@ export default function Audit({
             </label>
             <select
               className="form-select"
-              style={{ 
-                width: '100%', 
-                fontSize: '0.82rem', 
-                padding: '0.45rem 0.65rem', 
-                opacity: (!requiresBO || !currentProduct || (currentProduct.businessObjects || []).filter(b => b.isSupported !== false).length === 0) ? 0.7 : 1 
+              style={{
+                width: '100%',
+                fontSize: '0.82rem',
+                padding: '0.45rem 0.65rem',
+                opacity: (!requiresBO || !currentProduct || (currentProduct.businessObjects || []).filter(b => b.isSupported !== false).length === 0) ? 0.7 : 1
               }}
               value={selectedBOId}
               onChange={(e) => {
@@ -1058,14 +1067,14 @@ export default function Audit({
               <tr>
                 <td colSpan={10} style={{ textAlign: 'center', padding: '4rem 1.5rem', color: 'var(--text-muted)' }}>
                   <div style={{ maxWidth: '480px', margin: '0 auto', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-                    <div style={{ 
-                      width: '48px', 
-                      height: '48px', 
-                      borderRadius: '50%', 
-                      backgroundColor: 'rgba(37, 99, 235, 0.08)', 
-                      display: 'flex', 
-                      alignItems: 'center', 
-                      justifyContent: 'center', 
+                    <div style={{
+                      width: '48px',
+                      height: '48px',
+                      borderRadius: '50%',
+                      backgroundColor: 'rgba(37, 99, 235, 0.08)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
                       marginBottom: '1rem',
                       color: 'var(--accent-blue)'
                     }}>
@@ -1104,9 +1113,9 @@ export default function Audit({
                 return (
                   <React.Fragment key={log.id}>
                     {/* Main Row */}
-                    <tr 
+                    <tr
                       onClick={() => toggleRowExpansion(log.id)}
-                      style={{ 
+                      style={{
                         cursor: 'pointer',
                         backgroundColor: isExpanded ? 'rgba(37, 99, 235, 0.04)' : undefined,
                         transition: 'background-color 0.15s ease'
@@ -1171,11 +1180,11 @@ export default function Audit({
                       <tr style={{ backgroundColor: 'rgba(37, 99, 235, 0.03)' }}>
                         <td colSpan={10} style={{ padding: '1.25rem 1.75rem', borderBottom: '1px solid var(--border-subtle)' }}>
                           <div className="animate-fade-in">
-                            
+
                             {/* Metadata Grid */}
-                            <div style={{ 
-                              display: 'grid', 
-                              gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', 
+                            <div style={{
+                              display: 'grid',
+                              gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
                               gap: '1rem',
                               paddingBottom: '1rem',
                               borderBottom: (hasAttributes || hasChildren || hasImpersonator) ? '1px solid var(--border-subtle)' : 'none',
