@@ -3604,71 +3604,11 @@ export default function Reports({
                 <table className="enterprise-table">
                   <thead>
                     <tr>
-                      <th
-                        onClick={() => {
-                          if (rhSummarySortField === 'roleName') {
-                            setRhSummarySortOrder(prev => prev === 'asc' ? 'desc' : 'asc');
-                          } else {
-                            setRhSummarySortField('roleName');
-                            setRhSummarySortOrder('asc');
-                          }
-                        }}
-                        style={{ cursor: 'pointer' }}
-                      >
-                        Role Name {rhSummarySortField === 'roleName' ? (rhSummarySortOrder === 'asc' ? '▲' : '▼') : ''}
-                      </th>
-                      <th
-                        onClick={() => {
-                          if (rhSummarySortField === 'roleCode') {
-                            setRhSummarySortOrder(prev => prev === 'asc' ? 'desc' : 'asc');
-                          } else {
-                            setRhSummarySortField('roleCode');
-                            setRhSummarySortOrder('asc');
-                          }
-                        }}
-                        style={{ cursor: 'pointer' }}
-                      >
-                        Role Code {rhSummarySortField === 'roleCode' ? (rhSummarySortOrder === 'asc' ? '▲' : '▼') : ''}
-                      </th>
-                      <th
-                        onClick={() => {
-                          if (rhSummarySortField === 'directCount') {
-                            setRhSummarySortOrder(prev => prev === 'asc' ? 'desc' : 'asc');
-                          } else {
-                            setRhSummarySortField('directCount');
-                            setRhSummarySortOrder('desc');
-                          }
-                        }}
-                        style={{ cursor: 'pointer', textAlign: 'center', width: '120px' }}
-                      >
-                        Direct Privileges {rhSummarySortField === 'directCount' ? (rhSummarySortOrder === 'asc' ? '▲' : '▼') : ''}
-                      </th>
-                      <th
-                        onClick={() => {
-                          if (rhSummarySortField === 'indirectCount') {
-                            setRhSummarySortOrder(prev => prev === 'asc' ? 'desc' : 'asc');
-                          } else {
-                            setRhSummarySortField('indirectCount');
-                            setRhSummarySortOrder('desc');
-                          }
-                        }}
-                        style={{ cursor: 'pointer', textAlign: 'center', width: '120px' }}
-                      >
-                        Indirect Privileges {rhSummarySortField === 'indirectCount' ? (rhSummarySortOrder === 'asc' ? '▲' : '▼') : ''}
-                      </th>
-                      <th
-                        onClick={() => {
-                          if (rhSummarySortField === 'totalCount') {
-                            setRhSummarySortOrder(prev => prev === 'asc' ? 'desc' : 'asc');
-                          } else {
-                            setRhSummarySortField('totalCount');
-                            setRhSummarySortOrder('desc');
-                          }
-                        }}
-                        style={{ cursor: 'pointer', textAlign: 'center', width: '120px' }}
-                      >
-                        Total {rhSummarySortField === 'totalCount' ? (rhSummarySortOrder === 'asc' ? '▲' : '▼') : ''}
-                      </th>
+                      <th>Role Name</th>
+                      <th>Role Code</th>
+                      <th style={{ textAlign: 'center', width: '120px' }}>Direct Privileges</th>
+                      <th style={{ textAlign: 'center', width: '120px' }}>Indirect Privileges</th>
+                      <th style={{ textAlign: 'center', width: '120px' }}>Total</th>
                     </tr>
                   </thead>
                   <tbody>
