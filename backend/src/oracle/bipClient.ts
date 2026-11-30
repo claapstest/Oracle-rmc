@@ -1193,6 +1193,7 @@ export class BipClient {
       }
       const idx = (name: string) => header.indexOf(name);
       const iRoleCode = idx('ROLE_CODE');
+      const iRoleCode2 = idx('ROLE_CODE2');
       const iRoleName = idx('ROLE_NAME');
       const iDirect = idx('DIRECT_PRIVILEGE_COUNT');
       const iIndirect = idx('INDIRECT_PRIVILEGE_COUNT');
@@ -1210,9 +1211,11 @@ export class BipClient {
           privilegeName: String(r[iPrivName] || '').trim(),
           sourceRoles: String(r[iSource] || '').trim(),
         }));
+      const rawCode = iRoleCode >= 0 ? String(r0[iRoleCode] || '').trim() : '';
+      const fallbackCode2 = iRoleCode2 >= 0 ? String(r0[iRoleCode2] || '').trim() : '';
       return {
         success: true,
-        roleCode: String(r0[iRoleCode] || roleCode).trim(),
+        roleCode: rawCode || fallbackCode2 || roleCode,
         roleName: String(r0[iRoleName] || '').trim(),
         directCount: Number(r0[iDirect]) || 0,
         indirectCount: Number(r0[iIndirect]) || 0,
