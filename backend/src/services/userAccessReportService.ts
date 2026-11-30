@@ -57,6 +57,16 @@ function getUserAccessReportCachePath(): string {
 const CACHE_FILE = getUserAccessReportCachePath();
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours TTL
 
+/**
+ * Returns true if the account is an Oracle Fusion APPID service account
+ * (identified by username suffix or userCategory).
+ */
+export function isAppIdAccount(username?: string | null, userCategory?: string | null): boolean {
+  const normUser = String(username || '').trim().toUpperCase();
+  const normCat = String(userCategory || '').trim().toUpperCase();
+  return normUser.endsWith('APPID') || normCat === 'APPID';
+}
+
 export interface DirectoryUsersQuery {
   filterText?: string;
   category?: string;
@@ -292,6 +302,8 @@ export class UserAccessReportService {
                   department, job, business_unit, location, manager
            FROM oracle_raw_user_access
            WHERE environment_host = $1
+             AND UPPER(username) NOT LIKE '%APPID'
+             AND UPPER(COALESCE(user_category, '')) <> 'APPID'
            ORDER BY username ASC, role_name ASC NULLS LAST`,
           [targetHost]
         )
@@ -643,7 +655,7 @@ export class UserAccessReportService {
     }
 
     // Build master population: start from userAccounts, merge any extra accounts from userAccountsLOV,
-    // then include any SCIM-only users not returned by either.
+    // then include any SCIM-only users not returned by either. Exclude APPID service accounts.
     const masterEntries: Array<{ username: string; account: any | null; lov: any | null; scimUser: any | null }> = [];
     const seenUsernames = new Set<string>();
 
@@ -653,12 +665,14 @@ export class UserAccessReportService {
       const upper = username.toUpperCase();
       if (seenUsernames.has(upper)) continue;
       seenUsernames.add(upper);
-      const isAppId = upper.endsWith('APPID');
+      const scimUser = scimMap.get(upper) || null;
+      const scimCat = scimUser ? this.getUserCategory(scimUser) : null;
+      if (isAppIdAccount(username, scimCat)) continue;
       masterEntries.push({
         username,
         account: acc,
         lov: lovMap.get(upper) || null,
-        scimUser: isAppId ? null : (scimMap.get(upper) || null)
+        scimUser
       });
     }
 
@@ -668,12 +682,14 @@ export class UserAccessReportService {
       const upper = username.toUpperCase();
       if (seenUsernames.has(upper)) continue;
       seenUsernames.add(upper);
-      const isAppId = upper.endsWith('APPID');
+      const scimUser = scimMap.get(upper) || null;
+      const scimCat = scimUser ? this.getUserCategory(scimUser) : null;
+      if (isAppIdAccount(username, scimCat)) continue;
       masterEntries.push({
         username,
         account: null,
         lov,
-        scimUser: isAppId ? null : (scimMap.get(upper) || null)
+        scimUser
       });
     }
 
@@ -683,11 +699,12 @@ export class UserAccessReportService {
       const upper = username.toUpperCase();
       if (seenUsernames.has(upper)) continue;
       seenUsernames.add(upper);
+      if (isAppIdAccount(username, this.getUserCategory(su))) continue;
       masterEntries.push({
         username,
         account: null,
         lov: lovMap.get(upper) || null,
-        scimUser: upper.endsWith('APPID') ? null : su
+        scimUser: su
       });
     }
 
@@ -844,7 +861,7 @@ export class UserAccessReportService {
     }
 
     const report: UserAccessReportRow[] = [];
-    const totalUsers = userDetailsRows.length;
+    let totalUsers = 0;
     let usersWithRoles = 0;
     let usersWithoutRoles = 0;
     let totalRoleAssignments = 0;
@@ -853,6 +870,8 @@ export class UserAccessReportService {
 
     for (const u of userDetailsRows) {
       const username = u.username;
+      if (isAppIdAccount(username, u.userCategory)) continue;
+      totalUsers++;
       const isActive = Boolean(u.active);
       if (isActive) activeUsers++;
       else inactiveUsers++;
@@ -1094,7 +1113,7 @@ export class UserAccessReportService {
     const uniqueUsernames = new Map<string, string>();
     for (const r of bipRows) {
       const uname = (r.username || '').trim();
-      if (!uname) continue;
+      if (!uname || isAppIdAccount(uname)) continue;
       const rCode = (r.roleCode || '').trim().toLowerCase();
       const rName = (r.roleName || '').trim().toLowerCase();
       const matches =
