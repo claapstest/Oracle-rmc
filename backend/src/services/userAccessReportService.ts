@@ -570,6 +570,12 @@ export class UserAccessReportService {
     startTime: number,
     sourceLabel: string
   ): Promise<UserAccessReportResult> {
+    if (!Array.isArray(report) || report.length === 0) {
+      throw new Error(
+        `[User Access Report] Refusing to overwrite PostgreSQL oracle_raw_user_access with 0 rows (${sourceLabel}). Check Oracle Fusion credentials.`
+      );
+    }
+
     const calculatedAt = new Date().toISOString();
     const result: UserAccessReportResult = {
       success: true,
