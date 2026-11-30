@@ -2175,19 +2175,6 @@ export const AdvancedControlsModule: React.FC<AdvancedControlsModuleProps> = ({
                   Monitor access and transaction controls configured in Oracle Fusion.
                 </p>
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
-                <button
-                  id="btn-sync-catalog"
-                  onClick={onRefreshControls}
-                  disabled={controlsRefreshing}
-                  className="btn btn-primary"
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.82rem', padding: '0.45rem 0.95rem', borderRadius: '6px', cursor: controlsRefreshing ? 'not-allowed' : 'pointer', fontWeight: 700 }}
-                  title="Fetch latest controls from Oracle Fusion"
-                >
-                  <RefreshCw size={14} className={controlsRefreshing ? 'animate-spin' : ''} />
-                  {controlsRefreshing ? 'Syncing...' : 'Sync Catalog'}
-                </button>
-              </div>
             </div>
           )}
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
@@ -2247,21 +2234,6 @@ export const AdvancedControlsModule: React.FC<AdvancedControlsModuleProps> = ({
                 </span>
               </button>
             </div>
-            {hideSectionHeader && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
-                <button
-                  id="btn-sync-catalog"
-                  onClick={onRefreshControls}
-                  disabled={controlsRefreshing}
-                  className="btn btn-primary"
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.82rem', padding: '0.45rem 0.95rem', borderRadius: '6px', cursor: controlsRefreshing ? 'not-allowed' : 'pointer', fontWeight: 700 }}
-                  title="Fetch latest controls from Oracle Fusion"
-                >
-                  <RefreshCw size={14} className={controlsRefreshing ? 'animate-spin' : ''} />
-                  {controlsRefreshing ? 'Syncing...' : 'Sync Catalog'}
-                </button>
-              </div>
-            )}
           </div>
         </div>
       ) : (
@@ -2313,32 +2285,6 @@ export const AdvancedControlsModule: React.FC<AdvancedControlsModuleProps> = ({
               </p>
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem', flexWrap: 'wrap' }}>
-              <button
-                id="btn-sync-catalog"
-                onClick={onRefreshControls}
-                disabled={controlsRefreshing}
-                className="btn"
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '0.45rem',
-                  fontSize: '0.82rem',
-                  padding: '0.45rem 0.95rem',
-                  borderRadius: '6px',
-                  backgroundColor: '#ffffff',
-                  color: '#1E3A8A',
-                  fontWeight: 700,
-                  border: 'none',
-                  cursor: controlsRefreshing ? 'not-allowed' : 'pointer',
-                  boxShadow: '0 2px 6px rgba(0,0,0,0.15)'
-                }}
-                title="Fetch latest controls from Oracle Fusion"
-              >
-                <RefreshCw size={14} className={controlsRefreshing ? 'animate-spin' : ''} />
-                {controlsRefreshing ? 'Syncing...' : 'Sync Catalog'}
-              </button>
-            </div>
           </div>
 
           {/* Docked Subsections Tabs Row (Requirement 17 Mockup) */}
