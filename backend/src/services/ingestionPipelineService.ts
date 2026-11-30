@@ -514,6 +514,16 @@ export class IngestionPipelineService {
       oracleSyncService.releaseLock(allOk);
       await distributedLockService.releaseLock(distLock);
 
+      // Refresh all dashboard analytics & PostgreSQL KPI snapshots immediately after every sync
+      try {
+        const { auditDashboardService } = await import('./auditDashboardService.js');
+        auditDashboardService.clearCache();
+        await auditDashboardService.getRawMetrics(true);
+        console.log('[IngestionPipeline] Refreshed dashboard analytics and KPI snapshots.');
+      } catch (dashErr: any) {
+        console.warn(`[IngestionPipeline] Post-sync dashboard analytics refresh warning: ${dashErr?.message || dashErr}`);
+      }
+
       console.log(`[IngestionPipeline] ${taskName} completed (${allOk ? 'all succeeded' : 'some domains failed'}).`);
 
       const checkpointsCommitted = results.filter((r) => r.checkpoint?.status === 'SUCCESS').length;

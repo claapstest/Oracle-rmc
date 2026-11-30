@@ -139,6 +139,7 @@ interface UserAccountHealthProps {
     activeUsersWithoutRolesCount?: number;
     securityAdminsCount?: number;
     highRiskRolesCount?: number;
+    rolesWithoutPrivilegesCount?: number;
     highRiskUsersCount?: number;
     grcRolesCount?: number;
     rolesWithoutUsersCount?: number;
@@ -163,7 +164,7 @@ export function UserAccountHealth({ stats, onNavigatePage }: UserAccountHealthPr
   const multipleRoles = stats.multipleRoleUsersCount ?? stats.userAccountHealth?.multipleRoleUsers ?? 0;
   const singleRole = stats.singleRoleUsersCount ?? stats.userAccountHealth?.singleRoleUsers ?? 0;
   const securityAdmins = stats.securityAdminsCount ?? stats.userAccountHealth?.securityAdmins ?? 0;
-  const highRiskRoles = stats.highRiskRolesCount ?? stats.grcRolesCount ?? 0;
+  const rolesWithoutPrivileges = stats.rolesWithoutPrivilegesCount ?? 0;
   const rolesWithoutUsers = stats.rolesWithoutUsersCount ?? 0;
 
   // Mutually-exclusive user access breakdown for donut (Single + Multiple + Without Roles = Total)
@@ -234,11 +235,11 @@ export function UserAccountHealth({ stats, onNavigatePage }: UserAccountHealthPr
       icon: ShieldAlert
     },
     {
-      label: 'High Risk Roles',
-      count: highRiskRoles,
-      desc: 'Sensitive governance & SoD roles in catalog',
-      filter: 'GRC',
-      page: 'roles',
+      label: 'Roles Without Privileges',
+      count: rolesWithoutPrivileges,
+      desc: 'Catalog roles with zero assigned privileges',
+      filter: 'ROLE_HIERARCHY',
+      page: 'reports',
       color: '#F59E0B',
       bg: '#FFFBEB',
       icon: Lock
