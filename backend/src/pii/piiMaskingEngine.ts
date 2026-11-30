@@ -97,7 +97,12 @@ export function maskObject<T>(obj: T): T {
   if (obj === null || obj === undefined) return obj;
   if (typeof obj !== 'object') return obj;
 
-  const clone = structuredClone(obj);
+  let clone: T;
+  try {
+    clone = structuredClone(obj);
+  } catch {
+    clone = JSON.parse(JSON.stringify(obj));
+  }
   applyMasking(clone);
   return clone;
 }
