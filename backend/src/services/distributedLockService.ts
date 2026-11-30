@@ -349,6 +349,24 @@ export class DistributedLockService {
   }
 
   /**
+   * Releases all locks held by this process (called on graceful shutdown / SIGTERM).
+   */
+  public async releaseAllHeldLocks(): Promise<void> {
+    const entries = Array.from(this.activeHeldLocks.entries());
+    for (const [lockKey, held] of entries) {
+      try {
+        await held.client.query('SELECT pg_advisory_unlock($1)', [held.advisoryKey]);
+        held.client.release();
+      } catch (_) {}
+      try {
+        await query('DELETE FROM veyra_distributed_locks WHERE lock_key = $1', [lockKey]);
+      } catch (_) {}
+      this.activeHeldLocks.delete(lockKey);
+    }
+    this.inMemoryLocks.clear();
+  }
+
+  /**
    * Checks whether a specific lock is currently held.
    */
   public async isLocked(scope?: LockScope): Promise<boolean> {

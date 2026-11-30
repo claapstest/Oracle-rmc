@@ -519,6 +519,49 @@ class OracleService {
     return false;
   }
 
+  /**
+   * Loads the authoritative role catalog from PostgreSQL (oracle_raw_roles) so ephemeral
+   * deployments (e.g., Render) retain the latest synced catalog across restarts/redeploys.
+   */
+  public async loadAuthoritativeRolesFromDb(): Promise<boolean> {
+    try {
+      const { roles } = await userRoleRawDbService.getRawRoles({ limit: 10000, offset: 0 });
+      if (!Array.isArray(roles) || roles.length === 0) return false;
+
+      const filtered = roles
+        .filter((r: any) => !r.id?.startsWith('DUTY_') && !(r.description && r.description.includes('through role hierarchy')))
+        .map((r: any) => ({
+          ...r,
+          id: r.id || r.roleCode,
+          roleCode: r.roleCode || r.id,
+          displayName: r.displayName || r.roleName || r.roleCode || r.id,
+          category: r.category || 'Other',
+          module: r.module || 'Common',
+          parentRoles: r.parentRoles || [],
+          childRoles: r.childRoles || [],
+          privileges: r.privileges || []
+        }));
+
+      if (filtered.length === 0) return false;
+
+      this.authoritativeRoles = filtered;
+      this.cachedJobRoles = filtered.filter((r: any) => r.category === 'Job').length;
+      this.cachedDutyRoles = filtered.filter((r: any) => r.category === 'Duty').length;
+      this.cachedDataRoles = filtered.filter((r: any) => r.category === 'Data').length;
+      this.cachedAbstractRoles = filtered.filter((r: any) => r.category === 'Abstract').length;
+      this.cachedGrcRoles = filtered.filter((r: any) => r.category === 'GRC').length;
+      this.cachedOtherRoles = filtered.filter((r: any) => r.category === 'Other').length;
+      this.cachedTotalRoles = filtered.length;
+      this.queryCache.clear();
+
+      console.log(`[Oracle Service] Authoritative Role Dataset refreshed from PostgreSQL: ${this.cachedTotalRoles} records (Duty: ${this.cachedDutyRoles}, Job: ${this.cachedJobRoles}, Abstract: ${this.cachedAbstractRoles}, Data: ${this.cachedDataRoles}).`);
+      return true;
+    } catch (err: any) {
+      console.warn('[Oracle Service] PostgreSQL authoritative roles load note:', err?.message || err);
+      return false;
+    }
+  }
+
   public enrichWithDutyRolesFromHierarchy(roles: Role[]): Role[] {
     // Deprecated: Roles are sourced directly and authoritatively from BI Publisher report (/Custom/Claaps_All_Module_Roles.xdo).
     // Synthetic duty roles from role hierarchy are no longer injected.
