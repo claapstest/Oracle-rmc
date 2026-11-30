@@ -2726,20 +2726,6 @@ export default function Reports({
               <option value="INACTIVE">Inactive Users</option>
             </select>
 
-            <select
-              className="form-select"
-              value={urmCategoryFilter}
-              onChange={(e) => { setUrmCategoryFilter(e.target.value); setCurrentPage(1); }}
-              style={{ width: '150px', fontSize: '0.84rem' }}
-            >
-              <option value="ALL">Category: All</option>
-              <option value="Job">Job Roles</option>
-              <option value="Duty">Duty Roles</option>
-              <option value="Abstract">Abstract Roles</option>
-              <option value="Data">Data Roles</option>
-              <option value="GRC">GRC Roles</option>
-            </select>
-
             <button
               type="button"
               className="btn btn-secondary"
