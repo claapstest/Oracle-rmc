@@ -267,6 +267,10 @@ export class RolePrivilegeSummaryService {
       }
 
       await this.replaceHostRecords(records);
+      try {
+        const { auditDashboardService } = await import('./auditDashboardService.js');
+        auditDashboardService.clearCache();
+      } catch (_) {}
       console.log(`[RolePrivilegeSummaryService] Persisted ${records.length} role privilege summaries to PostgreSQL.`);
       return { success: true, count: records.length, message: `Synced ${records.length} roles from Privilege Count Check.` };
     } catch (err: any) {

@@ -18,6 +18,7 @@ import { initializeAuthProvider, keyManager } from './auth/index.js';
 import { corsMiddleware, securityHeadersMiddleware } from './security/securityHeadersService.js';
 import { maskSensitive } from './security/cryptoFailure.js';
 import { piiPolicyService, piiClassificationService } from './pii/index.js';
+import { distributedLockService } from './services/distributedLockService.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -204,5 +205,12 @@ app.listen(config.port, '0.0.0.0', () => {
     controlRawDbService.ensureIncidentRowsInitialized().catch(() => {});
     userAccessReportService.getUserAccessReport().catch(() => {});
     roleHierarchyService.getHierarchyReport({ compact: true }).catch(() => {});
+    oracleService.loadAuthoritativeRolesFromDb().catch(() => {});
   }, 500);
 });
+
+for (const sig of ['SIGTERM', 'SIGINT'] as const) {
+  process.on(sig, () => {
+    distributedLockService.releaseAllHeldLocks().finally(() => process.exit(0));
+  });
+}
