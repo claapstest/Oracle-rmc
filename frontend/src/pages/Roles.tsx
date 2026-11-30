@@ -361,29 +361,6 @@ export default function Roles({
             </p>
           </div>
           <div style={{ position: 'relative', zIndex: 2, display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-            <button
-              onClick={handleSyncAuthoritativeRoles}
-              disabled={syncing}
-              className="btn"
-              style={{
-                backgroundColor: 'rgba(255, 255, 255, 0.2)',
-                border: '1px solid rgba(255, 255, 255, 0.4)',
-                color: '#ffffff',
-                padding: '0.35rem 0.85rem',
-                fontSize: '0.78rem',
-                fontWeight: 600,
-                borderRadius: '8px',
-                cursor: syncing ? 'not-allowed' : 'pointer',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.4rem',
-                backdropFilter: 'blur(8px)'
-              }}
-              title="Sync authoritative roles directly from Oracle Fusion BI Publisher (/Custom/Claaps_All_Module_Roles.xdo)"
-            >
-              <RefreshCw size={13} className={syncing ? 'animate-spin' : ''} />
-              <span>{syncing ? 'Syncing BIP Roles...' : 'Sync BIP Roles'}</span>
-            </button>
             <div style={{
               padding: '0.4rem 0.95rem',
               fontSize: '0.78rem',
