@@ -6,6 +6,7 @@ import { authService } from './authService.js';
 import { commandCenterService } from './commandCenterService.js';
 import { auditRawDbService } from './auditRawDbService.js';
 import { userAccessReportService } from './userAccessReportService.js';
+import { rolePrivilegeSummaryService } from './rolePrivilegeSummaryService.js';
 
 export interface DashboardMetricRecord {
   metricId?: string;
@@ -49,6 +50,7 @@ export interface AuditDashboardMetrics {
   rolesWithoutUsersCount: number;
   rolesWithUsersCount: number;
   highRiskRolesCount: number;
+  rolesWithoutPrivilegesCount: number;
 
   multipleRoleUsersCount?: number;
   singleRoleUsersCount?: number;
@@ -464,6 +466,31 @@ class AuditDashboardService {
       lastSyncTime: new Date().toISOString()
     };
 
+    // Compute Roles Without Privileges: catalog roles not present in oracle_role_privilege_summary with totalCount > 0
+    let rolesWithoutPrivilegesCount = 0;
+    try {
+      const privSummary = await rolePrivilegeSummaryService.getSummaryFromDb();
+      if (privSummary && privSummary.items.length > 0) {
+        const rolesWithPrivs = new Set(
+          privSummary.items
+            .filter((item) => item.totalCount > 0)
+            .map((item) => item.roleCode.trim().toLowerCase())
+        );
+        const catalogRes = await oracleService.getRoles({ startIndex: 1, count: 10000 }).catch(() => null);
+        const catalogRoles = Array.isArray(catalogRes?.roles) ? catalogRes.roles : [];
+        if (catalogRoles.length > 0) {
+          rolesWithoutPrivilegesCount = catalogRoles.filter((r: any) => {
+            const code = String(r.roleCode || r.id || '').trim().toLowerCase();
+            return code ? !rolesWithPrivs.has(code) : false;
+          }).length;
+        } else {
+          rolesWithoutPrivilegesCount = privSummary.items.filter((item) => item.totalCount === 0).length;
+        }
+      }
+    } catch (e: any) {
+      console.warn('[AuditDashboardService] Roles Without Privileges calculation note:', e?.message || e);
+    }
+
     const metrics: AuditDashboardMetrics = {
       activeRisks,
       openIssues,
@@ -489,6 +516,7 @@ class AuditDashboardService {
       rolesWithoutUsersCount,
       rolesWithUsersCount,
       highRiskRolesCount,
+      rolesWithoutPrivilegesCount,
       roleDistribution,
       userAccountHealth,
       activityTrend,
