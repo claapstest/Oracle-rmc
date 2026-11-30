@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useMemo } from 'react';
-import { Search, ArrowRight, X, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Search, ArrowRight, X, ChevronLeft, ChevronRight, AlignLeft } from 'lucide-react';
 import { api } from '../services/api.js';
 import { EnterpriseExportControl } from '../components/EnterpriseExportControl';
 import { TableLoadingState } from '../components/TableLoadingState';
@@ -27,6 +27,7 @@ export default function Users({
   const [users, setUsers] = useState<any[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
+  const [wrapText, setWrapText] = useState<boolean>(false);
   const [loading, setLoading] = useState(true);
   const [initialLoading, setInitialLoading] = useState(true);
   const [error, setError] = useState('');
@@ -496,6 +497,22 @@ export default function Users({
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              onClick={() => setWrapText(prev => !prev)}
+              className={`btn ${wrapText ? 'btn-primary' : 'btn-secondary'}`}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.4rem',
+                fontSize: '0.8rem',
+                padding: '0.4rem 0.85rem'
+              }}
+              title={wrapText ? 'Switch to compact single-line view' : 'Wrap cells to show full text without truncation'}
+            >
+              <AlignLeft size={14} />
+              <span>{wrapText ? 'Wrap: Full Text' : 'Wrap: Compact'}</span>
+            </button>
             {renderRowsPerPageSelect()}
             {totalPages > 1 && renderPaginationButtons()}
           </div>
@@ -506,19 +523,19 @@ export default function Users({
           <table className="enterprise-table" style={{ minWidth: '1700px' }}>
             <thead>
               <tr>
-                <th>Username</th>
-                <th>User Category</th>
-                <th>First Name</th>
-                <th>Last Name</th>
-                <th>Email Address</th>
-                <th>Status</th>
-                <th>Number of Roles</th>
-                <th>Person Number</th>
-                <th>Department</th>
-                <th>Job</th>
-                <th>Business Unit</th>
-                <th>Location</th>
-                <th>Manager</th>
+                <th style={{ minWidth: '220px', whiteSpace: wrapText ? 'normal' : 'nowrap' }}>Username</th>
+                <th style={{ minWidth: '120px', whiteSpace: 'nowrap' }}>User Category</th>
+                <th style={{ minWidth: '130px', whiteSpace: 'nowrap' }}>First Name</th>
+                <th style={{ minWidth: '150px', whiteSpace: 'nowrap' }}>Last Name</th>
+                <th style={{ minWidth: '240px', whiteSpace: wrapText ? 'normal' : 'nowrap' }}>Email Address</th>
+                <th style={{ minWidth: '80px', whiteSpace: 'nowrap' }}>Status</th>
+                <th style={{ minWidth: '80px', whiteSpace: 'nowrap' }}>Number of Roles</th>
+                <th style={{ minWidth: '120px', whiteSpace: 'nowrap' }}>Person Number</th>
+                <th style={{ minWidth: '140px', whiteSpace: wrapText ? 'normal' : 'nowrap' }}>Department</th>
+                <th style={{ minWidth: '140px', whiteSpace: wrapText ? 'normal' : 'nowrap' }}>Job</th>
+                <th style={{ minWidth: '150px', whiteSpace: wrapText ? 'normal' : 'nowrap' }}>Business Unit</th>
+                <th style={{ minWidth: '130px', whiteSpace: wrapText ? 'normal' : 'nowrap' }}>Location</th>
+                <th style={{ minWidth: '150px', whiteSpace: wrapText ? 'normal' : 'nowrap' }}>Manager</th>
                 <th style={{ position: 'sticky', right: 0, backgroundColor: 'var(--bg-secondary)', zIndex: 2, boxShadow: '-2px 0 4px rgba(0,0,0,0.06)', minWidth: '90px', textAlign: 'center' }}>Action</th>
               </tr>
             </thead>
@@ -545,23 +562,23 @@ export default function Users({
                   <tr
                     key={user.id}
                   >
-                    <td><code>{user.userName}</code></td>
-                    <td>{user.userCategory || '—'}</td>
-                    <td style={{ fontWeight: 600 }}>{user.firstName || '—'}</td>
-                    <td style={{ fontWeight: 600 }}>{user.lastName || '—'}</td>
-                    <td>{user.email || 'N/A'}</td>
+                    <td style={{ whiteSpace: wrapText ? 'normal' : 'nowrap', wordBreak: wrapText ? 'break-word' : undefined }}><code>{user.userName}</code></td>
+                    <td style={{ whiteSpace: 'nowrap' }}>{user.userCategory || '—'}</td>
+                    <td style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{user.firstName || '—'}</td>
+                    <td style={{ fontWeight: 600, whiteSpace: wrapText ? 'normal' : 'nowrap' }}>{user.lastName || '—'}</td>
+                    <td style={{ whiteSpace: wrapText ? 'normal' : 'nowrap', wordBreak: wrapText ? 'break-word' : undefined }}>{user.email || 'N/A'}</td>
                     <td>
                       <span className={`badge ${user.active ? 'badge-active' : 'badge-inactive'}`}>
                         {user.active ? 'Active' : 'Inactive'}
                       </span>
                     </td>
-                    <td>{roleCount}</td>
-                    <td>{user.personNumber || '—'}</td>
-                    <td>{user.department || '—'}</td>
-                    <td>{user.job || '—'}</td>
-                    <td>{user.businessUnit || '—'}</td>
-                    <td>{user.location || '—'}</td>
-                    <td>{user.manager || '—'}</td>
+                    <td style={{ whiteSpace: 'nowrap' }}>{roleCount}</td>
+                    <td style={{ whiteSpace: 'nowrap' }}>{user.personNumber || '—'}</td>
+                    <td style={{ whiteSpace: wrapText ? 'normal' : 'nowrap' }}>{user.department || '—'}</td>
+                    <td style={{ whiteSpace: wrapText ? 'normal' : 'nowrap' }}>{user.job || '—'}</td>
+                    <td style={{ whiteSpace: wrapText ? 'normal' : 'nowrap' }}>{user.businessUnit || '—'}</td>
+                    <td style={{ whiteSpace: wrapText ? 'normal' : 'nowrap' }}>{user.location || '—'}</td>
+                    <td style={{ whiteSpace: wrapText ? 'normal' : 'nowrap' }}>{user.manager || '—'}</td>
                     <td style={{ position: 'sticky', right: 0, backgroundColor: 'var(--bg-primary)', zIndex: 1, boxShadow: '-2px 0 4px rgba(0,0,0,0.06)' }}>
                       <button
                         type="button"
