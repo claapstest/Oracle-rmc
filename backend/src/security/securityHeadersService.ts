@@ -18,14 +18,31 @@ function resolveAllowedOrigins(): string[] {
   if (envOrigins) {
     return envOrigins
       .split(',')
-      .map(o => o.trim())
+      .map(o => o.trim().replace(/\/+$/, ''))
       .filter(Boolean);
   }
 
   if (config.nodeEnv === 'production') {
-    const frontendUrl = (process.env.FRONTEND_URL || '').trim();
-    if (frontendUrl) return [frontendUrl];
-    return [];
+    const origins: string[] = [];
+    const frontendUrl = (process.env.FRONTEND_URL || '').trim().replace(/\/+$/, '');
+    if (frontendUrl) origins.push(frontendUrl);
+
+    // When deployed on Render without explicit ALLOWED_ORIGINS, allow companion Render frontend origins
+    if (process.env.RENDER || process.env.RENDER_EXTERNAL_URL) {
+      origins.push(
+        'https://oracle-rmc-qa-frnd.onrender.com',
+        'https://oracle-rmc-dev-frnd.onrender.com',
+        'https://oracle-rmc-uat-frnd.onrender.com',
+        'https://oracle-rmc-prod-frnd.onrender.com',
+        'https://oracle-rmc-frnd.onrender.com'
+      );
+      const ext = (process.env.RENDER_EXTERNAL_URL || '').trim().replace(/\/+$/, '');
+      if (ext.includes('-bcknd.onrender.com')) {
+        origins.push(ext.replace('-bcknd.onrender.com', '-frnd.onrender.com'));
+      }
+    }
+
+    return Array.from(new Set(origins));
   }
 
   return [
