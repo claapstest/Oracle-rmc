@@ -23,7 +23,8 @@ const PAGE_PRIVILEGES: Record<string, string[]> = {
   'risk-certificates': ['REPORTS', 'REPORTS_READ', 'AUDIT_TRAIL'],
   reports: ['REPORTS', 'REPORTS_READ'],
   settings: ['ORACLE_INTEGRATION'],
-  'command-center': ['ORACLE_API_CONSOLE']
+  'command-center': ['ORACLE_API_CONSOLE'],
+  'pii-protection': []
 };
 
 export function normalizePrivileges(permissions?: string[]): string[] {
@@ -62,7 +63,8 @@ export function canAccessPage(pageId: string, auth: AuthContext | null): boolean
       pageId === 'dashboard' ||
       pageId === 'user-management' ||
       pageId === 'settings' ||
-      pageId === 'command-center'
+      pageId === 'command-center' ||
+      pageId === 'pii-protection'
     );
   }
 

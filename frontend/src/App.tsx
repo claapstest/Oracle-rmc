@@ -37,6 +37,7 @@ import SettingsPage from './pages/Settings';
 import CommandCenter from './pages/CommandCenter';
 import InvestigationWorkspace from './pages/InvestigationWorkspace';
 import FullInvestigationView from './pages/FullInvestigationView';
+import PiiDataProtection from './pages/PiiDataProtection';
 
 import { api, getActiveAuthToken, getActiveUserEmail, getActiveUserRole, getActiveUserPermissions, setActiveAuthSession, clearActiveAuthSession, clearClientApiCache } from './services/api';
 import { canAccessPage, type AuthContext } from './utils/authorization';
@@ -68,7 +69,8 @@ const TOP_LEVEL_PAGE_IDS = new Set([
   'audit',
   'reports',
   'settings',
-  'command-center'
+  'command-center',
+  'pii-protection'
 ]);
 
 const PAGE_TITLE_MAP: Record<string, string> = {
@@ -82,7 +84,8 @@ const PAGE_TITLE_MAP: Record<string, string> = {
   'risk-certificates': 'Access Certification',
   reports: 'Reports',
   settings: 'Oracle Integration',
-  'command-center': 'Oracle API Console'
+  'command-center': 'Oracle API Console',
+  'pii-protection': 'PII Data Protection'
 };
 
 function resolveStoredPage(): string {
@@ -805,7 +808,8 @@ export default function App() {
     { id: 'risk', label: 'Risk Management', icon: ShieldAlert, isGroup: true },
     { id: 'reports', label: 'Reports', icon: FileSpreadsheet },
     { id: 'settings', label: 'Oracle Integration', icon: SettingsIcon },
-    { id: 'command-center', label: 'Oracle API Console', icon: Terminal }
+    { id: 'command-center', label: 'Oracle API Console', icon: Terminal },
+    { id: 'pii-protection', label: 'PII Data Protection', icon: Lock }
   ];
 
   // Risk Management is a parent group: expanded while a child page is active,
@@ -1380,6 +1384,11 @@ export default function App() {
                 {visitedPages.has('command-center') && (
                   <div style={{ display: currentPage === 'command-center' ? 'block' : 'none', height: '100%' }}>
                     <CommandCenter onNavigatePage={handlePageSelect} />
+                  </div>
+                )}
+                {visitedPages.has('pii-protection') && (
+                  <div style={{ display: currentPage === 'pii-protection' ? 'block' : 'none', height: '100%' }}>
+                    <PiiDataProtection isActive={currentPage === 'pii-protection'} />
                   </div>
                 )}
               </>
