@@ -4,6 +4,7 @@ import { query } from '../db.js';
 import { config } from '../config.js';
 import { encryptRawField, trackingColumns } from '../security/encryptedRecordWriter.js';
 import { decryptRawRows, decryptSingleRawField } from '../security/decryptedRecordReader.js';
+import { isAppIdAccount } from './userAccessReportService.js';
 
 export interface RawRoleRecord {
   environment_host: string;
@@ -218,7 +219,11 @@ export class UserRoleRawDbService {
   } = {}): Promise<{ roles: any[]; totalCount: number }> {
     await this.ensureMetadataColumns();
     const host = this.getHost();
-    const conditions: string[] = ['(environment_host = $1 OR environment_host = \'eiiv-dev14.fa.us6.oraclecloud.com\')'];
+    const conditions: string[] = [
+      '(environment_host = $1 OR environment_host = \'eiiv-dev14.fa.us6.oraclecloud.com\')',
+      'UPPER(username) NOT LIKE \'%APPID\'',
+      'UPPER(COALESCE(user_category, \'\')) <> \'APPID\''
+    ];
     const params: any[] = [host];
 
     if (options.category && options.category.toUpperCase() !== 'ALL') {
@@ -347,7 +352,7 @@ export class UserRoleRawDbService {
   public async saveRawUser(user: any): Promise<void> {
     const host = this.getHost();
     const username = String(user.userName || user.username || user.id || '').trim();
-    if (!username) return;
+    if (!username || isAppIdAccount(username, user.userCategory)) return;
 
     const displayName = user.displayName || `${user.name?.givenName || user.firstName || ''} ${user.name?.familyName || user.lastName || ''}`.trim() || username;
     const email = user.email || (Array.isArray(user.emails) ? user.emails[0]?.value : null);
@@ -407,7 +412,7 @@ export class UserRoleRawDbService {
 
       chunk.forEach((user) => {
         const username = String(user.userName || user.username || user.id || '').trim();
-        if (!username) return;
+        if (!username || isAppIdAccount(username, user.userCategory)) return;
 
         const normalizedUser = (!Array.isArray(user.assignedRoles) && Array.isArray(user.roles))
           ? {
@@ -502,7 +507,11 @@ export class UserRoleRawDbService {
     offset?: number;
   } = {}): Promise<{ users: any[]; totalCount: number }> {
     const host = this.getHost();
-    const conditions: string[] = ['(environment_host = $1 OR environment_host = \'eiiv-dev14.fa.us6.oraclecloud.com\')'];
+    const conditions: string[] = [
+      '(environment_host = $1 OR environment_host = \'eiiv-dev14.fa.us6.oraclecloud.com\')',
+      'UPPER(username) NOT LIKE \'%APPID\'',
+      'UPPER(COALESCE(user_category, \'\')) <> \'APPID\''
+    ];
     const params: any[] = [host];
 
     if (options.filterText) {
