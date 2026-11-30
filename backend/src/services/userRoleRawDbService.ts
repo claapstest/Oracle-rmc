@@ -397,7 +397,7 @@ export class UserRoleRawDbService {
     if (!Array.isArray(users) || users.length === 0) return 0;
     await this.ensureMetadataColumns();
     const host = this.getHost();
-    const chunkSize = 100;
+    const chunkSize = 50;
     let savedCount = 0;
 
     for (let i = 0; i < users.length; i += chunkSize) {
