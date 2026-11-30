@@ -398,7 +398,7 @@ export default function PiiDataProtection({ isActive = true }: PiiDataProtection
   // ═══════════════════════════════════════════════════════════════════════════════
 
   return (
-    <div style={{ padding: '0 1.5rem 2rem', maxWidth: '100%', overflowX: 'hidden' }}>
+    <div style={{ padding: '1.5rem 1.5rem 2rem', maxWidth: '100%', overflowX: 'hidden' }}>
       {/* ─── Header ──────────────────────────────────────────────────────────── */}
       <div className="page-header-banner animate-fade-in">
         <div style={{ position: 'relative', zIndex: 2 }}>
