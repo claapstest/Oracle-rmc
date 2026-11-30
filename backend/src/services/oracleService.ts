@@ -528,6 +528,7 @@ class OracleService {
       const { roles } = await userRoleRawDbService.getRawRoles({ limit: 10000, offset: 0 });
       if (!Array.isArray(roles) || roles.length === 0) return false;
 
+      const validCats = new Set(['Job', 'Duty', 'Data', 'Abstract', 'GRC']);
       const filtered = roles
         .filter((r: any) => !r.id?.startsWith('DUTY_') && !(r.description && r.description.includes('through role hierarchy')))
         .map((r: any) => ({
@@ -540,7 +541,8 @@ class OracleService {
           parentRoles: r.parentRoles || [],
           childRoles: r.childRoles || [],
           privileges: r.privileges || []
-        }));
+        }))
+        .filter((r: any) => validCats.has(r.category));
 
       if (filtered.length === 0) return false;
 
@@ -553,6 +555,10 @@ class OracleService {
       this.cachedOtherRoles = filtered.filter((r: any) => r.category === 'Other').length;
       this.cachedTotalRoles = filtered.length;
       this.queryCache.clear();
+      try {
+        const { auditDashboardService } = await import('./auditDashboardService.js');
+        auditDashboardService.clearCache();
+      } catch (_) {}
 
       console.log(`[Oracle Service] Authoritative Role Dataset refreshed from PostgreSQL: ${this.cachedTotalRoles} records (Duty: ${this.cachedDutyRoles}, Job: ${this.cachedJobRoles}, Abstract: ${this.cachedAbstractRoles}, Data: ${this.cachedDataRoles}).`);
       return true;

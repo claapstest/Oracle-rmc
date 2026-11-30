@@ -219,11 +219,7 @@ export class UserRoleRawDbService {
   } = {}): Promise<{ roles: any[]; totalCount: number }> {
     await this.ensureMetadataColumns();
     const host = this.getHost();
-    const conditions: string[] = [
-      '(environment_host = $1 OR environment_host = \'eiiv-dev14.fa.us6.oraclecloud.com\')',
-      'UPPER(username) NOT LIKE \'%APPID\'',
-      'UPPER(COALESCE(user_category, \'\')) <> \'APPID\''
-    ];
+    const conditions: string[] = ['(environment_host = $1 OR environment_host = \'eiiv-dev14.fa.us6.oraclecloud.com\')'];
     const params: any[] = [host];
 
     if (options.category && options.category.toUpperCase() !== 'ALL') {
