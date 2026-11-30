@@ -64,6 +64,17 @@ import {
 } from '../security/secretsManager.js';
 import { validateStartupConfig } from '../security/configValidator.js';
 import { kmsProvider } from '../security/kmsProvider.js';
+import {
+  piiEnforcementMiddleware,
+  handlePiiPreview,
+  handleGetPolicy,
+  handleGetFields,
+  handleCreateField,
+  handleUpdateRule,
+  handleGetAudit,
+  handleGetHealth,
+  maskDownloadContent,
+} from '../pii/index.js';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -83,6 +94,9 @@ apiRouter.use(enforceContentType);
 
 // VYR-052: Reject cross-tenant parameter substitution on all API routes
 apiRouter.use(enforceTenantIsolation);
+
+// PII-004: Global PII masking on all business API responses
+apiRouter.use(piiEnforcementMiddleware);
 
 // Write Audit Logs securely without exposing secrets
 function logAudit(username: string, action: string, details: string) {
@@ -1859,10 +1873,12 @@ apiRouter.get('/reports/:id/download', requireReportsDashboard, async (req: Requ
       });
     }
 
+    const maskedContent = maskDownloadContent(download.content, download.format);
+    const maskedSize = typeof maskedContent === 'string' ? Buffer.byteLength(maskedContent, 'utf-8') : maskedContent.length;
     res.setHeader('Content-Type', download.contentType);
     res.setHeader('Content-Disposition', `attachment; filename="${download.filename}"`);
-    res.setHeader('Content-Length', download.sizeBytes);
-    return res.status(200).send(download.content);
+    res.setHeader('Content-Length', maskedSize);
+    return res.status(200).send(maskedContent);
   } catch (err: any) {
     console.error('[Report Download Error]:', err);
     const statusCode = err.code === 'NOT_FOUND' ? 404 : err.code === 'FORBIDDEN' ? 403 : 500;
@@ -3515,6 +3531,31 @@ apiRouter.get('/command-center/catalog', requirePrivilege('ORACLE_API_CONSOLE'),
     res.status(500).json({ success: false, error: err.message });
   }
 });
+
+// =============================================================================
+// PII Data Protection — Admin Configuration APIs (BE-PII-005, BE-PII-006)
+// =============================================================================
+
+// GET  /api/admin/pii/policy — Global policy status
+apiRouter.get('/admin/pii/policy', requireAdmin, handleGetPolicy);
+
+// GET  /api/admin/pii/fields — Paginated field registry with rules
+apiRouter.get('/admin/pii/fields', requireAdmin, handleGetFields);
+
+// POST /api/admin/pii/fields — Register a new PII field + rule
+apiRouter.post('/admin/pii/fields', requireAdmin, handleCreateField);
+
+// PUT  /api/admin/pii/fields/:fieldKey/rule — Update a masking rule
+apiRouter.put('/admin/pii/fields/:fieldKey/rule', requireAdmin, handleUpdateRule);
+
+// POST /api/admin/pii/preview — Preview a proposed masking rule with synthetic data
+apiRouter.post('/admin/pii/preview', requireAdmin, handlePiiPreview);
+
+// GET  /api/admin/pii/audit — Configuration change history
+apiRouter.get('/admin/pii/audit', requireAdmin, handleGetAudit);
+
+// GET  /api/admin/pii/health — Enforcement health status
+apiRouter.get('/admin/pii/health', requireAdmin, handleGetHealth);
 
 // GET /command-center/history - Execution history
 apiRouter.get('/command-center/history', requirePrivilege('ORACLE_API_CONSOLE'), (_req: Request, res: Response) => {
