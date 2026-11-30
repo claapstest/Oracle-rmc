@@ -400,21 +400,13 @@ export default function PiiDataProtection({ isActive = true }: PiiDataProtection
   return (
     <div style={{ padding: '0 1.5rem 2rem', maxWidth: '100%', overflowX: 'hidden' }}>
       {/* ─── Header ──────────────────────────────────────────────────────────── */}
-      <div style={{
-        background: 'linear-gradient(135deg, #1E40AF 0%, #2563EB 60%, #3B82F6 100%)',
-        borderRadius: '12px',
-        padding: '1.75rem 2rem',
-        marginBottom: '1.5rem',
-        position: 'relative',
-        overflow: 'hidden'
-      }}>
-        <div style={{ position: 'absolute', inset: 0, background: 'radial-gradient(circle at 20% 50%, rgba(99,102,241,0.15) 0%, transparent 60%)', pointerEvents: 'none' }} />
+      <div className="page-header-banner animate-fade-in">
         <div style={{ position: 'relative', zIndex: 2 }}>
-          <h1 style={{ fontSize: '1.85rem', fontWeight: 800, fontFamily: 'var(--font-header)', marginBottom: '0.35rem', letterSpacing: '-0.02em', color: '#ffffff', display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+          <h1 style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
             <Shield size={26} />
             PII Data Protection
           </h1>
-          <p style={{ color: '#E0E7FF', fontSize: '0.92rem', margin: 0 }}>
+          <p>
             Global PII masking policy configuration, field registry and audit history.
           </p>
         </div>
