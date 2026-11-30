@@ -16,6 +16,8 @@ import { userAccessReportService } from './services/userAccessReportService.js';
 import { apiRouter } from './routes/api.js';
 import { initializeAuthProvider, keyManager } from './auth/index.js';
 import { corsMiddleware, securityHeadersMiddleware } from './security/securityHeadersService.js';
+import { maskSensitive } from './security/cryptoFailure.js';
+import { piiPolicyService, piiClassificationService } from './pii/index.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -181,6 +183,18 @@ app.listen(config.port, '0.0.0.0', () => {
   console.log(`  Environment Mode: ${config.environmentMode}`);
   console.log(`  Auth Provider:    ${authProvider.getMetadata().name} (${authProvider.getMetadata().type})`);
   console.log(`===========================================================`);
+  // PII Policy: load masking policy from DB before business traffic
+  piiPolicyService.initialize().then(() => {
+    if (piiPolicyService.isReady()) {
+      piiClassificationService.buildLookup();
+      console.log(`  PII Masking:      ACTIVE (v${piiPolicyService.getPolicyVersion()})`);
+    } else {
+      console.error(`  PII Masking:      FAILED — ${piiPolicyService.getError()}`);
+    }
+  }).catch((err) => {
+    console.error(`  PII Masking:      FAILED — ${maskSensitive(err, 200)}`);
+  });
+
   // Scheduled Off-Peak Sync: Syncs full Oracle baseline data daily at 11:00 PM during non-working hours.
   // Sync is NEVER triggered on user login or by multiple concurrent users.
   scheduledSyncService.initialize(oracleService, 23);
