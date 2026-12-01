@@ -3757,7 +3757,7 @@ export const AdvancedControlsModule: React.FC<AdvancedControlsModuleProps> = ({
           <div 
             style={{ 
               display: 'grid', 
-              gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 460px), 1fr))', 
+              gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 400px), 1fr))', 
               gap: '1.25rem', 
               marginBottom: '1.75rem' 
             }}
@@ -3919,7 +3919,7 @@ export const AdvancedControlsModule: React.FC<AdvancedControlsModuleProps> = ({
                   const activeHovered = hoveredControlStatusKey ? controlStatusStats.items.find(i => i.key === hoveredControlStatusKey) : null;
 
                   return (
-                    <div style={{ position: 'relative', width: '135px', height: '135px', flexShrink: 0, margin: '0 auto' }}>
+                    <div style={{ position: 'relative', width: '90px', height: '90px', flexShrink: 0, margin: '0 auto' }}>
                       <svg viewBox="0 0 120 120" style={{ transform: 'rotate(-90deg)', width: '100%', height: '100%', overflow: 'visible' }}>
                         <circle cx="60" cy="60" r={radius} fill="none" stroke="var(--border-color)" strokeWidth={13} opacity={0.5} />
                         {controlStatusStats.items.map(seg => {
@@ -4096,13 +4096,15 @@ export const AdvancedControlsModule: React.FC<AdvancedControlsModuleProps> = ({
             <div 
               className="glass-panel" 
               style={{ 
-                padding: '1.25rem 1.4rem', 
-                border: '1px solid var(--border-color)', 
-                backgroundColor: 'var(--bg-secondary)', 
+                padding: '1rem 1rem',
+                border: '1px solid var(--border-color)',
+                backgroundColor: 'var(--bg-secondary)',
                 borderRadius: '10px',
                 display: 'flex',
                 flexDirection: 'column',
-                justifyContent: 'space-between'
+                justifyContent: 'space-between',
+                minWidth: 0,
+                boxSizing: 'border-box',
               }}
             >
               {/* Top Header Row with Chart Title, Subtitle and Clear Filter action */}
@@ -4150,7 +4152,7 @@ export const AdvancedControlsModule: React.FC<AdvancedControlsModuleProps> = ({
                   const activeHoveredItem = hoveredDomainLifecycleKey ? domainIncidentStatusStats.items.find(i => i.key === hoveredDomainLifecycleKey) : null;
 
                   return (
-                    <div style={{ position: 'relative', width: '135px', height: '135px', flexShrink: 0, margin: '0 auto' }}>
+                    <div style={{ position: 'relative', width: '90px', height: '90px', flexShrink: 0, margin: '0 auto' }}>
                       <svg viewBox="0 0 120 120" style={{ transform: 'rotate(-90deg)', width: '100%', height: '100%', overflow: 'visible' }}>
                         <circle cx="60" cy="60" r={radius} fill="none" stroke="var(--border-color)" strokeWidth={13} opacity={0.5} />
                         
@@ -4204,10 +4206,10 @@ export const AdvancedControlsModule: React.FC<AdvancedControlsModuleProps> = ({
                           textAlign: 'center'
                         }}
                       >
-                        <span style={{ fontSize: '1.25rem', fontWeight: 800, color: activeHoveredItem ? activeHoveredItem.color : 'var(--text-primary)', lineHeight: 1.1, transition: 'color 0.2s ease' }}>
+                        <span style={{ fontSize: '0.9rem', fontWeight: 800, color: activeHoveredItem ? activeHoveredItem.color : 'var(--text-primary)', lineHeight: 1.1, transition: 'color 0.2s ease' }}>
                           {activeHoveredItem ? activeHoveredItem.count.toLocaleString() : domainIncidentStatusStats.total.toLocaleString()}
                         </span>
-                        <span style={{ fontSize: '0.66rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em', marginTop: '0.15rem', transition: 'color 0.2s ease' }}>
+                        <span style={{ fontSize: '0.52rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em', marginTop: '0.1rem', transition: 'color 0.2s ease' }}>
                           {activeHoveredItem ? activeHoveredItem.label : 'Incidents'}
                         </span>
                       </div>
@@ -4216,7 +4218,7 @@ export const AdvancedControlsModule: React.FC<AdvancedControlsModuleProps> = ({
                 })()}
 
                 {/* 4 Lifecycle Status Cards in 2x2 Grid */}
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '0.65rem', flex: 1, minWidth: '240px' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '0.5rem', flex: '1 1 0', minWidth: 0, boxSizing: 'border-box' }}>
                   {domainIncidentStatusStats.items.map(st => {
                     const isSelected = domainIncidentLifecycleFilter === st.key;
                     const isHovered = hoveredDomainLifecycleKey === st.key;
@@ -4229,7 +4231,9 @@ export const AdvancedControlsModule: React.FC<AdvancedControlsModuleProps> = ({
                         onMouseEnter={() => setHoveredDomainLifecycleKey(st.key)}
                         onMouseLeave={() => setHoveredDomainLifecycleKey(null)}
                         style={{
-                          padding: '0.65rem 0.8rem',
+                          padding: '0.5rem 0.6rem',
+                          minWidth: 0,
+                          boxSizing: 'border-box',
                           backgroundColor: isSelected ? st.bg : (isHovered ? st.bg : 'var(--bg-primary)'),
                           border: isSelected ? `2px solid ${st.color}` : (isHovered ? `1px solid ${st.color}` : '1px solid var(--border-color)'),
                           borderRadius: '8px',
@@ -4261,7 +4265,7 @@ export const AdvancedControlsModule: React.FC<AdvancedControlsModuleProps> = ({
                         </div>
 
                         <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between' }}>
-                          <span style={{ fontSize: '1.15rem', fontWeight: 800, color: 'var(--text-primary)', fontFamily: 'var(--font-header)' }}>
+                          <span style={{ fontSize: '1rem', fontWeight: 800, color: 'var(--text-primary)', fontFamily: 'var(--font-header)' }}>
                             {st.count.toLocaleString()}
                           </span>
                           {isSelected && (
