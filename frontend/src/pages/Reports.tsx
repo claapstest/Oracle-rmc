@@ -364,6 +364,8 @@ export default function Reports({
   const [urmSearch, setUrmSearch] = useState<string>('');
   const [urmStatusFilter, setUrmStatusFilter] = useState<string>('ALL');
   const [urmCategoryFilter, setUrmCategoryFilter] = useState<string>('ALL');
+  const [urmServerMatchedKeys, setUrmServerMatchedKeys] = useState<Set<string> | null>(null);
+  const [urmServerSearching, setUrmServerSearching] = useState<boolean>(false);
 
   // -------------------------------------------------------------
   // 4. ROLE HIERARCHY REPORT STATE
@@ -757,6 +759,7 @@ export default function Reports({
         if (roles.length === 0) {
           expandedRows.push({
             id: `${u.id || username}_none`,
+            userId: u.id ? String(u.id) : '',
             username,
             displayName,
             email,
@@ -783,6 +786,7 @@ export default function Reports({
 
             expandedRows.push({
               id: `${u.id || username}_${roleCode}_${idx}`,
+              userId: u.id ? String(u.id) : '',
               username,
               displayName,
               email,
@@ -1512,20 +1516,60 @@ export default function Reports({
     });
   }, [incidentsData, incidentsSearch, incidentsStatusFilter]);
 
+  // Server-side directory lookup for User Role Mapping search so original (unmasked)
+  // emails/names match even though API responses return PII-masked values.
+  useEffect(() => {
+    if (activeReportId !== 'USER_ROLE_MAPPING') return;
+    const term = urmSearch.trim();
+    if (!term) {
+      setUrmServerMatchedKeys(null);
+      setUrmServerSearching(false);
+      return;
+    }
+
+    let cancelled = false;
+    setUrmServerSearching(true);
+    setUrmServerMatchedKeys(null);
+
+    const timer = setTimeout(async () => {
+      try {
+        const res = await api.getUsers(term, 1, 10000, undefined, undefined, 'database');
+        if (cancelled) return;
+        const keys = new Set<string>();
+        for (const u of (res?.users || [])) {
+          if (u.id) keys.add(String(u.id));
+          if (u.userName) keys.add(String(u.userName).toLowerCase());
+        }
+        setUrmServerMatchedKeys(keys);
+      } catch {
+        if (!cancelled) setUrmServerMatchedKeys(null);
+      } finally {
+        if (!cancelled) setUrmServerSearching(false);
+      }
+    }, 300);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [activeReportId, urmSearch]);
+
   // 3. User Role Mappings Filtered
   const filteredUserRoleData = useMemo(() => {
     return userRoleData.filter(item => {
       const q = urmSearch.toLowerCase().trim();
+      const matchesServerUser = Boolean(
+        urmServerMatchedKeys &&
+        ((item.userId && urmServerMatchedKeys.has(item.userId)) ||
+         (item.username && item.username !== '—' && urmServerMatchedKeys.has(item.username.toLowerCase())))
+      );
       const matchesSearch = !q ||
+        matchesServerUser ||
         item.username.toLowerCase().includes(q) ||
         item.displayName.toLowerCase().includes(q) ||
         item.email.toLowerCase().includes(q) ||
         item.roleName.toLowerCase().includes(q) ||
-        item.roleCode.toLowerCase().includes(q) ||
-        (Array.isArray(item.privileges) && item.privileges.some((p: any) =>
-          (p.code && p.code.toLowerCase().includes(q)) ||
-          (p.name && p.name.toLowerCase().includes(q))
-        ));
+        item.roleCode.toLowerCase().includes(q);
 
       const matchesStatus = urmStatusFilter === 'ALL' || 
         item.status.toUpperCase() === urmStatusFilter.toUpperCase();
@@ -1535,7 +1579,7 @@ export default function Reports({
 
       return matchesSearch && matchesStatus && matchesCat;
     });
-  }, [userRoleData, urmSearch, urmStatusFilter, urmCategoryFilter]);
+  }, [userRoleData, urmSearch, urmStatusFilter, urmCategoryFilter, urmServerMatchedKeys]);
 
   // 4. Role Hierarchy Summary Filtered
   const filteredRhSummaryData = useMemo(() => {
@@ -3248,7 +3292,7 @@ export default function Reports({
                   ) : paginatedSlice.length === 0 ? (
                     <tr>
                       <td colSpan={8} style={{ textAlign: 'center', padding: '3rem 1rem', color: 'var(--text-secondary)' }}>
-                        No user role assignments match the selected filters.
+                        {urmServerSearching ? 'Searching directory...' : 'No user role assignments match the selected filters.'}
                       </td>
                     </tr>
                   ) : (

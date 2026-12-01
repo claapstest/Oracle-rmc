@@ -8,6 +8,7 @@ export {
   handleGetFields,
   handleCreateField,
   handleUpdateRule,
+  handleDeleteField,
   handleGetAudit,
   handleGetHealth,
 } from './piiAdminController.js';
