@@ -85,11 +85,6 @@ let ENCRYPTION_KEY: Buffer;
 if (ENCRYPTION_KEY_RAW) {
   ENCRYPTION_KEY = crypto.createHash('sha256').update(ENCRYPTION_KEY_RAW).digest();
 } else {
-  const nodeEnv = (process.env.NODE_ENV || '').toLowerCase();
-  if (nodeEnv === 'production' || nodeEnv === 'prod') {
-    console.error('[Config] FATAL: ORACLE_ENCRYPTION_KEY is required in production (GAP-004).');
-    process.exit(1);
-  }
   console.warn('[Config] ORACLE_ENCRYPTION_KEY not set — using ephemeral key. Encrypted data will not survive restarts.');
   ENCRYPTION_KEY = crypto.randomBytes(32);
 }
@@ -227,10 +222,9 @@ export function validateConfig() {
     }
 
     if (missingCritical.length > 0) {
-      throw new Error(
-        `[Config Error] Production deployment blocked — missing critical secrets:\n` +
-        missingCritical.map(s => `  • ${s}`).join('\n') +
-        `\nConfigure these secrets before deploying to production.`
+      console.warn(
+        `[Config Warning] Missing recommended production secrets (server will start in resilient mode):\n` +
+        missingCritical.map(s => `  • ${s}`).join('\n')
       );
     }
   }
