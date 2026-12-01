@@ -29,7 +29,7 @@ import * as incidentAnalyticsService from '../services/incidentAnalyticsService.
 import { roleHierarchyService } from '../services/roleHierarchyService.js';
 import { auditRawDbService } from '../services/auditRawDbService.js';
 import { oracleSyncService } from '../services/oracleSyncService.js';
-import { ingestionPipeline } from '../services/ingestionPipelineService.js';
+import { ingestionPipeline, type SyncDomain } from '../services/ingestionPipelineService.js';
 import { syncMonitorService } from '../services/syncMonitorService.js';
 import { serviceIdentityRegistry } from '../oracle/serviceIdentity.js';
 import { bipClient } from '../oracle/bipClient.js';
@@ -3633,15 +3633,61 @@ apiRouter.get('/admin/sync/status', requireAuth, (_req: Request, res: Response) 
   });
 });
 
-// POST /api/admin/sync/full - Run full baseline data sync via shared pipeline (Admin Only, VYR-040, VYR-048 Rate Limited)
-apiRouter.post('/admin/sync/full', requireAdmin, sensitiveAdminRateLimiter, async (_req: Request, res: Response) => {
-  const adminUser = res.locals.email || 'SITE_ADMIN';
-  logAudit(adminUser, 'ADMIN_MANUAL_SYNC', 'Initiated manual full Oracle baseline synchronization');
-  const result = await ingestionPipeline.run({ triggeredBy: adminUser, oracleService });
-  if (!result.success && (result.message.includes('already in progress') || result.code === 'SYNC_IN_PROGRESS')) {
-    return res.status(409).json(result);
+function startBackgroundOracleSync(
+  res: Response,
+  adminUser: string,
+  auditAction: string,
+  auditDetail: string,
+  startedMessage: string,
+  domains?: SyncDomain[]
+) {
+  if (oracleSyncService.getStatus().isSyncing || ingestionPipeline.isRunning()) {
+    return res.status(409).json({
+      success: false,
+      code: 'SYNC_IN_PROGRESS',
+      message: 'A synchronization operation is already in progress. Please wait for it to complete.',
+    });
   }
-  res.json(result);
+
+  logAudit(adminUser, auditAction, auditDetail);
+
+  // Run asynchronously so the HTTP request returns 202 immediately without hitting proxy timeouts
+  void ingestionPipeline
+    .run({ triggeredBy: adminUser, oracleService, ...(domains ? { domains } : {}) })
+    .catch((err: any) => {
+      console.error(`[Admin Sync] Background sync (${auditAction}) failed:`, err?.message || err);
+    });
+
+  return res.status(202).json({
+    success: true,
+    started: true,
+    message: startedMessage,
+  });
+}
+
+// POST /api/admin/sync/full - Run full baseline data sync asynchronously (Admin Only, VYR-040, VYR-048 Rate Limited)
+apiRouter.post('/admin/sync/full', requireAdmin, sensitiveAdminRateLimiter, (_req: Request, res: Response) => {
+  const adminUser = res.locals.email || 'SITE_ADMIN';
+  return startBackgroundOracleSync(
+    res,
+    adminUser,
+    'ADMIN_MANUAL_SYNC',
+    'Initiated manual full Oracle baseline synchronization',
+    'Full Oracle baseline synchronization started in the background.'
+  );
+});
+
+// POST /api/admin/sync/roles - Run roles-only Oracle sync asynchronously (Admin Only, VYR-048 Rate Limited)
+apiRouter.post('/admin/sync/roles', requireAdmin, sensitiveAdminRateLimiter, (_req: Request, res: Response) => {
+  const adminUser = res.locals.email || 'SITE_ADMIN';
+  return startBackgroundOracleSync(
+    res,
+    adminUser,
+    'ADMIN_ROLES_SYNC',
+    'Initiated manual roles-only Oracle synchronization',
+    'Roles-only Oracle synchronization started in the background.',
+    ['roleHierarchy', 'usersRoles']
+  );
 });
 
 // =========================================================
