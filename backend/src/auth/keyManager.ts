@@ -4,6 +4,7 @@ import * as jose from 'jose';
 import {
   VEYRA_JWT_ALGORITHM
 } from './jwtContract.js';
+import { query } from '../db.js';
 
 export interface JwkPublicKey extends jose.JWK {
   kid: string;
@@ -142,6 +143,12 @@ class KeyManager {
       }
     }
 
+    // Try loading or persisting a shared RSA keypair in PostgreSQL so tokens survive restarts and replicas
+    const dbBundle = await this.loadOrPersistDbKeyBundle(kid);
+    if (dbBundle) {
+      return dbBundle;
+    }
+
     // Ephemeral RSA 2048-bit keypair generation for development & testing
     const { publicKey, privateKey } = await jose.generateKeyPair(VEYRA_JWT_ALGORITHM, {
       modulusLength: 2048,
@@ -159,6 +166,67 @@ class KeyManager {
     };
 
     return { privateKey, publicKey, jwk, kid };
+  }
+
+  private async loadOrPersistDbKeyBundle(kid: string): Promise<SigningKeyBundle | null> {
+    try {
+      await query(`
+        CREATE TABLE IF NOT EXISTS veyra_signing_keys (
+          kid VARCHAR(128) PRIMARY KEY,
+          private_pem TEXT NOT NULL,
+          public_pem TEXT NOT NULL,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+      `);
+
+      let res = await query(
+        'SELECT private_pem, public_pem FROM veyra_signing_keys WHERE kid = $1 LIMIT 1',
+        [kid]
+      );
+
+      if (!res || res.rows.length === 0) {
+        const { publicKey: generatedPub, privateKey: generatedPriv } = crypto.generateKeyPairSync('rsa', {
+          modulusLength: 2048,
+          publicKeyEncoding: { type: 'spki', format: 'pem' },
+          privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+        });
+
+        await query(
+          `INSERT INTO veyra_signing_keys (kid, private_pem, public_pem)
+           VALUES ($1, $2, $3)
+           ON CONFLICT (kid) DO NOTHING`,
+          [kid, generatedPriv, generatedPub]
+        );
+
+        res = await query(
+          'SELECT private_pem, public_pem FROM veyra_signing_keys WHERE kid = $1 LIMIT 1',
+          [kid]
+        );
+      }
+
+      const row = res?.rows?.[0];
+      if (!row?.private_pem || !row?.public_pem) {
+        return null;
+      }
+
+      const privateKey = await jose.importPKCS8(row.private_pem, VEYRA_JWT_ALGORITHM);
+      const publicKey = await jose.importSPKI(row.public_pem, VEYRA_JWT_ALGORITHM);
+      const rawJwk = await jose.exportJWK(publicKey);
+      const jwk: JwkPublicKey = {
+        kty: rawJwk.kty || 'RSA',
+        n: rawJwk.n || '',
+        e: rawJwk.e || 'AQAB',
+        kid,
+        alg: VEYRA_JWT_ALGORITHM,
+        use: 'sig',
+      };
+
+      console.log(`[KeyManager] Loaded persistent RSA signing keypair from PostgreSQL (kid: ${kid}).`);
+      return { privateKey, publicKey, jwk, kid };
+    } catch (err: any) {
+      console.warn('[KeyManager] PostgreSQL signing key persistence unavailable:', err?.message || err);
+      return null;
+    }
   }
 
   /**
