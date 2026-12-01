@@ -99,12 +99,11 @@ export const DomainIncidentStatusCard: React.FC<DomainIncidentStatusCardProps> =
       className="glass-panel"
       onClick={onSelectDomain}
       style={{
-        padding: '1.25rem 1.4rem',
+        padding: '1rem 1rem',
         width: '100%',
         maxWidth: '100%',
         minWidth: 0,
         boxSizing: 'border-box',
-        overflow: 'hidden',
         border: isActiveDomain
           ? `1px solid ${accentBorder}`
           : '1px solid var(--border-color)',
@@ -153,9 +152,9 @@ export const DomainIncidentStatusCard: React.FC<DomainIncidentStatusCardProps> =
       </div>
 
       {/* Donut Pie Chart + 4 Responsive Lifecycle Status Cards */}
-      <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '1.25rem', width: '100%', minWidth: 0 }}>
+      <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '0.6rem', width: '100%', minWidth: 0, boxSizing: 'border-box' }}>
         {/* SVG Donut Chart */}
-        <div style={{ position: 'relative', width: '128px', height: '128px', flexShrink: 0, margin: '0 auto' }}>
+        <div style={{ position: 'relative', width: '80px', height: '80px', flexShrink: 0, margin: '0 auto' }}>
           <svg viewBox="0 0 120 120" style={{ transform: 'rotate(-90deg)', width: '100%', height: '100%', overflow: 'visible' }}>
             <circle cx="60" cy="60" r={radius} fill="none" stroke="var(--border-color)" strokeWidth={13} opacity={0.5} />
 
@@ -211,10 +210,10 @@ export const DomainIncidentStatusCard: React.FC<DomainIncidentStatusCardProps> =
               textAlign: 'center',
             }}
           >
-            <span style={{ fontSize: '1.25rem', fontWeight: 800, color: activeHoveredItem ? activeHoveredItem.color : 'var(--text-primary)', lineHeight: 1.1, transition: 'color 0.2s ease' }}>
+            <span style={{ fontSize: '0.85rem', fontWeight: 800, color: activeHoveredItem ? activeHoveredItem.color : 'var(--text-primary)', lineHeight: 1.1, transition: 'color 0.2s ease' }}>
               {activeHoveredItem ? activeHoveredItem.count.toLocaleString() : total.toLocaleString()}
             </span>
-            <span style={{ fontSize: '0.66rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em', marginTop: '0.15rem', transition: 'color 0.2s ease' }}>
+            <span style={{ fontSize: '0.52rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em', marginTop: '0.1rem', transition: 'color 0.2s ease' }}>
               {activeHoveredItem ? activeHoveredItem.label : 'Incidents'}
             </span>
           </div>
@@ -224,11 +223,10 @@ export const DomainIncidentStatusCard: React.FC<DomainIncidentStatusCardProps> =
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 165px), 1fr))',
-            gap: '0.75rem',
-            flex: '1 1 320px',
+            gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+            gap: '0.5rem',
+            flex: '1 1 0',
             minWidth: 0,
-            width: '100%',
             boxSizing: 'border-box',
           }}
         >
@@ -247,10 +245,9 @@ export const DomainIncidentStatusCard: React.FC<DomainIncidentStatusCardProps> =
                 onMouseEnter={() => setHoveredKey(st.key)}
                 onMouseLeave={() => setHoveredKey(null)}
                 style={{
-                  padding: '0.7rem 0.85rem',
+                  padding: '0.5rem 0.6rem',
                   minWidth: 0,
                   boxSizing: 'border-box',
-                  overflow: 'hidden',
                   backgroundColor: isSelected ? st.bg : (isHovered ? st.bg : 'var(--bg-primary)'),
                   border: isSelected ? `2px solid ${st.color}` : (isHovered ? `1px solid ${st.color}` : '1px solid var(--border-color)'),
                   borderRadius: '8px',
@@ -261,27 +258,28 @@ export const DomainIncidentStatusCard: React.FC<DomainIncidentStatusCardProps> =
                   gap: '0.35rem',
                 }}
               >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.3rem', minWidth: 0 }}>
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.76rem', fontWeight: 600, color: 'var(--text-secondary)', minWidth: 0 }}>
-                    <IconComponent size={13} style={{ color: st.color, flexShrink: 0 }} />
-                    <span>{st.label}</span>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.2rem', minWidth: 0 }}>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem', fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-secondary)', minWidth: 0 }}>
+                    <IconComponent size={12} style={{ color: st.color, flexShrink: 0 }} />
+                    <span style={{ whiteSpace: 'nowrap' }}>{st.label}</span>
                   </span>
                   <span
                     className="badge"
                     style={{
-                      fontSize: '0.68rem',
+                      fontSize: '0.62rem',
                       fontWeight: 700,
                       backgroundColor: st.bg,
                       color: st.color,
                       border: `1px solid ${st.color}40`,
-                      padding: '0.1rem 0.45rem',
+                      padding: '0.05rem 0.3rem',
                       flexShrink: 0,
+                      whiteSpace: 'nowrap',
                     }}
                   >
                     {st.pct.toFixed(1)}%
                   </span>
                 </div>
-                <div style={{ fontSize: '1.2rem', fontWeight: 800, color: 'var(--text-primary)', lineHeight: 1.1, overflowWrap: 'anywhere' }}>
+                <div style={{ fontSize: '1.05rem', fontWeight: 800, color: 'var(--text-primary)', lineHeight: 1.1 }}>
                   {st.count.toLocaleString()}
                 </div>
                 <div style={{ width: '100%', height: '3px', backgroundColor: 'var(--border-color)', borderRadius: '2px', overflow: 'hidden', marginTop: '0.1rem' }}>
