@@ -706,6 +706,12 @@ export const api = {
     });
   },
 
+  async startAdminRolesSync() {
+    return apiRequest('/admin/sync/roles', {
+      method: 'POST'
+    });
+  },
+
   // Authentication APIs
   async getAuthConfig() {
     return apiRequest('/auth/config');

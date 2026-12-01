@@ -162,20 +162,25 @@ export default function Settings({ environmentMode, setEnvironmentMode }: Settin
     };
   }, [syncingGlobal]);
 
-  const handleStartGlobalSync = async () => {
+  const handleStartSync = async (mode: 'full' | 'roles') => {
     setSyncingGlobal(true);
-    setGlobalSyncMessage('Global synchronization started in background. Controls, incidents, role hierarchy, audit, and users are synchronizing...');
+    setGlobalSyncMessage(
+      mode === 'roles'
+        ? 'Roles synchronization started in background. Role hierarchy and users/roles directory are synchronizing...'
+        : 'Global synchronization started in background. Controls, incidents, role hierarchy, audit, and users are synchronizing...'
+    );
     try {
-      const res = await api.startAdminFullSync();
+      const res = mode === 'roles'
+        ? await api.startAdminRolesSync()
+        : await api.startAdminFullSync();
       if (res?.success) {
-        setGlobalSyncMessage('Full synchronization completed successfully.');
+        await fetchGlobalSyncStatus();
       } else {
         setGlobalSyncMessage(res?.message || 'Sync failed.');
+        setSyncingGlobal(false);
       }
-      await fetchGlobalSyncStatus();
     } catch (err: any) {
-      setGlobalSyncMessage(err?.message || 'Error initiating full sync.');
-    } finally {
+      setGlobalSyncMessage(err?.message || `Error initiating ${mode === 'roles' ? 'roles' : 'full'} sync.`);
       setSyncingGlobal(false);
     }
   };
@@ -809,8 +814,28 @@ export default function Settings({ environmentMode, setEnvironmentMode }: Settin
 
                 <button
                   type="button"
+                  className="btn btn-secondary"
+                  onClick={() => handleStartSync('roles')}
+                  disabled={syncingGlobal}
+                  style={{
+                    padding: '0.45rem 1rem',
+                    fontSize: '0.82rem',
+                    fontWeight: 600,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.45rem',
+                    borderRadius: 'var(--radius-sm)'
+                  }}
+                  title="Synchronize only Oracle role hierarchy and users/roles directory"
+                >
+                  <RefreshCw size={13} className={syncingGlobal ? 'animate-spin' : ''} />
+                  <span>{syncingGlobal ? 'Syncing...' : 'Sync Roles Only'}</span>
+                </button>
+
+                <button
+                  type="button"
                   className="btn btn-primary"
-                  onClick={handleStartGlobalSync}
+                  onClick={() => handleStartSync('full')}
                   disabled={syncingGlobal}
                   style={{
                     padding: '0.45rem 1.1rem',
