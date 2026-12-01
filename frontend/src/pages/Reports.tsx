@@ -4583,12 +4583,9 @@ export default function Reports({
               borderTop: '1px solid var(--border-color)',
               display: 'flex',
               alignItems: 'center',
-              justifyContent: 'space-between',
+              justifyContent: 'flex-end',
               backgroundColor: 'var(--bg-secondary)'
             }}>
-              <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-                Role privilege mappings sourced from Oracle Fusion BIP Security Catalog
-              </span>
               <button
                 type="button"
                 className="btn btn-secondary"
