@@ -22,7 +22,7 @@ export interface UseSessionTimeoutReturn {
 
 const DEFAULT_TIMEOUT_SECONDS = 15 * 60; // 15 minutes inactivity
 const DEFAULT_WARNING_SECONDS = 60;      // 60 seconds warning
-const BACKEND_SYNC_INTERVAL_MS = 30 * 1000; // Synchronize with backend at most once every 30 seconds of activity
+const BACKEND_SYNC_INTERVAL_MS = 120 * 1000; // Synchronize with backend at most once every 2 minutes of activity
 
 export function useSessionTimeout({
   timeoutSeconds = DEFAULT_TIMEOUT_SECONDS,
@@ -133,11 +133,13 @@ export function useSessionTimeout({
     activityEvents.forEach(evt => {
       window.addEventListener(evt, handleUserActivity, { passive: true, capture: true });
     });
+    window.addEventListener('app:api-activity', handleUserActivity);
 
     return () => {
       activityEvents.forEach(evt => {
         window.removeEventListener(evt, handleUserActivity, true);
       });
+      window.removeEventListener('app:api-activity', handleUserActivity);
     };
   }, [isLoggedIn, warningSeconds, syncBackendActivity]);
 
