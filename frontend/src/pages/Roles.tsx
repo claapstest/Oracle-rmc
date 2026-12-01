@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useMemo } from 'react';
-import { Search, Award, X, Users, ArrowRight, RefreshCw } from 'lucide-react';
+import { Search, Award, X, Users, ArrowRight, RefreshCw, AlignLeft } from 'lucide-react';
 import { api } from '../services/api.js';
 import { EnterpriseExportControl } from '../components/EnterpriseExportControl';
 import { TableLoadingState } from '../components/TableLoadingState';
@@ -53,6 +53,7 @@ export default function Roles({
   const [availableModules, setAvailableModules] = useState<string[]>([]);
   const [syncing, setSyncing] = useState(false);
   const [syncMessage, setSyncMessage] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
+  const [wrapText, setWrapText] = useState<boolean>(false);
 
   useEffect(() => {
     return () => {
@@ -526,21 +527,37 @@ export default function Roles({
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              onClick={() => setWrapText(prev => !prev)}
+              className={`btn ${wrapText ? 'btn-primary' : 'btn-secondary'}`}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.4rem',
+                fontSize: '0.8rem',
+                padding: '0.4rem 0.85rem'
+              }}
+              title={wrapText ? 'Switch to compact single-line view' : 'Wrap cells to show full text without truncation'}
+            >
+              <AlignLeft size={14} />
+              <span>{wrapText ? 'Wrap: Full Text' : 'Wrap: Compact'}</span>
+            </button>
             {renderRowsPerPageSelect()}
             {totalPages > 1 && renderPaginationButtons()}
           </div>
         </div>
 
         {/* List Table */}
-        <div className="table-container" style={{ margin: 0, position: 'relative' }}>
+        <div className="table-container" style={{ margin: 0, position: 'relative', overflowX: 'auto' }}>
           <table className="enterprise-table" style={{ opacity: loading ? 0.65 : 1, transition: 'opacity 0.2s ease' }}>
             <thead>
               <tr>
-                <th>Role Name</th>
-                <th>Role Code</th>
-                <th>Module</th>
-                <th>Category</th>
-                <th>Action</th>
+                <th style={{ whiteSpace: wrapText ? 'normal' : 'nowrap' }}>Role Name</th>
+                <th style={{ whiteSpace: wrapText ? 'normal' : 'nowrap' }}>Role Code</th>
+                <th style={{ whiteSpace: wrapText ? 'normal' : 'nowrap' }}>Module</th>
+                <th style={{ whiteSpace: 'nowrap' }}>Category</th>
+                <th style={{ whiteSpace: 'nowrap' }}>Action</th>
               </tr>
             </thead>
             <tbody>
@@ -579,17 +596,21 @@ export default function Roles({
                   </td>
                 </tr>
               ) : (
-                roles.map(role => (
+                roles.map(role => {
+                  const cellWrapStyle: React.CSSProperties = wrapText
+                    ? { whiteSpace: 'normal', wordBreak: 'break-word', overflowWrap: 'anywhere' }
+                    : { whiteSpace: 'nowrap', wordBreak: 'normal', overflowWrap: 'normal' };
+                  return (
                   <tr key={role.id || role.roleCode}>
-                    <td style={{ fontWeight: 600 }}>{highlightMatch(role.displayName, searchTerm)}</td>
-                    <td><code>{highlightMatch(role.roleCode, searchTerm)}</code></td>
-                    <td>
+                    <td style={{ fontWeight: 600, ...cellWrapStyle }}>{highlightMatch(role.displayName, searchTerm)}</td>
+                    <td style={cellWrapStyle}><code>{highlightMatch(role.roleCode, searchTerm)}</code></td>
+                    <td style={cellWrapStyle}>
                       <span className="badge" style={{ backgroundColor: 'rgba(59, 130, 246, 0.1)', color: '#3B82F6', fontWeight: 600, border: '1px solid rgba(59, 130, 246, 0.25)', fontSize: '0.72rem' }}>
                         {role.module || 'Common'}
                       </span>
                     </td>
-                    <td><span className="badge badge-blue">{role.category}</span></td>
-                    <td>
+                    <td style={{ whiteSpace: 'nowrap' }}><span className="badge badge-blue">{role.category}</span></td>
+                    <td style={{ whiteSpace: 'nowrap' }}>
                       <button 
                         onClick={() => onInvestigateRole?.(role.roleCode, role.displayName)}
                         className="btn btn-secondary" 
@@ -608,7 +629,8 @@ export default function Roles({
                       </button>
                     </td>
                   </tr>
-                ))
+                  );
+                })
               )}
             </tbody>
           </table>
