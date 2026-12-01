@@ -232,6 +232,10 @@ export async function apiRequest(endpoint: string, options: ApiRequestOptions = 
 
       const data = await res.json();
 
+      if (token && !endpoint.startsWith('/auth/logout') && !endpoint.startsWith('/auth/refresh')) {
+        window.dispatchEvent(new CustomEvent('app:api-activity'));
+      }
+
       // Store successful GET responses in fast client memory cache
       if (method === 'GET') {
         if (clientCache.size > 200) {
