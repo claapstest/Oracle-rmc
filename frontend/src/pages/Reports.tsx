@@ -364,6 +364,7 @@ export default function Reports({
   const [urmSearch, setUrmSearch] = useState<string>('');
   const [urmStatusFilter, setUrmStatusFilter] = useState<string>('ALL');
   const [urmCategoryFilter, setUrmCategoryFilter] = useState<string>('ALL');
+  const [urmWrapText, setUrmWrapText] = useState<boolean>(false);
   const [urmServerMatchedKeys, setUrmServerMatchedKeys] = useState<Set<string> | null>(null);
   const [urmServerSearching, setUrmServerSearching] = useState<boolean>(false);
 
@@ -2752,6 +2753,23 @@ export default function Reports({
 
             <button
               type="button"
+              onClick={() => setUrmWrapText(prev => !prev)}
+              className={`btn ${urmWrapText ? 'btn-primary' : 'btn-secondary'}`}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.4rem',
+                fontSize: '0.8rem',
+                padding: '0.42rem 0.85rem'
+              }}
+              title={urmWrapText ? 'Switch to compact single-line view' : 'Wrap cells to show full text without truncation'}
+            >
+              <AlignLeft size={14} />
+              <span>{urmWrapText ? 'Wrap: Full Text' : 'Wrap: Compact'}</span>
+            </button>
+
+            <button
+              type="button"
               className="btn btn-secondary"
               onClick={loadUserRoleMappings}
               disabled={userRoleLoading}
@@ -3265,14 +3283,14 @@ export default function Reports({
               <table className="enterprise-table">
                 <thead>
                   <tr>
-                    <th>Username</th>
-                    <th>Display Name</th>
-                    <th>Email</th>
-                    <th>Status</th>
-                    <th>Role Name</th>
-                    <th>Role Code</th>
-                    <th>Role Category</th>
-                    <th>Functional Privileges</th>
+                    <th style={{ minWidth: urmWrapText ? '150px' : undefined, whiteSpace: urmWrapText ? 'normal' : 'nowrap' }}>Username</th>
+                    <th style={{ minWidth: urmWrapText ? '140px' : undefined, whiteSpace: urmWrapText ? 'normal' : 'nowrap' }}>Display Name</th>
+                    <th style={{ minWidth: urmWrapText ? '190px' : undefined, whiteSpace: urmWrapText ? 'normal' : 'nowrap' }}>Email</th>
+                    <th style={{ whiteSpace: 'nowrap' }}>Status</th>
+                    <th style={{ minWidth: urmWrapText ? '190px' : undefined, whiteSpace: urmWrapText ? 'normal' : 'nowrap' }}>Role Name</th>
+                    <th style={{ minWidth: urmWrapText ? '200px' : undefined, whiteSpace: urmWrapText ? 'normal' : 'nowrap' }}>Role Code</th>
+                    <th style={{ whiteSpace: 'nowrap' }}>Role Category</th>
+                    <th style={{ whiteSpace: 'nowrap' }}>Functional Privileges</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -3296,17 +3314,21 @@ export default function Reports({
                       </td>
                     </tr>
                   ) : (
-                    paginatedSlice.map((row: any) => (
+                    paginatedSlice.map((row: any) => {
+                      const cellWrapStyle: React.CSSProperties = urmWrapText
+                        ? { whiteSpace: 'normal', wordBreak: 'break-word', overflowWrap: 'anywhere' }
+                        : { whiteSpace: 'nowrap', wordBreak: 'normal', overflowWrap: 'normal' };
+                      return (
                       <tr key={row.id}>
-                        <td style={{ fontWeight: 600, color: 'var(--accent-blue)' }}>{row.username}</td>
-                        <td>{row.displayName}</td>
-                        <td style={{ color: 'var(--text-secondary)', fontSize: '0.8rem' }}>{row.email}</td>
-                        <td>
+                        <td style={{ fontWeight: 600, color: 'var(--accent-blue)', ...cellWrapStyle }}>{row.username}</td>
+                        <td style={cellWrapStyle}>{row.displayName}</td>
+                        <td style={{ color: 'var(--text-secondary)', fontSize: '0.8rem', ...cellWrapStyle }}>{row.email}</td>
+                        <td style={{ whiteSpace: 'nowrap' }}>
                           <span className={`badge ${row.status === 'Active' ? 'badge-active' : 'badge-inactive'}`} style={{ fontSize: '0.68rem' }}>
                             {row.status}
                           </span>
                         </td>
-                        <td style={{ fontWeight: 500 }}>
+                        <td style={{ fontWeight: 500, ...cellWrapStyle }}>
                           {row.roleCode && row.roleCode !== '—' ? (
                             <span
                               style={{ color: 'var(--accent-blue)', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}
@@ -3314,19 +3336,19 @@ export default function Reports({
                               title="Click to view role hierarchy tree"
                             >
                               <Shield size={13} style={{ flexShrink: 0 }} />
-                              {row.roleName}
+                              <span>{row.roleName}</span>
                             </span>
                           ) : (
                             row.roleName
                           )}
                         </td>
-                        <td><code style={{ fontSize: '0.78rem' }}>{row.roleCode}</code></td>
-                        <td>
+                        <td style={cellWrapStyle}><code style={{ fontSize: '0.78rem' }}>{row.roleCode}</code></td>
+                        <td style={{ whiteSpace: 'nowrap' }}>
                           <span className="badge badge-gold" style={{ fontSize: '0.68rem' }}>
                             {row.category}
                           </span>
                         </td>
-                        <td>
+                        <td style={{ whiteSpace: 'nowrap' }}>
                           {row.privileges && row.privileges.length > 0 ? (
                             <button
                               type="button"
@@ -3365,7 +3387,8 @@ export default function Reports({
                           )}
                         </td>
                       </tr>
-                    ))
+                      );
+                    })
                   )}
                 </tbody>
               </table>
