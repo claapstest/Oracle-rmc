@@ -152,67 +152,24 @@ export class DistributedLockService {
       : 600;
     const ttlSeconds = options?.ttlSeconds || defaultTtl;
 
-    // Check PostgreSQL connection
-    let client: pg.PoolClient | null = null;
-    let advisoryKey = advisoryKeyFromLockKey(lockKey);
-
     try {
       await this.ensureTable();
-      client = await pool.connect();
 
-      // Step 1: Attempt PostgreSQL advisory lock
-      const advRes = await client.query('SELECT pg_try_advisory_lock($1) AS ok', [advisoryKey]);
-      const advOk = Boolean(advRes.rows[0]?.ok);
+      const existingBefore = await this.getLockInfoFromDb(lockKey);
+      const isStaleRecovered = Boolean(
+        existingBefore && Date.now() > new Date(existingBefore.expiresAt).getTime()
+      );
 
-      if (!advOk) {
-        // Another connection holds the advisory lock
-        client.release();
-        client = null;
-
-        const existing = await this.getLockInfoFromDb(lockKey);
-        console.warn(`[DistributedLock] Advisory lock contention for "${lockKey}". Held by: ${existing?.holderId || 'unknown'}`);
-        return {
-          acquired: false,
-          lockKey,
-          holderId,
-          errorReason: 'ADVISORY_LOCK_HELD',
-          existingHolder: existing,
-        };
+      if (isStaleRecovered && existingBefore) {
+        console.warn(
+          `[DistributedLock] Stale lock detected for "${lockKey}" previously held by "${existingBefore.holderId}" ` +
+          `(expired at ${existingBefore.expiresAt}). Performing automatic stale lock recovery.`
+        );
       }
 
-      // Step 2: Check persistent lock table for existing unexpired lock
-      const existing = await this.getLockInfoFromDb(lockKey);
-      let isStaleRecovered = false;
-
-      if (existing) {
-        const expiresTime = new Date(existing.expiresAt).getTime();
-        const isExpired = Date.now() > expiresTime;
-
-        if (!isExpired && existing.holderId !== holderId) {
-          // Valid active lock held by another worker record
-          await client.query('SELECT pg_advisory_unlock($1)', [advisoryKey]);
-          client.release();
-          return {
-            acquired: false,
-            lockKey,
-            holderId,
-            errorReason: 'TABLE_LOCK_ACTIVE',
-            existingHolder: existing,
-          };
-        }
-
-        if (isExpired) {
-          isStaleRecovered = true;
-          console.warn(
-            `[DistributedLock] Stale lock detected for "${lockKey}" previously held by "${existing.holderId}" ` +
-            `(expired at ${existing.expiresAt}). Performing automatic stale lock recovery.`
-          );
-        }
-      }
-
-      // Step 3: Record lock in persistent table
+      // Atomic row-level lock acquisition (PgBouncer / Neon pooler safe; avoids session-level pg_try_advisory_lock leaks)
       const meta = options?.metadata ? JSON.stringify(options.metadata) : null;
-      await client.query(`
+      const upsertRes = await query(`
         INSERT INTO veyra_distributed_locks (
           lock_key, tenant_id, domain, holder_id, task_name, acquired_at, expires_at, heartbeat_at, metadata
         ) VALUES (
@@ -227,16 +184,26 @@ export class DistributedLockService {
           expires_at = NOW() + ($6 || ' seconds')::interval,
           heartbeat_at = NOW(),
           metadata = EXCLUDED.metadata
+        WHERE veyra_distributed_locks.expires_at <= NOW()
+           OR veyra_distributed_locks.holder_id = $4
+        RETURNING expires_at
       `, [lockKey, tenantId, domain, holderId, taskName, ttlSeconds, meta]);
 
-      const expiresAt = new Date(Date.now() + ttlSeconds * 1000).toISOString();
+      if ((upsertRes.rowCount || 0) === 0) {
+        const existing = await this.getLockInfoFromDb(lockKey);
+        console.warn(`[DistributedLock] Active lock contention for "${lockKey}". Held by: ${existing?.holderId || 'unknown'}`);
+        return {
+          acquired: false,
+          lockKey,
+          holderId,
+          errorReason: 'TABLE_LOCK_ACTIVE',
+          existingHolder: existing,
+        };
+      }
 
-      // Track active client for clean release
-      this.activeHeldLocks.set(lockKey, {
-        client,
-        advisoryKey,
-        lockKey,
-      });
+      const expiresAt = upsertRes.rows[0]?.expires_at
+        ? new Date(upsertRes.rows[0].expires_at).toISOString()
+        : new Date(Date.now() + ttlSeconds * 1000).toISOString();
 
       console.log(
         `[DistributedLock] Acquired distributed lock for "${lockKey}" ` +
@@ -249,17 +216,8 @@ export class DistributedLockService {
         holderId,
         expiresAt,
         isStaleRecovered,
-        client,
-        advisoryKey,
       };
     } catch (dbErr: any) {
-      if (client) {
-        try {
-          await client.query('SELECT pg_advisory_unlock($1)', [advisoryKey]);
-        } catch { /* ignore */ }
-        client.release();
-      }
-
       console.warn(`[DistributedLock] Database locking unavailable (${dbErr.message}). Engaging in-memory safeguard.`);
       return this.acquireInMemoryFallback(lockKey, taskName, holderId, ttlSeconds, options?.metadata);
     }
