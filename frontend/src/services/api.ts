@@ -725,6 +725,12 @@ export const api = {
     });
   },
 
+  async startAdminDomainSync(domain: string) {
+    return apiRequest(`/admin/sync/domain/${encodeURIComponent(domain)}`, {
+      method: 'POST'
+    });
+  },
+
   // Authentication APIs
   async getAuthConfig() {
     return apiRequest('/auth/config');

@@ -48,6 +48,8 @@ export type SyncDomain =
   | 'roleHierarchy'
   | 'audit'
   | 'usersRoles'
+  | 'roles'
+  | 'users'
   | 'userAccess';
 
 export const ALL_SYNC_DOMAINS: readonly SyncDomain[] = [
@@ -62,6 +64,8 @@ const DOMAIN_LABELS: Record<SyncDomain, string> = {
   roleHierarchy: 'Role Hierarchy & Functional Privileges',
   audit: 'Audit Trail Records',
   usersRoles: 'Users & Roles Directory',
+  roles: 'Roles Directory',
+  users: 'Users Directory',
   userAccess: 'User Access Report',
 };
 
@@ -183,21 +187,18 @@ async function syncAudit(
   };
 }
 
-async function syncUsersRoles(oracleService: any): Promise<Omit<DomainResult, 'durationMs'>> {
+async function syncRolesOnly(oracleService: any): Promise<Omit<DomainResult, 'durationMs'>> {
   const client = oracleService?.client ?? oracleService;
   let syncedRolesCount = 0;
-  let syncedUsersCount = 0;
   let duplicatesFiltered = 0;
   let totalRetries = 0;
 
-  // Refresh authoritative BIP Roles catalog & Dashboard Role Distribution counts first
-  // (avoids redundant SCIM getRoles() crawl & duplicate oracle_raw_roles writes)
   let authoritativeRolesCount: number | null = null;
   if (typeof oracleService?.syncAuthoritativeRoles === 'function') {
     const { result: authRolesRes, attempts } = await executeWithRetry<any>(
       () => oracleService.syncAuthoritativeRoles(),
       {},
-      'UsersRoles (syncAuthoritativeRoles)'
+      'Roles (syncAuthoritativeRoles)'
     );
     totalRetries += Math.max(0, attempts - 1);
     if (typeof authRolesRes?.totalRoles === 'number' && authRolesRes.totalRoles > 0) {
@@ -206,43 +207,59 @@ async function syncUsersRoles(oracleService: any): Promise<Omit<DomainResult, 'd
     }
   }
 
-  if (client) {
+  if (client && authoritativeRolesCount === null) {
     let roleBatchNum = 0;
-    if (authoritativeRolesCount === null) {
-      let roleStart = 1;
-      let roleTotal: number | null = null;
+    let roleStart = 1;
+    let roleTotal: number | null = null;
 
-      while (roleTotal === null || roleStart <= roleTotal) {
-        roleBatchNum++;
-        const { result: rolesRes, attempts } = await executeWithRetry<any>(
-          () => client.getRoles({ count: 500, startIndex: roleStart }),
-          {},
-          'UsersRoles (getRoles)'
-        );
-        totalRetries += Math.max(0, attempts - 1);
-        const rawBatch = rolesRes?.Resources || rolesRes?.items || [];
-        if (!Array.isArray(rawBatch) || rawBatch.length === 0) break;
-        if (typeof rolesRes?.totalResults === 'number') roleTotal = rolesRes.totalResults;
+    while (roleTotal === null || roleStart <= roleTotal) {
+      roleBatchNum++;
+      const { result: rolesRes, attempts } = await executeWithRetry<any>(
+        () => client.getRoles({ count: 500, startIndex: roleStart }),
+        {},
+        'Roles (getRoles)'
+      );
+      totalRetries += Math.max(0, attempts - 1);
+      const rawBatch = rolesRes?.Resources || rolesRes?.items || [];
+      if (!Array.isArray(rawBatch) || rawBatch.length === 0) break;
+      if (typeof rolesRes?.totalResults === 'number') roleTotal = rolesRes.totalResults;
 
-        const { uniqueRecords: batch, duplicatesCount } = deduplicateBatch('roles', rawBatch);
-        duplicatesFiltered += duplicatesCount;
+      const { uniqueRecords: batch, duplicatesCount } = deduplicateBatch('roles', rawBatch);
+      duplicatesFiltered += duplicatesCount;
 
-        const persisted = await userRoleRawDbService.saveRawRolesBatch(batch);
-        syncedRolesCount += persisted;
+      const persisted = await userRoleRawDbService.saveRawRolesBatch(batch);
+      syncedRolesCount += persisted;
 
-        await syncCheckpointService.commitCheckpoint({
-          domain: 'usersRoles',
-          batchNumber: roleBatchNum,
-          cursor: `roles:${roleStart}`,
-          persistedInBatch: persisted,
-        });
+      await syncCheckpointService.commitCheckpoint({
+        domain: 'roles',
+        batchNumber: roleBatchNum,
+        cursor: `roles:${roleStart}`,
+        persistedInBatch: persisted,
+      });
 
-        roleStart += rawBatch.length;
-        if (rawBatch.length < 500) break;
-        await throttleBetweenPages(50);
-      }
+      roleStart += rawBatch.length;
+      if (rawBatch.length < 500) break;
+      await throttleBetweenPages(50);
     }
+  }
 
+  return {
+    success: true,
+    domain: 'roles',
+    label: DOMAIN_LABELS.roles,
+    detail: { roles: syncedRolesCount, authoritativeRoles: authoritativeRolesCount },
+    duplicatesFiltered,
+    retriesAttempted: totalRetries,
+  };
+}
+
+async function syncUsersOnly(oracleService: any): Promise<Omit<DomainResult, 'durationMs'>> {
+  const client = oracleService?.client ?? oracleService;
+  let syncedUsersCount = 0;
+  let duplicatesFiltered = 0;
+  let totalRetries = 0;
+
+  if (client) {
     let userStart = 1;
     let userTotal: number | null = null;
     let userBatchNum = 0;
@@ -252,7 +269,7 @@ async function syncUsersRoles(oracleService: any): Promise<Omit<DomainResult, 'd
       const { result: usersRes, attempts } = await executeWithRetry<any>(
         () => client.getUsers({ count: 500, startIndex: userStart }),
         {},
-        'UsersRoles (getUsers)'
+        'Users (getUsers)'
       );
       totalRetries += Math.max(0, attempts - 1);
       const rawBatch = usersRes?.Resources || usersRes?.items || [];
@@ -266,8 +283,8 @@ async function syncUsersRoles(oracleService: any): Promise<Omit<DomainResult, 'd
       syncedUsersCount += persisted;
 
       await syncCheckpointService.commitCheckpoint({
-        domain: 'usersRoles',
-        batchNumber: roleBatchNum + userBatchNum,
+        domain: 'users',
+        batchNumber: userBatchNum,
         cursor: `users:${userStart}`,
         persistedInBatch: persisted,
       });
@@ -280,11 +297,27 @@ async function syncUsersRoles(oracleService: any): Promise<Omit<DomainResult, 'd
 
   return {
     success: true,
-    domain: 'usersRoles',
-    label: DOMAIN_LABELS.usersRoles,
-    detail: { roles: syncedRolesCount, users: syncedUsersCount, authoritativeRoles: authoritativeRolesCount },
+    domain: 'users',
+    label: DOMAIN_LABELS.users,
+    detail: { users: syncedUsersCount },
     duplicatesFiltered,
     retriesAttempted: totalRetries,
+  };
+}
+
+async function syncUsersRoles(oracleService: any): Promise<Omit<DomainResult, 'durationMs'>> {
+  const rolesRes = await syncRolesOnly(oracleService);
+  const usersRes = await syncUsersOnly(oracleService);
+  return {
+    success: rolesRes.success && usersRes.success,
+    domain: 'usersRoles',
+    label: DOMAIN_LABELS.usersRoles,
+    detail: {
+      ...(rolesRes.detail || {}),
+      ...(usersRes.detail || {}),
+    },
+    duplicatesFiltered: (rolesRes.duplicatesFiltered || 0) + (usersRes.duplicatesFiltered || 0),
+    retriesAttempted: (rolesRes.retriesAttempted || 0) + (usersRes.retriesAttempted || 0),
   };
 }
 
@@ -311,6 +344,8 @@ const DOMAIN_RUNNERS: Record<
   roleHierarchy: () => syncRoleHierarchy(),
   audit: (os, f) => syncAudit(os, f),
   usersRoles: (os) => syncUsersRoles(os),
+  roles: (os) => syncRolesOnly(os),
+  users: (os) => syncUsersOnly(os),
   userAccess: () => syncUserAccess(),
 };
 
