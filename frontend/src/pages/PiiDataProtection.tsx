@@ -17,7 +17,8 @@ import {
   FileText,
   Activity,
   Database,
-  Lock
+  Lock,
+  Trash2
 } from 'lucide-react';
 import { apiRequest } from '../services/api.js';
 
@@ -159,6 +160,11 @@ export default function PiiDataProtection({ isActive = true }: PiiDataProtection
   const [registerSaving, setRegisterSaving] = useState(false);
   const [registerError, setRegisterError] = useState('');
 
+  // Delete field state
+  const [deletingField, setDeletingField] = useState<PiiField | null>(null);
+  const [deleteLoading, setDeleteLoading] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
+
   // ─── API calls ──────────────────────────────────────────────────────────────
 
   const loadPolicy = useCallback(async () => {
@@ -240,6 +246,9 @@ export default function PiiDataProtection({ isActive = true }: PiiDataProtection
   // ─── FE-PII-003: Rule editor handlers ───────────────────────────────────────
 
   const openRuleEditor = (field: PiiField) => {
+    setShowRegisterForm(false);
+    setDeletingField(null);
+    setDeleteError('');
     setEditingField(field);
     setRuleForm({
       maskingType: field.rule?.maskingType || 'FULL',
@@ -356,6 +365,41 @@ export default function PiiDataProtection({ isActive = true }: PiiDataProtection
       setRegisterError(err?.data?.message || err?.message || 'Failed to register field.');
     } finally {
       setRegisterSaving(false);
+    }
+  };
+
+  // ─── Delete field handlers ──────────────────────────────────────────────────
+
+  const openDeleteConfirm = (field: PiiField) => {
+    setEditingField(null);
+    setShowRegisterForm(false);
+    setDeletingField(field);
+    setDeleteError('');
+  };
+
+  const closeDeleteConfirm = () => {
+    setDeletingField(null);
+    setDeleteError('');
+  };
+
+  const confirmDeleteField = async () => {
+    if (!deletingField) return;
+    setDeleteLoading(true);
+    setDeleteError('');
+    try {
+      await apiRequest(`/admin/pii/fields/${encodeURIComponent(deletingField.fieldKey)}`, {
+        method: 'DELETE',
+      });
+      const nextPage = fields.length === 1 && fieldsPagination.page > 1
+        ? fieldsPagination.page - 1
+        : fieldsPagination.page;
+      setDeletingField(null);
+      loadFields(nextPage, fieldsSearch, fieldsCategory);
+      loadPolicy();
+    } catch (err: any) {
+      setDeleteError(err?.data?.message || err?.message || 'Failed to delete field.');
+    } finally {
+      setDeleteLoading(false);
     }
   };
 
@@ -668,6 +712,44 @@ export default function PiiDataProtection({ isActive = true }: PiiDataProtection
             </div>
           )}
 
+          {/* Delete Confirmation Overlay */}
+          {deletingField && (
+            <div className="glass-panel" style={{ padding: '1.25rem 1.5rem', marginBottom: '1.5rem', borderLeft: '4px solid var(--accent-red)' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '0.75rem' }}>
+                <div>
+                  <h3 style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--accent-red)', marginBottom: '0.25rem' }}>
+                    Delete PII Field
+                  </h3>
+                  <div style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
+                    Are you sure you want to delete <strong>{deletingField.displayName}</strong> (<code>{deletingField.fieldKey}</code>)? This will permanently remove the field and its masking rule from the registry.
+                  </div>
+                </div>
+                <button onClick={closeDeleteConfirm} disabled={deleteLoading} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-secondary)' }}>
+                  <X size={18} />
+                </button>
+              </div>
+              {deleteError && <div style={{ fontSize: '0.8rem', color: 'var(--accent-red)', marginBottom: '0.75rem' }}>{deleteError}</div>}
+              <div style={{ display: 'flex', gap: '0.5rem' }}>
+                <button
+                  onClick={confirmDeleteField}
+                  disabled={deleteLoading}
+                  className="btn"
+                  style={{
+                    fontSize: '0.82rem', padding: '0.45rem 1rem',
+                    display: 'inline-flex', alignItems: 'center', gap: '0.3rem',
+                    backgroundColor: 'var(--accent-red)', color: '#fff', border: 'none',
+                  }}
+                >
+                  <Trash2 size={14} />
+                  {deleteLoading ? 'Deleting...' : 'Confirm Delete'}
+                </button>
+                <button onClick={closeDeleteConfirm} disabled={deleteLoading} className="btn btn-secondary" style={{ fontSize: '0.82rem', padding: '0.45rem 1rem' }}>
+                  Cancel
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* Register New Field Form */}
           {showRegisterForm && (
             <div className="glass-panel" style={{ padding: '1.5rem', marginBottom: '1.5rem', borderLeft: '4px solid var(--accent-green, #22c55e)' }}>
@@ -746,7 +828,7 @@ export default function PiiDataProtection({ isActive = true }: PiiDataProtection
             >
               {CATEGORIES.map(c => <option key={c} value={c}>{CATEGORY_LABELS[c]}</option>)}
             </select>
-            <button onClick={() => { setShowRegisterForm(true); setEditingField(null); }} className="btn btn-primary" style={{ fontSize: '0.82rem', padding: '0.5rem 1rem', whiteSpace: 'nowrap' }}>
+            <button onClick={() => { setShowRegisterForm(true); setEditingField(null); setDeletingField(null); setDeleteError(''); }} className="btn btn-primary" style={{ fontSize: '0.82rem', padding: '0.5rem 1rem', whiteSpace: 'nowrap' }}>
               + Register Field
             </button>
           </div>
@@ -801,14 +883,32 @@ export default function PiiDataProtection({ isActive = true }: PiiDataProtection
                             ) : '—'}
                           </td>
                           <td style={{ padding: '0.6rem 0.75rem', textAlign: 'center' }}>
-                            <button
-                              onClick={() => openRuleEditor(field)}
-                              className="btn btn-secondary"
-                              style={{ fontSize: '0.75rem', padding: '0.25rem 0.5rem', display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}
-                            >
-                              <Edit3 size={12} />
-                              Edit
-                            </button>
+                            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+                              <button
+                                onClick={() => openRuleEditor(field)}
+                                className="btn btn-secondary"
+                                style={{ fontSize: '0.75rem', padding: '0.25rem 0.5rem', display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}
+                              >
+                                <Edit3 size={12} />
+                                Edit
+                              </button>
+                              <button
+                                onClick={() => openDeleteConfirm(field)}
+                                disabled={field.mandatory}
+                                title={field.mandatory ? 'Mandatory PII fields cannot be deleted' : `Delete ${field.fieldKey}`}
+                                className="btn btn-secondary"
+                                style={{
+                                  fontSize: '0.75rem', padding: '0.25rem 0.5rem',
+                                  display: 'inline-flex', alignItems: 'center', gap: '0.25rem',
+                                  color: field.mandatory ? 'var(--text-muted)' : 'var(--accent-red)',
+                                  opacity: field.mandatory ? 0.45 : 1,
+                                  cursor: field.mandatory ? 'not-allowed' : 'pointer',
+                                }}
+                              >
+                                <Trash2 size={12} />
+                                Delete
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       ))}
@@ -910,8 +1010,16 @@ export default function PiiDataProtection({ isActive = true }: PiiDataProtection
                           <td style={{ padding: '0.6rem 0.75rem' }}>
                             <span style={{
                               fontSize: '0.7rem', fontWeight: 600, padding: '0.1rem 0.4rem', borderRadius: '4px',
-                              backgroundColor: entry.action === 'CREATE_FIELD' ? 'rgba(34,197,94,0.12)' : 'rgba(234,179,8,0.12)',
-                              color: entry.action === 'CREATE_FIELD' ? 'var(--accent-green, #22c55e)' : 'var(--accent-gold)',
+                              backgroundColor: entry.action === 'CREATE_FIELD'
+                                ? 'rgba(34,197,94,0.12)'
+                                : entry.action === 'DELETE_FIELD'
+                                  ? 'rgba(239,68,68,0.12)'
+                                  : 'rgba(234,179,8,0.12)',
+                              color: entry.action === 'CREATE_FIELD'
+                                ? 'var(--accent-green, #22c55e)'
+                                : entry.action === 'DELETE_FIELD'
+                                  ? 'var(--accent-red)'
+                                  : 'var(--accent-gold)',
                             }}>
                               {entry.action}
                             </span>

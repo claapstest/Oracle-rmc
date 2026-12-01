@@ -77,28 +77,19 @@ const cleanProductName = (name?: string): string => {
 };
 
 /**
- * Normalizes a manually entered date (YYYY-MM-DD or MM/DD/YYYY) to YYYY-MM-DD if valid,
+ * Normalizes a manually entered date (YYYY-MM-DD) to zero-padded YYYY-MM-DD if valid,
  * or returns null if the string is not a valid calendar date.
  */
 const normalizeManualDate = (raw: string): string | null => {
   const s = raw.trim();
-  let year: number;
-  let month: number;
-  let day: number;
-
   const isoMatch = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(s);
-  const slashMatch = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(s);
-  if (isoMatch) {
-    year = Number(isoMatch[1]);
-    month = Number(isoMatch[2]);
-    day = Number(isoMatch[3]);
-  } else if (slashMatch) {
-    month = Number(slashMatch[1]);
-    day = Number(slashMatch[2]);
-    year = Number(slashMatch[3]);
-  } else {
+  if (!isoMatch) {
     return null;
   }
+
+  const year = Number(isoMatch[1]);
+  const month = Number(isoMatch[2]);
+  const day = Number(isoMatch[3]);
 
   if (month < 1 || month > 12 || day < 1 || day > 31) return null;
   const d = new Date(Date.UTC(year, month - 1, day));
@@ -112,6 +103,37 @@ const normalizeManualDate = (raw: string): string | null => {
   const mm = String(month).padStart(2, '0');
   const dd = String(day).padStart(2, '0');
   return `${year}-${mm}-${dd}`;
+};
+
+/**
+ * Restricts manual typing/pasting in date inputs to YYYY-MM-DD (max 4-2-2 digits)
+ * so extra numbers cannot keep appending without dashes.
+ */
+const formatIsoDateInput = (raw: string): string => {
+  const cleaned = raw.replace(/[^0-9-]/g, '');
+  if (!cleaned) return '';
+
+  const rawParts = cleaned.split('-');
+  const year = (rawParts[0] || '').slice(0, 4);
+
+  if (rawParts.length === 1) {
+    const digits = rawParts[0].slice(0, 8);
+    if (digits.length <= 4) return digits;
+    if (digits.length <= 6) return `${digits.slice(0, 4)}-${digits.slice(4)}`;
+    return `${digits.slice(0, 4)}-${digits.slice(4, 6)}-${digits.slice(6, 8)}`;
+  }
+
+  const restDigits = rawParts.slice(1).join('');
+  if (rawParts.length === 2) {
+    if (restDigits.length === 0) return year ? `${year}-` : '';
+    if (restDigits.length <= 2) return `${year}-${restDigits}`;
+    return `${year}-${restDigits.slice(0, 2)}-${restDigits.slice(2, 4)}`;
+  }
+
+  const month = (rawParts[1] || '').slice(0, 2);
+  const day = rawParts.slice(2).join('').slice(0, 2);
+  if (!month && !day) return year ? `${year}-` : '';
+  return `${year}-${month}-${day}`;
 };
 
 interface HybridDateInputProps {
@@ -148,16 +170,24 @@ function HybridDateInput({ value, min, max, disabled, onChange, onCommit, onEnte
       <input
         type="text"
         inputMode="numeric"
+        maxLength={10}
         className="form-input"
         style={{ width: '100%', fontSize: '0.82rem', padding: '0.45rem 2.2rem 0.45rem 0.65rem' }}
         placeholder="YYYY-MM-DD"
         value={value}
-        onChange={(e) => onChange(e.target.value)}
+        onChange={(e) => onChange(formatIsoDateInput(e.target.value))}
         onBlur={(e) => onCommit(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === 'Enter') {
             onCommit(value);
             onEnter?.();
+            return;
+          }
+          if (e.ctrlKey || e.metaKey || e.altKey) return;
+          const allowedNavKeys = ['Backspace', 'Delete', 'Tab', 'Escape', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'];
+          if (allowedNavKeys.includes(e.key)) return;
+          if (!/^[0-9-]$/.test(e.key)) {
+            e.preventDefault();
           }
         }}
         disabled={disabled}
@@ -250,7 +280,7 @@ export default function Audit({
     if (!trimmed) return '';
     const normalized = normalizeManualDate(trimmed);
     if (!normalized) {
-      setDateWarning('Enter a valid date in YYYY-MM-DD (or MM/DD/YYYY) format.');
+      setDateWarning('Enter a valid date in YYYY-MM-DD format.');
       return null;
     }
     const maxDate = getTodayIsoDate();
@@ -804,9 +834,6 @@ export default function Audit({
               onCommit={handleFromDateCommit}
               onEnter={() => handleSearch(1)}
             />
-            <span style={{ display: 'block', fontSize: '0.7rem', color: 'var(--text-secondary)', marginTop: '0.2rem' }}>
-              Allowed: Jan 01, 2025 – Present
-            </span>
           </div>
 
           {/* D. Date To */}
@@ -823,9 +850,6 @@ export default function Audit({
               onCommit={handleToDateCommit}
               onEnter={() => handleSearch(1)}
             />
-            <span style={{ display: 'block', fontSize: '0.7rem', color: 'var(--text-secondary)', marginTop: '0.2rem' }}>
-              Allowed: Jan 01, 2025 – Present
-            </span>
           </div>
 
           {/* E. User */}

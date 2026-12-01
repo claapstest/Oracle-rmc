@@ -65,6 +65,7 @@ import {
   handleGetFields,
   handleCreateField,
   handleUpdateRule,
+  handleDeleteField,
   handleGetAudit,
   handleGetHealth,
   maskDownloadContent,
@@ -3363,6 +3364,9 @@ apiRouter.post('/admin/pii/fields', requireAdmin, handleCreateField);
 
 // PUT  /api/admin/pii/fields/:fieldKey/rule — Update a masking rule
 apiRouter.put('/admin/pii/fields/:fieldKey/rule', requireAdmin, handleUpdateRule);
+
+// DELETE /api/admin/pii/fields/:fieldKey — Delete a non-mandatory PII field + rule
+apiRouter.delete('/admin/pii/fields/:fieldKey', requireAdmin, handleDeleteField);
 
 // POST /api/admin/pii/preview — Preview a proposed masking rule with synthetic data
 apiRouter.post('/admin/pii/preview', requireAdmin, handlePiiPreview);
