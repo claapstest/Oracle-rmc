@@ -1939,7 +1939,7 @@ export default function Reports({
                   { key: 'acceptedCount', label: 'Accepted', defaultSelected: true, getValue: (c: any) => c.acceptedCount ?? 0 },
                   { key: 'closedOrResolvedCount', label: 'Closed / Resolved', defaultSelected: true, getValue: (c: any) => c.closedOrResolvedCount ?? 0 },
                   { key: 'lastRunDate', label: 'Last Run Date', defaultSelected: true, getValue: (c: any) => c.lastRunDate ? new Date(c.lastRunDate).toLocaleString() : '—' },
-                  { key: 'scheduledBy', label: 'Scheduled By', defaultSelected: true, getValue: (c: any) => c.scheduledBy || '—' },
+                  { key: 'scheduledBy', label: 'Last Run By', defaultSelected: true, getValue: (c: any) => c.scheduledBy || '—' },
                   { key: 'lastCalculatedAt', label: 'Last Synced At', defaultSelected: false, getValue: (c: any) => c.lastCalculatedAt ? new Date(c.lastCalculatedAt).toLocaleString() : '—' }
                 ]}
                 onFetchScopeData={async (scope) => {
@@ -2973,7 +2973,7 @@ export default function Reports({
                     <th style={{ width: '100px', textAlign: 'right' }}>Accepted</th>
                     <th style={{ width: '120px', textAlign: 'right' }}>Closed / Resolved</th>
                     <th style={{ width: '140px' }}>Last Run Date</th>
-                    <th style={{ width: '150px', whiteSpace: 'nowrap' }}>Scheduled By</th>
+                    <th style={{ width: '150px', whiteSpace: 'nowrap' }}>Last Run By</th>
                   </tr>
                 </thead>
                 <tbody>
