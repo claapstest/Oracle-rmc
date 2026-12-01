@@ -6,6 +6,7 @@
  * GET  /api/admin/pii/fields        — Paginated field registry with rules
  * POST /api/admin/pii/fields        — Register a new PII field + rule
  * PUT  /api/admin/pii/fields/:fieldKey/rule — Update a masking rule
+ * DELETE /api/admin/pii/fields/:fieldKey    — Delete a non-mandatory PII field + rule
  * GET  /api/admin/pii/audit         — Configuration change history
  * GET  /api/admin/pii/health        — Enforcement health status
  */
@@ -246,6 +247,97 @@ export async function handleUpdateRule(req: Request, res: Response): Promise<voi
     }
     console.error('[PII Admin] PUT rule error:', err.message);
     res.status(500).json({ success: false, code: 'INTERNAL_ERROR', message: 'Failed to update masking rule.' });
+  }
+}
+
+// ─── DELETE /api/admin/pii/fields/:fieldKey ──────────────────────────────────
+
+export async function handleDeleteField(req: Request, res: Response): Promise<void> {
+  try {
+    const fieldKey = String(req.params.fieldKey || '').trim().toUpperCase();
+    const changedBy = res.locals.email || 'admin';
+
+    if (!fieldKey) {
+      res.status(400).json({ success: false, code: 'INVALID_FIELD_KEY', message: 'fieldKey is required.' });
+      return;
+    }
+
+    const existing = await query(
+      `SELECT f.id, f.field_key, f.display_name, f.category, f.data_type, f.mandatory,
+              r.masking_type, r.mask_character, r.visible_prefix, r.visible_suffix
+       FROM pii_field_registry f
+       LEFT JOIN pii_field_rules r ON r.registry_id = f.id
+       WHERE f.field_key = $1`,
+      [fieldKey]
+    );
+
+    if (existing.rows.length === 0) {
+      res.status(404).json({ success: false, code: 'FIELD_NOT_FOUND', message: `Field '${fieldKey}' not found.` });
+      return;
+    }
+
+    const row = existing.rows[0];
+    if (row.mandatory) {
+      res.status(403).json({
+        success: false,
+        code: 'MANDATORY_FIELD_PROTECTED',
+        message: `Mandatory PII field '${fieldKey}' cannot be deleted.`,
+      });
+      return;
+    }
+
+    const oldConfig = {
+      displayName: row.display_name,
+      category: row.category,
+      dataType: row.data_type,
+      ...(row.masking_type ? {
+        maskingType: row.masking_type,
+        maskCharacter: row.mask_character,
+        visiblePrefix: row.visible_prefix,
+        visibleSuffix: row.visible_suffix,
+      } : {}),
+    };
+
+    const result = await query(
+      `WITH deleted_field AS (
+        DELETE FROM pii_field_registry
+        WHERE field_key = $1 AND mandatory = FALSE
+        RETURNING id, field_key
+      ),
+      bump AS (
+        UPDATE pii_global_policy
+        SET policy_version = policy_version + 1, updated_at = now()
+        FROM deleted_field df
+        WHERE policy_name = 'VEYRA_GLOBAL_PII_POLICY'
+        RETURNING policy_version
+      ),
+      audit AS (
+        INSERT INTO pii_configuration_audit (policy_version, field_key, action, old_configuration, new_configuration, changed_by)
+        SELECT b.policy_version, df.field_key, 'DELETE_FIELD', $2::jsonb, NULL, $3
+        FROM bump b
+        CROSS JOIN deleted_field df
+        RETURNING policy_version
+      )
+      SELECT a.policy_version FROM audit a`,
+      [fieldKey, JSON.stringify(oldConfig), changedBy]
+    );
+
+    if (result.rows.length === 0) {
+      res.status(404).json({ success: false, code: 'FIELD_NOT_FOUND', message: `Field '${fieldKey}' not found.` });
+      return;
+    }
+
+    const newVersion = result.rows[0].policy_version;
+    await piiPolicyService.reload();
+
+    res.json({
+      success: true,
+      fieldKey,
+      policyVersion: newVersion,
+    });
+  } catch (err: any) {
+    console.error('[PII Admin] DELETE field error:', err.message);
+    res.status(500).json({ success: false, code: 'INTERNAL_ERROR', message: 'Failed to delete PII field.' });
   }
 }
 
