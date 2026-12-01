@@ -176,6 +176,13 @@ export class ControlRawDbService {
   public async saveRawControl(controlId: string, rawControl: any): Promise<void> {
     if (!rawControl || typeof rawControl !== 'object') return;
 
+    // Unwrap nested .raw wrappers so oracle_raw_controls stores the clean Oracle payload
+    let payload = rawControl;
+    while (payload?.raw && typeof payload.raw === 'object' && !Array.isArray(payload.raw)) {
+      payload = payload.raw;
+    }
+    rawControl = payload;
+
     const host = this.getHost();
     const cleanId = String(controlId).trim();
     const name = rawControl.Name ?? rawControl.name ?? null;
