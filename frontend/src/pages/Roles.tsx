@@ -491,12 +491,24 @@ export default function Roles({
                 label: 'Assigned Members',
                 defaultSelected: true,
                 getValue: (r: any) => {
-                  if (typeof r.assignedMembers === 'number') return r.assignedMembers;
-                  if (typeof r.memberCount === 'number') return r.memberCount;
-                  if (typeof r.userCount === 'number') return r.userCount;
-                  if (Array.isArray(r.members)) return r.members.length;
-                  if (Array.isArray(r.assignedIdentities)) return r.assignedIdentities.length;
-                  return 0;
+                  const list = Array.isArray(r.members)
+                    ? r.members
+                    : Array.isArray(r.assignedIdentities)
+                      ? r.assignedIdentities
+                      : [];
+                  const names = list
+                    .map((m: any) => {
+                      if (typeof m === 'string') return m.trim();
+                      const display = m?.display ? String(m.display).trim() : '';
+                      const value = m?.value ? String(m.value).trim() : '';
+                      return display || value || (m?.email ? String(m.email).trim() : '');
+                    })
+                    .filter(Boolean);
+                  if (names.length > 0) {
+                    const joined = names.join(', ');
+                    return joined.length > 32000 ? `${joined.slice(0, 32000)}...` : joined;
+                  }
+                  return '—';
                 }
               },
             ]}
