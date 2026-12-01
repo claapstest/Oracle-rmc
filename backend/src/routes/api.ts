@@ -3539,6 +3539,16 @@ apiRouter.post('/admin/sync/full', requireAdmin, sensitiveAdminRateLimiter, (_re
   );
 });
 
+const ALLOWED_MANUAL_SYNC_DOMAINS: Readonly<Record<string, { label: string; auditAction: string }>> = {
+  roles: { label: 'Roles Directory', auditAction: 'ADMIN_ROLES_SYNC' },
+  users: { label: 'Users Directory', auditAction: 'ADMIN_USERS_SYNC' },
+  roleHierarchy: { label: 'Role Hierarchy & Functional Privileges', auditAction: 'ADMIN_ROLE_HIERARCHY_SYNC' },
+  controls: { label: 'Controls & Incidents', auditAction: 'ADMIN_CONTROLS_SYNC' },
+  userAccess: { label: 'User Access Report', auditAction: 'ADMIN_USER_ACCESS_SYNC' },
+  audit: { label: 'Audit Trail', auditAction: 'ADMIN_AUDIT_SYNC' },
+  usersRoles: { label: 'Users & Roles Directory', auditAction: 'ADMIN_USERS_ROLES_SYNC' },
+};
+
 // POST /api/admin/sync/roles - Run roles-only Oracle sync asynchronously (Admin Only, VYR-048 Rate Limited)
 apiRouter.post('/admin/sync/roles', requireAdmin, sensitiveAdminRateLimiter, (_req: Request, res: Response) => {
   const adminUser = res.locals.email || 'SITE_ADMIN';
@@ -3548,7 +3558,28 @@ apiRouter.post('/admin/sync/roles', requireAdmin, sensitiveAdminRateLimiter, (_r
     'ADMIN_ROLES_SYNC',
     'Initiated manual roles-only Oracle synchronization',
     'Roles-only Oracle synchronization started in the background.',
-    ['roleHierarchy', 'usersRoles']
+    ['roles']
+  );
+});
+
+// POST /api/admin/sync/domain/:domain - Run a single Oracle sync domain asynchronously (Admin Only, VYR-048 Rate Limited)
+apiRouter.post('/admin/sync/domain/:domain', requireAdmin, sensitiveAdminRateLimiter, (req: Request, res: Response) => {
+  const domain = String(req.params.domain || '').trim();
+  const meta = ALLOWED_MANUAL_SYNC_DOMAINS[domain];
+  if (!meta) {
+    return res.status(400).json({
+      success: false,
+      message: `Invalid sync domain "${domain}". Allowed: ${Object.keys(ALLOWED_MANUAL_SYNC_DOMAINS).join(', ')}`,
+    });
+  }
+  const adminUser = res.locals.email || 'SITE_ADMIN';
+  return startBackgroundOracleSync(
+    res,
+    adminUser,
+    meta.auditAction,
+    `Initiated manual ${meta.label} synchronization`,
+    `${meta.label} synchronization started in the background.`,
+    [domain as SyncDomain]
   );
 });
 
