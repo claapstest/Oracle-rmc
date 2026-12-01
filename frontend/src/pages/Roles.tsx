@@ -499,9 +499,9 @@ export default function Roles({
                   const names = list
                     .map((m: any) => {
                       if (typeof m === 'string') return m.trim();
-                      const display = m?.display ? String(m.display).trim() : '';
                       const value = m?.value ? String(m.value).trim() : '';
-                      return display || value || (m?.email ? String(m.email).trim() : '');
+                      const display = m?.display ? String(m.display).trim() : '';
+                      return value || display || (m?.email ? String(m.email).trim() : '');
                     })
                     .filter(Boolean);
                   if (names.length > 0) {
