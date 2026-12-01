@@ -827,14 +827,13 @@ export class ControlCatalogService {
 
     try {
       // 1. Resolve or fetch Control Header (<1s)
-      let control = this.byId.get(cleanId);
-      if (!control) {
+      let control = options.forceRefresh ? undefined : this.byId.get(cleanId);
+      if (!control && !options.forceRefresh) {
         const rawFromDb = await controlRawDbService.getRawControl(cleanId);
         if (rawFromDb) {
           control = this.normalizeControl(rawFromDb);
           this.byId.set(control.id, control);
         } else {
-          // Check PostgreSQL watermark before making a failing live call
           const watermark = await controlRawDbService.getWatermark(cleanId);
           if (watermark && watermark.control_name) {
             control = this.normalizeControl({
@@ -845,19 +844,27 @@ export class ControlCatalogService {
               Type: 'Access Control'
             });
             this.byId.set(control.id, control);
-          } else {
-            console.log(`[Control Catalog] Fetching live header for control "${cleanId}" from Oracle Fusion...`);
-            try {
-              const headerRaw = await this.client.getAdvancedControlHeader(cleanId);
-              if (headerRaw) {
-                control = this.normalizeControl(headerRaw);
-                this.byId.set(control.id, control);
-                controlRawDbService.saveRawControl(cleanId, headerRaw).catch(() => { });
-              }
-            } catch (headErr: any) {
-              console.warn(`[Control Catalog] Live header fetch failed for "${cleanId}":`, headErr.message);
-            }
           }
+        }
+      }
+
+      // Enrich from Oracle live header if missing, forceRefresh, or missing LatestJobId/ScheduledBy
+      const needsHeaderEnrichment =
+        !control ||
+        options.forceRefresh ||
+        (control.latestJobId == null && control.scheduledBy == null);
+
+      if (needsHeaderEnrichment) {
+        console.log(`[Control Catalog] Fetching live header for control "${cleanId}" from Oracle Fusion...`);
+        try {
+          const headerRaw = await this.client.getAdvancedControlHeader(cleanId);
+          if (headerRaw) {
+            control = this.normalizeControl(headerRaw);
+            this.byId.set(control.id, control);
+            controlRawDbService.saveRawControl(cleanId, headerRaw).catch(() => { });
+          }
+        } catch (headErr: any) {
+          console.warn(`[Control Catalog] Live header fetch failed for "${cleanId}":`, headErr.message);
         }
       }
 
