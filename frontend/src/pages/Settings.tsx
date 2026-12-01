@@ -162,25 +162,28 @@ export default function Settings({ environmentMode, setEnvironmentMode }: Settin
     };
   }, [syncingGlobal]);
 
-  const handleStartSync = async (mode: 'full' | 'roles') => {
+  const SYNC_DOMAIN_BUTTONS: Array<{ domain: 'roles' | 'users' | 'controls' | 'userAccess' | 'audit' | 'roleHierarchy'; label: string; title: string }> = [
+    { domain: 'roles', label: 'Sync Roles', title: 'Synchronize Oracle Roles Directory only' },
+    { domain: 'users', label: 'Sync Users', title: 'Synchronize Oracle Users list only' },
+    { domain: 'controls', label: 'Sync Controls', title: 'Synchronize Advanced Controls & Incidents only' },
+    { domain: 'userAccess', label: 'Sync User Access', title: 'Synchronize User Access Report only' },
+    { domain: 'audit', label: 'Sync Audit', title: 'Synchronize Audit Trail records only' },
+    { domain: 'roleHierarchy', label: 'Sync Role Hierarchy', title: 'Synchronize Role Hierarchy & Functional Privileges (large XML payload)' },
+  ];
+
+  const handleStartSync = async (domain: string, label: string) => {
     setSyncingGlobal(true);
-    setGlobalSyncMessage(
-      mode === 'roles'
-        ? 'Roles synchronization started in background. Role hierarchy and users/roles directory are synchronizing...'
-        : 'Global synchronization started in background. Controls, incidents, role hierarchy, audit, and users are synchronizing...'
-    );
+    setGlobalSyncMessage(`${label} started in background...`);
     try {
-      const res = mode === 'roles'
-        ? await api.startAdminRolesSync()
-        : await api.startAdminFullSync();
+      const res = await api.startAdminDomainSync(domain);
       if (res?.success) {
         await fetchGlobalSyncStatus();
       } else {
-        setGlobalSyncMessage(res?.message || 'Sync failed.');
+        setGlobalSyncMessage(res?.message || `${label} failed.`);
         setSyncingGlobal(false);
       }
     } catch (err: any) {
-      setGlobalSyncMessage(err?.message || `Error initiating ${mode === 'roles' ? 'roles' : 'full'} sync.`);
+      setGlobalSyncMessage(err?.message || `Error initiating ${label}.`);
       setSyncingGlobal(false);
     }
   };
@@ -812,45 +815,30 @@ export default function Settings({ environmentMode, setEnvironmentMode }: Settin
                   </span>
                 </div>
 
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  onClick={() => handleStartSync('roles')}
-                  disabled={syncingGlobal}
-                  style={{
-                    padding: '0.45rem 1rem',
-                    fontSize: '0.82rem',
-                    fontWeight: 600,
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '0.45rem',
-                    borderRadius: 'var(--radius-sm)'
-                  }}
-                  title="Synchronize only Oracle role hierarchy and users/roles directory"
-                >
-                  <RefreshCw size={13} className={syncingGlobal ? 'animate-spin' : ''} />
-                  <span>{syncingGlobal ? 'Syncing...' : 'Sync Roles Only'}</span>
-                </button>
-
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  onClick={() => handleStartSync('full')}
-                  disabled={syncingGlobal}
-                  style={{
-                    padding: '0.45rem 1.1rem',
-                    fontSize: '0.82rem',
-                    fontWeight: 600,
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '0.45rem',
-                    borderRadius: 'var(--radius-sm)'
-                  }}
-                  title="Run complete manual synchronization across all Oracle tables (Protected by concurrency lock)"
-                >
-                  <RefreshCw size={13} className={syncingGlobal ? 'animate-spin' : ''} />
-                  <span>{syncingGlobal ? 'Synchronizing All Data...' : 'Synchronize All Data Now'}</span>
-                </button>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
+                  {SYNC_DOMAIN_BUTTONS.map(({ domain, label, title }) => (
+                    <button
+                      key={domain}
+                      type="button"
+                      className={domain === 'roles' ? 'btn btn-primary' : 'btn btn-secondary'}
+                      onClick={() => handleStartSync(domain, label)}
+                      disabled={syncingGlobal}
+                      style={{
+                        padding: '0.45rem 0.9rem',
+                        fontSize: '0.8rem',
+                        fontWeight: 600,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '0.4rem',
+                        borderRadius: 'var(--radius-sm)'
+                      }}
+                      title={title}
+                    >
+                      <RefreshCw size={13} className={syncingGlobal ? 'animate-spin' : ''} />
+                      <span>{label}</span>
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
 
