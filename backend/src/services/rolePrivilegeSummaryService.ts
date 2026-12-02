@@ -175,6 +175,130 @@ async function parsePrivilegeCountXmlStream(xmlFile: string): Promise<RolePrivil
 }
 
 /**
+ * Parses a single CSV line respecting quoted fields and escaped double-quotes ("").
+ */
+function parseCsvLine(line: string): string[] {
+  const fields: string[] = [];
+  let current = '';
+  let inQuotes = false;
+
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (i + 1 < line.length && line[i + 1] === '"') {
+          current += '"';
+          i++;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        current += ch;
+      }
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ',') {
+      fields.push(current.trim());
+      current = '';
+    } else {
+      current += ch;
+    }
+  }
+  fields.push(current.trim());
+  return fields;
+}
+
+/**
+ * Streams a CSV file from BI Publisher and groups rows by roleCode for the current page.
+ */
+async function parsePrivilegeCountCsvStream(csvFile: string): Promise<{
+  rawRowCount: number;
+  records: RolePrivilegeSummaryRecord[];
+}> {
+  const roleMap = new Map<string, RolePrivilegeSummaryRecord>();
+  const stream = fs.createReadStream(csvFile, { encoding: 'utf8', highWaterMark: 128 * 1024 });
+
+  let buffer = '';
+  let headers: string[] | null = null;
+  let rawRowCount = 0;
+
+  const processLine = (rawLine: string) => {
+    const line = rawLine.replace(/\r$/, '');
+    if (!line.trim()) return;
+
+    const cols = parseCsvLine(line);
+    if (!headers) {
+      headers = cols.map((h) =>
+        h.replace(/^\uFEFF/, '').replace(/^"|"$/g, '').trim().toUpperCase().replace(/[\s.-]+/g, '_')
+      );
+      console.log(`[RolePrivilegeSummaryService] CSV headers detected: ${headers.join(', ')}`);
+      return;
+    }
+
+    rawRowCount++;
+    const get = (name: string): string => {
+      // Use lastIndexOf so Data Model parameter columns (e.g. leading ROLE_CODE) don't shadow G_1 row columns
+      let idx = headers!.lastIndexOf(name);
+      if (idx < 0) {
+        idx = headers!.findIndex((h) => h.endsWith(`_${name}`));
+      }
+      return idx >= 0 && idx < cols.length ? (cols[idx] || '').trim() : '';
+    };
+
+    const roleCode = get('ROLE_CODE') || get('ROLE_CODE2') || get('CODE');
+    if (!roleCode) return;
+
+    const roleName = get('ROLE_NAME') || get('NAME') || roleCode;
+    const directCount = parseInt(get('DIRECT_PRIVILEGE_COUNT') || get('DIRECT_COUNT') || '0', 10) || 0;
+    const indirectCount = parseInt(get('INDIRECT_PRIVILEGE_COUNT') || get('INDIRECT_COUNT') || '0', 10) || 0;
+    const totalCount = parseInt(get('TOTAL_PRIVILEGE_COUNT') || get('TOTAL_COUNT') || '0', 10) || (directCount + indirectCount);
+    const privilegeType = get('PRIVILEGE_TYPE') || get('TYPE') || 'INDIRECT';
+    const privilegeCode = get('PRIVILEGE_CODE');
+    const privilegeName = get('PRIVILEGE_NAME') || privilegeCode;
+    const sourceRoles = get('SOURCE_ROLES') || get('SOURCE_ROLE');
+
+    let entry = roleMap.get(roleCode);
+    if (!entry) {
+      entry = {
+        roleCode,
+        roleName,
+        directCount,
+        indirectCount,
+        totalCount,
+        details: [],
+      };
+      roleMap.set(roleCode, entry);
+    }
+
+    if (privilegeCode || privilegeName) {
+      entry.details.push({
+        type: privilegeType,
+        privilegeCode,
+        privilegeName,
+        sourceRoles,
+      });
+    }
+  };
+
+  for await (const chunk of stream) {
+    buffer += chunk;
+    let newlineIdx: number;
+    while ((newlineIdx = buffer.indexOf('\n')) !== -1) {
+      processLine(buffer.slice(0, newlineIdx));
+      buffer = buffer.slice(newlineIdx + 1);
+    }
+  }
+  if (buffer.trim()) {
+    processLine(buffer);
+  }
+
+  return {
+    rawRowCount,
+    records: Array.from(roleMap.values()),
+  };
+}
+
+/**
  * Manages PostgreSQL-backed ingestion and zero-latency retrieval for the BI Publisher
  * Privilege Count Check report (/Custom/privilege Count check Report.xdo).
  */
@@ -210,13 +334,25 @@ export class RolePrivilegeSummaryService {
       );
       CREATE INDEX IF NOT EXISTS idx_role_priv_summary_host_name
         ON oracle_role_privilege_summary (environment_host, LOWER(role_name));
+      CREATE TABLE IF NOT EXISTS oracle_role_privilege_summary_staging (
+        id SERIAL PRIMARY KEY,
+        environment_host VARCHAR(255) NOT NULL,
+        role_code VARCHAR(255) NOT NULL,
+        role_name VARCHAR(500),
+        direct_count INTEGER NOT NULL DEFAULT 0,
+        indirect_count INTEGER NOT NULL DEFAULT 0,
+        total_count INTEGER NOT NULL DEFAULT 0,
+        details JSONB NOT NULL DEFAULT '[]'::jsonb,
+        last_synced_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        CONSTRAINT uq_role_priv_summary_staging_host_code UNIQUE (environment_host, role_code)
+      );
     `);
     this.tableEnsured = true;
   }
 
   /**
-   * Streams /Custom/privilege Count check Report.xdo in XML format (all roles)
-   * and persists all role privilege summaries and details into PostgreSQL.
+   * Streams /Custom/privilege Count check Report.xdo in paginated CSV format
+   * (p_offset / p_limit) into a staging table, then atomically swaps into live PostgreSQL.
    */
   public async syncFromBip(
     reportPath = '/Custom/privilege Count check Report.xdo'
@@ -226,104 +362,188 @@ export class RolePrivilegeSummaryService {
     }
 
     this.isSyncing = true;
-    const tempSoapFile = path.join(__dirname, `../../temp_priv_soap_${Date.now()}.xml`);
-    const tempXmlFile = path.join(__dirname, `../../temp_priv_data_${Date.now()}.xml`);
+    const PAGE_LIMIT = 25000;
+    const host = this.getHost();
 
     try {
       await this.ensureTable();
       this.bipClient = new BipClient();
-      const { baseUrl } = (this.bipClient as any).getCredentials();
-      if (!baseUrl) {
+      await this.bipClient.refreshCredentialsFromProvider();
+      const { baseUrl, username, password } = this.bipClient.getCredentials();
+      if (!baseUrl || !username || !password) {
         return { success: false, count: 0, message: 'Oracle BI Publisher credentials are not configured.' };
       }
 
       const endpoint = `${baseUrl}/xmlpserver/services/ExternalReportWSSService`;
-      const soapEnvelope = this.bipClient.generateRunReportEnvelope(reportPath, 'xml', -1, {});
+      const authHeader =
+        (this.bipClient as any).axiosInstance?.defaults?.headers?.common?.Authorization ||
+        (this.bipClient as any).axiosInstance?.defaults?.headers?.Authorization;
 
-      console.log(`[RolePrivilegeSummaryService] Streaming bulk XML report "${reportPath}"...`);
-      const response = await axios.post(endpoint, soapEnvelope, {
-        headers: {
-          'Content-Type': 'application/soap+xml; charset=UTF-8',
-          Action: 'runReport',
-          Authorization: (this.bipClient as any).axiosInstance?.defaults?.headers?.common?.Authorization
-            || (this.bipClient as any).axiosInstance?.defaults?.headers?.Authorization,
-        },
-        responseType: 'stream',
-        timeout: 300000,
-      });
+      await query('DELETE FROM oracle_role_privilege_summary_staging WHERE environment_host = $1', [host]);
 
-      await new Promise<void>((resolve, reject) => {
-        const writer = fs.createWriteStream(tempSoapFile);
-        response.data.pipe(writer);
-        writer.on('finish', () => resolve());
-        writer.on('error', reject);
-      });
+      let offset = 0;
+      let totalRawRows = 0;
+      let pageNum = 0;
 
-      await streamSoapReportBytesToXml(tempSoapFile, tempXmlFile);
-      const records = await parsePrivilegeCountXmlStream(tempXmlFile);
+      while (true) {
+        pageNum++;
+        const tempSoapFile = path.join(__dirname, `../../temp_priv_soap_${Date.now()}_p${pageNum}.xml`);
+        const tempCsvFile = path.join(__dirname, `../../temp_priv_data_${Date.now()}_p${pageNum}.csv`);
 
-      if (records.length === 0) {
-        return { success: false, count: 0, message: 'No role privilege records parsed from BI Publisher XML.' };
+        try {
+          const soapEnvelope = this.bipClient.generateRunReportEnvelope(reportPath, 'csv', -1, {
+            p_offset: String(offset),
+            p_limit: String(PAGE_LIMIT),
+          });
+
+          console.log(`[RolePrivilegeSummaryService] Fetching CSV page ${pageNum} (offset=${offset}, limit=${PAGE_LIMIT})...`);
+          const response = await axios.post(endpoint, soapEnvelope, {
+            headers: {
+              'Content-Type': 'application/soap+xml; charset=UTF-8',
+              Action: 'runReport',
+              Authorization: authHeader,
+            },
+            responseType: 'stream',
+            timeout: 300000,
+          });
+
+          await new Promise<void>((resolve, reject) => {
+            const writer = fs.createWriteStream(tempSoapFile);
+            response.data.pipe(writer);
+            writer.on('finish', () => resolve());
+            writer.on('error', reject);
+          });
+
+          await streamSoapReportBytesToXml(tempSoapFile, tempCsvFile);
+          const { rawRowCount, records } = await parsePrivilegeCountCsvStream(tempCsvFile);
+
+          console.log(`[RolePrivilegeSummaryService] Page ${pageNum}: ${rawRowCount} CSV rows (${records.length} roles).`);
+          totalRawRows += rawRowCount;
+
+          if (records.length > 0) {
+            await this.upsertStagingBatch(host, records);
+          }
+
+          if (rawRowCount < PAGE_LIMIT) {
+            break;
+          }
+          offset += PAGE_LIMIT;
+        } finally {
+          for (const f of [tempSoapFile, tempCsvFile]) {
+            try {
+              if (fs.existsSync(f)) fs.unlinkSync(f);
+            } catch (_) {}
+          }
+        }
       }
 
-      await this.replaceHostRecords(records);
+      const stagingCountRes = await query(
+        'SELECT COUNT(*)::int AS cnt FROM oracle_role_privilege_summary_staging WHERE environment_host = $1',
+        [host]
+      );
+      const stagedRoles = stagingCountRes.rows[0]?.cnt || 0;
+
+      if (totalRawRows === 0 || stagedRoles === 0) {
+        return {
+          success: false,
+          count: 0,
+          message: `Parsed ${totalRawRows} CSV rows but 0 role records matched expected headers (live table preserved).`,
+        };
+      }
+
+      const finalRoleCount = await this.swapStagingToLive(host);
       try {
         const { auditDashboardService } = await import('./auditDashboardService.js');
         auditDashboardService.clearCache();
       } catch (_) {}
-      console.log(`[RolePrivilegeSummaryService] Persisted ${records.length} role privilege summaries to PostgreSQL.`);
-      return { success: true, count: records.length, message: `Synced ${records.length} roles from Privilege Count Check.` };
+      console.log(`[RolePrivilegeSummaryService] Atomically swapped ${finalRoleCount} role privilege summaries (${totalRawRows} rows) into PostgreSQL.`);
+      return { success: true, count: finalRoleCount, message: `Synced ${finalRoleCount} roles (${totalRawRows} rows) via paginated CSV.` };
     } catch (err: any) {
-      console.error('[RolePrivilegeSummaryService] Sync failed:', err?.message || err);
-      return { success: false, count: 0, message: err?.message || 'Privilege count sync failed.' };
-    } finally {
-      this.isSyncing = false;
-      for (const f of [tempSoapFile, tempXmlFile]) {
+      let detail = err?.message || 'Privilege count sync failed.';
+      if (err?.response?.data) {
         try {
-          if (fs.existsSync(f)) fs.unlinkSync(f);
+          let rawBody = '';
+          if (typeof err.response.data === 'string') {
+            rawBody = err.response.data;
+          } else if (typeof err.response.data.on === 'function') {
+            const chunks: Buffer[] = [];
+            for await (const c of err.response.data) {
+              chunks.push(Buffer.isBuffer(c) ? c : Buffer.from(c));
+            }
+            rawBody = Buffer.concat(chunks).toString('utf8');
+          }
+          const faultMatch = rawBody.match(/<(?:[a-zA-Z0-9_-]+:)?(?:faultstring|Text|reason)[^>]*>([\s\S]*?)<\/(?:[a-zA-Z0-9_-]+:)?(?:faultstring|Text|reason)>/i);
+          if (faultMatch?.[1]) {
+            detail = `${detail} — Oracle SOAP Fault: ${faultMatch[1].trim()}`;
+          } else if (rawBody) {
+            detail = `${detail} — Response: ${rawBody.slice(0, 500)}`;
+          }
         } catch (_) {}
       }
+      console.error('[RolePrivilegeSummaryService] Sync failed (live table preserved):', detail);
+      await query('DELETE FROM oracle_role_privilege_summary_staging WHERE environment_host = $1', [host]).catch(() => {});
+      return { success: false, count: 0, message: detail };
+    } finally {
+      this.isSyncing = false;
     }
   }
 
-  private async replaceHostRecords(records: RolePrivilegeSummaryRecord[]): Promise<void> {
-    const host = this.getHost();
+  private async upsertStagingBatch(host: string, records: RolePrivilegeSummaryRecord[]): Promise<void> {
+    const BATCH_SIZE = 250;
+    for (let i = 0; i < records.length; i += BATCH_SIZE) {
+      const chunk = records.slice(i, i + BATCH_SIZE);
+      const values: any[] = [];
+      const clauses: string[] = [];
+
+      chunk.forEach((rec, idx) => {
+        const base = idx * 7 + 1;
+        clauses.push(
+          `($${base}, $${base + 1}, $${base + 2}, $${base + 3}, $${base + 4}, $${base + 5}, $${base + 6}::jsonb, NOW())`
+        );
+        values.push(
+          host,
+          rec.roleCode,
+          rec.roleName,
+          rec.directCount,
+          rec.indirectCount,
+          rec.totalCount,
+          JSON.stringify(rec.details || [])
+        );
+      });
+
+      await query(
+        `INSERT INTO oracle_role_privilege_summary_staging (
+          environment_host, role_code, role_name, direct_count, indirect_count, total_count, details, last_synced_at
+        ) VALUES ${clauses.join(', ')}
+        ON CONFLICT (environment_host, role_code) DO UPDATE SET
+          role_name = COALESCE(NULLIF(EXCLUDED.role_name, ''), oracle_role_privilege_summary_staging.role_name),
+          direct_count = GREATEST(oracle_role_privilege_summary_staging.direct_count, EXCLUDED.direct_count),
+          indirect_count = GREATEST(oracle_role_privilege_summary_staging.indirect_count, EXCLUDED.indirect_count),
+          total_count = GREATEST(oracle_role_privilege_summary_staging.total_count, EXCLUDED.total_count),
+          details = oracle_role_privilege_summary_staging.details || EXCLUDED.details,
+          last_synced_at = NOW()`,
+        values
+      );
+    }
+  }
+
+  private async swapStagingToLive(host: string): Promise<number> {
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
-      await client.query(`DELETE FROM oracle_role_privilege_summary WHERE environment_host = $1`, [host]);
-
-      const BATCH_SIZE = 250;
-      for (let i = 0; i < records.length; i += BATCH_SIZE) {
-        const chunk = records.slice(i, i + BATCH_SIZE);
-        const values: any[] = [];
-        const clauses: string[] = [];
-
-        chunk.forEach((rec, idx) => {
-          const base = idx * 7 + 1;
-          clauses.push(
-            `($${base}, $${base + 1}, $${base + 2}, $${base + 3}, $${base + 4}, $${base + 5}, $${base + 6}::jsonb, NOW())`
-          );
-          values.push(
-            host,
-            rec.roleCode,
-            rec.roleName,
-            rec.directCount,
-            rec.indirectCount,
-            rec.totalCount,
-            JSON.stringify(rec.details || [])
-          );
-        });
-
-        await client.query(
-          `INSERT INTO oracle_role_privilege_summary (
-            environment_host, role_code, role_name, direct_count, indirect_count, total_count, details, last_synced_at
-          ) VALUES ${clauses.join(', ')}`,
-          values
-        );
-      }
-
+      await client.query('DELETE FROM oracle_role_privilege_summary WHERE environment_host = $1', [host]);
+      const ins = await client.query(
+        `INSERT INTO oracle_role_privilege_summary (
+          environment_host, role_code, role_name, direct_count, indirect_count, total_count, details, last_synced_at
+        )
+        SELECT environment_host, role_code, role_name, direct_count, indirect_count, total_count, details, last_synced_at
+        FROM oracle_role_privilege_summary_staging
+        WHERE environment_host = $1`,
+        [host]
+      );
+      await client.query('DELETE FROM oracle_role_privilege_summary_staging WHERE environment_host = $1', [host]);
       await client.query('COMMIT');
+      return ins.rowCount || 0;
     } catch (err) {
       await client.query('ROLLBACK').catch(() => {});
       throw err;
