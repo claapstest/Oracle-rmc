@@ -343,7 +343,11 @@ export class OracleFusionClient {
     try {
       const pageNumber = options.pageNumber || 1;
       const pageSize = options.pageSize || 500;
-      const path = `/fscmRestApi/fndAuditRESTService/audittrail/getaudithistory?pageNumber=${pageNumber}&pageSize=${pageSize}`;
+      // Oracle fndAuditRESTService returns truncated results when ?pageNumber=1&pageSize=500 is passed;
+      // omit query params on page 1 so Oracle returns the full unpaginated auditData set (matching Postman).
+      const path = pageNumber > 1
+        ? `/fscmRestApi/fndAuditRESTService/audittrail/getaudithistory?pageNumber=${pageNumber}&pageSize=${pageSize}`
+        : `/fscmRestApi/fndAuditRESTService/audittrail/getaudithistory`;
       console.log(`[Oracle Audit Request] Path: ${path}`);
       console.log(`[Oracle Audit Request] Body: ${JSON.stringify(payload)}`);
       
