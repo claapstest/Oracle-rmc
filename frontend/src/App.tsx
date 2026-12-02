@@ -269,6 +269,7 @@ export default function App() {
   const [initialAuditToDate, setInitialAuditToDate] = useState<string | undefined>(undefined);
   const [auditNavKey, setAuditNavKey] = useState(0);
   const [riskControlsNavKey, setRiskControlsNavKey] = useState(0);
+  const [reportsNavKey, setReportsNavKey] = useState(0);
   const [initialCertId, setInitialCertId] = useState<string | null>(null);
 
   // Stack navigation history item definition (for deep entity investigations)
@@ -554,13 +555,9 @@ export default function App() {
 
     if (
       currentPage === pageId &&
-      pageId !== 'risk-controls' &&
       !activeInvestigation &&
       !activeQueryInvestigation &&
-      (pageId !== 'roles' || initialRolesCategory === rolesCat) &&
-      (pageId !== 'users' || initialUsersFilter === usersFilt) &&
-      (pageId !== 'audit' || (initialAuditProduct === auditProd && initialAuditBO === auditBO && initialAuditFromDate === auditFrom && initialAuditToDate === auditTo)) &&
-      (pageId !== 'risk-certificates' || initialCertId === certId)
+      currentPage === 'dashboard'
     ) {
       return;
     }
@@ -605,6 +602,9 @@ export default function App() {
     }
     if (pageId === 'risk-controls') {
       setRiskControlsNavKey(prev => prev + 1);
+    }
+    if (pageId === 'reports') {
+      setReportsNavKey(prev => prev + 1);
     }
     setInitialCertId(certId);
 
@@ -1302,8 +1302,8 @@ export default function App() {
                     />
                   </div>
                 )}
-                {visitedPages.has('user-management') && (
-                  <div style={{ display: currentPage === 'user-management' ? 'block' : 'none', height: '100%' }}>
+                {currentPage === 'user-management' && (
+                  <div style={{ height: '100%' }}>
                     <UserManagementPage
                       hasAccess={(pageId) => canAccessPage(pageId, authCtx)}
                       onInvestigateUser={(userId, displayName) => handleInvestigate('user', userId, displayName, undefined, 'user-management')}
@@ -1348,8 +1348,8 @@ export default function App() {
                     />
                   </div>
                 )}
-                {visitedPages.has('risk-certificates') && (
-                  <div style={{ display: currentPage === 'risk-certificates' ? 'block' : 'none', height: '100%' }}>
+                {currentPage === 'risk-certificates' && (
+                  <div style={{ height: '100%' }}>
                     <AccessCertificatesPage
                       environmentMode={environmentMode}
                       initialCertificationId={initialCertId}
@@ -1359,9 +1359,10 @@ export default function App() {
                     />
                   </div>
                 )}
-                {visitedPages.has('reports') && (
-                  <div style={{ display: currentPage === 'reports' ? 'block' : 'none', height: '100%' }}>
+                {currentPage === 'reports' && (
+                  <div style={{ height: '100%' }}>
                     <ReportsPage
+                      key={`reports-${reportsNavKey}`}
                       environmentMode={environmentMode}
                       canGenerate={isAdmin || userPermissions.map((p) => String(p).toUpperCase()).includes('ALL')}
                       isActive={currentPage === 'reports'}
@@ -1372,8 +1373,8 @@ export default function App() {
                     />
                   </div>
                 )}
-                {visitedPages.has('settings') && (
-                  <div style={{ display: currentPage === 'settings' ? 'block' : 'none', height: '100%' }}>
+                {currentPage === 'settings' && (
+                  <div style={{ height: '100%' }}>
                     <SettingsPage
                       environmentMode={environmentMode}
                       setEnvironmentMode={setEnvironmentMode}
@@ -1381,13 +1382,13 @@ export default function App() {
                     />
                   </div>
                 )}
-                {visitedPages.has('command-center') && (
-                  <div style={{ display: currentPage === 'command-center' ? 'block' : 'none', height: '100%' }}>
+                {currentPage === 'command-center' && (
+                  <div style={{ height: '100%' }}>
                     <CommandCenter onNavigatePage={handlePageSelect} />
                   </div>
                 )}
-                {visitedPages.has('pii-protection') && (
-                  <div style={{ display: currentPage === 'pii-protection' ? 'block' : 'none', height: '100%' }}>
+                {currentPage === 'pii-protection' && (
+                  <div style={{ height: '100%' }}>
                     <PiiDataProtection isActive={currentPage === 'pii-protection'} />
                   </div>
                 )}
