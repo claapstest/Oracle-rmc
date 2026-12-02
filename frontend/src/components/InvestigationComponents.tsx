@@ -78,9 +78,40 @@ export const RiskBadge = React.memo(function RiskBadge({ level }: { level?: stri
   );
 });
 
+// Table payloads reach the UI from several producers: ai/responseComposer emits
+// plain strings, while services/groundedAnswerService emits { key, label } objects.
+// Normalize both (and anything malformed) to a { key, header } pair so rendering
+// never assumes a string. Returns null for entries carrying no usable name.
+type RawTableColumn =
+  | string
+  | { key?: unknown; label?: unknown; header?: unknown; name?: unknown; title?: unknown }
+  | null
+  | undefined;
+
+function canonicalizeColumnName(value: string): string {
+  return value.toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+function normalizeRawColumn(col: RawTableColumn): { key: string; header: string } | null {
+  if (col === null || col === undefined) return null;
+
+  if (typeof col === 'object') {
+    const pick = (v: unknown) => (v === null || v === undefined ? '' : String(v).trim());
+    const bag = col as Record<string, unknown>;
+    const key = pick(bag.key) || pick(bag.name) || pick(bag.label) || pick(bag.header) || pick(bag.title);
+    const header = pick(bag.label) || pick(bag.header) || pick(bag.title) || pick(bag.name) || pick(bag.key);
+    if (!key && !header) return null;
+    return { key: key || header, header: (header || key).replace(/_/g, ' ').toUpperCase() };
+  }
+
+  const text = String(col).trim();
+  if (!text) return null;
+  return { key: text, header: text.replace(/_/g, ' ').toUpperCase() };
+}
+
 function getTableColumns(
   tableType: string,
-  rawColumns: string[] = [],
+  rawColumns: RawTableColumn[] = [],
   rows: any[] = []
 ): TableColumnSchema[] {
   if (tableType === 'users') {
@@ -1517,19 +1548,39 @@ function getTableColumns(
     ];
   }
 
-  const cols = rawColumns.length > 0 
-    ? rawColumns 
-    : (rows.length > 0 ? Object.keys(rows[0]).filter(k => k !== 'id' && !k.startsWith('_')) : ['Attribute', 'Value']);
-  
+  const declaredCols = (Array.isArray(rawColumns) ? rawColumns : [])
+    .map(normalizeRawColumn)
+    .filter((c): c is { key: string; header: string } => c !== null);
+
+  const inferredCols = rows.length > 0
+    ? Object.keys(rows[0])
+        .filter(k => k !== 'id' && !k.startsWith('_'))
+        .map(normalizeRawColumn)
+        .filter((c): c is { key: string; header: string } => c !== null)
+    : [];
+
+  // Fall back to inferred row keys, then to a bare Attribute/Value pair, so an
+  // empty or fully malformed column list cannot divide by zero below.
+  let cols = declaredCols.length > 0 ? declaredCols : inferredCols;
+  if (cols.length === 0) {
+    cols = [
+      { key: 'Attribute', header: 'ATTRIBUTE' },
+      { key: 'Value', header: 'VALUE' }
+    ];
+  }
+
   const pct = Math.floor(100 / cols.length) + '%';
-  return cols.map((colName) => ({
-    key: colName,
-    header: colName.toUpperCase(),
+  return cols.map(({ key: colKey, header }) => ({
+    key: colKey,
+    header,
     width: pct,
     align: 'left',
     render: (row) => {
-      const foundKey = Object.keys(row).find(k => k.toLowerCase() === colName.toLowerCase().replace(/\s+/g, '')) || colName;
-      const val = row[foundKey] ?? row[colName];
+      // Match ignoring case, spaces and underscores so a 'Role Name' column
+      // still resolves against a role_name row field.
+      const target = canonicalizeColumnName(colKey);
+      const foundKey = Object.keys(row).find(k => canonicalizeColumnName(k) === target);
+      const val = foundKey !== undefined ? row[foundKey] : row[colKey];
       if (typeof val === 'boolean') {
         return <StatusBadge active={val} />;
       }
@@ -1554,7 +1605,7 @@ export const PaginatedTable = React.memo(function PaginatedTable({
   initialFilterText = '',
   onStateChange
 }: {
-  table: { type: string; columns: string[]; rows: any[] };
+  table: { type: string; columns: RawTableColumn[]; rows: any[] };
   metadata?: any;
   onNavigatePage?: (pageId: string, filter?: string) => void;
   onInvestigate: (type: 'role' | 'user', id: string, name: string, initialTab?: string) => void;
@@ -1634,8 +1685,9 @@ export const PaginatedTable = React.memo(function PaginatedTable({
         key: c.key,
         label: c.header,
         getValue: (row: any) => {
-          const foundKey = Object.keys(row).find(k => k.toLowerCase() === c.key.toLowerCase().replace(/\s+/g, '')) || c.key;
-          return row[foundKey] ?? row[c.key];
+          const target = canonicalizeColumnName(c.key);
+          const foundKey = Object.keys(row).find(k => canonicalizeColumnName(k) === target);
+          return foundKey !== undefined ? row[foundKey] : row[c.key];
         }
       }));
   }, [columns]);
