@@ -115,7 +115,7 @@ export const schemas = {
   // ── Oracle Integration Settings ─────────────────────────────────────
   'POST /settings/test-connection': z.object({
     baseUrl: safeString(2048),
-    authType: z.enum(['basic', 'token', 'oauth']).optional(),
+    authType: z.enum(['BASIC', 'BEARER', 'basic', 'bearer', 'token', 'oauth']).optional(),
     username: safeString(128).optional(),
     password: safeString(512).optional(),
     token: safeString(4096).optional(),
@@ -127,7 +127,7 @@ export const schemas = {
     username: safeString(128).optional(),
     password: safeString(512).optional(),
     token: safeString(4096).optional(),
-    authType: z.enum(['basic', 'token', 'oauth']).optional(),
+    authType: z.enum(['BASIC', 'BEARER', 'basic', 'bearer', 'token', 'oauth']).optional(),
     groqModel: safeString(64).optional(),
   }).strict(),
 
@@ -136,13 +136,13 @@ export const schemas = {
     username: safeString(128).optional(),
     password: safeString(512).optional(),
     token: safeString(4096).optional(),
-    authType: z.enum(['basic', 'token', 'oauth']).optional(),
+    authType: z.enum(['BASIC', 'BEARER', 'basic', 'bearer', 'token', 'oauth']).optional(),
     groqModel: safeString(64).optional(),
   }).strict(),
 
   'POST /admin/oracle/test-connection': z.object({
     baseUrl: safeString(2048),
-    authType: z.enum(['basic', 'token', 'oauth']).optional(),
+    authType: z.enum(['BASIC', 'BEARER', 'basic', 'bearer', 'token', 'oauth']).optional(),
     username: safeString(128).optional(),
     password: safeString(512).optional(),
     token: safeString(4096).optional(),

@@ -399,6 +399,7 @@ export default function Reports({
   const [rhPrivModalOpen, setRhPrivModalOpen] = useState<boolean>(false);
   const [rhSelectedPrivItem, setRhSelectedPrivItem] = useState<any | null>(null);
   const [rhPrivSearch, setRhPrivSearch] = useState<string>('');
+  const [rhPrivTab, setRhPrivTab] = useState<'all' | 'direct' | 'indirect'>('all');
 
   // -------------------------------------------------------------
   // 5. AUDIT HISTORY REPORT STATE
@@ -707,13 +708,22 @@ export default function Reports({
     setUserRoleLoading(true);
     setUserRoleError('');
     try {
-      // Load both users and role hierarchy report from PostgreSQL in parallel
-      const [res, hierRes] = await Promise.all([
+      // Load users, role hierarchy report, and role privilege summary from PostgreSQL in parallel
+      const [res, hierRes, summaryRes] = await Promise.all([
         api.getUsers(undefined, 1, 10000, undefined, undefined, 'database'),
         hierarchyData && hierarchyData.length > 0
           ? Promise.resolve({ items: hierarchyData })
-          : api.getRoleHierarchyReport().catch(() => ({ items: [] }))
+          : api.getRoleHierarchyReport().catch(() => ({ items: [] })),
+        api.getRolePrivilegeSummary().catch(() => ({ items: [] }))
       ]);
+
+      const summaryCountMap = new Map<string, number>();
+      const summaryItems = Array.isArray(summaryRes?.items) ? summaryRes.items : [];
+      summaryItems.forEach((s: any) => {
+        const countVal = Number(s.totalCount) || 0;
+        if (s.roleCode) summaryCountMap.set(String(s.roleCode).trim().toLowerCase(), countVal);
+        if (s.roleName) summaryCountMap.set(String(s.roleName).trim().toLowerCase(), countVal);
+      });
 
       if (hierRes?.items && Array.isArray(hierRes.items) && (!hierarchyData || hierarchyData.length === 0)) {
         setHierarchyData(hierRes.items);
@@ -785,6 +795,8 @@ export default function Reports({
                                 rolePrivilegeMap.get(rNameKey) || 
                                 (Array.isArray(r.privileges) ? r.privileges : []);
 
+            const summaryTotal = summaryCountMap.get(rCodeKey) ?? summaryCountMap.get(rNameKey);
+
             expandedRows.push({
               id: `${u.id || username}_${roleCode}_${idx}`,
               userId: u.id ? String(u.id) : '',
@@ -797,7 +809,7 @@ export default function Reports({
               category,
               isCustom,
               privileges: matchedPrivs,
-              privilegeCount: matchedPrivs.length
+              privilegeCount: summaryTotal !== undefined ? summaryTotal : matchedPrivs.length
             });
           });
         }
@@ -1648,14 +1660,20 @@ export default function Reports({
   // 4c. Role Privileges Modal Filtered
   const filteredRolePrivileges = useMemo(() => {
     if (!rhSelectedPrivItem || !Array.isArray(rhSelectedPrivItem.privileges)) return [];
-    if (!rhPrivSearch.trim()) return rhSelectedPrivItem.privileges;
+    let list = rhSelectedPrivItem.privileges;
+    if (rhPrivTab === 'direct') {
+      list = list.filter((p: any) => String(p.type || '').toUpperCase() === 'DIRECT');
+    } else if (rhPrivTab === 'indirect') {
+      list = list.filter((p: any) => String(p.type || '').toUpperCase() === 'INDIRECT');
+    }
+    if (!rhPrivSearch.trim()) return list;
     const q = rhPrivSearch.toLowerCase().trim();
-    return rhSelectedPrivItem.privileges.filter((p: any) =>
+    return list.filter((p: any) =>
       (p.name && String(p.name).toLowerCase().includes(q)) ||
       (p.code && String(p.code).toLowerCase().includes(q)) ||
       (p.description && String(p.description).toLowerCase().includes(q))
     );
-  }, [rhSelectedPrivItem, rhPrivSearch]);
+  }, [rhSelectedPrivItem, rhPrivSearch, rhPrivTab]);
 
   // 5. Audit History Filtered
   const filteredAuditLogs = useMemo(() => {
@@ -3349,20 +3367,43 @@ export default function Reports({
                           </span>
                         </td>
                         <td style={{ whiteSpace: 'nowrap' }}>
-                          {row.privileges && row.privileges.length > 0 ? (
+                          {(row.privilegeCount > 0 || (row.privileges && row.privileges.length > 0)) ? (
                             <button
                               type="button"
-                              onClick={() => {
+                              onClick={async () => {
                                 setRhSelectedPrivItem({
                                   roleName: row.roleName,
                                   roleCode: row.roleCode,
                                   category: row.category,
                                   parentRole: `User: ${row.displayName || row.username}`,
                                   relationshipType: `User Role Assignment (${row.status})`,
-                                  privileges: row.privileges
+                                  privileges: row.privileges || []
                                 });
                                 setRhPrivSearch('');
+                                setRhPrivTab('all');
                                 setRhPrivModalOpen(true);
+
+                                const lookupKey = (row.roleCode && row.roleCode !== '—') ? row.roleCode : row.roleName;
+                                if (lookupKey) {
+                                  try {
+                                    const detailRes = await api.getCompletePrivilegeCount(lookupKey);
+                                    if (detailRes?.success && Array.isArray(detailRes.details) && detailRes.details.length > 0) {
+                                      const mapped = detailRes.details.map((d: any) => ({
+                                        type: String(d.type || 'DIRECT').toUpperCase(),
+                                        code: d.privilegeCode || d.code || '',
+                                        name: d.privilegeName || d.name || d.privilegeCode || '',
+                                        description: d.sourceRoles
+                                          ? `${d.type || 'INDIRECT'} • Via: ${d.sourceRoles}`
+                                          : (d.type || 'DIRECT')
+                                      }));
+                                      setRhSelectedPrivItem((prev: any) =>
+                                        prev && prev.roleCode === row.roleCode
+                                          ? { ...prev, privileges: mapped }
+                                          : prev
+                                      );
+                                    }
+                                  } catch (_) {}
+                                }
                               }}
                               className="badge badge-blue"
                               style={{
@@ -3380,7 +3421,7 @@ export default function Reports({
                               title="Click to view all privileges, codes, and descriptions"
                             >
                               <Key size={11} style={{ flexShrink: 0 }} />
-                              <span>{row.privileges.length} Privileges</span>
+                              <span>{row.privilegeCount || row.privileges?.length || 0} Privileges</span>
                             </button>
                           ) : (
                             <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>—</span>
@@ -3409,6 +3450,17 @@ export default function Reports({
                   >
                     <ArrowLeft size={16} />
                     <span>Back to Role Hierarchy Summary</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleOpenTreeModal(selectedRolePrivilegeCode || selectedRolePrivilegeName)}
+                    className="btn btn-primary"
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.84rem', fontWeight: 600, padding: '0.4rem 0.9rem' }}
+                    title="Open Role Hierarchy Explorer for this role"
+                  >
+                    <FolderTree size={16} />
+                    <span>View Hierarchy Tree</span>
                   </button>
 
                 </div>
@@ -3662,6 +3714,7 @@ export default function Reports({
                       <th style={{ textAlign: 'center', width: '120px' }}>Direct Privileges</th>
                       <th style={{ textAlign: 'center', width: '120px' }}>Indirect Privileges</th>
                       <th style={{ textAlign: 'center', width: '120px' }}>Total</th>
+                      <th style={{ textAlign: 'center', width: '140px' }}>Hierarchy Tree</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -3673,11 +3726,12 @@ export default function Reports({
                           <td style={{ textAlign: 'center' }}><div style={{ height: '18px', width: '40px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '10px', margin: '0 auto' }}></div></td>
                           <td style={{ textAlign: 'center' }}><div style={{ height: '18px', width: '40px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '10px', margin: '0 auto' }}></div></td>
                           <td style={{ textAlign: 'center' }}><div style={{ height: '18px', width: '40px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '10px', margin: '0 auto' }}></div></td>
+                          <td style={{ textAlign: 'center' }}><div style={{ height: '24px', width: '80px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '6px', margin: '0 auto' }}></div></td>
                         </tr>
                       ))
                     ) : hierarchyIntegrationNotice ? (
                       <tr>
-                        <td colSpan={5} style={{ textAlign: 'center', padding: '3rem 1rem' }}>
+                        <td colSpan={6} style={{ textAlign: 'center', padding: '3rem 1rem' }}>
                           <div style={{ maxWidth: '500px', margin: '0 auto' }}>
                             <AlertCircle size={28} style={{ color: 'var(--accent-gold)', marginBottom: '0.5rem' }} />
                             <div style={{ fontWeight: 600, fontSize: '0.92rem', marginBottom: '0.25rem' }}>Hierarchy Tree Information</div>
@@ -3687,7 +3741,7 @@ export default function Reports({
                       </tr>
                     ) : paginatedSlice.length === 0 ? (
                       <tr>
-                        <td colSpan={5} style={{ textAlign: 'center', padding: '3rem 1rem', color: 'var(--text-secondary)' }}>
+                        <td colSpan={6} style={{ textAlign: 'center', padding: '3rem 1rem', color: 'var(--text-secondary)' }}>
                           No roles found matching the search criteria.
                         </td>
                       </tr>
@@ -3724,6 +3778,21 @@ export default function Reports({
                             <span className="badge badge-neutral" style={{ fontSize: '0.74rem', fontWeight: 700, minWidth: '32px', display: 'inline-block' }}>
                               {item.totalCount}
                             </span>
+                          </td>
+                          <td style={{ textAlign: 'center' }}>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleOpenTreeModal(item.roleCode || item.roleName);
+                              }}
+                              className="btn btn-secondary"
+                              style={{ padding: '0.25rem 0.65rem', fontSize: '0.74rem', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}
+                              title="View Role Hierarchy Explorer tree"
+                            >
+                              <FolderTree size={13} />
+                              <span>View Tree</span>
+                            </button>
                           </td>
                         </tr>
                       ))
@@ -4403,6 +4472,33 @@ export default function Reports({
 
             {/* Modal Body */}
             <div style={{ padding: '1.25rem', overflowY: 'auto', flex: 1, display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+              {/* Direct / Indirect Tabs + Search Bar */}
+              {(() => {
+                const allPrivs = rhSelectedPrivItem.privileges || [];
+                const directCnt = allPrivs.filter((p: any) => String(p.type || '').toUpperCase() === 'DIRECT').length;
+                const indirectCnt = allPrivs.filter((p: any) => String(p.type || '').toUpperCase() === 'INDIRECT').length;
+                const hasTyped = directCnt > 0 || indirectCnt > 0;
+                return hasTyped ? (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                    {([
+                      { key: 'all', label: `All (${allPrivs.length})` },
+                      { key: 'direct', label: `Direct (${directCnt})` },
+                      { key: 'indirect', label: `Indirect (${indirectCnt})` },
+                    ] as const).map((tab) => (
+                      <button
+                        key={tab.key}
+                        type="button"
+                        onClick={() => setRhPrivTab(tab.key)}
+                        className={rhPrivTab === tab.key ? 'btn btn-primary' : 'btn btn-secondary'}
+                        style={{ padding: '0.35rem 0.8rem', fontSize: '0.78rem', fontWeight: 600 }}
+                      >
+                        {tab.label}
+                      </button>
+                    ))}
+                  </div>
+                ) : null;
+              })()}
+
               {/* Search and Counts Filter Bar */}
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '1rem', flexWrap: 'wrap' }}>
                 <div style={{ position: 'relative', flex: 1, minWidth: '280px', maxWidth: '460px' }}>

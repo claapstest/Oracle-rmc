@@ -253,57 +253,116 @@ export class RoleHierarchyService {
       const xmlSize = fs.statSync(tempXmlFile).size;
       console.log(`[RoleHierarchyService] Decoded ${(xmlSize / (1024 * 1024)).toFixed(2)} MB raw XML payload. Extracting hierarchy records...`);
 
-      // Stream extract <G_1> or <ROW> items in 128KB chunks
-      const privMap = new Map<string, Array<{ code: string; name: string; description?: string }>>();
-      const seenPrivKeys = new Set<string>();
-      const rawRows: Array<{ parent: string; child: string; parentType: string; childType: string; roleCode: string }> = [];
+      // Pre-load existing roles from oracle_raw_roles to resolve role codes if missing
+      const host = this.getHost();
+      const roleCodeMap = new Map<string, string>();
+      try {
+        const rolesRes = await query('SELECT role_code, role_name FROM oracle_raw_roles WHERE environment_host = $1', [host]);
+        for (const r of rolesRes.rows) {
+          if (r.role_name) {
+            roleCodeMap.set(r.role_name.trim().toLowerCase(), r.role_code);
+          }
+        }
+      } catch (_) { }
+
+      // Stream extract <G_1> or <ROW> items in 128KB chunks, deduplicating by (parent, child) on the fly
+      // so we never hold 500k+ duplicate rawRows or seenPrivKeys strings in V8 heap.
+      const pairMap = new Map<string, {
+        item: RoleHierarchyItem;
+        privCodes: Set<string>;
+      }>();
+      let totalRowsProcessed = 0;
 
       try {
         const stream = fs.createReadStream(tempXmlFile, { encoding: 'utf8', highWaterMark: 128 * 1024 });
         let buffer = '';
-        const rowRegex = /<(?:G_1|ROW)>([\s\S]*?)<\/(?:G_1|ROW)>/;
+        const rowRegex = /<(?:G_1|ROW)>([\s\S]*?)<\/(?:G_1|ROW)>/g;
 
         for await (const chunk of stream) {
           buffer += chunk;
-          let match;
+          rowRegex.lastIndex = 0;
+          let lastConsumed = 0;
+          let match: RegExpExecArray | null;
+
           while ((match = rowRegex.exec(buffer)) !== null) {
+            lastConsumed = rowRegex.lastIndex;
             const block = match[1];
-            buffer = buffer.slice(match.index + match[0].length);
 
             const parent = block.match(/<(?:PARENT_ROLE|PARENT_ROLE_NAME)>([\s\S]*?)<\/(?:PARENT_ROLE|PARENT_ROLE_NAME)>/)?.[1]?.trim() || '';
             const child = block.match(/<(?:CHILD_ROLE|CHILD_ROLE_NAME)>([\s\S]*?)<\/(?:CHILD_ROLE|CHILD_ROLE_NAME)>/)?.[1]?.trim() || '';
-            const parentType = block.match(/<PARENT_ROLE_TYPE>([\s\S]*?)<\/PARENT_ROLE_TYPE>/)?.[1]?.trim() || 'DUTY';
-            const childType = block.match(/<CHILD_ROLE_TYPE>([\s\S]*?)<\/CHILD_ROLE_TYPE>/)?.[1]?.trim() || 'JOB';
-            const roleCode = block.match(/<(?:CHILD_ROLE_CODE|ROLE_CODE)>([\s\S]*?)<\/(?:CHILD_ROLE_CODE|ROLE_CODE)>/)?.[1]?.trim() || '';
-            const priv = block.match(/<PRIVILEGE>([\s\S]*?)<\/PRIVILEGE>/)?.[1]?.trim() || '';
-            const privName = block.match(/<PRIVILEGE_DISPLAY_NAME>([\s\S]*?)<\/PRIVILEGE_DISPLAY_NAME>/)?.[1]?.trim() || '';
-            const privDesc = block.match(/<(?:PRIVILEGE_DESCRIPTION|PRIVILEGE_DESC|DESCRIPTION)>([\s\S]*?)<\/(?:PRIVILEGE_DESCRIPTION|PRIVILEGE_DESC|DESCRIPTION)>/)?.[1]?.trim() || '';
-
             if (!parent || !child) continue;
 
+            totalRowsProcessed++;
             const dedupeKey = `${parent.toLowerCase()}|||${child.toLowerCase()}`;
-            if (priv || privName) {
-              const privKey = `${dedupeKey}|||${priv.toLowerCase()}`;
-              if (!seenPrivKeys.has(privKey)) {
-                seenPrivKeys.add(privKey);
-                if (!privMap.has(dedupeKey)) {
-                  privMap.set(dedupeKey, []);
-                }
-                privMap.get(dedupeKey)!.push({
-                  code: priv,
-                  name: privName || priv,
-                  description: privDesc || undefined
-                });
+            let entry = pairMap.get(dedupeKey);
+
+            if (!entry) {
+              const parentType = block.match(/<PARENT_ROLE_TYPE>([\s\S]*?)<\/PARENT_ROLE_TYPE>/)?.[1]?.trim() || 'DUTY';
+              const childType = block.match(/<CHILD_ROLE_TYPE>([\s\S]*?)<\/CHILD_ROLE_TYPE>/)?.[1]?.trim() || 'JOB';
+              const rawRoleCode = block.match(/<(?:CHILD_ROLE_CODE|ROLE_CODE)>([\s\S]*?)<\/(?:CHILD_ROLE_CODE|ROLE_CODE)>/)?.[1]?.trim() || '';
+
+              let category = 'Duty';
+              const pUpper = parentType.toUpperCase();
+              const cUpper = childType.toUpperCase();
+              if (pUpper.includes('JOB') || cUpper.includes('JOB')) {
+                category = 'Job';
+              } else if (pUpper.includes('ABSTRACT') || cUpper.includes('ABSTRACT')) {
+                category = 'Abstract';
+              } else if (pUpper.includes('DATA') || cUpper.includes('DATA')) {
+                category = 'Data';
+              } else if (pUpper.includes('GRC') || cUpper.includes('GRC')) {
+                category = 'GRC';
               }
+
+              const roleCode = rawRoleCode ||
+                roleCodeMap.get(child.toLowerCase()) ||
+                roleCodeMap.get(parent.toLowerCase()) ||
+                `ORA_${child.toUpperCase().replace(/[^A-Z0-9_]/g, '_').substring(0, 30)}`;
+
+              entry = {
+                item: {
+                  id: pairMap.size + 1,
+                  roleName: child,
+                  roleCode,
+                  category,
+                  parentRole: parent,
+                  parentRoleType: parentType,
+                  childRole: child,
+                  childRoleType: childType,
+                  relationshipType: `${parentType} grants ${childType}`,
+                  privileges: [],
+                  privilegeCount: 0,
+                },
+                privCodes: new Set<string>(),
+              };
+              pairMap.set(dedupeKey, entry);
             }
 
-            rawRows.push({ parent, child, parentType, childType, roleCode });
+            const priv = block.match(/<PRIVILEGE>([\s\S]*?)<\/PRIVILEGE>/)?.[1]?.trim() || '';
+            const privName = block.match(/<PRIVILEGE_DISPLAY_NAME>([\s\S]*?)<\/PRIVILEGE_DISPLAY_NAME>/)?.[1]?.trim() || '';
+            if (priv || privName) {
+              const privKey = priv.toLowerCase() || privName.toLowerCase();
+              if (!entry.privCodes.has(privKey)) {
+                entry.privCodes.add(privKey);
+                const privDesc = block.match(/<(?:PRIVILEGE_DESCRIPTION|PRIVILEGE_DESC|DESCRIPTION)>([\s\S]*?)<\/(?:PRIVILEGE_DESCRIPTION|PRIVILEGE_DESC|DESCRIPTION)>/)?.[1]?.trim() || '';
+                const privs = (entry.item.privileges ??= []);
+                privs.push({
+                  code: priv,
+                  name: privName || priv,
+                  description: privDesc || undefined,
+                });
+                entry.item.privilegeCount = privs.length;
+              }
+            }
           }
 
-          // Keep buffer lean by dropping garbage before next open tag
-          const nextOpen = buffer.search(/<(?:G_1|ROW)>/);
-          if (nextOpen > 0) {
-            buffer = buffer.slice(nextOpen);
+          if (lastConsumed > 0) {
+            buffer = buffer.slice(lastConsumed);
+          } else {
+            const nextOpen = buffer.search(/<(?:G_1|ROW)>/);
+            if (nextOpen > 0) {
+              buffer = buffer.slice(nextOpen);
+            }
           }
         }
       } finally {
@@ -314,73 +373,14 @@ export class RoleHierarchyService {
         } catch (_) { }
       }
 
-      console.log(`[RoleHierarchyService] Extracted ${rawRows.length.toLocaleString()} raw hierarchy rows and ${privMap.size.toLocaleString()} unique privilege groups.`);
+      const items: RoleHierarchyItem[] = Array.from(pairMap.values(), (v) => v.item);
+      pairMap.clear();
 
-      if (rawRows.length === 0) {
+      console.log(`[RoleHierarchyService] Extracted ${totalRowsProcessed.toLocaleString()} raw rows into ${items.length.toLocaleString()} unique hierarchy pairs.`);
+
+      if (items.length === 0) {
         return { success: true, count: 0, message: 'BIP report returned 0 records.' };
       }
-
-      // Pre-load existing roles from oracle_raw_roles to resolve role codes if missing
-      const host = this.getHost();
-      let roleCodeMap = new Map<string, string>();
-      try {
-        const rolesRes = await query('SELECT role_code, role_name FROM oracle_raw_roles WHERE environment_host = $1', [host]);
-        for (const r of rolesRes.rows) {
-          if (r.role_name) {
-            roleCodeMap.set(r.role_name.trim().toLowerCase(), r.role_code);
-          }
-        }
-      } catch (_) { }
-
-      const items: RoleHierarchyItem[] = [];
-      const seenKeys = new Set<string>();
-
-      rawRows.forEach((r) => {
-        const parentName = r.parent;
-        const parentType = r.parentType || 'DUTY';
-        const childName = r.child;
-        const childType = r.childType || 'JOB';
-
-        const dedupeKey = `${parentName.toLowerCase()}|||${childName.toLowerCase()}`;
-        if (seenKeys.has(dedupeKey)) return;
-        seenKeys.add(dedupeKey);
-
-        // Derive category
-        let category = 'Duty';
-        const pUpper = parentType.toUpperCase();
-        const cUpper = childType.toUpperCase();
-        if (pUpper.includes('JOB') || cUpper.includes('JOB')) {
-          category = 'Job';
-        } else if (pUpper.includes('ABSTRACT') || cUpper.includes('ABSTRACT')) {
-          category = 'Abstract';
-        } else if (pUpper.includes('DATA') || cUpper.includes('DATA')) {
-          category = 'Data';
-        } else if (pUpper.includes('GRC') || cUpper.includes('GRC')) {
-          category = 'GRC';
-        }
-
-        const roleCode = r.roleCode ||
-          roleCodeMap.get(childName.toLowerCase()) ||
-          roleCodeMap.get(parentName.toLowerCase()) ||
-          `ORA_${childName.toUpperCase().replace(/[^A-Z0-9_]/g, '_').substring(0, 30)}`;
-
-        const relationshipType = `${parentType} grants ${childType}`;
-        const privileges = privMap.get(dedupeKey) || [];
-
-        items.push({
-          id: items.length + 1,
-          roleName: childName,
-          roleCode,
-          category,
-          parentRole: parentName,
-          parentRoleType: parentType,
-          childRole: childName,
-          childRoleType: childType,
-          relationshipType,
-          privileges,
-          privilegeCount: privileges.length,
-        });
-      });
 
       // Persist to PostgreSQL database in batches
       try {
@@ -734,9 +734,144 @@ export class RoleHierarchyService {
    * Constructs an interactive multi-level hierarchy tree for a given role name.
    * Pulls authoritative duty role inheritances and functional privileges directly from the database role hierarchy.
    */
+  private async buildTreeFromPrivilegeSummary(target: string): Promise<RoleHierarchyTreeResult | null> {
+    try {
+      const host = this.getHost();
+      const summaryRes = await query<{
+        role_code: string;
+        role_name: string | null;
+        details: any;
+      }>(
+        `SELECT role_code, role_name, details
+         FROM oracle_role_privilege_summary
+         WHERE environment_host = $1
+           AND (LOWER(role_code) = LOWER($2) OR LOWER(role_name) = LOWER($2))
+         LIMIT 1`,
+        [host, target]
+      );
+
+      if (!summaryRes || summaryRes.rows.length === 0) {
+        return null;
+      }
+
+      const row = summaryRes.rows[0];
+      const roleCode = row.role_code;
+      const canonicalName = row.role_name || roleCode;
+      const details: Array<{ type?: string; privilegeCode?: string; privilegeName?: string; sourceRoles?: string }> =
+        Array.isArray(row.details) ? row.details : [];
+
+      const directPrivs: Array<{ code: string; name: string; description?: string }> = [];
+      const directSeen = new Set<string>();
+      const sourceRolePrivs = new Map<string, Array<{ code: string; name: string; description?: string }>>();
+      const sourceRolePrivSeen = new Map<string, Set<string>>();
+
+      for (const d of details) {
+        const pCode = (d.privilegeCode || '').trim();
+        const pName = (d.privilegeName || pCode).trim();
+        if (!pCode && !pName) continue;
+
+        const isDirect = (d.type || '').toUpperCase() === 'DIRECT';
+        if (isDirect) {
+          const key = pCode.toUpperCase() || pName.toUpperCase();
+          if (!directSeen.has(key)) {
+            directSeen.add(key);
+            directPrivs.push({ code: pCode || pName, name: pName || pCode, description: '' });
+          }
+        }
+
+        const sources = (d.sourceRoles || '')
+          .split(',')
+          .map((s) => s.trim())
+          .filter((s) => s && s.toLowerCase() !== roleCode.toLowerCase());
+
+        for (const srcCode of sources) {
+          if (!sourceRolePrivs.has(srcCode)) {
+            sourceRolePrivs.set(srcCode, []);
+            sourceRolePrivSeen.set(srcCode, new Set<string>());
+          }
+          const seenSet = sourceRolePrivSeen.get(srcCode)!;
+          const pKey = pCode.toUpperCase() || pName.toUpperCase();
+          if (!seenSet.has(pKey)) {
+            seenSet.add(pKey);
+            sourceRolePrivs.get(srcCode)!.push({
+              code: pCode || pName,
+              name: pName || pCode,
+              description: `Granted via ${srcCode}`,
+            });
+          }
+        }
+      }
+
+      const sourceCodes = Array.from(sourceRolePrivs.keys());
+      const sourceNameMap = new Map<string, string>();
+      if (sourceCodes.length > 0) {
+        try {
+          const namesRes = await query<{ role_code: string; role_name: string | null }>(
+            `SELECT role_code, role_name
+             FROM oracle_role_privilege_summary
+             WHERE environment_host = $1 AND role_code = ANY($2::text[])`,
+            [host, sourceCodes]
+          );
+          for (const nr of namesRes.rows) {
+            if (nr.role_code) {
+              sourceNameMap.set(nr.role_code.toUpperCase(), nr.role_name || nr.role_code);
+            }
+          }
+        } catch (_) {}
+      }
+
+      const inferType = (code: string): string => {
+        const u = code.toUpperCase();
+        if (u.includes('_JOB')) return 'JOB';
+        if (u.includes('_ABSTRACT')) return 'ABSTRACT';
+        if (u.includes('_DATA')) return 'DATA';
+        return 'DUTY';
+      };
+
+      const parents: Array<{ name: string; type: string }> = [];
+      const childrenTree: RoleHierarchyTreeNode[] = sourceCodes.map((srcCode) => {
+        const friendlyName = sourceNameMap.get(srcCode.toUpperCase()) || srcCode;
+        const srcType = inferType(srcCode);
+        const privs = sourceRolePrivs.get(srcCode) || [];
+        parents.push({ name: friendlyName, type: srcType });
+        return {
+          name: friendlyName,
+          code: srcCode,
+          type: srcType,
+          category: srcType === 'JOB' ? 'Job' : srcType === 'ABSTRACT' ? 'Abstract' : srcType === 'DATA' ? 'Data' : 'Duty',
+          relationship: `${srcType} granted to ${inferType(roleCode)}`,
+          privileges: privs,
+          children: [],
+        };
+      });
+
+      childrenTree.sort((a, b) => a.name.localeCompare(b.name));
+      parents.sort((a, b) => a.name.localeCompare(b.name));
+
+      const rType = inferType(roleCode);
+      return {
+        roleName: canonicalName,
+        roleCode,
+        category: rType === 'JOB' ? 'Job' : rType === 'ABSTRACT' ? 'Abstract' : rType === 'DATA' ? 'Data' : 'Duty',
+        parents,
+        childrenTree,
+        privileges: directPrivs,
+        totalDescendants: childrenTree.length,
+      };
+    } catch (_) {
+      return null;
+    }
+  }
+
   public async getRoleHierarchyTree(roleName: string): Promise<RoleHierarchyTreeResult> {
     const target = roleName.trim();
     const targetLower = target.toLowerCase();
+
+    // Primary: build tree from freshly synced oracle_role_privilege_summary (/Custom/privilege Count check Report.xdo)
+    const summaryTree = await this.buildTreeFromPrivilegeSummary(target);
+    if (summaryTree) {
+      return summaryTree;
+    }
 
     // Query targeted role relations directly from PostgreSQL (<20ms)
     let targetedItems: RoleHierarchyItem[] = [];
@@ -966,7 +1101,7 @@ export class RoleHierarchyService {
       if (result && result.success && Array.isArray(result.details) && result.details.length > 0) {
         this.completePrivilegeCountCache.set(cacheKey, { data: result, ts: Date.now() });
         this.saveToPersistentPrivilegeCountCache(cacheKey, result);
-        rolePrivilegeSummaryService.upsertRoleDetail(result).catch(() => {});
+        rolePrivilegeSummaryService.upsertRoleDetail(result).catch(() => { });
         return { ...result, cached: false };
       }
     } catch (err: any) {
