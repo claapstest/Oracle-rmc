@@ -4523,9 +4523,33 @@ export default function Reports({
                     style={{ paddingLeft: '2.2rem', fontSize: '0.82rem', width: '100%' }}
                   />
                 </div>
-                <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
-                  Showing <strong style={{ color: 'var(--text-primary)' }}>{filteredRolePrivileges.length}</strong> of{' '}
-                  <strong style={{ color: 'var(--text-primary)' }}>{(rhSelectedPrivItem.privileges || []).length}</strong> granted privileges
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                  <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
+                    Showing <strong style={{ color: 'var(--text-primary)' }}>{filteredRolePrivileges.length}</strong> of{' '}
+                    <strong style={{ color: 'var(--text-primary)' }}>{(rhSelectedPrivItem.privileges || []).length}</strong> granted privileges
+                  </div>
+                  <EnterpriseExportControl
+                    filename={`privileges_${(rhSelectedPrivItem.roleCode || 'role').replace(/[^a-zA-Z0-9_]/g, '_')}`}
+                    sheetName="Privileges"
+                    reportTitle={`Functional Privileges — ${rhSelectedPrivItem.roleName || rhSelectedPrivItem.roleCode}`}
+                    dataSource="Oracle Fusion Security Cloud"
+                    entityName="Privileges"
+                    buttonText="Export Excel"
+                    currentPageData={filteredRolePrivileges}
+                    filteredCount={filteredRolePrivileges.length}
+                    totalCount={(rhSelectedPrivItem.privileges || []).length}
+                    appliedFilters={rhPrivSearch ? [{ label: 'Search', value: rhPrivSearch }] : []}
+                    availableColumns={[
+                      { key: 'name', label: 'Privilege Display Name', defaultSelected: true, getValue: (p: any) => p.name || p.code },
+                      { key: 'code', label: 'Privilege Code', defaultSelected: true },
+                      { key: 'description', label: 'Privilege Description', defaultSelected: true, getValue: (p: any) => p.description || '' }
+                    ]}
+                    onFetchScopeData={async (scope) => {
+                      if (scope === 'PAGE') return filteredRolePrivileges;
+                      if (scope === 'FILTERED') return filteredRolePrivileges;
+                      return rhSelectedPrivItem.privileges || [];
+                    }}
+                  />
                 </div>
               </div>
 
