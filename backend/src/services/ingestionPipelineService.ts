@@ -149,22 +149,18 @@ async function syncControls(oracleService: any): Promise<Omit<DomainResult, 'dur
 }
 
 async function syncRoleHierarchy(): Promise<Omit<DomainResult, 'durationMs'>> {
-  const { result: res, attempts } = await executeWithRetry(
-    () => roleHierarchyService.syncFromBip(),
-    {},
-    'Role Hierarchy Sync'
-  );
   const { result: privRes, attempts: privAttempts } = await executeWithRetry(
     () => rolePrivilegeSummaryService.syncFromBip(),
     {},
     'Role Privilege Summary Sync'
   );
   return {
-    success: true,
+    success: Boolean(privRes?.success),
     domain: 'roleHierarchy',
     label: DOMAIN_LABELS.roleHierarchy,
-    detail: { hierarchy: res, privilegeSummary: privRes } as any,
-    retriesAttempted: Math.max(0, attempts - 1) + Math.max(0, privAttempts - 1),
+    detail: { privilegeSummary: privRes } as any,
+    ...(privRes?.success ? {} : { error: privRes?.message || 'Privilege count sync failed.' }),
+    retriesAttempted: Math.max(0, privAttempts - 1),
   };
 }
 
