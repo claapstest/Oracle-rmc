@@ -1018,8 +1018,6 @@ export default function PiiDataProtection({ isActive = true }: PiiDataProtection
                           <td style={{ padding: '0.6rem 0.75rem' }}>
                             <span style={{
                               fontSize: '0.7rem', fontWeight: 600, padding: '0.1rem 0.4rem', borderRadius: '4px',
-                              backgroundColor: entry.action === 'CREATE_FIELD' ? 'rgba(34,197,94,0.12)' : 'rgba(234,179,8,0.12)',
-                              color: entry.action === 'CREATE_FIELD' ? 'var(--accent-green, #22c55e)' : 'var(--accent-gold)',
                               backgroundColor: entry.action === 'CREATE_FIELD'
                                 ? 'rgba(34,197,94,0.12)'
                                 : entry.action === 'DELETE_FIELD'
