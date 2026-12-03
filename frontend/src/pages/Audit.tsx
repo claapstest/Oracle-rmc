@@ -1176,15 +1176,10 @@ export default function Audit({
                 type="text"
                 className="form-input"
                 style={{ width: '100%', fontSize: '0.82rem', padding: '0.45rem 0.65rem' }}
-                placeholder="Search by username (press Enter)..."
+                placeholder="Filter by username (optional)..."
                 value={userQuery}
                 onChange={(e) => setUserQuery(e.target.value)}
                 disabled={isSearching}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    handleSearch(1, selectedProductId, selectedBOId, fromDate, toDate, actionFilter, userQuery);
-                  }
-                }}
               />
             </div>
           </div>
@@ -1198,11 +1193,7 @@ export default function Audit({
               className="form-select"
               style={{ width: '100%', fontSize: '0.82rem', padding: '0.45rem 0.65rem' }}
               value={actionFilter}
-              onChange={(e) => {
-                const nextAction = e.target.value;
-                setActionFilter(nextAction);
-                handleSearch(1, selectedProductId, selectedBOId, fromDate, toDate, nextAction);
-              }}
+              onChange={(e) => setActionFilter(e.target.value)}
               disabled={isSearching}
             >
               <option value="ALL">All Events</option>
