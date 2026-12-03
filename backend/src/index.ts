@@ -198,7 +198,12 @@ app.listen(config.port, '0.0.0.0', () => {
 
   // Scheduled Off-Peak Sync: Syncs full Oracle baseline data daily at 11:00 PM during non-working hours.
   // Sync is NEVER triggered on user login or by multiple concurrent users.
-  scheduledSyncService.initialize(oracleService, 23);
+  // VEYRA-301: When SYNC_WORKER_EXTERNAL=true, scheduling runs exclusively in the independent worker.
+  if (process.env.SYNC_WORKER_EXTERNAL !== 'true' && process.env.DISABLE_INLINE_SYNC !== 'true') {
+    scheduledSyncService.initialize(oracleService, 23);
+  } else {
+    console.log('[ScheduledSyncService] Skipped inside Express web process (SYNC_WORKER_EXTERNAL=true).');
+  }
 
   // Non-blocking background warm-up of heavy PostgreSQL report caches on boot
   setTimeout(() => {

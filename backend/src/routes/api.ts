@@ -3705,6 +3705,22 @@ function startBackgroundOracleSync(
 
   logAudit(adminUser, auditAction, auditDetail);
 
+  // VEYRA-301: When external worker migration mode is enabled, Express never runs full sync inline.
+  const externalWorkerEnabled =
+    process.env.SYNC_WORKER_EXTERNAL === 'true' ||
+    process.env.DISABLE_INLINE_SYNC === 'true';
+
+  if (externalWorkerEnabled) {
+    return res.status(202).json({
+      success: true,
+      started: false,
+      delegatedToWorker: true,
+      domains: domains || ['userAccess', 'controls', 'roleHierarchy', 'usersRoles'],
+      workerCommand: 'npm --prefix backend run worker:sync -- --once',
+      message: 'Inline sync is disabled; dispatch synchronization via the independent Oracle sync worker.'
+    });
+  }
+
   // Run asynchronously so the HTTP request returns 202 immediately without hitting proxy timeouts
   void ingestionPipeline
     .run({ triggeredBy: adminUser, oracleService, ...(domains ? { domains } : {}) })

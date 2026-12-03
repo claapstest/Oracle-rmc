@@ -172,6 +172,8 @@ export const ROUTE_AUTHORIZATION_MATRIX: RouteAuthPolicyEntry[] = [
   { method: 'POST', path: '/reports/role-hierarchy/sync', guard: 'requirePrivilege', requiredPrivileges: ['REPORTS', 'REPORTS_READ'], deniedRoles: [], adminBypass: true, dataScope: 'TENANT_SCOPED', frontendPages: ['reports'] },
   { method: 'GET', path: '/reports/user-access', guard: 'requirePrivilege', requiredPrivileges: ['REPORTS', 'REPORTS_READ'], deniedRoles: [], adminBypass: true, dataScope: 'TENANT_SCOPED', frontendPages: ['reports'] },
   { method: 'GET', path: '/reports/role-privilege-summary', guard: 'requirePrivilege', requiredPrivileges: ['REPORTS', 'REPORTS_READ', 'ROLES_CATALOG', 'ROLE_READ'], deniedRoles: [], adminBypass: true, dataScope: 'TENANT_SCOPED', frontendPages: ['reports', 'roles'] },
+  { method: 'POST', path: '/reports/role-hierarchy/export-csv', guard: 'requirePrivilege', requiredPrivileges: ['REPORTS', 'REPORTS_READ', 'ROLES_CATALOG', 'ROLE_READ'], deniedRoles: [], adminBypass: true, dataScope: 'TENANT_SCOPED', frontendPages: ['reports', 'roles'] },
+  { method: 'POST', path: '/reports/role-hierarchy/export-xlsx-data', guard: 'requirePrivilege', requiredPrivileges: ['REPORTS', 'REPORTS_READ', 'ROLES_CATALOG', 'ROLE_READ'], deniedRoles: [], adminBypass: true, dataScope: 'TENANT_SCOPED', frontendPages: ['reports', 'roles'] },
 
   // Users Directory & User Management
   { method: 'GET', path: '/users', guard: 'requireUsersListAccess', requiredPrivileges: ['USERS_LIST', 'USER_READ', 'USER_MANAGEMENT'], deniedRoles: ['AUDIT_USER'], adminBypass: true, dataScope: 'TENANT_SCOPED', frontendPages: ['users'] },
