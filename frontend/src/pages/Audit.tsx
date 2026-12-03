@@ -6,6 +6,7 @@ import {
   ShieldAlert,
   RefreshCw,
   ChevronDown,
+  ChevronLeft,
   ChevronRight,
   Calendar,
   AlertCircle,
@@ -81,6 +82,51 @@ const shiftIsoDate = (isoDate: string, deltaDays: number): string => {
   const [y, m, d] = isoDate.split('-').map(Number);
   const utc = new Date(Date.UTC(y, m - 1, d + deltaDays));
   return utc.toISOString().split('T')[0];
+};
+
+interface AuditMonthBucket {
+  key: string;
+  label: string;
+  fromDate: string;
+  toDate: string;
+  status: 'idle' | 'loading' | 'loaded' | 'error';
+  logs: AuditLogItem[];
+  totalRecords: number;
+  error?: string;
+}
+
+const MONTH_SHORT_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+const buildCalendarMonthBuckets = (fromIso: string, toIso: string): AuditMonthBucket[] => {
+  const [fY, fM] = fromIso.split('-').map(Number);
+  const [tY, tM] = toIso.split('-').map(Number);
+  const buckets: AuditMonthBucket[] = [];
+
+  let year = tY;
+  let month = tM;
+  while (year > fY || (year === fY && month >= fM)) {
+    const mm = String(month).padStart(2, '0');
+    const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    const monthStart = `${year}-${mm}-01`;
+    const monthEnd = `${year}-${mm}-${String(lastDay).padStart(2, '0')}`;
+
+    buckets.push({
+      key: `${year}-${mm}`,
+      label: `${MONTH_SHORT_NAMES[month - 1]} ${year}`,
+      fromDate: monthStart < fromIso ? fromIso : monthStart,
+      toDate: monthEnd > toIso ? toIso : monthEnd,
+      status: 'idle',
+      logs: [],
+      totalRecords: 0
+    });
+
+    month -= 1;
+    if (month < 1) {
+      month = 12;
+      year -= 1;
+    }
+  }
+  return buckets;
 };
 
 const cleanProductName = (name?: string): string => {
@@ -346,6 +392,32 @@ export default function Audit({
   // Expandable row state (set of expanded log IDs)
   const [expandedRowIds, setExpandedRowIds] = useState<Set<string>>(new Set());
 
+  // Multi-month progressive loading state
+  const [monthBuckets, setMonthBuckets] = useState<AuditMonthBucket[]>([]);
+  const [activeMonthKey, setActiveMonthKey] = useState<string>('');
+  const monthBucketsRef = useRef<AuditMonthBucket[]>([]);
+  monthBucketsRef.current = monthBuckets;
+  const monthQueueRef = useRef<string[]>([]);
+  const isQueueRunningRef = useRef<boolean>(false);
+  const searchIdRef = useRef<number>(0);
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const monthStripRef = useRef<HTMLDivElement | null>(null);
+  const activeQueryParamsRef = useRef<{
+    product: string;
+    businessObjectType?: string;
+    username?: string;
+    action?: string;
+    prodDisplayName: string;
+    boDisplayName: string;
+  } | null>(null);
+
+  useEffect(() => {
+    return () => {
+      searchIdRef.current += 1;
+      abortControllerRef.current?.abort();
+    };
+  }, []);
+
   // Synchronize props when navigating from cards
   useEffect(() => {
     if (initialProductId && initialProductId !== selectedProductId) {
@@ -522,6 +594,97 @@ export default function Audit({
       return;
     }
 
+    const updateBucketState = (
+      monthKey: string,
+      patch: Partial<AuditMonthBucket>
+    ) => {
+      setMonthBuckets(prev => prev.map(b => (b.key === monthKey ? { ...b, ...patch } : b)));
+    };
+
+    const fetchMonthBucket = async (
+      bucket: AuditMonthBucket,
+      queryParams: NonNullable<typeof activeQueryParamsRef.current>,
+      searchId: number,
+      signal: AbortSignal
+    ): Promise<'ok' | 'stop' | 'error'> => {
+      if (searchIdRef.current !== searchId || signal.aborted) return 'stop';
+      updateBucketState(bucket.key, { status: 'loading', error: undefined });
+      try {
+        const res = await api.getAuditLogs(
+          {
+            product: queryParams.product,
+            businessObjectType: queryParams.businessObjectType,
+            fromDate: bucket.fromDate,
+            toDate: bucket.toDate,
+            username: queryParams.username,
+            action: queryParams.action,
+            pageNumber: 1,
+            pageSize: 500
+          },
+          undefined,
+          { signal }
+        );
+        if (searchIdRef.current !== searchId || signal.aborted) return 'stop';
+
+        if (res?.notConfigured) {
+          setConfigNotice(res.message || 'Business Object Type is not yet configured.');
+          setHasSearched(false);
+          return 'stop';
+        }
+        if (res?.auditUnavailable) {
+          updateBucketState(bucket.key, {
+            status: 'error',
+            error: res.message || 'Unable to retrieve audit history.'
+          });
+          return 'error';
+        }
+        const bucketLogs = Array.isArray(res?.logs) ? res.logs : [];
+        const bucketTotal = res?.totalRecords !== undefined ? res.totalRecords : bucketLogs.length;
+        if (res?.dataSource) setDataSource(res.dataSource);
+        updateBucketState(bucket.key, {
+          status: 'loaded',
+          logs: bucketLogs,
+          totalRecords: bucketTotal,
+          error: undefined
+        });
+        return 'ok';
+      } catch (err: any) {
+        if (err?.name === 'AbortError' || signal.aborted || searchIdRef.current !== searchId) {
+          return 'stop';
+        }
+        const msg = err.response?.data?.message || err.message || 'Unable to retrieve audit history.';
+        updateBucketState(bucket.key, { status: 'error', error: msg });
+        return 'error';
+      }
+    };
+
+    const runMonthQueue = async (searchId: number, signal: AbortSignal) => {
+      if (isQueueRunningRef.current) return;
+      isQueueRunningRef.current = true;
+      try {
+        while (monthQueueRef.current.length > 0 && searchIdRef.current === searchId && !signal.aborted) {
+          const nextKey = monthQueueRef.current.shift()!;
+          const targetBucket = monthBucketsRef.current.find(b => b.key === nextKey);
+          const queryParams = activeQueryParamsRef.current;
+          if (!targetBucket || !queryParams || targetBucket.status === 'loaded' || targetBucket.status === 'loading') {
+            continue;
+          }
+          const outcome = await fetchMonthBucket(targetBucket, queryParams, searchId, signal);
+          if (outcome === 'stop') break;
+        }
+      } finally {
+        isQueueRunningRef.current = false;
+      }
+    };
+
+    searchIdRef.current += 1;
+    const currentSearchId = searchIdRef.current;
+    abortControllerRef.current?.abort();
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+    monthQueueRef.current = [];
+    isQueueRunningRef.current = false;
+
     setIsSearching(true);
     setError('');
     setConfigNotice('');
@@ -542,23 +705,72 @@ export default function Audit({
       setError('');
       setLogs([]);
       setTotalRecords(0);
+      setMonthBuckets([]);
+      setActiveMonthKey('');
       setLastQuerySummary(null);
       setHasSearched(false);
       setIsSearching(false);
       return;
     }
 
-    try {
-      const res = await api.getAuditLogs({
-        product: prod?.productName || prod?.displayName || currentProdId,
-        businessObjectType: selectedBO?.displayName || currentBOId || undefined,
+    const queryParams = {
+      product: prod?.productName || prod?.displayName || currentProdId,
+      businessObjectType: selectedBO?.displayName || currentBOId || undefined,
+      username: qUser.trim() || undefined,
+      action: qAction !== 'ALL' ? qAction : undefined,
+      prodDisplayName: cleanProductName(prod?.displayName || 'Oracle Fusion'),
+      boDisplayName: selectedBO?.displayName || (prod?.requiresBusinessObjectType ? 'Standard Object' : 'All Platform Events')
+    };
+    activeQueryParamsRef.current = queryParams;
+
+    const buckets = buildCalendarMonthBuckets(qFrom, qTo);
+    if (buckets.length > 1) {
+      buckets[0].status = 'loading';
+      monthBucketsRef.current = buckets;
+      setMonthBuckets(buckets);
+      setActiveMonthKey(buckets[0].key);
+      setLogs([]);
+      setTotalRecords(0);
+
+      const firstOutcome = await fetchMonthBucket(buckets[0], queryParams, currentSearchId, controller.signal);
+      if (searchIdRef.current !== currentSearchId || controller.signal.aborted) return;
+
+      setIsSearching(false);
+      if (firstOutcome === 'stop') return;
+
+      setHasSearched(true);
+      setLastQuerySummary({
+        productDisplayName: queryParams.prodDisplayName,
+        businessObjectDisplayName: queryParams.boDisplayName,
         fromDate: qFrom,
         toDate: qTo,
-        username: qUser.trim() || undefined,
-        action: qAction !== 'ALL' ? qAction : undefined,
-        pageNumber: 1,
-        pageSize: 500
+        count: 0
       });
+
+      monthQueueRef.current = buckets.slice(1).map(b => b.key);
+      void runMonthQueue(currentSearchId, controller.signal);
+      return;
+    }
+
+    setMonthBuckets([]);
+    setActiveMonthKey('');
+
+    try {
+      const res = await api.getAuditLogs(
+        {
+          product: queryParams.product,
+          businessObjectType: queryParams.businessObjectType,
+          fromDate: qFrom,
+          toDate: qTo,
+          username: queryParams.username,
+          action: queryParams.action,
+          pageNumber: 1,
+          pageSize: 500
+        },
+        undefined,
+        { signal: controller.signal }
+      );
+      if (searchIdRef.current !== currentSearchId || controller.signal.aborted) return;
 
       setCurrentPage(targetPage);
 
@@ -598,6 +810,9 @@ export default function Audit({
         setTotalRecords(0);
       }
     } catch (err: any) {
+      if (err?.name === 'AbortError' || controller.signal.aborted || searchIdRef.current !== currentSearchId) {
+        return;
+      }
       console.error('Audit search failed:', err);
       const msg = err.response?.data?.message || err.message || 'Unable to retrieve audit history.';
       setError(msg);
@@ -606,12 +821,83 @@ export default function Audit({
       setLogs([]);
       setTotalRecords(0);
     } finally {
-      setIsSearching(false);
+      if (searchIdRef.current === currentSearchId) {
+        setIsSearching(false);
+      }
+    }
+  };
+
+  // Switch active month tab & prioritize loading if not yet fetched
+  const handleSelectMonth = (monthKey: string) => {
+    setActiveMonthKey(monthKey);
+    setCurrentPage(1);
+    setExpandedRowIds(new Set());
+
+    const bucket = monthBucketsRef.current.find(b => b.key === monthKey);
+    const queryParams = activeQueryParamsRef.current;
+    if (!bucket || !queryParams || bucket.status === 'loaded' || bucket.status === 'loading') {
+      return;
+    }
+
+    monthQueueRef.current = [monthKey, ...monthQueueRef.current.filter(k => k !== monthKey)];
+    if (!isQueueRunningRef.current && abortControllerRef.current) {
+      const searchId = searchIdRef.current;
+      const signal = abortControllerRef.current.signal;
+      isQueueRunningRef.current = true;
+      (async () => {
+        try {
+          while (monthQueueRef.current.length > 0 && searchIdRef.current === searchId && !signal.aborted) {
+            const nextKey = monthQueueRef.current.shift()!;
+            const target = monthBucketsRef.current.find(b => b.key === nextKey);
+            if (!target || target.status === 'loaded' || target.status === 'loading') continue;
+            const res = await api.getAuditLogs(
+              {
+                product: queryParams.product,
+                businessObjectType: queryParams.businessObjectType,
+                fromDate: target.fromDate,
+                toDate: target.toDate,
+                username: queryParams.username,
+                action: queryParams.action,
+                pageNumber: 1,
+                pageSize: 500
+              },
+              undefined,
+              { signal }
+            ).catch((e: any) => {
+              if (e?.name === 'AbortError' || signal.aborted || searchIdRef.current !== searchId) return null;
+              setMonthBuckets(prev => prev.map(b => (b.key === target.key ? { ...b, status: 'error', error: e.response?.data?.message || e.message || 'Failed to load month' } : b)));
+              return undefined;
+            });
+            if (res === null || searchIdRef.current !== searchId || signal.aborted) break;
+            if (res === undefined) continue;
+            if (res?.auditUnavailable) {
+              setMonthBuckets(prev => prev.map(b => (b.key === target.key ? { ...b, status: 'error', error: res.message || 'Unable to retrieve audit history.' } : b)));
+              continue;
+            }
+            const bucketLogs = Array.isArray(res?.logs) ? res.logs : [];
+            const bucketTotal = res?.totalRecords !== undefined ? res.totalRecords : bucketLogs.length;
+            setMonthBuckets(prev => prev.map(b => (b.key === target.key ? { ...b, status: 'loaded', logs: bucketLogs, totalRecords: bucketTotal, error: undefined } : b)));
+          }
+        } finally {
+          isQueueRunningRef.current = false;
+        }
+      })();
+    }
+  };
+
+  const scrollMonthStrip = (delta: number) => {
+    if (monthStripRef.current) {
+      monthStripRef.current.scrollBy({ left: delta, behavior: 'smooth' });
     }
   };
 
   // Reset / Clear filters back to default Last 30 Days scope
   const handleClearFilters = () => {
+    searchIdRef.current += 1;
+    abortControllerRef.current?.abort();
+    monthQueueRef.current = [];
+    isQueueRunningRef.current = false;
+
     const hcm = products.find(p => p.id === 'hcm');
     const targetProdId = hcm ? 'hcm' : (products[0]?.id || 'hcm');
     const firstSupported = (hcm?.businessObjects || []).find(b => b.isSupported !== false);
@@ -633,7 +919,10 @@ export default function Audit({
     setDateWarning('');
     setLogs([]);
     setTotalRecords(0);
+    setMonthBuckets([]);
+    setActiveMonthKey('');
     setHasSearched(false);
+    setIsSearching(false);
     setLastQuerySummary(null);
   };
 
@@ -654,10 +943,31 @@ export default function Audit({
   const currentProduct = products.find(p => p.id === selectedProductId);
   const requiresBO = currentProduct?.requiresBusinessObjectType ?? true;
 
+  // Multi-month vs single-month derived view data
+  const isMultiMonth = monthBuckets.length > 1;
+  const activeMonthBucket = isMultiMonth
+    ? (monthBuckets.find(b => b.key === activeMonthKey) || monthBuckets[0])
+    : null;
+  const displayedLogs = isMultiMonth ? (activeMonthBucket?.logs || []) : logs;
+  const displayedTotalRecords = isMultiMonth
+    ? (activeMonthBucket?.status === 'loaded' ? activeMonthBucket.totalRecords : 0)
+    : totalRecords;
+  const isTableLoading = isMultiMonth
+    ? (activeMonthBucket?.status === 'loading' || activeMonthBucket?.status === 'idle')
+    : isSearching;
+  const activeMonthError = isMultiMonth && activeMonthBucket?.status === 'error'
+    ? (activeMonthBucket.error || 'Failed to load this month.')
+    : '';
+  const totalLoadedRecordsAcrossMonths = isMultiMonth
+    ? monthBuckets.reduce((sum, b) => sum + (b.status === 'loaded' ? b.totalRecords : 0), 0)
+    : totalRecords;
+  const loadedMonthsCount = monthBuckets.filter(b => b.status === 'loaded').length;
+  const isBackgroundMonthLoading = isMultiMonth && monthBuckets.some(b => b.status === 'loading' || b.status === 'idle');
+
   // Pagination calculation
-  const totalPages = Math.max(1, Math.ceil(totalRecords / pageSize));
+  const totalPages = Math.max(1, Math.ceil(displayedTotalRecords / pageSize));
   const startIndex = (currentPage - 1) * pageSize;
-  const endIndex = Math.min(startIndex + pageSize, totalRecords);
+  const endIndex = Math.min(startIndex + pageSize, displayedTotalRecords);
 
   // Badge class helper based on event type
   const getEventBadgeClass = (event?: string) => {
@@ -1008,7 +1318,12 @@ export default function Audit({
                 Audit Results
               </span>
               <div style={{ fontSize: '1.15rem', fontWeight: 800, color: 'var(--text-primary)' }}>
-                {lastQuerySummary.count} records found
+                {totalLoadedRecordsAcrossMonths} records found
+                {isBackgroundMonthLoading && (
+                  <span style={{ fontSize: '0.75rem', fontWeight: 500, color: 'var(--text-secondary)', marginLeft: '0.5rem' }}>
+                    ({loadedMonthsCount}/{monthBuckets.length} months loaded)
+                  </span>
+                )}
               </div>
             </div>
 
@@ -1042,17 +1357,17 @@ export default function Audit({
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-            {logs.length > 0 && (
+            {displayedLogs.length > 0 && (
               <EnterpriseExportControl
-                filename="audit_history"
+                filename={isMultiMonth && activeMonthBucket ? `audit_history_${activeMonthBucket.key}` : 'audit_history'}
                 sheetName="Audit Trail"
                 reportTitle="Oracle Fusion Audit Trail Export"
                 dataSource={dataSource || 'Oracle Fusion Cloud'}
                 entityName="Audit Records"
                 categoryLabel="Audit Records"
-                currentPageData={logs.slice(startIndex, endIndex)}
-                filteredCount={totalRecords || logs.length}
-                totalCount={totalRecords || logs.length}
+                currentPageData={displayedLogs.slice(startIndex, endIndex)}
+                filteredCount={displayedTotalRecords || displayedLogs.length}
+                totalCount={displayedTotalRecords || displayedLogs.length}
                 availableColumns={[
                   { key: 'date', label: 'Date', defaultSelected: true, getValue: (item: AuditLogItem) => item.date || item.timestamp },
                   { key: 'user', label: 'User', defaultSelected: true, getValue: (item: AuditLogItem) => item.user || item.username || '' },
@@ -1070,13 +1385,15 @@ export default function Audit({
                 appliedFilters={[
                   ...(lastQuerySummary ? [{ label: 'Product', value: cleanProductName(lastQuerySummary.productDisplayName) }] : []),
                   ...(lastQuerySummary ? [{ label: 'Business Object', value: lastQuerySummary.businessObjectDisplayName }] : []),
-                  ...(lastQuerySummary ? [{ label: 'Date Range', value: `${lastQuerySummary.fromDate} to ${lastQuerySummary.toDate}` }] : []),
+                  ...(isMultiMonth && activeMonthBucket
+                    ? [{ label: 'Month Window', value: `${activeMonthBucket.label} (${activeMonthBucket.fromDate} to ${activeMonthBucket.toDate})` }]
+                    : (lastQuerySummary ? [{ label: 'Date Range', value: `${lastQuerySummary.fromDate} to ${lastQuerySummary.toDate}` }] : [])),
                   ...(userQuery.trim() ? [{ label: 'User', value: userQuery.trim() }] : []),
                   ...(actionFilter !== 'ALL' ? [{ label: 'Event Type', value: actionFilter }] : [])
                 ]}
                 onFetchScopeData={async (scope) => {
-                  if (scope === 'PAGE') return logs.slice(startIndex, endIndex);
-                  return logs;
+                  if (scope === 'PAGE') return displayedLogs.slice(startIndex, endIndex);
+                  return displayedLogs;
                 }}
               />
             )}
@@ -1084,11 +1401,143 @@ export default function Audit({
         </div>
       )}
 
+      {/* 3b. Sliding Month Tabs (Only shown when range spans multiple calendar months) */}
+      {hasSearched && isMultiMonth && (
+        <div
+          className="glass-panel animate-fade-in"
+          style={{
+            padding: '0.6rem 0.9rem',
+            marginBottom: '0.85rem',
+            borderRadius: '10px',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '0.6rem',
+            justifyContent: 'space-between'
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', minWidth: 0, flex: 1 }}>
+            <span style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-secondary)', whiteSpace: 'nowrap', marginRight: '0.2rem' }}>
+              Months:
+            </span>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => scrollMonthStrip(-260)}
+              style={{ padding: '0.25rem 0.45rem', minWidth: '28px', height: '28px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}
+              title="Scroll months left"
+            >
+              <ChevronLeft size={14} />
+            </button>
+
+            <div
+              ref={monthStripRef}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.45rem',
+                overflowX: 'auto',
+                scrollbarWidth: 'none',
+                padding: '0.1rem 0.15rem',
+                flex: 1,
+                minWidth: 0
+              }}
+            >
+              {monthBuckets.map((bucket) => {
+                const isActive = bucket.key === activeMonthBucket?.key;
+                return (
+                  <button
+                    key={bucket.key}
+                    type="button"
+                    onClick={() => handleSelectMonth(bucket.key)}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '0.4rem',
+                      padding: '0.32rem 0.75rem',
+                      borderRadius: '9999px',
+                      fontSize: '0.76rem',
+                      fontWeight: isActive ? 700 : 500,
+                      whiteSpace: 'nowrap',
+                      flexShrink: 0,
+                      cursor: 'pointer',
+                      border: isActive
+                        ? '1px solid var(--accent-blue)'
+                        : bucket.status === 'error'
+                          ? '1px solid rgba(239, 68, 68, 0.45)'
+                          : '1px solid var(--border-color)',
+                      backgroundColor: isActive
+                        ? 'var(--accent-blue)'
+                        : bucket.status === 'error'
+                          ? 'rgba(239, 68, 68, 0.08)'
+                          : 'var(--bg-secondary)',
+                      color: isActive
+                        ? '#ffffff'
+                        : bucket.status === 'error'
+                          ? 'var(--accent-red)'
+                          : 'var(--text-primary)',
+                      transition: 'all 0.15s ease'
+                    }}
+                    title={`${bucket.fromDate} to ${bucket.toDate}`}
+                  >
+                    <span>{bucket.label}</span>
+                    {bucket.status === 'loaded' && (
+                      <span
+                        style={{
+                          fontSize: '0.68rem',
+                          fontWeight: 700,
+                          padding: '0.05rem 0.4rem',
+                          borderRadius: '9999px',
+                          backgroundColor: isActive ? 'rgba(255,255,255,0.22)' : 'rgba(37, 99, 235, 0.1)',
+                          color: isActive ? '#ffffff' : 'var(--accent-blue)'
+                        }}
+                      >
+                        {bucket.totalRecords}
+                      </span>
+                    )}
+                    {bucket.status === 'loading' && (
+                      <RefreshCw size={11} className="animate-spin" style={{ opacity: 0.85 }} />
+                    )}
+                    {bucket.status === 'idle' && (
+                      <span style={{ fontSize: '0.66rem', opacity: 0.7 }}>•••</span>
+                    )}
+                    {bucket.status === 'error' && (
+                      <span style={{ fontSize: '0.66rem', fontWeight: 700 }}>Retry</span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => scrollMonthStrip(260)}
+              style={{ padding: '0.25rem 0.45rem', minWidth: '28px', height: '28px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}
+              title="Scroll months right"
+            >
+              <ChevronRight size={14} />
+            </button>
+          </div>
+
+          {isBackgroundMonthLoading && (
+            <div style={{ fontSize: '0.73rem', color: 'var(--text-secondary)', whiteSpace: 'nowrap', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+              <RefreshCw size={12} className="animate-spin" style={{ color: 'var(--accent-blue)' }} />
+              <span>Loading older months ({loadedMonthsCount}/{monthBuckets.length})</span>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Pagination Controls (Top) */}
-      {hasSearched && logs.length > 0 && (
+      {hasSearched && displayedLogs.length > 0 && !isTableLoading && (
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem', fontSize: '0.8rem', color: 'var(--text-secondary)', flexWrap: 'wrap', gap: '0.75rem' }}>
           <div>
-            Showing <strong style={{ color: 'var(--text-primary)' }}>{startIndex + 1}–{endIndex}</strong> of <strong style={{ color: 'var(--text-primary)' }}>{totalRecords}</strong> records
+            Showing <strong style={{ color: 'var(--text-primary)' }}>{startIndex + 1}–{endIndex}</strong> of <strong style={{ color: 'var(--text-primary)' }}>{displayedTotalRecords}</strong> records
+            {isMultiMonth && activeMonthBucket && (
+              <span style={{ marginLeft: '0.4rem', color: 'var(--text-muted)' }}>
+                in {activeMonthBucket.label}
+              </span>
+            )}
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
@@ -1172,13 +1621,39 @@ export default function Audit({
           </thead>
           <tbody>
             {/* Loading State */}
-            {isSearching ? (
+            {isTableLoading ? (
               <TableLoadingState
-                title="Loading audit history..."
-                subtitle="Querying audit trail logs within the selected scope"
+                title={isMultiMonth && activeMonthBucket ? `Loading ${activeMonthBucket.label} audit history...` : 'Loading audit history...'}
+                subtitle={isMultiMonth && activeMonthBucket
+                  ? `Querying audit trail logs for ${activeMonthBucket.fromDate} to ${activeMonthBucket.toDate}`
+                  : 'Querying audit trail logs within the selected scope'}
                 colSpan={10}
                 skeletonRows={4}
               />
+            ) : activeMonthError ? (
+              <tr>
+                <td colSpan={10} style={{ textAlign: 'center', padding: '3rem 1.5rem', color: 'var(--text-muted)' }}>
+                  <div style={{ maxWidth: '460px', margin: '0 auto' }}>
+                    <div style={{ fontWeight: 700, fontSize: '0.95rem', color: 'var(--accent-red)', marginBottom: '0.35rem' }}>
+                      Failed to load {activeMonthBucket?.label || 'selected month'}
+                    </div>
+                    <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', marginBottom: '0.9rem' }}>
+                      {activeMonthError}
+                    </div>
+                    {activeMonthBucket && (
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        onClick={() => handleSelectMonth(activeMonthBucket.key)}
+                        style={{ padding: '0.4rem 0.9rem', fontSize: '0.8rem' }}
+                      >
+                        <RefreshCw size={13} style={{ marginRight: '0.35rem' }} />
+                        Retry {activeMonthBucket.label}
+                      </button>
+                    )}
+                  </div>
+                </td>
+              </tr>
             ) : !hasSearched ? (
               /* Before Search Empty State */
               <tr>
@@ -1206,13 +1681,15 @@ export default function Audit({
                   </div>
                 </td>
               </tr>
-            ) : logs.length === 0 ? (
+            ) : displayedLogs.length === 0 ? (
               /* After Search 0 Records Empty State */
               <tr>
                 <td colSpan={10} style={{ textAlign: 'center', padding: '3.5rem 1.5rem', color: 'var(--text-muted)' }}>
                   <div style={{ maxWidth: '450px', margin: '0 auto' }}>
                     <div style={{ fontWeight: 700, fontSize: '0.95rem', color: 'var(--text-primary)', marginBottom: '0.35rem' }}>
-                      No audit records found for the selected filters.
+                      {isMultiMonth && activeMonthBucket
+                        ? `No audit records found for ${activeMonthBucket.label}.`
+                        : 'No audit records found for the selected filters.'}
                     </div>
                     <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', lineHeight: '1.5' }}>
                       Try adjusting your date range, clearing username filters, or selecting another Product / Business Object.
@@ -1221,7 +1698,7 @@ export default function Audit({
                 </td>
               </tr>
             ) : (
-              logs.slice(startIndex, endIndex).map((log) => {
+              displayedLogs.slice(startIndex, endIndex).map((log) => {
                 const isExpanded = expandedRowIds.has(log.id);
                 const hasAttributes = Array.isArray(log.attributeDetails) && log.attributeDetails.length > 0;
                 const hasChildren = Array.isArray(log.childObjects) && log.childObjects.length > 0;
