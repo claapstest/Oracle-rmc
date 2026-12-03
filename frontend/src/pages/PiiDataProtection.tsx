@@ -852,6 +852,27 @@ export default function PiiDataProtection({ isActive = true }: PiiDataProtection
             </div>
           ) : (
             <>
+              {/* Top Pagination Controls */}
+              {fieldsPagination.total > 0 && (
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem', fontSize: '0.82rem', color: 'var(--text-secondary)', flexWrap: 'wrap', gap: '0.75rem' }}>
+                  <span>
+                    Showing <strong style={{ color: 'var(--text-primary)' }}>{((fieldsPagination.page - 1) * fieldsPagination.limit) + 1}–{Math.min(fieldsPagination.page * fieldsPagination.limit, fieldsPagination.total)}</strong> of <strong style={{ color: 'var(--text-primary)' }}>{fieldsPagination.total}</strong> fields
+                  </span>
+
+                  {fieldsPagination.totalPages > 1 && (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                      <button onClick={() => loadFields(fieldsPagination.page - 1, fieldsSearch, fieldsCategory)} disabled={fieldsPagination.page <= 1} className="btn btn-secondary" style={{ padding: '0.25rem 0.5rem', fontSize: '0.78rem', display: 'flex', alignItems: 'center' }}>
+                        <ChevronLeft size={14} />
+                      </button>
+                      <span style={{ padding: '0 0.35rem', fontSize: '0.78rem', color: 'var(--text-primary)' }}>Page {fieldsPagination.page} of {fieldsPagination.totalPages}</span>
+                      <button onClick={() => loadFields(fieldsPagination.page + 1, fieldsSearch, fieldsCategory)} disabled={fieldsPagination.page >= fieldsPagination.totalPages} className="btn btn-secondary" style={{ padding: '0.25rem 0.5rem', fontSize: '0.78rem', display: 'flex', alignItems: 'center' }}>
+                        <ChevronRight size={14} />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+
               <div className="glass-panel" style={{ overflow: 'hidden' }}>
                 <div style={{ overflowX: 'auto' }}>
                   <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.82rem' }}>
@@ -996,6 +1017,27 @@ export default function PiiDataProtection({ isActive = true }: PiiDataProtection
             </div>
           ) : (
             <>
+              {/* Top Pagination Controls */}
+              {auditPagination.total > 0 && (
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem', fontSize: '0.82rem', color: 'var(--text-secondary)', flexWrap: 'wrap', gap: '0.75rem' }}>
+                  <span>
+                    Showing <strong style={{ color: 'var(--text-primary)' }}>{((auditPagination.page - 1) * auditPagination.limit) + 1}–{Math.min(auditPagination.page * auditPagination.limit, auditPagination.total)}</strong> of <strong style={{ color: 'var(--text-primary)' }}>{auditPagination.total}</strong> audit entries
+                  </span>
+
+                  {auditPagination.totalPages > 1 && (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                      <button onClick={() => loadAudit(auditPagination.page - 1)} disabled={auditPagination.page <= 1} className="btn btn-secondary" style={{ padding: '0.25rem 0.5rem', fontSize: '0.78rem', display: 'flex', alignItems: 'center' }}>
+                        <ChevronLeft size={14} />
+                      </button>
+                      <span style={{ padding: '0 0.35rem', fontSize: '0.78rem', color: 'var(--text-primary)' }}>Page {auditPagination.page} of {auditPagination.totalPages}</span>
+                      <button onClick={() => loadAudit(auditPagination.page + 1)} disabled={auditPagination.page >= auditPagination.totalPages} className="btn btn-secondary" style={{ padding: '0.25rem 0.5rem', fontSize: '0.78rem', display: 'flex', alignItems: 'center' }}>
+                        <ChevronRight size={14} />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+
               <div className="glass-panel" style={{ overflow: 'hidden' }}>
                 <div style={{ overflowX: 'auto' }}>
                   <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.82rem' }}>
