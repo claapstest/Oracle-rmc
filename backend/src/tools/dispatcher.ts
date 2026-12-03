@@ -68,15 +68,12 @@ export const DEFAULT_TOOL_TIMEOUT_MS = 20_000;
 export const DEFAULT_MAX_RESULT_BYTES = 512 * 1024;
 export const DEFAULT_MAX_ARRAY_ITEMS = 500;
 
-export const VALID_TARGET_METRICS = new Set([
-  'TOTAL_AUDIT_EVENTS', 'AUDIT_EVENTS',
-  'TOTAL_INCIDENTS', 'INCIDENTS', 'ACCESS_INCIDENTS', 'TRANSACTION_INCIDENTS', 'ASSIGNED_INCIDENTS',
-  'ROLE_CATEGORIES', 'DUTY_ROLES', 'JOB_ROLES', 'DATA_ROLES', 'ABSTRACT_ROLES', 'GRC_ROLES',
-  'TOTAL_CONTROLS', 'CONTROLS', 'ACCESS_CONTROLS', 'TRANSACTION_CONTROLS',
-  'MULTIPLE_ROLE_USERS', 'USERS_WITHOUT_ROLES', 'SINGLE_ROLE_USERS', 'SECURITY_ADMINS',
-  'ACTIVE_USERS', 'INACTIVE_USERS', 'TOTAL_USERS', 'USERS',
-  'ROLES_WITHOUT_USERS', 'ROLES_WITH_USERS', 'TOTAL_ROLES', 'ROLES', 'OVERVIEW'
-]);
+import {
+  VALID_TARGET_METRICS,
+  resolveCanonicalMetricId,
+  normalizeDateBoundaryFilter
+} from '../ai/metricCatalog.js';
+export { VALID_TARGET_METRICS };
 
 export const VALID_ROLE_CATEGORIES = new Set([
   'DUTY', 'JOB', 'ABSTRACT', 'DATA', 'GRC', 'OTHER', 'CUSTOM', 'HIGH RISK', 'ALL'
@@ -237,15 +234,15 @@ function validateBaseParams(
 
 function validateStatisticsParams(params: Record<string, any>): ToolValidationResult {
   if (params.targetMetric !== undefined && params.targetMetric !== null) {
-    const norm = String(params.targetMetric).trim().toUpperCase();
-    if (!VALID_TARGET_METRICS.has(norm)) {
+    const canonical = resolveCanonicalMetricId(String(params.targetMetric));
+    if (!canonical) {
       return {
         valid: false,
         reason: `Invalid targetMetric "${String(params.targetMetric)}".`,
         sanitized: {}
       };
     }
-    params.targetMetric = norm;
+    params.targetMetric = canonical;
   }
   if (params.category !== undefined && params.category !== null) {
     const normCat = String(params.category).trim().toUpperCase();
@@ -257,6 +254,21 @@ function validateStatisticsParams(params: Record<string, any>): ToolValidationRe
       };
     }
   }
+  const dateCheck = normalizeDateBoundaryFilter({
+    fromDate: params.fromDate,
+    toDate: params.toDate,
+    startDate: params.startDate,
+    endDate: params.endDate
+  });
+  if (!dateCheck.valid) {
+    return {
+      valid: false,
+      reason: dateCheck.reason || 'Invalid date boundary.',
+      sanitized: {}
+    };
+  }
+  if (dateCheck.fromDateIso) params.fromDate = dateCheck.fromDate;
+  if (dateCheck.toDateIso) params.toDate = dateCheck.toDate;
   return { valid: true, sanitized: params };
 }
 

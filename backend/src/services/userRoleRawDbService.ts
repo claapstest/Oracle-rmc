@@ -738,7 +738,7 @@ export class UserRoleRawDbService {
    * Authoritative statistics directly calculated from PostgreSQL.
    * Preserves genuine zeroes and throws on DB errors rather than substituting fabricated fallbacks.
    */
-  public async getSecurityStatistics(): Promise<{
+  public async getSecurityStatistics(filters?: { fromDate?: string; toDate?: string }): Promise<{
     totalUsers: number;
     activeUsers: number;
     inactiveUsers: number;
@@ -759,6 +759,23 @@ export class UserRoleRawDbService {
   }> {
     const host = this.getHost();
     const hostFilter = `(environment_host = $1 OR environment_host = 'eiiv-dev14.fa.us6.oraclecloud.com')`;
+    const hasAuditDateFilter = Boolean(filters?.fromDate || filters?.toDate);
+    const auditSql = hasAuditDateFilter
+      ? `
+        SELECT COUNT(1) AS total_audit_events
+        FROM oracle_raw_audit_records
+        WHERE ${hostFilter}
+          AND ($2::timestamptz IS NULL OR event_timestamp >= $2)
+          AND ($3::timestamptz IS NULL OR event_timestamp <= $3)
+      `
+      : `
+        SELECT COUNT(1) AS total_audit_events
+        FROM oracle_raw_audit_records
+        WHERE ${hostFilter}
+      `;
+    const auditParams = hasAuditDateFilter
+      ? [host, filters?.fromDate || null, filters?.toDate || null]
+      : [host];
 
     const [uRes, rRes, aRes] = await Promise.all([
       query<{
@@ -774,9 +791,9 @@ export class UserRoleRawDbService {
           COUNT(1) AS total_users,
           COUNT(1) FILTER (WHERE is_active IS TRUE) AS active_users,
           COUNT(1) FILTER (WHERE is_active IS FALSE) AS inactive_users,
-          COUNT(1) FILTER (WHERE assigned_roles_count > 1) AS multiple_role_users,
-          COUNT(1) FILTER (WHERE assigned_roles_count = 0) AS users_without_roles,
-          COUNT(1) FILTER (WHERE assigned_roles_count = 1) AS single_role_users,
+          COUNT(1) FILTER (WHERE COALESCE(assigned_roles_count, 0) > 1) AS multiple_role_users,
+          COUNT(1) FILTER (WHERE COALESCE(assigned_roles_count, 0) = 0) AS users_without_roles,
+          COUNT(1) FILTER (WHERE COALESCE(assigned_roles_count, 0) = 1) AS single_role_users,
           COUNT(1) FILTER (WHERE role_names_text ILIKE '%Security Administrator%' OR role_names_text ILIKE '%IT Security Manager%') AS security_admins
         FROM oracle_raw_users
         WHERE ${hostFilter}
@@ -807,11 +824,7 @@ export class UserRoleRawDbService {
       `, [host]),
       query<{
         total_audit_events: string;
-      }>(`
-        SELECT COUNT(1) AS total_audit_events
-        FROM oracle_raw_audit_records
-        WHERE ${hostFilter}
-      `, [host]).catch((err: any) => {
+      }>(auditSql, auditParams).catch((err: any) => {
         // Only treat missing runtime-initialized audit table as 0; rethrow connection/outage errors
         if (err?.code === '42P01') {
           return { rows: [{ total_audit_events: '0' }] };

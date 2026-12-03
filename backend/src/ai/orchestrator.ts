@@ -6,6 +6,7 @@ import { oracleService } from '../services/oracleService.js';
 import { auditProductCatalogService } from '../services/auditProductCatalogService.js';
 import { universalDatabaseChatbotService } from '../services/universalDatabaseChatbotService.js';
 import { buildStructuredResponse } from './responseComposer.js';
+import { resolveMetricFromQuery, resolveCanonicalMetricId } from './metricCatalog.js';
 
 export interface AIResponse {
   message: string;
@@ -748,74 +749,29 @@ function fallbackNLU(message: string, context?: any): IntentExtraction {
       cleanLower.includes('user distribution')
     )
   ) {
-    let category: string | undefined = undefined;
-    let targetMetric: string | undefined = undefined;
-
-    const mentionsAudit = cleanLower.includes('audit event') || cleanLower.includes('audit events') || cleanLower.includes('audit record') || cleanLower.includes('audit records') || cleanLower.includes('audit log') || cleanLower.includes('audit logs') || (cleanLower.includes('audit') && (cleanLower.includes('event') || cleanLower.includes('record') || cleanLower.includes('log') || cleanLower.includes('total') || cleanLower.includes('count')));
-    const mentionsIncidents = cleanLower.includes('incident') || cleanLower.includes('incidents');
-    const mentionsControls = cleanLower.includes('control') || cleanLower.includes('controls');
-    const mentionsAccess = cleanLower.includes('access');
-    const mentionsTx = cleanLower.includes('transaction') || cleanLower.includes('tx');
-
     if (cleanLower.includes('procurement contract administrator')) {
       return {
         intent: 'ROLE_SEARCH',
         parameters: { keyword: 'Procurement Contract Administrator', category: 'Duty', countOnly: true },
         explanation: 'Counting Procurement Contract Administrator duty roles.'
       };
-    } else if (cleanLower.includes('assigned incident') || (cleanLower.includes('assigned') && cleanLower.includes('incident'))) {
-      targetMetric = 'ASSIGNED_INCIDENTS';
-    } else if (cleanLower.includes('transaction control') && cleanLower.includes('incident')) {
-      targetMetric = 'TRANSACTION_INCIDENTS';
-    } else if (cleanLower.includes('types of role') || cleanLower.includes('tyoes of role') || ((cleanLower.includes('types') || cleanLower.includes('tyoes')) && cleanLower.includes('role'))) {
-      targetMetric = 'ROLE_CATEGORIES';
-    } else if (cleanLower.includes('all controls') || (cleanLower.includes('control') && cleanLower.includes('all'))) {
-      targetMetric = 'TOTAL_CONTROLS';
-    } else if (mentionsAudit) {
-      targetMetric = 'TOTAL_AUDIT_EVENTS';
-    } else if (mentionsIncidents) {
-      targetMetric = mentionsAccess ? 'ACCESS_INCIDENTS' : mentionsTx ? 'TRANSACTION_INCIDENTS' : 'TOTAL_INCIDENTS';
-    } else if (mentionsControls) {
-      targetMetric = mentionsAccess ? 'ACCESS_CONTROLS' : mentionsTx ? 'TRANSACTION_CONTROLS' : 'TOTAL_CONTROLS';
-    } else if (mentionsDuty) {
-      category = 'Duty';
-      targetMetric = 'DUTY_ROLES';
-    } else if (mentionsJob) {
-      category = 'Job';
-      targetMetric = 'JOB_ROLES';
-    } else if (mentionsData) {
-      category = 'Data';
-      targetMetric = 'DATA_ROLES';
-    } else if (mentionsAbstract) {
-      category = 'Abstract';
-      targetMetric = 'ABSTRACT_ROLES';
-    } else if (mentionsGrc) {
-      category = 'GRC';
-      targetMetric = 'GRC_ROLES';
-    } else if (cleanLower.includes('multiple role') || cleanLower.includes('more than one role') || cleanLower.includes('two or more roles')) {
-      targetMetric = 'MULTIPLE_ROLE_USERS';
-    } else if (cleanLower.includes('without role') || cleanLower.includes('without roles') || cleanLower.includes('no role') || cleanLower.includes('no roles') || cleanLower.includes('unassigned user') || cleanLower.includes('unassigned users')) {
-      targetMetric = 'USERS_WITHOUT_ROLES';
-    } else if (cleanLower.includes('single role') || cleanLower.includes('only one role') || cleanLower.includes('1 role')) {
-      targetMetric = 'SINGLE_ROLE_USERS';
-    } else if (cleanLower.includes('security admin') || cleanLower.includes('security administrator') || cleanLower.includes('admin user') || cleanLower.includes('admin users')) {
-      targetMetric = 'SECURITY_ADMINS';
-    } else if (cleanLower.includes('active user') || cleanLower.includes('active users')) {
-      targetMetric = 'ACTIVE_USERS';
-    } else if (cleanLower.includes('inactive user') || cleanLower.includes('inactive users') || cleanLower.includes('dormant user') || cleanLower.includes('dormant users')) {
-      targetMetric = 'INACTIVE_USERS';
-    } else if (cleanLower.includes('roles without user') || cleanLower.includes('roles without users') || cleanLower.includes('unassigned role') || cleanLower.includes('unassigned roles')) {
-      targetMetric = 'ROLES_WITHOUT_USERS';
-    } else if (cleanLower.includes('roles with user') || cleanLower.includes('roles with users') || cleanLower.includes('assigned role') || cleanLower.includes('assigned roles')) {
-      targetMetric = 'ROLES_WITH_USERS';
-    } else if (mentionsUsers) {
-      targetMetric = 'TOTAL_USERS';
-    } else if (mentionsRoles) {
-      targetMetric = 'TOTAL_ROLES';
-    } else {
-      targetMetric = 'OVERVIEW';
     }
 
+    const metricResolution = resolveMetricFromQuery(clean);
+    if (metricResolution.ambiguous) {
+      return {
+        intent: 'METRIC_CLARIFICATION',
+        parameters: {
+          ambiguous: true,
+          clarificationPrompt: metricResolution.clarificationPrompt,
+          candidateMetrics: metricResolution.candidateMetrics
+        },
+        explanation: 'Requested clarification for ambiguous security metric wording.'
+      };
+    }
+
+    const targetMetric = metricResolution.targetMetric || 'OVERVIEW';
+    const category = metricResolution.category;
     return {
       intent: 'SECURITY_STATISTICS',
       parameters: { category, targetMetric },
@@ -2749,6 +2705,60 @@ Only output valid JSON matching the schema. Do not include markdown formatting o
           targetMetric: mentionsAccess ? 'ACCESS_CONTROLS' : mentionsTx ? 'TRANSACTION_CONTROLS' : 'TOTAL_CONTROLS'
         };
       }
+    }
+  }
+
+  // Normalize metric aliases and prevent known metrics from leaking to LLM SQL
+  if (intentData.intent === 'METRIC_CLARIFICATION') {
+    return {
+      message:
+        intentData.parameters?.clarificationPrompt ||
+        'Please specify which metric or entity you would like to measure.',
+      intent: 'SECURITY_STATISTICS',
+      parameters: intentData.parameters,
+      toolResult: null,
+      structuredData: {
+        ambiguous: true,
+        candidateMetrics: intentData.parameters?.candidateMetrics || []
+      },
+      aiExplanation: intentData.explanation
+    };
+  }
+
+  if (intentData.intent === 'SECURITY_STATISTICS' && intentData.parameters?.targetMetric) {
+    const canonical = resolveCanonicalMetricId(intentData.parameters.targetMetric);
+    if (canonical) {
+      intentData.parameters.targetMetric = canonical;
+    }
+  }
+
+  if (intentData.intent === 'UNKNOWN') {
+    const metricFallback = resolveMetricFromQuery(message);
+    if (metricFallback.matched) {
+      if (metricFallback.ambiguous) {
+        return {
+          message:
+            metricFallback.clarificationPrompt ||
+            'Please specify which metric or entity you would like to measure.',
+          intent: 'SECURITY_STATISTICS',
+          parameters: { ambiguous: true, candidateMetrics: metricFallback.candidateMetrics },
+          toolResult: null,
+          structuredData: {
+            ambiguous: true,
+            candidateMetrics: metricFallback.candidateMetrics || []
+          },
+          aiExplanation: 'Ambiguous metric prompt intercepted prior to SQL generation.'
+        };
+      }
+      intentData = {
+        intent: 'SECURITY_STATISTICS',
+        parameters: {
+          ...(intentData.parameters || {}),
+          ...(metricFallback.category ? { category: metricFallback.category } : {}),
+          targetMetric: metricFallback.targetMetric || 'OVERVIEW'
+        },
+        explanation: metricFallback.explanation || 'Routed known metric to deterministic SECURITY_STATISTICS handler.'
+      };
     }
   }
 

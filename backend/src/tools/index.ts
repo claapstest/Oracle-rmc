@@ -10,6 +10,11 @@ import { query } from '../db.js';
 import { auditProductCatalogService } from '../services/auditProductCatalogService.js';
 import { topIncidentUsers, topIncidentRoles } from '../services/incidentAnalyticsService.js';
 import { universalDatabaseChatbotService } from '../services/universalDatabaseChatbotService.js';
+import {
+  resolveCanonicalMetricId,
+  normalizeDateBoundaryFilter,
+  buildMetricProvenanceAndReconciliation
+} from '../ai/metricCatalog.js';
 
 function clampChatLimit(raw: any, def = 25, max = 50): number {
   const n = typeof raw === 'string' ? parseInt(raw, 10) : typeof raw === 'number' ? raw : def;
@@ -2152,17 +2157,41 @@ export const TOOLS_REGISTRY: Record<string, (params: any) => Promise<ToolExecuti
   INCIDENTS_LIST: listIncidentsTool,
   INCIDENT_DETAILS: getIncidentDetailsTool,
   ACCESS_CERTIFICATIONS: getAccessCertificationsTool,
-  SECURITY_STATISTICS: async () => {
+  SECURITY_STATISTICS: async (params: {
+    targetMetric?: string;
+    category?: string;
+    fromDate?: string;
+    toDate?: string;
+    startDate?: string;
+    endDate?: string;
+  } = {}) => {
+    const rawMetric = params?.targetMetric;
+    const canonicalMetric = rawMetric ? resolveCanonicalMetricId(rawMetric) : 'OVERVIEW';
+    if (rawMetric && !canonicalMetric) {
+      return createResult('getSecurityStatistics', params, false, undefined, `Unsupported metric "${rawMetric}".`, 'unsupported');
+    }
+
+    const dateCheck = normalizeDateBoundaryFilter(params);
+    if (!dateCheck.valid) {
+      return createResult('getSecurityStatistics', params, false, undefined, dateCheck.reason || 'Invalid date range.', 'failed');
+    }
+
+    const hasDateFilter = Boolean(dateCheck.fromDateIso || dateCheck.toDateIso);
     const [sumSettled, usersSettled, controlsSettled, statsSettled] = await Promise.allSettled([
       controlRawDbService.getAllControlIncidentsSummary(),
       userRoleRawDbService.getRawUsers({ limit: 20 }),
       controlRawDbService.getAllRawControls(),
-      userRoleRawDbService.getSecurityStatistics()
+      hasDateFilter
+        ? userRoleRawDbService.getSecurityStatistics({
+            fromDate: dateCheck.fromDateIso,
+            toDate: dateCheck.toDateIso
+          })
+        : userRoleRawDbService.getSecurityStatistics()
     ]);
 
     if (statsSettled.status === 'rejected') {
       const errMsg = (statsSettled.reason as Error)?.message || 'PostgreSQL statistics query unavailable.';
-      return createResult('getSecurityStatistics', {}, false, undefined, errMsg, 'unavailable');
+      return createResult('getSecurityStatistics', params, false, undefined, errMsg, 'unavailable');
     }
 
     const summariesRes = sumSettled.status === 'fulfilled' && Array.isArray(sumSettled.value) ? sumSettled.value : [];
@@ -2338,7 +2367,7 @@ export const TOOLS_REGISTRY: Record<string, (params: any) => Promise<ToolExecuti
         };
       });
 
-    const stats = {
+    const stats: Record<string, any> = {
       totalUsers,
       activeUsers,
       inactiveUsers,
@@ -2377,7 +2406,31 @@ export const TOOLS_REGISTRY: Record<string, (params: any) => Promise<ToolExecuti
       inactiveControls
     };
 
-    return createResult('getSecurityStatistics', {}, true, stats, undefined, 'success');
+    const modeInfo = oracleService.getModeInfo();
+    const cachedSyncTime =
+      (cachedCounts as any)?.lastSyncedAt ||
+      (cachedCounts as any)?.syncedAt ||
+      undefined;
+    stats.metricMetadata = buildMetricProvenanceAndReconciliation(stats, canonicalMetric, {
+      dataSource: modeInfo?.dataSource,
+      snapshotAsOf: typeof cachedSyncTime === 'string' ? cachedSyncTime : new Date().toISOString(),
+      fromDate: dateCheck.fromDate,
+      toDate: dateCheck.toDate
+    });
+
+    return createResult(
+      'getSecurityStatistics',
+      {
+        ...(params || {}),
+        ...(canonicalMetric ? { targetMetric: canonicalMetric } : {}),
+        ...(dateCheck.fromDate ? { fromDate: dateCheck.fromDate } : {}),
+        ...(dateCheck.toDate ? { toDate: dateCheck.toDate } : {})
+      },
+      true,
+      stats,
+      undefined,
+      'success'
+    );
   },
   UNIVERSAL_DATABASE_QUERY: async (params: { query?: string; message?: string } = {}): Promise<ToolExecutionResult> => {
     const q = params.query || params.message || '';
