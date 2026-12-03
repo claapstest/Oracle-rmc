@@ -31,6 +31,7 @@ import { oracleRequestLimiter, dbWriteLimiter } from './syncConcurrencyLimiter.j
 import { executeWithRetry, throttleBetweenPages, deduplicateBatch, computeRecordHash, type RetryConfig } from '../oracle/resilienceService.js';
 import { paginateWithCheckpoints } from '../oracle/paginationHelper.js';
 import { syncCheckpointService, type SyncCheckpoint, type QuarantinedRecord } from './syncCheckpointService.js';
+import { snapshotStagingService } from './snapshotStagingService.js';
 import {
   encryptionPreflight,
   safePipelineError,
@@ -92,6 +93,8 @@ export interface PipelineResult {
   success: boolean;
   message: string;
   triggeredBy: string;
+  /** VEYRA-402: Candidate snapshot ID created for this pipeline run */
+  snapshotId?: string;
   /** VYR-042: Workload/service identity under which this sync executed. */
   serviceIdentity?: {
     principalName: string;
@@ -456,6 +459,11 @@ export class IngestionPipelineService {
 
     const results: DomainResult[] = [];
     let capturedIdentity: { principalName: string; identityRef: string; isHumanTriggered: boolean } | undefined;
+    const candidateSnapshot = await snapshotStagingService.createCandidateSnapshot({
+      environmentHost: tenantId === '__GLOBAL__' ? (process.env.ORACLE_HOST || 'default') : tenantId,
+      triggeredBy,
+      workerHolderId: distLock.holderId,
+    });
 
     try {
       const principalName = triggeredBy === 'SCHEDULED_OFFPEAK_CRON'
@@ -493,6 +501,10 @@ export class IngestionPipelineService {
 
             // VYR-044: Initialize checkpoint tracking for domain
             await syncCheckpointService.startCheckpoint(domain, tenantId);
+            await snapshotStagingService.recordEntityStatus(candidateSnapshot.snapshotId, domain, {
+              status: 'IN_PROGRESS',
+              recordCount: 0,
+            });
 
             try {
               console.log(`[IngestionPipeline] Step ${stepNum}/${domains.length}: ${DOMAIN_LABELS[domain]}...`);
@@ -515,6 +527,12 @@ export class IngestionPipelineService {
                 isComplete: true,
               });
               const qSummary = await syncCheckpointService.getQuarantineSummary(domain, tenantId);
+              await snapshotStagingService.recordEntityStatus(candidateSnapshot.snapshotId, domain, {
+                status: partial.success ? 'COMPLETED' : 'FAILED',
+                recordCount: committedCp.recordsPersisted || 0,
+                checkpointCursor: committedCp.watermarkCursor,
+                ...(partial.error ? { error: partial.error } : {}),
+              });
 
               results.push({
                 ...partial,
@@ -531,6 +549,12 @@ export class IngestionPipelineService {
               // VYR-044: Record failure in checkpoint preserving last safe watermark
               const failedCp = await syncCheckpointService.failCheckpoint(domain, safeMsg, tenantId);
               const qSummary = await syncCheckpointService.getQuarantineSummary(domain, tenantId);
+              await snapshotStagingService.recordEntityStatus(candidateSnapshot.snapshotId, domain, {
+                status: 'FAILED',
+                recordCount: failedCp.recordsPersisted || 0,
+                checkpointCursor: failedCp.watermarkCursor,
+                error: safeMsg,
+              });
 
               results.push({
                 success: false,
@@ -548,6 +572,12 @@ export class IngestionPipelineService {
 
       const completedAt = new Date();
       const allOk = results.every((r) => r.success);
+      if (!allOk) {
+        await snapshotStagingService.markSnapshotFailed(
+          candidateSnapshot.snapshotId,
+          'One or more sync domains failed during candidate staging'
+        );
+      }
       oracleSyncService.releaseLock(allOk);
       await distributedLockService.releaseLock(distLock);
 
@@ -570,6 +600,7 @@ export class IngestionPipelineService {
 
       return {
         success: true,
+        snapshotId: candidateSnapshot.snapshotId,
         message: allOk
           ? 'Oracle data synchronization completed successfully.'
           : 'Oracle synchronization completed with partial failures (see domains).',
