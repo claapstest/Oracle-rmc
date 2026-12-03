@@ -17,6 +17,7 @@
     "test:schema-map": "tsx test/schema_dependency_map.test.ts",
     "test:oracle-completeness": "tsx test/oracle_api_completeness.test.ts",
     "test:no-fabricated-fallbacks": "tsx test/fabricated_fallbacks.test.ts",
+    "test:tool-dispatcher": "tsx test/tool_dispatcher.test.ts",
     "test:response-composer": "tsx --test test/responseComposer.test.ts",
     "test:frontend-consumption": "tsx ../frontend/src/test/assistant_consumption.test.ts",
     "test:auth-provider": "node scripts/test_story_auth_provider.cjs",

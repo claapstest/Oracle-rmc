@@ -47,6 +47,8 @@ export function classifyFailureStatus(errorMsg?: string): ToolResultStatus {
     msg.includes('unreachable') ||
     msg.includes('enotfound') ||
     msg.includes('timeout') ||
+    msg.includes('timed out') ||
+    msg.includes('etimedout') ||
     msg.includes('pool')
   ) {
     return 'unavailable';

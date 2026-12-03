@@ -3,6 +3,7 @@ import { oracleService } from '../services/oracleService.js';
 import { rolePrivilegeCatalogService } from '../services/rolePrivilegeCatalogService.js';
 import { privilegeRoleCatalogService } from '../services/privilegeRoleCatalogService.js';
 import { processUserMessage } from '../ai/orchestrator.js';
+import { redactForAuditLog, ToolCallerContext } from '../tools/dispatcher.js';
 import { validateAndNormalizeUrl } from '../security/urlPolicy.js';
 import { maskSensitive } from '../security/cryptoFailure.js';
 import { securityEventLogger } from '../security/securityEventLogger.js';
@@ -2149,7 +2150,15 @@ apiRouter.post('/chat', requireAskVeyra, enforceBodySizeLimit('POST /chat'), val
     if (!message) {
       return res.status(400).json({ error: 'Message is required' });
     }
-    const aiResponse = await processUserMessage(message, context);
+    const callerContext: ToolCallerContext = {
+      userId: res.locals.userId,
+      email: res.locals.email,
+      role: String(res.locals.role || ''),
+      permissions: Array.isArray(res.locals.permissions) ? res.locals.permissions : [],
+      isAdmin: res.locals.isAdmin === true,
+      sessionId: res.locals.sessionId
+    };
+    const aiResponse = await processUserMessage(message, context, callerContext);
     const duration = Date.now() - startTime;
 
     // Terminal Logging for every Ask Veyra query so user can inspect generated queries in terminal
@@ -2159,7 +2168,7 @@ apiRouter.post('/chat', requireAskVeyra, enforceBodySizeLimit('POST /chat'), val
     console.log(`${line}`);
     console.log(`📝 User Question:    "${message}"`);
     console.log(`🎯 Detected Intent:  ${aiResponse.intent}`);
-    console.log(`⚙️  Parameters:       ${JSON.stringify(aiResponse.parameters || {})}`);
+    console.log(`⚙️  Parameters:       ${JSON.stringify(redactForAuditLog(aiResponse.parameters || {}))}`);
 
     // VYR-051: these strings are terminal-log display only (never executed);
     // AI-extracted parameters are sanitised so control characters, quotes and

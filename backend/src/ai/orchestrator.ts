@@ -1,6 +1,7 @@
 import axios from 'axios';
 import { config } from '../config.js';
-import { TOOLS_REGISTRY, ToolExecutionResult, classifyFailureStatus } from '../tools/index.js';
+import { ToolExecutionResult } from '../tools/index.js';
+import { dispatchTool, ToolCallerContext } from '../tools/dispatcher.js';
 import { oracleService } from '../services/oracleService.js';
 import { auditProductCatalogService } from '../services/auditProductCatalogService.js';
 import { universalDatabaseChatbotService } from '../services/universalDatabaseChatbotService.js';
@@ -2435,7 +2436,11 @@ ${i.info ? `* Violation: ${i.info}\n` : ''}${i.conflictingRoles ? `* Conflicting
   }
 }
 
-export async function processUserMessage(message: string, context?: any): Promise<AIResponse> {
+export async function processUserMessage(
+  message: string,
+  context?: any,
+  caller?: ToolCallerContext
+): Promise<AIResponse> {
   let intentData: IntentExtraction = { intent: 'UNKNOWN', parameters: {}, explanation: '' };
   let errorMsg = '';
 
@@ -2747,25 +2752,20 @@ Only output valid JSON matching the schema. Do not include markdown formatting o
     }
   }
 
-  // Step 2: Execute Controlled Tool Operation
+  // Step 2: Execute Controlled Tool Operation via Typed Allowlisted Dispatcher (VEYRA-202)
   let toolResult: ToolExecutionResult | null = null;
-  const toolFunction = TOOLS_REGISTRY[intentData.intent];
+  const intentKey = String(intentData.intent || 'UNKNOWN').trim();
+  const isNonToolIntent =
+    intentKey === 'UNKNOWN' ||
+    intentKey === 'CONVERSATIONAL' ||
+    intentKey === 'GENERAL_CONVERSATION';
 
-  if (toolFunction) {
-    try {
-      toolResult = await toolFunction(intentData.parameters);
-    } catch (err) {
-      const errMsg = (err as Error).message;
-      toolResult = {
-        tool: intentData.intent,
-        parameters: intentData.parameters,
-        dataSource: oracleService.getModeInfo().dataSource,
-        timestamp: new Date().toISOString(),
-        success: false,
-        status: classifyFailureStatus(errMsg),
-        error: errMsg
-      };
-    }
+  if (!isNonToolIntent) {
+    toolResult = await dispatchTool({
+      toolId: intentKey,
+      params: intentData.parameters,
+      caller
+    });
   }
 
   // Step 3: Generate Natural Language Answer
