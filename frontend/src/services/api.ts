@@ -452,7 +452,8 @@ export const api = {
       pageSize?: number;
       source?: 'live' | 'database';
     },
-    legacyAction?: string
+    legacyAction?: string,
+    requestOptions?: { signal?: AbortSignal }
   ) {
     const params = new URLSearchParams();
     if (typeof filterOrParams === 'string') {
@@ -470,7 +471,7 @@ export const api = {
       if (filterOrParams.source) params.append('source', filterOrParams.source);
     }
     const query = params.toString() ? `?${params.toString()}` : '';
-    return apiRequest(`/audit${query}`);
+    return apiRequest(`/audit${query}`, requestOptions?.signal ? { signal: requestOptions.signal } : undefined);
   },
 
   async syncAuditTrail(payload?: {
