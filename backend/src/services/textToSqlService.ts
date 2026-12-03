@@ -1,6 +1,9 @@
-import axios from 'axios';
 import { config } from '../config.js';
 import { LinkedSchemaContext } from './schemaLinkingService.js';
+import {
+  invokeApprovedLlmCompletion,
+  getLlmEgressPolicy
+} from '../security/llmEgressGateway.js';
 
 export interface GeneratedSqlQueryPlan {
   sql: string;
@@ -36,8 +39,7 @@ class TextToSqlService {
       };
     }
 
-    const apiKey = config.togetherApiKey || config.groqApiKey;
-    if (!apiKey) {
+    if (!getLlmEgressPolicy().enabled) {
       return this.generateFallbackSqlPlan(userQuery, schemaContext);
     }
 
@@ -71,29 +73,20 @@ CRITICAL RULES:
 }
 8. If the requested information is fundamentally impossible to answer with the accessible tables, set "sql": "", "isAmbiguous": true, "clarificationMessage": "Explanation of what is missing."`;
 
-      const endpoint = config.llmEndpoint || 'https://api.together.xyz/v1/chat/completions';
       const model = config.groqModel || config.togetherModel || 'openai/gpt-oss-120b';
 
-      const response = await axios.post(
-        endpoint,
-        {
-          model,
-          messages: [
-            { role: 'system', content: systemPrompt },
-            { role: 'user', content: userQuery }
-          ],
-          response_format: { type: 'json_object' },
-          temperature: 0.1,
-          max_tokens: 1000
-        },
-        {
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${apiKey}`
-          },
-          timeout: 25000
-        }
-      );
+      const response = await invokeApprovedLlmCompletion({
+        purpose: 'TEXT_TO_SQL',
+        model,
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: userQuery }
+        ],
+        response_format: { type: 'json_object' },
+        temperature: 0.1,
+        max_tokens: 1000,
+        timeoutMs: 25000
+      });
 
       const content = response.data.choices[0]?.message?.content;
       if (!content) {

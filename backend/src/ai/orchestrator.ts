@@ -1,5 +1,8 @@
-import axios from 'axios';
 import { config } from '../config.js';
+import {
+  invokeApprovedLlmCompletion,
+  getLlmEgressPolicy
+} from '../security/llmEgressGateway.js';
 import { ToolExecutionResult } from '../tools/index.js';
 import { dispatchTool, ToolCallerContext } from '../tools/dispatcher.js';
 import { oracleService } from '../services/oracleService.js';
@@ -2432,25 +2435,21 @@ async function callGroqCompletions(payload: any): Promise<any> {
     payload.max_tokens = 800;
   }
 
-  const apiKey = config.togetherApiKey || config.groqApiKey;
-  const endpoint = config.llmEndpoint || 'https://api.together.xyz/v1/chat/completions';
+  const firstSys = String(payload.messages?.[0]?.content || '');
+  const purpose = firstSys.includes('NLU intent classification engine') ? 'NLU_INTENT' : 'REASONING_SYNTHESIS';
 
   try {
-    const response = await axios.post(
-      endpoint,
-      payload,
-      {
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${apiKey}`
-        },
-        timeout: 25000
-      }
-    );
-    return response;
+    return await invokeApprovedLlmCompletion({
+      purpose,
+      model: payload.model,
+      messages: payload.messages || [],
+      response_format: payload.response_format,
+      temperature: payload.temperature,
+      max_tokens: payload.max_tokens
+    });
   } catch (err: any) {
-    const isModelNotFoundError = 
-      err.response?.status === 404 || 
+    const isModelNotFoundError =
+      err.response?.status === 404 ||
       err.response?.status === 400 ||
       err.response?.data?.error?.code === 'model_not_found' ||
       err.response?.data?.error?.code === 'model_not_available' ||
@@ -2458,18 +2457,14 @@ async function callGroqCompletions(payload: any): Promise<any> {
 
     if (isModelNotFoundError && payload.model !== 'openai/gpt-oss-120b') {
       console.warn(`[Together Warning] Model ${originalModel} (resolved to ${payload.model}) not accessible. Retrying with self-healing fallback model: openai/gpt-oss-120b`);
-      const retryPayload = { ...payload, model: 'openai/gpt-oss-120b' };
-      return await axios.post(
-        endpoint,
-        retryPayload,
-        {
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${apiKey}`
-          },
-          timeout: 25000
-        }
-      );
+      return await invokeApprovedLlmCompletion({
+        purpose,
+        model: 'openai/gpt-oss-120b',
+        messages: payload.messages || [],
+        response_format: payload.response_format,
+        temperature: payload.temperature,
+        max_tokens: payload.max_tokens
+      });
     }
     throw err;
   }
@@ -2515,10 +2510,10 @@ async function callGroqCompletions(payload: any): Promise<any> {
   const fastCandidate = fallbackNLU(message, context);
   const isFastDeterministicNLU = !isReasoningQuery && fastCandidate.intent !== 'UNKNOWN';
 
-  // Step 1: NLU Intent Detection (Fast Path vs Groq vs Fallback)
+  // Step 1: NLU Intent Detection (Fast Path vs Central Approved LLM Egress vs Fallback)
   if (isFastDeterministicNLU) {
     intentData = fastCandidate;
-  } else if (config.togetherApiKey || config.groqApiKey) {
+  } else if (getLlmEgressPolicy().enabled) {
     try {
       const response = await callGroqCompletions({
         model: config.groqModel,
@@ -2906,7 +2901,7 @@ Only output valid JSON matching the schema. Do not include markdown formatting o
       } else {
         synthesisJson.explanationStatus = synthesisJson.explanationStatus || 'DETERMINISTIC';
       }
-    } else if ((config.togetherApiKey || config.groqApiKey) && llmSynthesisGate.allowed && toolResult) {
+    } else if (getLlmEgressPolicy().enabled && llmSynthesisGate.allowed && toolResult) {
       try {
         // 2. AI Reasoning & Investigation Route (invoked ONLY on verified status='success' data)
         let dataForPrompt = toolResult.data;

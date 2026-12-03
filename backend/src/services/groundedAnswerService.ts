@@ -1,7 +1,10 @@
-import axios from 'axios';
 import { config } from '../config.js';
 import { VerifiedResultAnalysis } from './resultVerificationService.js';
 import { ExecutedQueryResult } from './sourceRoutingService.js';
+import {
+  invokeApprovedLlmCompletion,
+  getLlmEgressPolicy
+} from '../security/llmEgressGateway.js';
 
 export interface GroundedAnswerResult {
   message: string;
@@ -72,14 +75,13 @@ export class GroundedAnswerService {
       return this.buildGroupCountAnswer(userQuery, rows, queryResult, sqlUsed);
     }
 
-    // 5. Complex or Analytical Query -> Together AI LLM Synthesis with Grounded Evidence
-    const apiKey = config.togetherApiKey || config.groqApiKey;
-    if (apiKey) {
+    // 5. Complex or Analytical Query -> Approved Central LLM Egress Gateway with Grounded Evidence
+    if (getLlmEgressPolicy().enabled) {
       try {
         const aiSummary = await this.callTogetherGroundedSynthesis(userQuery, rows, queryResult, sqlUsed, verification);
         return aiSummary;
       } catch (err: any) {
-        console.warn('[GroundedAnswer] Together AI synthesis fallback:', err.message);
+        console.warn('[GroundedAnswer] LLM synthesis fallback:', err.message);
       }
     }
 
@@ -253,18 +255,15 @@ export class GroundedAnswerService {
     verification: VerifiedResultAnalysis
   ): Promise<GroundedAnswerResult> {
     const promptRows = rows.slice(0, 15); // Truncate safely for prompt context efficiency
-    const apiKey = config.togetherApiKey || config.groqApiKey;
-    const endpoint = config.llmEndpoint || 'https://api.together.xyz/v1/chat/completions';
     const model = config.groqModel || config.togetherModel || 'openai/gpt-oss-120b';
 
-    const response = await axios.post(
-      endpoint,
-      {
-        model,
-        messages: [
-          {
-            role: 'system',
-            content: `You are the Enterprise Database Risk & Compliance Analyst.
+    const response = await invokeApprovedLlmCompletion({
+      purpose: 'GROUNDED_SYNTHESIS',
+      model,
+      messages: [
+        {
+          role: 'system',
+          content: `You are the Enterprise Database Risk & Compliance Analyst.
 The user is asking: "${userQuery}".
 Analyze the retrieved database evidence strictly.
 Output a strict JSON object:
@@ -278,24 +277,17 @@ ANTI-HALLUCINATION RULES:
 1. Base all statements strictly on the provided rows. Never invent numbers, IDs, names, or relationships.
 2. If a value is NULL or empty in the evidence, state that it is unconfigured/NULL.
 3. Never output raw markdown tables, HTML, or code snippets in the JSON summary.`
-          },
-          {
-            role: 'user',
-            content: `Query: "${userQuery}"\nDatabase Evidence (${rows.length} total rows):\n${JSON.stringify(promptRows, null, 2)}`
-          }
-        ],
-        response_format: { type: 'json_object' },
-        temperature: 0.1,
-        max_tokens: 1000
-      },
-      {
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${apiKey}`
         },
-        timeout: 25000
-      }
-    );
+        {
+          role: 'user',
+          content: `Query: "${userQuery}"\nDatabase Evidence (${rows.length} total rows):\n${JSON.stringify(promptRows, null, 2)}`
+        }
+      ],
+      response_format: { type: 'json_object' },
+      temperature: 0.1,
+      max_tokens: 1000,
+      timeoutMs: 25000
+    });
 
     const parsed = JSON.parse(response.data.choices[0]?.message?.content || '{}');
     const summary = parsed.summary || `Analysis completed across ${rows.length} records.`;
