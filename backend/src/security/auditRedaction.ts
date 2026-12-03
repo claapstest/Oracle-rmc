@@ -46,3 +46,18 @@ export function redactForAuditLog(value: unknown, extraKeys: string[] = []): any
 
   return walk(value);
 }
+
+/**
+ * Scrubs connection-string passwords, Bearer tokens, API keys, and stack traces
+ * from error messages before they are logged or returned in API/tool payloads.
+ */
+export function sanitizeErrorMessage(err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err || 'Operation failed.');
+  return raw
+    .replace(/postgres(?:ql)?:\/\/[^\s"'`]+/gi, 'postgresql://[REDACTED]')
+    .replace(/\bBearer\s+[A-Za-z0-9._~+/=-]+/gi, 'Bearer [REDACTED]')
+    .replace(/\b(?:sk|tgp_v1|gsk)[A-Za-z0-9._-]{8,}/g, '[REDACTED_KEY]')
+    .replace(/(?:password|secret|token|api_key|apikey)\s*[:=]\s*["']?[^\s"',}]+["']?/gi, '[REDACTED_CREDENTIAL]')
+    .split(/\r?\n\s+at\s+/)[0]
+    .slice(0, 300);
+}

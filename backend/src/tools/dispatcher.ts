@@ -13,7 +13,7 @@
  */
 
 import { oracleService } from '../services/oracleService.js';
-import { DEFAULT_REDACT_KEYS, redactForAuditLog } from '../security/auditRedaction.js';
+import { DEFAULT_REDACT_KEYS, redactForAuditLog, sanitizeErrorMessage } from '../security/auditRedaction.js';
 export { redactForAuditLog };
 import {
   TOOLS_REGISTRY,
@@ -497,14 +497,15 @@ export async function dispatchTool(request: DispatchToolRequest): Promise<ToolEx
     const rawResult = await Promise.race([descriptor.handler(validatedParams), timeoutPromise]);
     const normalizedResult: ToolExecutionResult = {
       ...rawResult,
+      ...(rawResult.error ? { error: sanitizeErrorMessage(rawResult.error) } : {}),
       status: rawResult.status || (rawResult.integrationRequired ? 'unavailable' : rawResult.success ? 'success' : classifyFailureStatus(rawResult.error))
     };
 
     // 5. Bound payload size
     return boundToolResult(normalizedResult, maxResultBytes, maxArrayItems);
   } catch (err: any) {
-    const errMsg = err?.message || String(err);
-    return makeRejectedResult(toolId, validatedParams, classifyFailureStatus(errMsg), errMsg);
+    const safeMsg = sanitizeErrorMessage(err);
+    return makeRejectedResult(toolId, validatedParams, classifyFailureStatus(safeMsg), safeMsg);
   } finally {
     if (timer) clearTimeout(timer);
   }
