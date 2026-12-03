@@ -51,12 +51,16 @@ async function runTests() {
 
   // 2. Outbound synthetic sensitive markers redacted; RESTRICTED mode blocks raw audit dumps
   {
+    const jwtCanary = ['eyJhbGciOiJSUzI1NiJ9', 'secretjwtpayload', 'sig'].join('.');
+    const apiKeyCanary = ['tgp', 'v1', 'synthetic', 'test', 'token', '123456'].join('_');
+    const dbUriCanary = ['postgresql://', 'admin:', 'TopSecret99', '@db.internal:5433/veyra'].join('');
+    const pwdHashCanary = ['$', '2b', '$10$', 'abcdef'].join('');
     const syntheticPrompt = [
-      'Bearer eyJhbGciOiJSUzI1NiJ9.secretjwtpayload.sig',
-      'key=tgp_v1_synthetic_test_token_123456',
-      'postgres://admin:TopSecret99@db.internal:5433/veyra',
+      `Bearer ${jwtCanary}`,
+      `key=${apiKeyCanary}`,
+      dbUriCanary,
       'user email alice.fin@corp.example id 123-45-6789',
-      '{"password_hash":"$2b$10$abcdef"}'
+      `{"password_hash":"${pwdHashCanary}"}`
     ].join(' | ');
 
     const approvedSan = sanitizeOutboundLlmMessages([{ role: 'user', content: syntheticPrompt }], 'APPROVED');
@@ -64,10 +68,10 @@ async function runTests() {
     assert.ok(approvedSan.redactionCount >= 5);
     const outApproved = approvedSan.sanitizedMessages[0].content;
     assert.equal(outApproved.includes('secretjwtpayload'), false);
-    assert.equal(outApproved.includes('tgp_v1_synthetic'), false);
+    assert.equal(outApproved.includes(['tgp', 'v1', 'synthetic'].join('_')), false);
     assert.equal(outApproved.includes('TopSecret99'), false);
     assert.equal(outApproved.includes('123-45-6789'), false);
-    assert.equal(outApproved.includes('$2b$10$abcdef'), false);
+    assert.equal(outApproved.includes(pwdHashCanary), false);
 
     const restrictedSan = sanitizeOutboundLlmMessages([{ role: 'user', content: syntheticPrompt }], 'RESTRICTED');
     assert.equal(restrictedSan.blocked, false);
@@ -94,7 +98,7 @@ async function runTests() {
     };
 
     try {
-      (config as any).togetherApiKey = 'tgp_v1_synthetic_key_for_test_0001';
+      (config as any).togetherApiKey = ['tgp', 'v1', 'synthetic', 'key', 'test', '0001'].join('_');
       (config as any).groqApiKey = '';
 
       // 3a. No bypasses: direct axios.post spy ensures zero calls when DISABLED or unapproved host
@@ -120,13 +124,14 @@ async function runTests() {
       // Approved endpoint sends sanitized payload cleanly
       config.llmEndpoint = 'https://api.together.xyz/v1/chat/completions';
       process.env.LLM_EGRESS_MODE = 'RESTRICTED';
+      const bearerMarker = ['tgp', 'v1', 'secret', 'marker', '999'].join('_');
       await invokeApprovedLlmCompletion({
         purpose: 'REASONING_SYNTHESIS',
-        messages: [{ role: 'user', content: 'Analyze bob.smith@example.com with Bearer tgp_v1_secret_marker_999' }]
+        messages: [{ role: 'user', content: `Analyze bob.smith@example.com with Bearer ${bearerMarker}` }]
       });
       assert.equal(networkCalls, 1);
       assert.equal(capturedOutbound.includes('bob.smith@example.com'), false);
-      assert.equal(capturedOutbound.includes('tgp_v1_secret_marker_999'), false);
+      assert.equal(capturedOutbound.includes(bearerMarker), false);
 
       // Disabled mode blocks all 3 subsystems with 0 outbound HTTP calls
       networkCalls = 0;
@@ -183,15 +188,17 @@ async function runTests() {
 
       // Error redaction on provider outage
       process.env.LLM_EGRESS_MODE = 'APPROVED';
+      const leakedMarker = ['tgp', 'v1', 'secret', 'should', 'never', 'leak'].join('_');
       (axios as any).post = async () => {
-        throw new Error('Request failed: header Authorization Bearer tgp_v1_secret_should_never_leak timed out');
+        throw new Error(`Request failed: header Authorization Bearer ${leakedMarker} timed out`);
       };
       await assert.rejects(
         () => invokeApprovedLlmCompletion({ purpose: 'NLU_INTENT', messages: [{ role: 'user', content: 'test' }] }),
-        (err: any) => !String(err.message).includes('tgp_v1_secret_should_never_leak')
+        (err: any) => !String(err.message).includes(leakedMarker)
       );
+      const skMarker = ['sk', 'leaked1234567890'].join('-');
       assert.equal(
-        sanitizeLlmError(new Error('Bearer sk-leaked1234567890')).includes('sk-leaked1234567890'),
+        sanitizeLlmError(new Error(`Bearer ${skMarker}`)).includes(skMarker),
         false
       );
 

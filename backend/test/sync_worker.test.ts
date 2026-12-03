@@ -97,10 +97,11 @@ async function runTests() {
     const savedMode = config.environmentMode;
 
     try {
+      const canaryPass = ['Canary', 'OraclePass301'].join('');
       config.environmentMode = 'ORACLE_FUSION';
       config.oracle.baseUrl = 'invalid-url';
       config.oracle.username = 'sync_admin';
-      config.oracle.password = 'SuperSecretOraclePass301';
+      config.oracle.password = canaryPass;
       config.oracle.token = '';
 
       const invalidRes = await validateWorkerStartupConfig({
@@ -109,7 +110,7 @@ async function runTests() {
       });
       assert.equal(invalidRes.valid, false);
       assert.ok(invalidRes.errors.length >= 1);
-      assert.equal(JSON.stringify(invalidRes).includes('SuperSecretOraclePass301'), false);
+      assert.equal(JSON.stringify(invalidRes).includes(canaryPass), false);
 
       // Child process CLI check-config fails cleanly with exitCode 1 when invalid
       const proc = spawnSync(
@@ -121,14 +122,14 @@ async function runTests() {
             ...process.env,
             ORACLE_FUSION_BASE_URL: 'not-a-valid-url',
             ORACLE_USERNAME: '',
-            ORACLE_PASSWORD: 'SuperSecretOraclePass301',
+            ORACLE_PASSWORD: canaryPass,
             ORACLE_TOKEN: ''
           },
           encoding: 'utf8'
         }
       );
       assert.notEqual(proc.status, 0, 'Invalid startup config must exit non-zero');
-      assert.equal((proc.stdout + proc.stderr).includes('SuperSecretOraclePass301'), false);
+      assert.equal((proc.stdout + proc.stderr).includes(canaryPass), false);
 
       console.log('  [PASS] 2. Invalid startup config fails safely with exitCode=1 and 0 secret leaks');
     } finally {

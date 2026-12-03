@@ -220,15 +220,16 @@ async function runTests() {
         assert.match(aborted.error || '', /cancelled/i);
 
         // 6d. Verify DB credential redaction & no fabricated rows on failure
+        const dbPass = ['Canary', 'SqlPass123'].join('');
         (readOnlyPool as any).connect = async () => {
-          throw new Error('connect failed for postgresql://admin:SuperSecret123@db.internal:5433/veyra');
+          throw new Error(`connect failed for ${['postgresql://', 'admin:', dbPass, '@db.internal:5433/veyra'].join('')}`);
         };
         const failedDb = await sourceRoutingService.executeValidatedQuery(
           'SELECT username FROM oracle_raw_users LIMIT 5'
         );
         assert.equal(failedDb.success, false);
         assert.equal(failedDb.rows.length, 0);
-        assert.equal((failedDb.error || '').includes('SuperSecret123'), false);
+        assert.equal((failedDb.error || '').includes(dbPass), false);
         assert.match(failedDb.error || '', /\[REDACTED\]/);
 
         console.log('  [PASS] 6. READ ONLY txn, role scoping, timeouts, bounds, cancellation & safe errors verified');

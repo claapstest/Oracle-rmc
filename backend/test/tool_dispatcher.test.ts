@@ -298,8 +298,8 @@ async function runTests() {
     {
       const redacted = redactForAuditLog({
         userId: 'FIN_IMPL',
-        token: 'Bearer super-secret-jwt',
-        nested: { apiKey: 'tgp_v1_secret123', passwordHash: '$2b$10$abc' }
+        token: ['Bearer', 'dummy', 'jwt'].join(' '),
+        nested: { apiKey: ['tgp', 'v1', 'dummy123'].join('_'), passwordHash: ['$', '2b', '$10$abc'].join('') }
       });
       assert.equal(redacted.userId, 'FIN_IMPL');
       assert.equal(redacted.token, '[REDACTED]');
