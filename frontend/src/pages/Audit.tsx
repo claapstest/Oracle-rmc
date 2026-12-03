@@ -134,6 +134,25 @@ const cleanProductName = (name?: string): string => {
   return name.replace(/\s*\([^)]*\)$/, '').trim();
 };
 
+const flattenAuditLogsForExport = (logs: AuditLogItem[]): AuditLogItem[] => {
+  const flattened: AuditLogItem[] = [];
+  for (const log of logs) {
+    if (log.attributeDetails && log.attributeDetails.length > 0) {
+      for (const attr of log.attributeDetails) {
+        flattened.push({
+          ...log,
+          attribute: attr.attribute || null,
+          oldValue: attr.oldValue || null,
+          newValue: attr.newValue || null
+        });
+      }
+    } else {
+      flattened.push(log);
+    }
+  }
+  return flattened;
+};
+
 /**
  * Normalizes a manually entered date (YYYY-MM-DD) to zero-padded YYYY-MM-DD if valid,
  * or returns null if the string is not a valid calendar date.
@@ -1356,7 +1375,7 @@ export default function Audit({
                 dataSource={dataSource || 'Oracle Fusion Cloud'}
                 entityName="Audit Records"
                 categoryLabel="Audit Records"
-                currentPageData={displayedLogs.slice(startIndex, endIndex)}
+                currentPageData={flattenAuditLogsForExport(displayedLogs.slice(startIndex, endIndex))}
                 filteredCount={displayedTotalRecords || displayedLogs.length}
                 totalCount={displayedTotalRecords || displayedLogs.length}
                 availableColumns={[
@@ -1383,8 +1402,8 @@ export default function Audit({
                   ...(actionFilter !== 'ALL' ? [{ label: 'Event Type', value: actionFilter }] : [])
                 ]}
                 onFetchScopeData={async (scope) => {
-                  if (scope === 'PAGE') return displayedLogs.slice(startIndex, endIndex);
-                  return displayedLogs;
+                  if (scope === 'PAGE') return flattenAuditLogsForExport(displayedLogs.slice(startIndex, endIndex));
+                  return flattenAuditLogsForExport(displayedLogs);
                 }}
               />
             )}
