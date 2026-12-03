@@ -30,6 +30,11 @@ function resolveAllowedOrigins(): string[] {
     // When deployed on Render without explicit ALLOWED_ORIGINS, allow companion Render frontend origins
     if (process.env.RENDER || process.env.RENDER_EXTERNAL_URL) {
       origins.push(
+        'https://oracle-rmc-frontend.onrender.com',
+        'https://oracle-rmc-dev-frontend.onrender.com',
+        'https://oracle-rmc-qa-frontend.onrender.com',
+        'https://oracle-rmc-uat-frontend.onrender.com',
+        'https://oracle-rmc-prod-frontend.onrender.com',
         'https://oracle-rmc-qa-frnd.onrender.com',
         'https://oracle-rmc-dev-frnd.onrender.com',
         'https://oracle-rmc-uat-frnd.onrender.com',
@@ -38,7 +43,15 @@ function resolveAllowedOrigins(): string[] {
       );
       const ext = (process.env.RENDER_EXTERNAL_URL || '').trim().replace(/\/+$/, '');
       if (ext.includes('-bcknd.onrender.com')) {
-        origins.push(ext.replace('-bcknd.onrender.com', '-frnd.onrender.com'));
+        origins.push(
+          ext.replace('-bcknd.onrender.com', '-frnd.onrender.com'),
+          ext.replace('-bcknd.onrender.com', '-frontend.onrender.com')
+        );
+      } else if (ext.endsWith('.onrender.com')) {
+        origins.push(
+          ext.replace('.onrender.com', '-frnd.onrender.com'),
+          ext.replace('.onrender.com', '-frontend.onrender.com')
+        );
       }
     }
 
