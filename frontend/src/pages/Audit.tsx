@@ -68,8 +68,19 @@ interface AuditLogItem {
 }
 
 const MIN_ALLOWED_AUDIT_DATE = '2025-01-01';
-const getTodayIsoDate = () => new Date().toISOString().split('T')[0];
-const MAX_ALLOWED_AUDIT_DATE = getTodayIsoDate();
+const getTodayIsoDate = () => {
+  const now = new Date();
+  const yyyy = now.getFullYear();
+  const mm = String(now.getMonth() + 1).padStart(2, '0');
+  const dd = String(now.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+};
+
+const shiftIsoDate = (isoDate: string, deltaDays: number): string => {
+  const [y, m, d] = isoDate.split('-').map(Number);
+  const utc = new Date(Date.UTC(y, m - 1, d + deltaDays));
+  return utc.toISOString().split('T')[0];
+};
 
 const cleanProductName = (name?: string): string => {
   if (!name) return '';
@@ -266,9 +277,7 @@ export default function Audit({
   // Filter state - default to Last 30 Days for fast live REST API queries
   const [fromDate, setFromDate] = useState<string>(() => {
     if (initialFromDate) return initialFromDate;
-    const d = new Date(getTodayIsoDate());
-    d.setDate(d.getDate() - 29);
-    return d.toISOString().split('T')[0];
+    return shiftIsoDate(getTodayIsoDate(), -29);
   });
   const [toDate, setToDate] = useState<string>(() => initialToDate || getTodayIsoDate());
   const [userQuery, setUserQuery] = useState<string>('');
@@ -457,14 +466,10 @@ export default function Audit({
       newFrom = todayStr;
       newTo = todayStr;
     } else if (range === '7d') {
-      const d = new Date(todayStr);
-      d.setDate(d.getDate() - 7);
-      newFrom = d.toISOString().split('T')[0];
+      newFrom = shiftIsoDate(todayStr, -7);
       newTo = todayStr;
     } else if (range === '30d') {
-      const d = new Date(todayStr);
-      d.setDate(d.getDate() - 29);
-      newFrom = d.toISOString().split('T')[0];
+      newFrom = shiftIsoDate(todayStr, -29);
       newTo = todayStr;
     }
     setFromDate(newFrom);
@@ -506,12 +511,12 @@ export default function Audit({
       return;
     }
 
-    if (qTo > MAX_ALLOWED_AUDIT_DATE) {
+    if (qTo > getTodayIsoDate()) {
       setError('Future dates beyond the current date are not supported.');
       return;
     }
 
-    if (new Date(qTo).getTime() < new Date(qFrom).getTime()) {
+    if (qTo < qFrom) {
       setError('Date From cannot be after Date To.');
       return;
     }
@@ -612,9 +617,7 @@ export default function Audit({
     const targetBOId = firstSupported ? firstSupported.id : (hcm?.businessObjects?.[0]?.id || 'person');
 
     const defaultTo = getTodayIsoDate();
-    const defaultFromDate = new Date(defaultTo);
-    defaultFromDate.setDate(defaultFromDate.getDate() - 29);
-    const defaultFrom = defaultFromDate.toISOString().split('T')[0];
+    const defaultFrom = shiftIsoDate(defaultTo, -29);
 
     setSelectedProductId(targetProdId);
     setSelectedBOId(targetBOId);
@@ -828,7 +831,7 @@ export default function Audit({
             <HybridDateInput
               value={fromDate}
               min={MIN_ALLOWED_AUDIT_DATE}
-              max={MAX_ALLOWED_AUDIT_DATE}
+              max={getTodayIsoDate()}
               disabled={isSearching}
               onChange={setFromDate}
               onCommit={handleFromDateCommit}
@@ -844,7 +847,7 @@ export default function Audit({
             <HybridDateInput
               value={toDate}
               min={MIN_ALLOWED_AUDIT_DATE}
-              max={MAX_ALLOWED_AUDIT_DATE}
+              max={getTodayIsoDate()}
               disabled={isSearching}
               onChange={setToDate}
               onCommit={handleToDateCommit}
