@@ -30,6 +30,11 @@ function resolveAllowedOrigins(): string[] {
     // When deployed on Render without explicit ALLOWED_ORIGINS, allow companion Render frontend origins
     if (process.env.RENDER || process.env.RENDER_EXTERNAL_URL) {
       origins.push(
+        'https://oracle-rmc-frontend.onrender.com',
+        'https://oracle-rmc-dev-frontend.onrender.com',
+        'https://oracle-rmc-qa-frontend.onrender.com',
+        'https://oracle-rmc-uat-frontend.onrender.com',
+        'https://oracle-rmc-prod-frontend.onrender.com',
         'https://oracle-rmc-qa-frnd.onrender.com',
         'https://oracle-rmc-dev-frnd.onrender.com',
         'https://oracle-rmc-uat-frnd.onrender.com',
@@ -38,7 +43,15 @@ function resolveAllowedOrigins(): string[] {
       );
       const ext = (process.env.RENDER_EXTERNAL_URL || '').trim().replace(/\/+$/, '');
       if (ext.includes('-bcknd.onrender.com')) {
-        origins.push(ext.replace('-bcknd.onrender.com', '-frnd.onrender.com'));
+        origins.push(
+          ext.replace('-bcknd.onrender.com', '-frnd.onrender.com'),
+          ext.replace('-bcknd.onrender.com', '-frontend.onrender.com')
+        );
+      } else if (ext.endsWith('.onrender.com')) {
+        origins.push(
+          ext.replace('.onrender.com', '-frnd.onrender.com'),
+          ext.replace('.onrender.com', '-frontend.onrender.com')
+        );
       }
     }
 
@@ -94,7 +107,7 @@ const isProduction = config.nodeEnv === 'production';
  * - Images from self and data: URIs (chart/avatar inlining)
  * - No iframing by third parties
  */
-export const securityHeadersMiddleware: RequestHandler = helmet({
+const helmetMiddleware = helmet({
   contentSecurityPolicy: {
     directives: {
       defaultSrc: ["'self'"],
@@ -128,13 +141,18 @@ export const securityHeadersMiddleware: RequestHandler = helmet({
   referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
   // Disable browser DNS prefetching to prevent privacy leaks
   dnsPrefetchControl: { allow: false },
-  // Remove X-Powered-By header
+  // Remove X-Powered-By header (enforced in wrapper below for Helmet v8 compatibility)
   xPoweredBy: false,
   // Prevent IE from opening downloads in the site's context
   ieNoOpen: true,
   // XSS filter — legacy but still useful for older browsers
   xXssProtection: true,
 }) as unknown as RequestHandler;
+
+export const securityHeadersMiddleware: RequestHandler = (req, res, next) => {
+  res.removeHeader('X-Powered-By');
+  return helmetMiddleware(req, res, next);
+};
 
 /**
  * Returns the currently resolved allowed origins (useful for diagnostics/tests).
