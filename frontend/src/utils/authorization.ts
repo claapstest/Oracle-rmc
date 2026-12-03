@@ -68,6 +68,11 @@ export function canAccessPage(pageId: string, auth: AuthContext | null): boolean
     );
   }
 
+  // Backend parity (requireAskVeyra): Audit Supervisor never accesses Ask VEYRA
+  if (normalizedRole === 'AUDIT_SUPERVISOR' && pageId === 'assistant') {
+    return false;
+  }
+
   // Backend parity (requirePrivilege): ALL grants every known page for non-admin accounts
   if (perms.includes('ALL')) return true;
 

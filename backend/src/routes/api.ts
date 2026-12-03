@@ -899,7 +899,7 @@ apiRouter.post('/investigations', requireAuth, enforceBodySizeLimit('POST /inves
   res.json({ success: true, id });
 });
 
-// GET /investigations/:id - Retrieve investigation snapshot for authenticated user
+// GET /investigations/:id - Retrieve investigation snapshot with object-level ownership/admin check (VEYRA-601)
 apiRouter.get('/investigations/:id', requireAuth, (req: Request, res: Response) => {
   const { id } = req.params;
   purgeExpiredSnapshots();
@@ -907,6 +907,17 @@ apiRouter.get('/investigations/:id', requireAuth, (req: Request, res: Response) 
   const snapshot = investigationSnapshots.get(id);
   if (!snapshot) {
     return res.status(404).json({ success: false, message: 'Investigation snapshot not found or expired.' });
+  }
+
+  const callerEmail = String(res.locals.email || '').trim().toLowerCase();
+  const ownerEmail = String(snapshot.user || '').trim().toLowerCase();
+  const isAdmin = res.locals.isAdmin === true || res.locals.role === 'SITE_ADMIN' || res.locals.permissions?.includes('ALL');
+  if (!isAdmin && (!ownerEmail || callerEmail !== ownerEmail)) {
+    return res.status(403).json({
+      success: false,
+      code: 'FORBIDDEN',
+      message: 'Access denied. You do not have permission to view another user investigation snapshot.'
+    });
   }
 
   res.json({ success: true, data: snapshot.payload });
@@ -2273,7 +2284,7 @@ apiRouter.get('/ai/universal-traces', requireAdmin, async (req: Request, res: Re
   }
 });
 
-apiRouter.post('/ai/universal-query', requireAuth, enforceBodySizeLimit('POST /ai/universal-query'), validateBody('POST /ai/universal-query'), async (req: Request, res: Response) => {
+apiRouter.post('/ai/universal-query', requireAuth, requireAskVeyra, enforceBodySizeLimit('POST /ai/universal-query'), validateBody('POST /ai/universal-query'), async (req: Request, res: Response) => {
   try {
     const { query, context } = req.body;
     if (!query) {
@@ -3442,7 +3453,7 @@ apiRouter.get('/catalog/role-privileges/privileges-by-role', requirePrivilege(['
 });
 
 // Reverse Entitlement Lookup: Privilege -> Users (Who has this privilege?)
-apiRouter.get('/catalog/users-by-privilege', requireAuth, async (req: Request, res: Response) => {
+apiRouter.get('/catalog/users-by-privilege', requirePrivilege(['ROLES_CATALOG', 'ROLE_READ', 'PRIVILEGE_READ']), async (req: Request, res: Response) => {
   try {
     const privilege = (req.query.privilege as string) || (req.query.query as string) || '';
     const page = parseInt(req.query.page as string, 10) || 1;
@@ -3458,7 +3469,7 @@ apiRouter.get('/catalog/users-by-privilege', requireAuth, async (req: Request, r
 });
 
 // Forward Entitlement Lookup: User -> Privileges (What privileges does this user have?)
-apiRouter.get('/catalog/privileges-by-user', requireAuth, async (req: Request, res: Response) => {
+apiRouter.get('/catalog/privileges-by-user', requirePrivilege(['ROLES_CATALOG', 'ROLE_READ', 'PRIVILEGE_READ']), async (req: Request, res: Response) => {
   try {
     const username = (req.query.username as string) || (req.query.user as string) || '';
     const page = parseInt(req.query.page as string, 10) || 1;
