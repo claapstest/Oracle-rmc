@@ -29,6 +29,7 @@ import { bipClient } from '../oracle/bipClient.js';
 import { distributedLockService, type LockAcquisitionResult } from './distributedLockService.js';
 import { oracleRequestLimiter, dbWriteLimiter } from './syncConcurrencyLimiter.js';
 import { executeWithRetry, throttleBetweenPages, deduplicateBatch, computeRecordHash, type RetryConfig } from '../oracle/resilienceService.js';
+import { paginateWithCheckpoints } from '../oracle/paginationHelper.js';
 import { syncCheckpointService, type SyncCheckpoint, type QuarantinedRecord } from './syncCheckpointService.js';
 import {
   encryptionPreflight,
@@ -205,38 +206,40 @@ async function syncRolesOnly(oracleService: any): Promise<Omit<DomainResult, 'du
   }
 
   if (client && authoritativeRolesCount === null) {
-    let roleBatchNum = 0;
-    let roleStart = 1;
-    let roleTotal: number | null = null;
-
-    while (roleTotal === null || roleStart <= roleTotal) {
-      roleBatchNum++;
-      const { result: rolesRes, attempts } = await executeWithRetry<any>(
-        () => client.getRoles({ count: 500, startIndex: roleStart }),
-        {},
-        'Roles (getRoles)'
-      );
-      totalRetries += Math.max(0, attempts - 1);
-      const rawBatch = rolesRes?.Resources || rolesRes?.items || [];
-      if (!Array.isArray(rawBatch) || rawBatch.length === 0) break;
-      if (typeof rolesRes?.totalResults === 'number') roleTotal = rolesRes.totalResults;
-
-      const { uniqueRecords: batch, duplicatesCount } = deduplicateBatch('roles', rawBatch);
-      duplicatesFiltered += duplicatesCount;
-
-      const persisted = await userRoleRawDbService.saveRawRolesBatch(batch);
-      syncedRolesCount += persisted;
-
-      await syncCheckpointService.commitCheckpoint({
+    const pagedRoles = await paginateWithCheckpoints<any>({
+      domain: 'roles',
+      mode: 'scim',
+      pageSize: 500,
+      maxPages: 500,
+      contextName: 'Roles (getRoles)',
+      fetchPage: async ({ cursor, pageSize }) => {
+        const rolesRes = await client.getRoles({ count: pageSize, startIndex: cursor });
+        return {
+          items: rolesRes?.Resources || rolesRes?.items || [],
+          totalResults: typeof rolesRes?.totalResults === 'number' ? rolesRes.totalResults : null,
+          itemsPerPage: typeof rolesRes?.itemsPerPage === 'number' ? rolesRes.itemsPerPage : undefined,
+          hasMore: typeof rolesRes?.hasMore === 'boolean' ? rolesRes.hasMore : undefined,
+        };
+      },
+      onPagePersist: async (rawBatch) => {
+        const { uniqueRecords: batch, duplicatesCount } = deduplicateBatch('roles', rawBatch);
+        duplicatesFiltered += duplicatesCount;
+        const persisted = await userRoleRawDbService.saveRawRolesBatch(batch);
+        syncedRolesCount += persisted;
+        return persisted;
+      },
+    });
+    totalRetries += pagedRoles.retriesAttempted;
+    if (pagedRoles.truncated) {
+      return {
+        success: false,
         domain: 'roles',
-        batchNumber: roleBatchNum,
-        cursor: `roles:${roleStart}`,
-        persistedInBatch: persisted,
-      });
-
-      roleStart += rawBatch.length;
-      if (rawBatch.length < 500) break;
-      await throttleBetweenPages(50);
+        label: DOMAIN_LABELS.roles,
+        detail: { roles: syncedRolesCount, authoritativeRoles: authoritativeRolesCount, truncated: true },
+        duplicatesFiltered,
+        retriesAttempted: totalRetries,
+        error: pagedRoles.truncationReason || 'Roles pagination truncated before completion.',
+      };
     }
   }
 
@@ -257,38 +260,40 @@ async function syncUsersOnly(oracleService: any): Promise<Omit<DomainResult, 'du
   let totalRetries = 0;
 
   if (client) {
-    let userStart = 1;
-    let userTotal: number | null = null;
-    let userBatchNum = 0;
-
-    while (userTotal === null || userStart <= userTotal) {
-      userBatchNum++;
-      const { result: usersRes, attempts } = await executeWithRetry<any>(
-        () => client.getUsers({ count: 500, startIndex: userStart }),
-        {},
-        'Users (getUsers)'
-      );
-      totalRetries += Math.max(0, attempts - 1);
-      const rawBatch = usersRes?.Resources || usersRes?.items || [];
-      if (!Array.isArray(rawBatch) || rawBatch.length === 0) break;
-      if (typeof usersRes?.totalResults === 'number') userTotal = usersRes.totalResults;
-
-      const { uniqueRecords: batch, duplicatesCount } = deduplicateBatch('users', rawBatch);
-      duplicatesFiltered += duplicatesCount;
-
-      const persisted = await userRoleRawDbService.saveRawUsersBatch(batch);
-      syncedUsersCount += persisted;
-
-      await syncCheckpointService.commitCheckpoint({
+    const pagedUsers = await paginateWithCheckpoints<any>({
+      domain: 'users',
+      mode: 'scim',
+      pageSize: 500,
+      maxPages: 1000,
+      contextName: 'Users (getUsers)',
+      fetchPage: async ({ cursor, pageSize }) => {
+        const usersRes = await client.getUsers({ count: pageSize, startIndex: cursor });
+        return {
+          items: usersRes?.Resources || usersRes?.items || [],
+          totalResults: typeof usersRes?.totalResults === 'number' ? usersRes.totalResults : null,
+          itemsPerPage: typeof usersRes?.itemsPerPage === 'number' ? usersRes.itemsPerPage : undefined,
+          hasMore: typeof usersRes?.hasMore === 'boolean' ? usersRes.hasMore : undefined,
+        };
+      },
+      onPagePersist: async (rawBatch) => {
+        const { uniqueRecords: batch, duplicatesCount } = deduplicateBatch('users', rawBatch);
+        duplicatesFiltered += duplicatesCount;
+        const persisted = await userRoleRawDbService.saveRawUsersBatch(batch);
+        syncedUsersCount += persisted;
+        return persisted;
+      },
+    });
+    totalRetries += pagedUsers.retriesAttempted;
+    if (pagedUsers.truncated) {
+      return {
+        success: false,
         domain: 'users',
-        batchNumber: userBatchNum,
-        cursor: `users:${userStart}`,
-        persistedInBatch: persisted,
-      });
-
-      userStart += rawBatch.length;
-      if (rawBatch.length < 500) break;
-      await throttleBetweenPages(50);
+        label: DOMAIN_LABELS.users,
+        detail: { users: syncedUsersCount, truncated: true },
+        duplicatesFiltered,
+        retriesAttempted: totalRetries,
+        error: pagedUsers.truncationReason || 'Users pagination truncated before completion.',
+      };
     }
   }
 

@@ -3,6 +3,8 @@ import { config } from '../config.js';
 import { OracleFusionClient } from '../oracle/client.js';
 import { encryptRawField, decryptRawField, trackingColumns } from '../security/encryptedRecordWriter.js';
 import { decryptRawRows, decryptSingleRawField } from '../security/decryptedRecordReader.js';
+import { executeWithRetry, throttleBetweenPages } from '../oracle/resilienceService.js';
+import { syncCheckpointService } from './syncCheckpointService.js';
 
 /**
  * Largest page the cross-control incident reader will serve in one round trip.
@@ -1798,16 +1800,26 @@ export class ControlRawDbService {
     let totalResults = 0;
     let isFirstPage = true;
     let maxOracleUpdateDate: Date | null = null;
+    let pageNum = 0;
+    const maxPages = 1000;
     const allRawItems: any[] = [];
+    const cpDomain = `controls:${cleanId}`;
+
+    await syncCheckpointService.startCheckpoint(cpDomain);
 
     try {
-      while (hasMore) {
+      while (hasMore && pageNum < maxPages) {
         try {
-          const res = await client.getAdvancedControlIncidents(cleanId, {
-            offset,
-            limit: pageSize,
-            totalResults: isFirstPage
-          });
+          const { result: res } = await executeWithRetry(
+            () =>
+              client.getAdvancedControlIncidents(cleanId, {
+                offset,
+                limit: pageSize,
+                totalResults: isFirstPage
+              }),
+            {},
+            `ControlIncidents(${cleanId}, offset=${offset})`
+          );
 
           if (isFirstPage) {
             if (res?.totalResults !== undefined && res?.totalResults !== null) {
@@ -1832,12 +1844,22 @@ export class ControlRawDbService {
             }
           }
 
-          hasMore = res?.hasMore === true && (totalResults > 0 ? allRawItems.length < totalResults : rawItems.length >= pageSize);
+          pageNum++;
           offset += rawItems.length;
+          await syncCheckpointService.commitCheckpoint({
+            domain: cpDomain,
+            batchNumber: pageNum,
+            cursor: `${cpDomain}:${offset}`,
+            persistedInBatch: rawItems.length,
+            isComplete: false,
+          });
+
+          hasMore = res?.hasMore === true && (totalResults > 0 ? allRawItems.length < totalResults : rawItems.length >= pageSize);
 
           if (rawItems.length === 0 || !hasMore || (totalResults > 0 && allRawItems.length >= totalResults)) {
             break;
           }
+          await throttleBetweenPages(50);
         } catch (batchErr: any) {
           if (pageSize > 100) {
             pageSize = 100;
@@ -1850,11 +1872,33 @@ export class ControlRawDbService {
         }
       }
 
+      const isTruncated = (totalResults > 0 && allRawItems.length < totalResults) || (hasMore && pageNum >= maxPages);
+      if (isTruncated) {
+        await syncCheckpointService.failCheckpoint(
+          cpDomain,
+          `Truncated incident sync for ${cleanId}: fetched ${allRawItems.length}/${totalResults || 'unknown'}`
+        );
+        await this.saveControlRawIncidents(cleanId, allRawItems, controlName, Math.max(totalResults, allRawItems.length), maxOracleUpdateDate);
+        return {
+          totalSynced: allRawItems.length,
+          syncStatus: 'PARTIAL',
+          errorMessage: `Incomplete pagination: synced ${allRawItems.length} of ${totalResults || 'unknown'} incidents`
+        };
+      }
+
       // Store ALL raw incidents into that single cell in 1 single row!
       await this.saveControlRawIncidents(cleanId, allRawItems, controlName, Math.max(totalResults, allRawItems.length), maxOracleUpdateDate);
+      await syncCheckpointService.commitCheckpoint({
+        domain: cpDomain,
+        batchNumber: pageNum,
+        cursor: `${cpDomain}:${offset}`,
+        persistedInBatch: 0,
+        isComplete: true,
+      });
 
       return { totalSynced: allRawItems.length, syncStatus: 'READY' };
     } catch (err: any) {
+      await syncCheckpointService.failCheckpoint(cpDomain, err?.message || 'Incident sync failed');
       if (allRawItems.length > 0) {
         await this.saveControlRawIncidents(cleanId, allRawItems, controlName, Math.max(totalResults, allRawItems.length), maxOracleUpdateDate);
       }
