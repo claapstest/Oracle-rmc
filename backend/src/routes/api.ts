@@ -3687,7 +3687,7 @@ apiRouter.get('/admin/sync/status', requireAuth, (_req: Request, res: Response) 
   });
 });
 
-function startBackgroundOracleSync(
+async function startBackgroundOracleSync(
   res: Response,
   adminUser: string,
   auditAction: string,
@@ -3695,11 +3695,17 @@ function startBackgroundOracleSync(
   startedMessage: string,
   domains?: SyncDomain[]
 ) {
-  if (oracleSyncService.getStatus().isSyncing || ingestionPipeline.isRunning()) {
+  const requestedScopeDomain = domains && domains.length === 1 ? domains[0] : 'full';
+  const crossProcessConflict = await distributedLockService.hasConflictingLock({
+    domain: requestedScopeDomain,
+  });
+
+  if (oracleSyncService.getStatus().isSyncing || ingestionPipeline.isRunning() || crossProcessConflict) {
     return res.status(409).json({
       success: false,
       code: 'SYNC_IN_PROGRESS',
       message: 'A synchronization operation is already in progress. Please wait for it to complete.',
+      ...(crossProcessConflict ? { activeHolder: crossProcessConflict } : {}),
     });
   }
 
@@ -3736,9 +3742,9 @@ function startBackgroundOracleSync(
 }
 
 // POST /api/admin/sync/full - Run full baseline data sync asynchronously (Admin Only, VYR-040, VYR-048 Rate Limited)
-apiRouter.post('/admin/sync/full', requireAdmin, sensitiveAdminRateLimiter, (_req: Request, res: Response) => {
+apiRouter.post('/admin/sync/full', requireAdmin, sensitiveAdminRateLimiter, async (_req: Request, res: Response) => {
   const adminUser = res.locals.email || 'SITE_ADMIN';
-  return startBackgroundOracleSync(
+  return await startBackgroundOracleSync(
     res,
     adminUser,
     'ADMIN_MANUAL_SYNC',
@@ -3758,9 +3764,9 @@ const ALLOWED_MANUAL_SYNC_DOMAINS: Readonly<Record<string, { label: string; audi
 };
 
 // POST /api/admin/sync/roles - Run roles-only Oracle sync asynchronously (Admin Only, VYR-048 Rate Limited)
-apiRouter.post('/admin/sync/roles', requireAdmin, sensitiveAdminRateLimiter, (_req: Request, res: Response) => {
+apiRouter.post('/admin/sync/roles', requireAdmin, sensitiveAdminRateLimiter, async (_req: Request, res: Response) => {
   const adminUser = res.locals.email || 'SITE_ADMIN';
-  return startBackgroundOracleSync(
+  return await startBackgroundOracleSync(
     res,
     adminUser,
     'ADMIN_ROLES_SYNC',
@@ -3771,7 +3777,7 @@ apiRouter.post('/admin/sync/roles', requireAdmin, sensitiveAdminRateLimiter, (_r
 });
 
 // POST /api/admin/sync/domain/:domain - Run a single Oracle sync domain asynchronously (Admin Only, VYR-048 Rate Limited)
-apiRouter.post('/admin/sync/domain/:domain', requireAdmin, sensitiveAdminRateLimiter, (req: Request, res: Response) => {
+apiRouter.post('/admin/sync/domain/:domain', requireAdmin, sensitiveAdminRateLimiter, async (req: Request, res: Response) => {
   const domain = String(req.params.domain || '').trim();
   const meta = ALLOWED_MANUAL_SYNC_DOMAINS[domain];
   if (!meta) {
@@ -3781,7 +3787,7 @@ apiRouter.post('/admin/sync/domain/:domain', requireAdmin, sensitiveAdminRateLim
     });
   }
   const adminUser = res.locals.email || 'SITE_ADMIN';
-  return startBackgroundOracleSync(
+  return await startBackgroundOracleSync(
     res,
     adminUser,
     meta.auditAction,

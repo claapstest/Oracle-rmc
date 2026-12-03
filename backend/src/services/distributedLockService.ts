@@ -59,6 +59,10 @@ export interface LockAcquisitionResult {
 export interface DistributedLockOptions {
   ttlSeconds?: number;
   metadata?: Record<string, unknown>;
+  /** Bounded wait (ms, max 15000) before returning lock contention failure */
+  waitMs?: number;
+  /** If true (or SYNC_REQUIRE_DISTRIBUTED_LOCK=true), DB unavailability fails closed instead of falling back to process-local memory */
+  strictDbRequired?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -133,8 +137,17 @@ export class DistributedLockService {
     }
   }
 
+  public async hasConflictingLock(scope?: LockScope): Promise<LockHolderInfo | null> {
+    const tenantId = (scope?.tenantId || '__GLOBAL__').trim();
+    const domain = (scope?.domain || 'full').trim();
+    const dbConflict = await this.findConflictingLockInDb(tenantId, domain);
+    if (dbConflict) return dbConflict;
+    return this.findConflictingInMemoryLock(tenantId, domain);
+  }
+
   /**
-   * Attempts to acquire a distributed lock for the specified scope.
+   * Attempts to acquire a distributed lock for the specified scope, enforcing
+   * full-vs-domain overlap exclusion, bounded wait, and optional fail-closed DB mode (VEYRA-302).
    */
   public async acquireLock(
     taskName: string,
@@ -142,10 +155,32 @@ export class DistributedLockService {
     scope?: LockScope,
     options?: DistributedLockOptions
   ): Promise<LockAcquisitionResult> {
+    const maxWaitMs = Math.min(Math.max(Number(options?.waitMs || 0), 0), 15_000);
+    const deadline = Date.now() + maxWaitMs;
+
+    while (true) {
+      const attempt = await this.tryAcquireLockOnce(taskName, triggeredBy, scope, options);
+      if (attempt.acquired || Date.now() >= deadline) {
+        return attempt;
+      }
+      if (attempt.errorReason === 'DB_LOCK_UNAVAILABLE') {
+        return attempt;
+      }
+      await new Promise((r) => setTimeout(r, Math.min(200, Math.max(20, deadline - Date.now()))));
+    }
+  }
+
+  private async tryAcquireLockOnce(
+    taskName: string,
+    triggeredBy: string,
+    scope?: LockScope,
+    options?: DistributedLockOptions
+  ): Promise<LockAcquisitionResult> {
     const lockKey = buildLockKey(scope);
-    const tenantId = scope?.tenantId || '__GLOBAL__';
-    const domain = scope?.domain || 'full';
+    const tenantId = (scope?.tenantId || '__GLOBAL__').trim();
+    const domain = (scope?.domain || 'full').trim();
     const holderId = generateHolderId(triggeredBy);
+    const strictDb = options?.strictDbRequired ?? process.env.SYNC_REQUIRE_DISTRIBUTED_LOCK === 'true';
 
     const defaultTtl = domain === 'full'
       ? parseInt(process.env.SYNC_LOCK_TTL_SECONDS || '1800', 10)
@@ -154,6 +189,20 @@ export class DistributedLockService {
 
     try {
       await this.ensureTable();
+
+      // VEYRA-302: Prevent overlapping full vs domain/product syncs across processes
+      const crossScopeConflict = await this.findConflictingLockInDb(tenantId, domain);
+      if (crossScopeConflict && crossScopeConflict.lockKey !== lockKey) {
+        const reason = domain === 'full' ? 'OVERLAPPING_DOMAIN_LOCK_ACTIVE' : 'FULL_SYNC_LOCK_ACTIVE';
+        console.warn(`[DistributedLock] Cross-scope lock contention for "${lockKey}" (${reason}). Held by: ${crossScopeConflict.holderId}`);
+        return {
+          acquired: false,
+          lockKey,
+          holderId,
+          errorReason: reason,
+          existingHolder: crossScopeConflict,
+        };
+      }
 
       const existingBefore = await this.getLockInfoFromDb(lockKey);
       const isStaleRecovered = Boolean(
@@ -218,8 +267,18 @@ export class DistributedLockService {
         isStaleRecovered,
       };
     } catch (dbErr: any) {
+      if (strictDb) {
+        console.error(`[DistributedLock] Database locking unavailable in strict cross-process mode: ${dbErr.message}`);
+        return {
+          acquired: false,
+          lockKey,
+          holderId,
+          errorReason: 'DB_LOCK_UNAVAILABLE',
+          existingHolder: null,
+        };
+      }
       console.warn(`[DistributedLock] Database locking unavailable (${dbErr.message}). Engaging in-memory safeguard.`);
-      return this.acquireInMemoryFallback(lockKey, taskName, holderId, ttlSeconds, options?.metadata);
+      return this.acquireInMemoryFallback(lockKey, tenantId, domain, taskName, holderId, ttlSeconds, options?.metadata);
     }
   }
 
@@ -452,37 +511,91 @@ export class DistributedLockService {
     }
   }
 
+  private async findConflictingLockInDb(tenantId: string, domain: string): Promise<LockHolderInfo | null> {
+    try {
+      const sql = domain === 'full'
+        ? `
+          SELECT lock_key, tenant_id, domain, holder_id, task_name, acquired_at, expires_at, heartbeat_at, metadata
+          FROM veyra_distributed_locks
+          WHERE tenant_id = $1 AND expires_at > NOW()
+          ORDER BY acquired_at ASC
+          LIMIT 1
+        `
+        : `
+          SELECT lock_key, tenant_id, domain, holder_id, task_name, acquired_at, expires_at, heartbeat_at, metadata
+          FROM veyra_distributed_locks
+          WHERE tenant_id = $1 AND domain IN ('full', $2) AND expires_at > NOW()
+          ORDER BY (CASE WHEN domain = 'full' THEN 0 ELSE 1 END), acquired_at ASC
+          LIMIT 1
+        `;
+      const params = domain === 'full' ? [tenantId] : [tenantId, domain];
+      const res = await query(sql, params);
+      if (res.rows.length === 0) return null;
+      const r = res.rows[0];
+      return {
+        lockKey: r.lock_key,
+        tenantId: r.tenant_id,
+        domain: r.domain,
+        holderId: r.holder_id,
+        taskName: r.task_name,
+        acquiredAt: new Date(r.acquired_at).toISOString(),
+        expiresAt: new Date(r.expires_at).toISOString(),
+        heartbeatAt: new Date(r.heartbeat_at).toISOString(),
+        metadata: r.metadata,
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  private findConflictingInMemoryLock(tenantId: string, domain: string): LockHolderInfo | null {
+    const now = Date.now();
+    for (const [k, entry] of this.inMemoryLocks.entries()) {
+      if (now >= entry.expiresAt.getTime()) continue;
+      const [kTenant, kDomain = 'full'] = k.split(':');
+      if (kTenant !== tenantId) continue;
+      if (domain === 'full' || kDomain === 'full' || kDomain === domain) {
+        return {
+          lockKey: k,
+          tenantId: kTenant,
+          domain: kDomain,
+          holderId: entry.holderId,
+          taskName: entry.taskName,
+          acquiredAt: entry.acquiredAt.toISOString(),
+          expiresAt: entry.expiresAt.toISOString(),
+          heartbeatAt: entry.acquiredAt.toISOString(),
+          metadata: entry.metadata,
+        };
+      }
+    }
+    return null;
+  }
+
   private acquireInMemoryFallback(
     lockKey: string,
+    tenantId: string,
+    domain: string,
     taskName: string,
     holderId: string,
     ttlSeconds: number,
     metadata?: Record<string, unknown>
   ): LockAcquisitionResult {
+    const conflict = this.findConflictingInMemoryLock(tenantId, domain);
+    if (conflict) {
+      const reason = conflict.lockKey !== lockKey
+        ? (domain === 'full' ? 'OVERLAPPING_DOMAIN_LOCK_ACTIVE' : 'FULL_SYNC_LOCK_ACTIVE')
+        : 'IN_MEMORY_LOCKED';
+      return {
+        acquired: false,
+        lockKey,
+        holderId,
+        errorReason: reason,
+        existingHolder: conflict,
+      };
+    }
+
     const existing = this.inMemoryLocks.get(lockKey);
     const now = Date.now();
-
-    if (existing) {
-      if (now < existing.expiresAt.getTime()) {
-        return {
-          acquired: false,
-          lockKey,
-          holderId,
-          errorReason: 'IN_MEMORY_LOCKED',
-          existingHolder: {
-            lockKey,
-            tenantId: '__GLOBAL__',
-            domain: 'full',
-            holderId: existing.holderId,
-            taskName: existing.taskName,
-            acquiredAt: existing.acquiredAt.toISOString(),
-            expiresAt: existing.expiresAt.toISOString(),
-            heartbeatAt: existing.acquiredAt.toISOString(),
-            metadata: existing.metadata,
-          },
-        };
-      }
-    }
 
     const expiresAtDate = new Date(now + ttlSeconds * 1000);
     this.inMemoryLocks.set(lockKey, {

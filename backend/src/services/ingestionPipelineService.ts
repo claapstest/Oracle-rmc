@@ -27,6 +27,7 @@ import { runAsCryptoService, getCryptoAuditContext } from '../security/cryptoAud
 import { serviceIdentityRegistry, type ServiceExecutionContext } from '../oracle/serviceIdentity.js';
 import { bipClient } from '../oracle/bipClient.js';
 import { distributedLockService, type LockAcquisitionResult } from './distributedLockService.js';
+import { oracleRequestLimiter, dbWriteLimiter } from './syncConcurrencyLimiter.js';
 import { executeWithRetry, throttleBetweenPages, deduplicateBatch, computeRecordHash, type RetryConfig } from '../oracle/resilienceService.js';
 import { syncCheckpointService, type SyncCheckpoint, type QuarantinedRecord } from './syncCheckpointService.js';
 import {
@@ -498,7 +499,7 @@ export class IngestionPipelineService {
                 () => runner(oracleService, auditFilter),
                 policy
               );
-              const partial = await guarded();
+              const partial = await oracleRequestLimiter.run(() => dbWriteLimiter.run(() => guarded()));
 
               // VYR-044: Advance & complete checkpoint only after successful persistence
               const committedCp = await syncCheckpointService.commitCheckpoint({
@@ -700,7 +701,7 @@ export class IngestionPipelineService {
               () => runner(oracleService, auditFilter),
               getEncryptionPolicy()
             );
-            const partial = await guarded();
+            const partial = await oracleRequestLimiter.run(() => dbWriteLimiter.run(() => guarded()));
 
             // VYR-044: Advance and commit checkpoint on success
             const committedCp = await syncCheckpointService.commitCheckpoint({
