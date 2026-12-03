@@ -661,6 +661,211 @@ export class RolePrivilegeSummaryService {
       return null;
     }
   }
+
+  /**
+   * Streams the full Privilege Count Check BI report (all 9 columns, flattened per privilege)
+   * directly from PostgreSQL in batches to keep memory bounded.
+   */
+  public async streamFullBiReportCsv(
+    res: {
+      setHeader: (name: string, value: string) => void;
+      write: (chunk: string) => boolean;
+      end: () => void;
+      headersSent?: boolean;
+    },
+    options?: { roleCodes?: string[]; filename?: string }
+  ): Promise<{ totalRoles: number; totalRows: number }> {
+    await this.ensureTable();
+    const host = this.getHost();
+    const cleanCodes = Array.isArray(options?.roleCodes)
+      ? options!.roleCodes.map((c) => String(c || '').trim()).filter(Boolean)
+      : [];
+    const hasFilter = cleanCodes.length > 0;
+
+    const escapeCsv = (val: unknown): string => {
+      const s = val === null || val === undefined ? '' : String(val);
+      if (s.includes('"') || s.includes(',') || s.includes('\n') || s.includes('\r')) {
+        return `"${s.replace(/"/g, '""')}"`;
+      }
+      return s;
+    };
+
+    const safeFilename = (options?.filename || 'role_privilege_count_report.csv').replace(/[^a-zA-Z0-9._-]/g, '_');
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${safeFilename}"`);
+    res.setHeader('Cache-Control', 'no-store');
+
+    // UTF-8 BOM + exact BI report headers
+    res.write('\uFEFF');
+    res.write(
+      [
+        'Role Name',
+        'Role Code',
+        'Direct Privilege Count',
+        'Indirect Privilege Count',
+        'Total Privilege Count',
+        'Privilege Type',
+        'Privilege Code',
+        'Privilege Name',
+        'Source Roles',
+      ].join(',') + '\r\n'
+    );
+
+    const BATCH_SIZE = 100;
+    let offset = 0;
+    let totalRoles = 0;
+    let totalRows = 0;
+
+    while (true) {
+      const sql = hasFilter
+        ? `SELECT role_code, role_name, direct_count, indirect_count, total_count, details
+           FROM oracle_role_privilege_summary
+           WHERE environment_host = $1 AND role_code = ANY($2::text[])
+           ORDER BY (CASE WHEN role_code LIKE 'AAA_%' THEN 0 ELSE 1 END), COALESCE(role_name, role_code) ASC
+           LIMIT $3 OFFSET $4`
+        : `SELECT role_code, role_name, direct_count, indirect_count, total_count, details
+           FROM oracle_role_privilege_summary
+           WHERE environment_host = $1
+           ORDER BY (CASE WHEN role_code LIKE 'AAA_%' THEN 0 ELSE 1 END), COALESCE(role_name, role_code) ASC
+           LIMIT $2 OFFSET $3`;
+
+      const params = hasFilter ? [host, cleanCodes, BATCH_SIZE, offset] : [host, BATCH_SIZE, offset];
+      const batch = await query<{
+        role_code: string;
+        role_name: string | null;
+        direct_count: number;
+        indirect_count: number;
+        total_count: number;
+        details: PrivilegeDetailEntry[];
+      }>(sql, params);
+
+      if (batch.rows.length === 0) break;
+
+      const lines: string[] = [];
+      for (const r of batch.rows) {
+        totalRoles++;
+        const roleName = escapeCsv(r.role_name || r.role_code);
+        const roleCode = escapeCsv(r.role_code);
+        const directCount = String(Number(r.direct_count) || 0);
+        const indirectCount = String(Number(r.indirect_count) || 0);
+        const totalCount = String(Number(r.total_count) || 0);
+        const details = Array.isArray(r.details) ? r.details : [];
+
+        if (details.length === 0) {
+          lines.push([roleName, roleCode, directCount, indirectCount, totalCount, '', '', '', ''].join(','));
+          totalRows++;
+        } else {
+          for (const d of details) {
+            lines.push(
+              [
+                roleName,
+                roleCode,
+                directCount,
+                indirectCount,
+                totalCount,
+                escapeCsv(d.type || ''),
+                escapeCsv(d.privilegeCode || ''),
+                escapeCsv(d.privilegeName || ''),
+                escapeCsv(d.sourceRoles || ''),
+              ].join(',')
+            );
+            totalRows++;
+          }
+        }
+      }
+
+      if (lines.length > 0) {
+        res.write(lines.join('\r\n') + '\r\n');
+      }
+
+      if (batch.rows.length < BATCH_SIZE) break;
+      offset += BATCH_SIZE;
+    }
+
+    res.end();
+    return { totalRoles, totalRows };
+  }
+
+  /**
+   * Returns flattened 9-column BI report rows as JSON for smaller selections (<= 25 roles),
+   * enabling full-detail Excel (.xlsx) export without exhausting browser memory.
+   */
+  public async getFlattenedBiReportRows(
+    roleCodes: string[],
+    maxRoles = 25,
+    maxRows = 60000
+  ): Promise<Array<Record<string, any>>> {
+    await this.ensureTable();
+    const host = this.getHost();
+    const cleanCodes = Array.isArray(roleCodes)
+      ? roleCodes.map((c) => String(c || '').trim()).filter(Boolean)
+      : [];
+
+    if (cleanCodes.length === 0) {
+      throw new Error('At least one role code is required for Excel detail export.');
+    }
+    if (cleanCodes.length > maxRoles) {
+      throw new Error(`Excel (.xlsx) full BI export is limited to ${maxRoles} roles. Please use CSV for larger exports.`);
+    }
+
+    const res = await query<{
+      role_code: string;
+      role_name: string | null;
+      direct_count: number;
+      indirect_count: number;
+      total_count: number;
+      details: PrivilegeDetailEntry[];
+    }>(
+      `SELECT role_code, role_name, direct_count, indirect_count, total_count, details
+       FROM oracle_role_privilege_summary
+       WHERE environment_host = $1 AND role_code = ANY($2::text[])
+       ORDER BY (CASE WHEN role_code LIKE 'AAA_%' THEN 0 ELSE 1 END), COALESCE(role_name, role_code) ASC`,
+      [host, cleanCodes]
+    );
+
+    const rows: Array<Record<string, any>> = [];
+    for (const r of res.rows) {
+      const roleName = r.role_name || r.role_code;
+      const roleCode = r.role_code;
+      const directCount = Number(r.direct_count) || 0;
+      const indirectCount = Number(r.indirect_count) || 0;
+      const totalCount = Number(r.total_count) || 0;
+      const details = Array.isArray(r.details) ? r.details : [];
+
+      if (details.length === 0) {
+        rows.push({
+          roleName,
+          roleCode,
+          directCount,
+          indirectCount,
+          totalCount,
+          privilegeType: '',
+          privilegeCode: '',
+          privilegeName: '',
+          sourceRoles: ''
+        });
+      } else {
+        for (const d of details) {
+          rows.push({
+            roleName,
+            roleCode,
+            directCount,
+            indirectCount,
+            totalCount,
+            privilegeType: d.type || '',
+            privilegeCode: d.privilegeCode || '',
+            privilegeName: d.privilegeName || '',
+            sourceRoles: d.sourceRoles || ''
+          });
+          if (rows.length >= maxRows) {
+            throw new Error(`Selected roles exceed ${maxRows.toLocaleString()} privilege rows for Excel (.xlsx). Please use CSV instead.`);
+          }
+        }
+      }
+    }
+
+    return rows;
+  }
 }
 
 export const rolePrivilegeSummaryService = new RolePrivilegeSummaryService();

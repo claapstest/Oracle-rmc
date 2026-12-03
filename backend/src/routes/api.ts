@@ -25,6 +25,7 @@ import { reportDbService } from '../services/reportDbService.js';
 import { controlRawDbService } from '../services/controlRawDbService.js';
 import * as incidentAnalyticsService from '../services/incidentAnalyticsService.js';
 import { roleHierarchyService } from '../services/roleHierarchyService.js';
+import { rolePrivilegeSummaryService } from '../services/rolePrivilegeSummaryService.js';
 import { auditRawDbService } from '../services/auditRawDbService.js';
 import { oracleSyncService } from '../services/oracleSyncService.js';
 import { ingestionPipeline, type SyncDomain } from '../services/ingestionPipelineService.js';
@@ -2583,6 +2584,34 @@ apiRouter.get('/reports/role-privilege-summary', requirePrivilege(['REPORTS', 'R
     res.json(result);
   } catch (err) {
     res.status(500).json({ error: (err as Error).message });
+  }
+});
+
+apiRouter.post('/reports/role-hierarchy/export-csv', requirePrivilege(['REPORTS', 'REPORTS_READ', 'ROLES_CATALOG', 'ROLE_READ']), async (req: Request, res: Response) => {
+  try {
+    const { scope, roleCodes } = req.body || {};
+    const codes = scope === 'ALL' ? undefined : (Array.isArray(roleCodes) ? roleCodes : undefined);
+    const suffix = typeof scope === 'string' && scope ? scope.toLowerCase() : 'all';
+    await rolePrivilegeSummaryService.streamFullBiReportCsv(res, {
+      roleCodes: codes,
+      filename: `role_privilege_count_report_${suffix}.csv`
+    });
+  } catch (err) {
+    if (!res.headersSent) {
+      res.status(500).json({ error: (err as Error).message });
+    } else {
+      res.end();
+    }
+  }
+});
+
+apiRouter.post('/reports/role-hierarchy/export-xlsx-data', requirePrivilege(['REPORTS', 'REPORTS_READ', 'ROLES_CATALOG', 'ROLE_READ']), async (req: Request, res: Response) => {
+  try {
+    const { roleCodes } = req.body || {};
+    const rows = await rolePrivilegeSummaryService.getFlattenedBiReportRows(Array.isArray(roleCodes) ? roleCodes : []);
+    res.json({ success: true, rows });
+  } catch (err) {
+    res.status(400).json({ success: false, error: (err as Error).message });
   }
 });
 
