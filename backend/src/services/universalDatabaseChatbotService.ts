@@ -1,11 +1,12 @@
 import { schemaLinkingService } from './schemaLinkingService.js';
 import { textToSqlService } from './textToSqlService.js';
-import { sqlValidatorService } from './sqlValidatorService.js';
+import { sqlValidatorService, computeQueryTemplateId } from './sqlValidatorService.js';
 import { sourceRoutingService } from './sourceRoutingService.js';
 import { resultVerificationService } from './resultVerificationService.js';
 import { groundedAnswerService, GroundedAnswerResult } from './groundedAnswerService.js';
 import { conversationContextService } from './conversationContextService.js';
 import { observabilityTraceService, UniversalQueryTrace } from './observabilityTraceService.js';
+import { redactForAuditLog } from '../security/auditRedaction.js';
 
 export interface AIResponse {
   message: string;
@@ -85,6 +86,9 @@ export class UniversalDatabaseChatbotService {
       const rejection = validation.rejectionReason || 'Security rejection: unauthorized query structure.';
       console.warn(`[UniversalChatbot] Query rejected by security layer: ${rejection}`);
 
+      const redactedParams = Array.isArray(sqlPlan.parameters)
+        ? sqlPlan.parameters.map((p: any) => redactForAuditLog(p))
+        : [];
       const trace: UniversalQueryTrace = {
         requestId,
         timestamp: new Date().toISOString(),
@@ -94,8 +98,8 @@ export class UniversalDatabaseChatbotService {
         extractedEntities: linkedSchema.matchedEntities,
         relevantSchemaSelected: validation.tablesUsed,
         selectedDatabaseSource: 'PostgreSQL Database',
-        generatedSql: sqlPlan.sql,
-        sqlParametersRedacted: sqlPlan.parameters,
+        generatedSql: computeQueryTemplateId(sqlPlan.sql),
+        sqlParametersRedacted: redactedParams,
         sqlValidationPassed: false,
         validationError: rejection,
         executionTimeMs: Date.now() - startTime,
@@ -109,13 +113,14 @@ export class UniversalDatabaseChatbotService {
       return {
         message: `Query rejected by database security policy: ${rejection}`,
         intent: 'UNIVERSAL_DATABASE_QUERY',
-        parameters: { query: userQuery },
+        parameters: { query: userQuery, queryTemplateId: computeQueryTemplateId(sqlPlan.sql) },
         toolResult: {
           tool: 'universalDatabaseQuery',
           parameters: { query: userQuery },
           dataSource: 'PostgreSQL Database',
           timestamp: new Date().toISOString(),
           success: false,
+          status: 'unsupported',
           error: rejection
         },
         structuredData: {
@@ -128,22 +133,64 @@ export class UniversalDatabaseChatbotService {
     }
 
     // 5. Source Routing and Safe Read-Only Execution
+    const queryTemplateId = validation.queryTemplateId || computeQueryTemplateId(validation.sanitizedSql);
+    const redactedParams = Array.isArray(sqlPlan.parameters)
+      ? sqlPlan.parameters.map((p: any) => redactForAuditLog(p))
+      : [];
+
     const queryResult = await sourceRoutingService.executeValidatedQuery(
       validation.sanitizedSql,
       sqlPlan.parameters,
       { targetEntity: sqlPlan.targetEntity }
     );
 
-    console.log(`\n================================================================================`);
-    console.log(`🤖 [UNIVERSAL DATABASE CHATBOT - TEXT-TO-SQL EXECUTED]`);
-    console.log(`📝 Question:       "${userQuery}"`);
-    console.log(`🗄️  Schema Tables:  ${validation.tablesUsed.join(', ')}`);
-    console.log(`💾 Generated SQL:`);
-    console.log(`   ${validation.sanitizedSql}`);
-    console.log(`⚙️  SQL Parameters: ${JSON.stringify(sqlPlan.parameters)}`);
-    console.log(`📊 Records Found:  ${queryResult.rowCount}`);
-    console.log(`⏱️  Engine Latency: ${Date.now() - startTime}ms`);
-    console.log(`================================================================================\n`);
+    if (!queryResult.success) {
+      const safeErr = queryResult.error || 'Read-only database execution failed.';
+      observabilityTraceService.logTrace({
+        requestId,
+        timestamp: new Date().toISOString(),
+        userQuestion: userQuery,
+        resolvedFollowUp: resolvedQuery !== userQuery ? resolvedQuery : undefined,
+        identifiedIntent: 'UNIVERSAL_DATABASE_QUERY',
+        extractedEntities: linkedSchema.matchedEntities,
+        relevantSchemaSelected: validation.tablesUsed,
+        selectedDatabaseSource: queryResult.databaseSource,
+        generatedSql: queryTemplateId,
+        sqlParametersRedacted: redactedParams,
+        sqlValidationPassed: true,
+        executionTimeMs: queryResult.executionTimeMs,
+        returnedRecordCount: 0,
+        dataFreshness: 'N/A',
+        databaseErrors: safeErr,
+        finalAnswerSummary: safeErr,
+        answerValidationStatus: 'FAILED'
+      });
+
+      return {
+        message: `Unable to execute database query safely: ${safeErr}`,
+        intent: 'UNIVERSAL_DATABASE_QUERY',
+        parameters: { query: userQuery, queryTemplateId },
+        toolResult: {
+          tool: 'universalDatabaseQuery',
+          parameters: { query: userQuery, queryTemplateId },
+          dataSource: queryResult.databaseSource,
+          timestamp: new Date().toISOString(),
+          success: false,
+          status: safeErr.toLowerCase().includes('timeout') || safeErr.toLowerCase().includes('econnrefused') ? 'unavailable' : 'failed',
+          error: safeErr
+        },
+        structuredData: {
+          title: 'Database Query Error',
+          summary: safeErr,
+          keyFindings: ['No database rows were fabricated after execution failure or timeout.'],
+          riskHighlights: []
+        }
+      };
+    }
+
+    console.log(
+      `[UniversalDB] template=${queryTemplateId} | tables=[${validation.tablesUsed.join(', ')}] | rows=${queryResult.rowCount} | paramCount=${redactedParams.length} | latency=${Date.now() - startTime}ms`
+    );
 
     // 6. Deep Result Verification & Semantic Checks
     const verification = resultVerificationService.verifyResult(queryResult, resolvedQuery);
@@ -172,8 +219,7 @@ export class UniversalDatabaseChatbotService {
       lastSqlUsed: validation.sanitizedSql
     });
 
-    // 9. Structured Observability Trace
-    const totalLatency = Date.now() - startTime;
+    // 9. Structured Observability Trace (safe template ID + redacted parameters)
     const trace: UniversalQueryTrace = {
       requestId,
       timestamp: new Date().toISOString(),
@@ -183,8 +229,8 @@ export class UniversalDatabaseChatbotService {
       extractedEntities: linkedSchema.matchedEntities,
       relevantSchemaSelected: validation.tablesUsed,
       selectedDatabaseSource: queryResult.databaseSource,
-      generatedSql: validation.sanitizedSql,
-      sqlParametersRedacted: sqlPlan.parameters,
+      generatedSql: queryTemplateId,
+      sqlParametersRedacted: redactedParams,
       sqlValidationPassed: true,
       executionTimeMs: queryResult.executionTimeMs,
       returnedRecordCount: queryResult.rowCount,
@@ -202,15 +248,16 @@ export class UniversalDatabaseChatbotService {
       parameters: {
         query: userQuery,
         resolvedQuery,
-        sql: validation.sanitizedSql,
+        queryTemplateId,
         databaseSource: queryResult.databaseSource
       },
       toolResult: {
         tool: 'universalDatabaseQuery',
-        parameters: { query: userQuery, sql: validation.sanitizedSql },
+        parameters: { query: userQuery, queryTemplateId },
         dataSource: queryResult.databaseSource,
         timestamp: new Date().toISOString(),
         success: queryResult.success,
+        status: 'success',
         data: verification.cleanRows
       },
       structuredData: grounded.structuredData,

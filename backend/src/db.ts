@@ -48,6 +48,58 @@ pool.on('error', (err) => {
   console.error('[PostgreSQL Pool Error]:', err.message);
 });
 
+const readOnlyConnectionString = (() => {
+  if (process.env.DATABASE_READONLY_URL) {
+    return normalizeConnectionString(process.env.DATABASE_READONLY_URL);
+  }
+  if (process.env.POSTGRES_READONLY_USER && process.env.POSTGRES_READONLY_PASSWORD) {
+    const roUser = encodeURIComponent(process.env.POSTGRES_READONLY_USER);
+    const roPass = encodeURIComponent(process.env.POSTGRES_READONLY_PASSWORD);
+    return normalizeConnectionString(
+      `postgresql://${roUser}:${roPass}@${process.env.POSTGRES_HOST || '127.0.0.1'}:${process.env.POSTGRES_PORT || '5433'}/${process.env.POSTGRES_DB || 'veyra_db'}`
+    );
+  }
+  return '';
+})();
+
+const isRemoteReadOnlyDb = Boolean(
+  readOnlyConnectionString &&
+  !readOnlyConnectionString.includes('127.0.0.1') &&
+  !readOnlyConnectionString.includes('localhost')
+);
+
+/**
+ * Dedicated least-privilege read-only pool for AI/analytics query paths (VEYRA-503).
+ * Falls back to primary pool with session-level READ ONLY transaction enforcement
+ * when DATABASE_READONLY_URL / POSTGRES_READONLY_USER is not provisioned in dev.
+ */
+export const readOnlyPool = readOnlyConnectionString
+  ? new pg.Pool({
+      connectionString: readOnlyConnectionString,
+      max: isRemoteReadOnlyDb ? 4 : 8,
+      idleTimeoutMillis: 30000,
+      connectionTimeoutMillis: 10000,
+      ssl: isRemoteReadOnlyDb || process.env.DATABASE_SSL === 'true' ? { rejectUnauthorized: false } : undefined,
+    })
+  : pool;
+
+if (readOnlyConnectionString) {
+  readOnlyPool.on('error', (err) => {
+    console.error('[PostgreSQL ReadOnly Pool Error]:', err.message);
+  });
+}
+
+export function getReadOnlyPoolInfo(): {
+  dedicatedPoolConfigured: boolean;
+  configuredRole: string | null;
+} {
+  const configuredRole = process.env.DATABASE_READONLY_ROLE?.trim() || null;
+  return {
+    dedicatedPoolConfigured: Boolean(readOnlyConnectionString),
+    configuredRole
+  };
+}
+
 export async function query<T extends pg.QueryResultRow = any>(
   text: string,
   params?: any[],

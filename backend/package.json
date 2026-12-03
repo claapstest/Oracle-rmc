@@ -20,6 +20,7 @@
     "test:tool-dispatcher": "tsx test/tool_dispatcher.test.ts",
     "test:metric-catalog": "tsx test/metric_catalog.test.ts",
     "test:fact-guard": "tsx test/fact_guard.test.ts",
+    "test:sql-safety": "tsx test/sql_safety.test.ts",
     "test:response-composer": "tsx --test test/responseComposer.test.ts",
     "test:frontend-consumption": "tsx ../frontend/src/test/assistant_consumption.test.ts",
     "test:auth-provider": "node scripts/test_story_auth_provider.cjs",

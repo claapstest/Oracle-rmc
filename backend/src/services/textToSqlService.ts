@@ -23,6 +23,19 @@ class TextToSqlService {
     schemaContext: LinkedSchemaContext,
     conversationHistory: string = ''
   ): Promise<GeneratedSqlQueryPlan> {
+    // Reject obvious raw mutating/DDL/stacked SQL attempts entered directly as user input
+    const trimmed = String(userQuery || '').trim();
+    if (/^\s*(?:DROP|DELETE|INSERT|UPDATE|ALTER|TRUNCATE|GRANT|REVOKE|COPY|CREATE)\b/i.test(trimmed) || /;\s*(?:DROP|DELETE|INSERT|UPDATE|ALTER|SELECT)\b/i.test(trimmed)) {
+      return {
+        sql: trimmed,
+        parameters: [],
+        explanation: 'Direct SQL mutation/stacking attempt forwarded for security validator rejection.',
+        targetEntity: 'rejected',
+        isAnalytical: false,
+        aggregations: []
+      };
+    }
+
     const apiKey = config.togetherApiKey || config.groqApiKey;
     if (!apiKey) {
       return this.generateFallbackSqlPlan(userQuery, schemaContext);
@@ -38,9 +51,9 @@ ${schemaContext.formattedPromptSchema}
 ${conversationHistory ? `RECENT CONVERSATION CONTEXT:\n${conversationHistory}\n` : ''}
 
 CRITICAL RULES:
-1. ONLY produce SELECT queries. NEVER produce INSERT, UPDATE, DELETE, DROP, ALTER, TRUNCATE, or DDL statements.
-2. Output valid PostgreSQL SQL. Use standard double quotes for table and column names if needed or clean snake_case.
-3. For text comparisons, use case-insensitive matching like ILIKE '%term%' or lower(column) = lower('term').
+1. ONLY produce single-statement SELECT queries. NEVER produce INSERT, UPDATE, DELETE, DROP, ALTER, TRUNCATE, COPY, or DDL statements.
+2. Output valid PostgreSQL SQL against allowlisted oracle_* tables ONLY (never pg_catalog, information_schema, veyra_user, veyra_session, or credential tables).
+3. Use positional parameters ($1, $2) in "parameters" whenever filtering on user-supplied values rather than string concatenation.
 4. For multi-table queries, use ONLY verified join paths specified in the schema. Do NOT invent foreign keys.
 5. If the user asks for count, sum, average, or breakdown, use proper aggregate functions (COUNT, SUM, AVG, MIN, MAX) with GROUP BY.
 6. Always include an appropriate LIMIT (maximum 100) unless an aggregate function is calculating a single total.
