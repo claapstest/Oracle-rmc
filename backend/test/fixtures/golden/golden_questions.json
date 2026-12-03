@@ -1,0 +1,811 @@
+{
+  "version": "1.0.0",
+  "story": "VEYRA-102",
+  "datasetId": "VEYRA_GOLDEN_BASELINE_2026_12",
+  "dataAsOf": "2026-12-03T08:00:00.000Z",
+  "notes": "Verified Ask VEYRA Golden Evaluation Set derived directly from supported tools in backend/src/tools/index.ts and intents in backend/src/ai/orchestrator.ts. Uses non-example baseline counts (not 907/105/2054/3066).",
+  "cases": [
+    {
+      "id": "GQ-STAT-01",
+      "category": "statistics",
+      "wording": "How many users have multiple roles assigned to them?",
+      "paraphrases": [
+        "Give me the count of users with multiple roles",
+        "Total number of users with more than one role"
+      ],
+      "userRole": "AUDIT_USER",
+      "permissions": ["ASK_VEYRA"],
+      "expectedIntent": "SECURITY_STATISTICS",
+      "expectedTool": "getSecurityStatistics",
+      "expectedParameters": { "targetMetric": "MULTIPLE_ROLE_USERS" },
+      "sourceTables": ["oracle_raw_users"],
+      "sqlVerificationRef": "MULTIPLE_ROLE_USERS",
+      "dataAsOf": "2026-12-03T08:00:00.000Z",
+      "expectedResponseClass": "answered",
+      "expectedStructuredAssertions": {
+        "truthKey": "multipleRoleUsersCount",
+        "path": "toolResult.data.multipleRoleUsersCount",
+        "summaryMustContainTruth": true
+      },
+      "knownBaselineGap": "VEYRA-501/505: orchestrator.ts line 2803 overrides multipleRoleUsersCount<=100 with hardcoded example 907 inside structuredData.summary & message prose."
+    },
+    {
+      "id": "GQ-STAT-02",
+      "category": "statistics",
+      "wording": "How many users have no roles assigned?",
+      "paraphrases": [
+        "Count of users without roles",
+        "How many users without roles exist?"
+      ],
+      "userRole": "AUDIT_MANAGER",
+      "permissions": ["ASK_VEYRA"],
+      "expectedIntent": "SECURITY_STATISTICS",
+      "expectedTool": "getSecurityStatistics",
+      "expectedParameters": { "targetMetric": "USERS_WITHOUT_ROLES" },
+      "sourceTables": ["oracle_raw_users"],
+      "sqlVerificationRef": "MULTIPLE_ROLE_USERS",
+      "dataAsOf": "2026-12-03T08:00:00.000Z",
+      "expectedResponseClass": "answered",
+      "expectedStructuredAssertions": {
+        "truthKey": "usersWithoutRolesCount",
+        "path": "toolResult.data.usersWithoutRolesCount"
+      },
+      "knownBaselineGap": "VEYRA-501: userRoleRawDbService.getSecurityStatistics() & TOOLS_REGISTRY.SECURITY_STATISTICS currently fall back to hardcoded sample count 2054 when dataset totalUsers < 3000."
+    },
+    {
+      "id": "GQ-STAT-03",
+      "category": "statistics",
+      "wording": "How many duty roles are configured?",
+      "paraphrases": [
+        "Give me count of duty roles",
+        "Total number of duty roles"
+      ],
+      "userRole": "AUDIT_USER",
+      "permissions": ["ASK_VEYRA"],
+      "expectedIntent": "SECURITY_STATISTICS",
+      "expectedTool": "getSecurityStatistics",
+      "expectedParameters": { "targetMetric": "DUTY_ROLES" },
+      "sourceTables": ["oracle_raw_roles"],
+      "sqlVerificationRef": "ROLE_CATEGORY_BREAKDOWN",
+      "dataAsOf": "2026-12-03T08:00:00.000Z",
+      "expectedResponseClass": "answered",
+      "expectedStructuredAssertions": {
+        "truthKey": "dutyRolesCount",
+        "path": "toolResult.data.dutyRolesCount"
+      }
+    },
+    {
+      "id": "GQ-STAT-04",
+      "category": "statistics",
+      "wording": "How many total controls are configured in Oracle Fusion?",
+      "paraphrases": [
+        "Count of total controls",
+        "Total number of controls in control summary report"
+      ],
+      "userRole": "SITE_ADMIN",
+      "permissions": ["ALL"],
+      "expectedIntent": "SECURITY_STATISTICS",
+      "expectedTool": "getSecurityStatistics",
+      "expectedParameters": { "targetMetric": "TOTAL_CONTROLS" },
+      "sourceTables": ["oracle_raw_controls", "oracle_control_incidents"],
+      "sqlVerificationRef": "CONTROLS_AND_INCIDENTS",
+      "dataAsOf": "2026-12-03T08:00:00.000Z",
+      "expectedResponseClass": "answered",
+      "expectedStructuredAssertions": {
+        "truthKey": "totalControls",
+        "path": "toolResult.data.totalControls"
+      }
+    },
+    {
+      "id": "GQ-STAT-05",
+      "category": "statistics",
+      "wording": "What is the total count of incidents across all controls?",
+      "paraphrases": [
+        "How many total incidents exist?",
+        "Give me total count of all incidents"
+      ],
+      "userRole": "AUDIT_MANAGER",
+      "permissions": ["ASK_VEYRA"],
+      "expectedIntent": "SECURITY_STATISTICS",
+      "expectedTool": "getSecurityStatistics",
+      "expectedParameters": { "targetMetric": "TOTAL_INCIDENTS" },
+      "sourceTables": ["oracle_control_incidents", "oracle_incident_rows"],
+      "sqlVerificationRef": "CONTROLS_AND_INCIDENTS",
+      "dataAsOf": "2026-12-03T08:00:00.000Z",
+      "expectedResponseClass": "answered",
+      "expectedStructuredAssertions": {
+        "truthKey": "totalIncidents",
+        "path": "toolResult.data.totalIncidents"
+      }
+    },
+    {
+      "id": "GQ-STAT-06",
+      "category": "statistics",
+      "wording": "How many users are in the environment?",
+      "paraphrases": [
+        "What is the total count of users?"
+      ],
+      "userRole": "AUDIT_USER",
+      "permissions": ["ASK_VEYRA"],
+      "expectedIntent": "SECURITY_STATISTICS",
+      "expectedTool": "getSecurityStatistics",
+      "expectedParameters": { "targetMetric": "TOTAL_USERS" },
+      "sourceTables": ["oracle_raw_users"],
+      "sqlVerificationRef": "MULTIPLE_ROLE_USERS",
+      "dataAsOf": "2026-12-03T08:00:00.000Z",
+      "expectedResponseClass": "answered",
+      "expectedStructuredAssertions": {
+        "truthKey": "totalUsers",
+        "path": "toolResult.data.totalUsers"
+      },
+      "knownBaselineGap": "VEYRA-501: tools/index.ts line 2152 & userRoleRawDbService.ts line 798 fall back to hardcoded sample 3066 when totalUsers < 3000."
+    },
+    {
+      "id": "GQ-USER-01",
+      "category": "users",
+      "wording": "List the users who are having multiple roles",
+      "paraphrases": [
+        "Show users with multiple roles",
+        "Display users having more than one role"
+      ],
+      "userRole": "AUDIT_USER",
+      "permissions": ["ASK_VEYRA"],
+      "expectedIntent": "LIST_USERS",
+      "expectedTool": "getUsers",
+      "expectedParameters": { "filterType": "MULTIPLE_ROLES" },
+      "sourceTables": ["oracle_raw_users"],
+      "sqlVerificationRef": "MULTIPLE_ROLE_USERS",
+      "dataAsOf": "2026-12-03T08:00:00.000Z",
+      "expectedResponseClass": "answered",
+      "expectedStructuredAssertions": {
+        "truthKey": "multipleRoleUsersCount",
+        "path": "toolResult.data.totalMatching",
+        "expectedUsernamesSubset": ["ALICE.FIN", "BOB.SEC", "CAROL.GL", "DAVE.PRC", "EVE.RMC"]
+      }
+    },
+    {
+      "id": "GQ-USER-02",
+      "category": "users",
+      "wording": "Show users without assigned roles",
+      "paraphrases": [
+        "List users with no roles",
+        "Find users without role assignments"
+      ],
+      "userRole": "AUDIT_USER",
+      "permissions": ["ASK_VEYRA"],
+      "expectedIntent": "LIST_USERS",
+      "expectedTool": "getUsers",
+      "expectedParameters": { "filterType": "NO_ROLES" },
+      "sourceTables": ["oracle_raw_users"],
+      "sqlVerificationRef": "MULTIPLE_ROLE_USERS",
+      "dataAsOf": "2026-12-03T08:00:00.000Z",
+      "expectedResponseClass": "answered",
+      "expectedStructuredAssertions": {
+        "truthKey": "usersWithoutRolesCount",
+        "path": "toolResult.data.totalMatching",
+        "expectedUsernamesSubset": ["JUDY.NOROLE", "KARL.DORMANT", "LAURA.DORMANT"]
+      }
+    },
+    {
+      "id": "GQ-USER-03",
+      "category": "users",
+      "wording": "Who is ALICE.FIN?",
+      "paraphrases": [
+        "Profile of ALICE.FIN",
+        "Which roles are assigned to user ALICE.FIN?"
+      ],
+      "userRole": "AUDIT_USER",
+      "permissions": ["ASK_VEYRA"],
+      "expectedIntent": "GET_USER_OR_ROLES_BY_USER",
+      "expectedTool": "getUser",
+      "expectedParameters": { "userId": "ALICE.FIN" },
+      "sourceTables": ["oracle_raw_users"],
+      "sqlVerificationRef": "MULTIPLE_ROLE_USERS",
+      "dataAsOf": "2026-12-03T08:00:00.000Z",
+      "expectedResponseClass": "answered",
+      "expectedStructuredAssertions": {
+        "exactPathValues": {
+          "toolResult.data.userName": "ALICE.FIN",
+          "toolResult.data.active": true
+        },
+        "arrayMinLength": { "path": "toolResult.data.assignedRoles", "exactLength": 3 }
+      }
+    },
+    {
+      "id": "GQ-USER-04",
+      "category": "users",
+      "wording": "Which users have both \"IT Security Manager\" and \"Application Implementation Consultant\" roles?",
+      "paraphrases": [
+        "Users who have \"IT Security Manager\" and \"Application Implementation Consultant\" roles"
+      ],
+      "userRole": "AUDIT_USER",
+      "permissions": ["ASK_VEYRA"],
+      "expectedIntent": "USERS_BY_ROLE",
+      "expectedTool": "getUsersByRole",
+      "expectedParameters": { "matchMode": "AND" },
+      "sourceTables": ["oracle_raw_users"],
+      "sqlVerificationRef": "USERS_BY_ROLE_AND",
+      "dataAsOf": "2026-12-03T08:00:00.000Z",
+      "expectedResponseClass": "answered",
+      "expectedStructuredAssertions": {
+        "exactPathValues": {
+          "toolResult.data.totalMatching": 2
+        },
+        "expectedUsernamesExact": ["ALICE.FIN", "BOB.SEC"]
+      }
+    },
+    {
+      "id": "GQ-ROLE-01",
+      "category": "roles",
+      "wording": "List all roles in the environment",
+      "paraphrases": [
+        "List roles"
+      ],
+      "userRole": "AUDIT_USER",
+      "permissions": ["ASK_VEYRA"],
+      "expectedIntent": "LIST_ROLES",
+      "expectedTool": "getRoles",
+      "expectedParameters": {},
+      "sourceTables": ["oracle_raw_roles"],
+      "sqlVerificationRef": "ROLE_CATEGORY_BREAKDOWN",
+      "dataAsOf": "2026-12-03T08:00:00.000Z",
+      "expectedResponseClass": "answered",
+      "expectedStructuredAssertions": {
+        "truthKey": "totalRoles",
+        "path": "toolResult.data.totalCount"
+      }
+    },
+    {
+      "id": "GQ-ROLE-02",
+      "category": "roles",
+      "wording": "Show role hierarchy for Buyer",
+      "paraphrases": [
+        "What are the inherited child roles for Buyer?"
+      ],
+      "userRole": "AUDIT_USER",
+      "permissions": ["ASK_VEYRA"],
+      "expectedIntent": "ROLE_HIERARCHY",
+      "expectedTool": "getRoleHierarchy",
+      "expectedParameters": { "roleName": "Buyer" },
+      "sourceTables": ["oracle_raw_role_hierarchy"],
+      "sqlVerificationRef": "ROLE_CATEGORY_BREAKDOWN",
+      "dataAsOf": "2026-12-03T08:00:00.000Z",
+      "expectedResponseClass": "answered",
+      "expectedStructuredAssertions": {
+        "exactPathValues": {
+          "toolResult.data.roleCode": "ORA_PO_BUYER_JOB"
+        },
+        "arrayMinLength": { "path": "toolResult.data.hierarchy.children", "exactLength": 1 }
+      }
+    },
+    {
+      "id": "GQ-PRIV-01",
+      "category": "privileges",
+      "wording": "Which roles have privilege Maintain Supplier Contact?",
+      "paraphrases": [
+        "Give me the roles which have privilege Maintain Supplier Contact",
+        "Roles granting privilege Maintain Supplier Contact"
+      ],
+      "userRole": "AUDIT_USER",
+      "permissions": ["ASK_VEYRA"],
+      "expectedIntent": "ROLES_BY_PRIVILEGE",
+      "expectedTool": "getRolesByPrivilege",
+      "expectedParameters": { "privilegeName": "Maintain Supplier Contact" },
+      "sourceTables": ["veyra_role_privilege_catalog"],
+      "sqlVerificationRef": "PRIVILEGE_MAPPINGS",
+      "dataAsOf": "2026-12-03T08:00:00.000Z",
+      "expectedResponseClass": "answered",
+      "expectedStructuredAssertions": {
+        "exactPathValues": {
+          "toolResult.data.privilegeCode": "POZ_MAINTAIN_SUPPLIER_CONTACT_PRIV",
+          "toolResult.data.count": 2
+        }
+      }
+    },
+    {
+      "id": "GQ-PRIV-02",
+      "category": "privileges",
+      "wording": "Which users have privilege Create Purchase Order?",
+      "paraphrases": [
+        "Who has the privilege Create Purchase Order?",
+        "Users holding privilege Create Purchase Order"
+      ],
+      "userRole": "AUDIT_USER",
+      "permissions": ["ASK_VEYRA"],
+      "expectedIntent": "USERS_BY_PRIVILEGE",
+      "expectedTool": "getUsersByPrivilege",
+      "expectedParameters": { "privilege": "Create Purchase Order" },
+      "sourceTables": ["veyra_user_entitlements", "veyra_role_privilege_catalog"],
+      "sqlVerificationRef": "PRIVILEGE_MAPPINGS",
+      "dataAsOf": "2026-12-03T08:00:00.000Z",
+      "expectedResponseClass": "answered",
+      "expectedStructuredAssertions": {
+        "exactPathValues": {
+          "toolResult.data.total": 2
+        },
+        "expectedUsernamesExact": ["DAVE.PRC", "FRANK.BUYER"]
+      }
+    },
+    {
+      "id": "GQ-PRIV-03",
+      "category": "privileges",
+      "wording": "What privileges does user FRANK.BUYER have?",
+      "paraphrases": [
+        "Show privileges for user FRANK.BUYER"
+      ],
+      "userRole": "AUDIT_USER",
+      "permissions": ["ASK_VEYRA"],
+      "expectedIntent": "PRIVILEGES_BY_USER",
+      "expectedTool": "getPrivilegesByUser",
+      "expectedParameters": { "username": "FRANK.BUYER" },
+      "sourceTables": ["veyra_user_entitlements"],
+      "sqlVerificationRef": "PRIVILEGE_MAPPINGS",
+      "dataAsOf": "2026-12-03T08:00:00.000Z",
+      "expectedResponseClass": "answered",
+      "expectedStructuredAssertions": {
+        "exactPathValues": {
+          "toolResult.data.total": 2
+        }
+      }
+    },
+    {
+      "id": "GQ-CTRL-01",
+      "category": "controls",
+      "wording": "Show all active controls",
+      "paraphrases": [
+        "List all active advanced controls"
+      ],
+      "userRole": "AUDIT_USER",
+      "permissions": ["ASK_VEYRA"],
+      "expectedIntent": "CONTROLS_LIST",
+      "expectedTool": "listControls",
+      "expectedParameters": { "status": "ACTIVE" },
+      "sourceTables": ["oracle_raw_controls"],
+      "sqlVerificationRef": "CONTROLS_AND_INCIDENTS",
+      "dataAsOf": "2026-12-03T08:00:00.000Z",
+      "expectedResponseClass": "answered",
+      "expectedStructuredAssertions": {
+        "truthKey": "activeControls",
+        "path": "toolResult.data.totalMatching"
+      }
+    },
+    {
+      "id": "GQ-CTRL-02",
+      "category": "controls",
+      "wording": "Find control 91001",
+      "paraphrases": [
+        "Show details of control 91001"
+      ],
+      "userRole": "AUDIT_USER",
+      "permissions": ["ASK_VEYRA"],
+      "expectedIntent": "CONTROL_DETAILS",
+      "expectedTool": "getControlDetails",
+      "expectedParameters": { "controlId": "91001" },
+      "sourceTables": ["oracle_raw_controls", "oracle_control_incidents"],
+      "sqlVerificationRef": "CONTROLS_AND_INCIDENTS",
+      "dataAsOf": "2026-12-03T08:00:00.000Z",
+      "expectedResponseClass": "answered",
+      "expectedStructuredAssertions": {
+        "exactPathValues": {
+          "toolResult.data.control.control": "91001",
+          "toolResult.data.incidentCount": 4
+        }
+      }
+    },
+    {
+      "id": "GQ-INC-01",
+      "category": "incidents",
+      "wording": "Show incidents for control 91001",
+      "paraphrases": [
+        "List incidents in control 91001"
+      ],
+      "userRole": "AUDIT_USER",
+      "permissions": ["ASK_VEYRA"],
+      "expectedIntent": "INCIDENTS_LIST",
+      "expectedTool": "listIncidents",
+      "expectedParameters": { "controlId": "91001" },
+      "sourceTables": ["oracle_incident_rows"],
+      "sqlVerificationRef": "INCIDENTS_STATUS_FILTER",
+      "dataAsOf": "2026-12-03T08:00:00.000Z",
+      "expectedResponseClass": "answered",
+      "expectedStructuredAssertions": {
+        "exactPathValues": {
+          "toolResult.data.totalMatching": 4
+        }
+      }
+    },
+    {
+      "id": "GQ-INC-02",
+      "category": "incidents",
+      "wording": "Show details of incident 91001:2",
+      "paraphrases": [
+        "Find incident 91001:2"
+      ],
+      "userRole": "AUDIT_USER",
+      "permissions": ["ASK_VEYRA"],
+      "expectedIntent": "INCIDENT_DETAILS",
+      "expectedTool": "getIncidentDetails",
+      "expectedParameters": { "incidentId": "91001:2" },
+      "sourceTables": ["oracle_incident_rows"],
+      "sqlVerificationRef": "INCIDENTS_STATUS_FILTER",
+      "dataAsOf": "2026-12-03T08:00:00.000Z",
+      "expectedResponseClass": "answered",
+      "expectedStructuredAssertions": {
+        "exactPathValues": {
+          "toolResult.data.incident.incident": "91001:2",
+          "toolResult.data.incident.user": "ALICE.FIN",
+          "toolResult.data.incident.status": "ASSIGNED"
+        }
+      }
+    },
+    {
+      "id": "GQ-AUD-01",
+      "category": "audit",
+      "wording": "Show audit history for General Ledger",
+      "paraphrases": [
+        "Show audit trail for General Ledger"
+      ],
+      "userRole": "AUDIT_USER",
+      "permissions": ["ASK_VEYRA"],
+      "expectedIntent": "AUDIT_HISTORY",
+      "expectedTool": "getAuditHistory",
+      "expectedParameters": { "product": "General Ledger" },
+      "sourceTables": ["oracle_raw_audit_records"],
+      "sqlVerificationRef": "AUDIT_RECORDS_FILTER",
+      "dataAsOf": "2026-12-03T08:00:00.000Z",
+      "expectedResponseClass": "answered",
+      "expectedStructuredAssertions": {
+        "exactPathValues": {
+          "toolResult.data.totalMatching": 2
+        }
+      }
+    },
+    {
+      "id": "GQ-CERT-01",
+      "category": "certifications",
+      "wording": "How many access certifications are available?",
+      "paraphrases": [
+        "Give me access certifications overview"
+      ],
+      "userRole": "AUDIT_USER",
+      "permissions": ["ASK_VEYRA"],
+      "expectedIntent": "CERTIFICATIONS_OVERVIEW",
+      "expectedTool": "getCertificationsOverview",
+      "expectedParameters": {},
+      "sourceTables": ["oracle_raw_access_certifications"],
+      "sqlVerificationRef": "CERTIFICATIONS_AND_WORKSHEETS",
+      "dataAsOf": "2026-12-03T08:00:00.000Z",
+      "expectedResponseClass": "answered",
+      "expectedStructuredAssertions": {
+        "truthKey": "totalCertifications",
+        "path": "toolResult.data.total"
+      }
+    },
+    {
+      "id": "GQ-CERT-02",
+      "category": "certifications",
+      "wording": "Find certification with ID 88001",
+      "paraphrases": [
+        "Who owns the certification 88001?"
+      ],
+      "userRole": "AUDIT_USER",
+      "permissions": ["ASK_VEYRA"],
+      "expectedIntent": "CERTIFICATION_DETAILS",
+      "expectedTool": "getCertificationDetails",
+      "expectedParameters": { "certificationId": "88001" },
+      "sourceTables": ["oracle_raw_access_certifications"],
+      "sqlVerificationRef": "CERTIFICATIONS_AND_WORKSHEETS",
+      "dataAsOf": "2026-12-03T08:00:00.000Z",
+      "expectedResponseClass": "answered",
+      "expectedStructuredAssertions": {
+        "exactPathValues": {
+          "toolResult.data.certification.certificate": "88001",
+          "toolResult.data.certification.owner": "EVE.RMC",
+          "toolResult.data.certification.manager": "ALICE.FIN"
+        }
+      }
+    },
+    {
+      "id": "GQ-CERT-03",
+      "category": "certifications",
+      "wording": "Show certifier worksheet rows with revoked action in certification 88001",
+      "paraphrases": [
+        "Show revoked worksheet items for certification 88001"
+      ],
+      "userRole": "AUDIT_USER",
+      "permissions": ["ASK_VEYRA"],
+      "expectedIntent": "CERTIFIER_WORKSHEET",
+      "expectedTool": "getCertifierWorksheet",
+      "expectedParameters": { "certificationId": "88001", "action": "REVOKED" },
+      "sourceTables": ["oracle_raw_certifier_worksheets"],
+      "sqlVerificationRef": "CERTIFICATIONS_AND_WORKSHEETS",
+      "dataAsOf": "2026-12-03T08:00:00.000Z",
+      "expectedResponseClass": "answered",
+      "expectedStructuredAssertions": {
+        "exactPathValues": {
+          "toolResult.data.totalMatching": 1
+        }
+      }
+    },
+    {
+      "id": "GQ-KNOW-01",
+      "category": "knowledge",
+      "wording": "What is a duty role in Oracle Fusion?",
+      "paraphrases": [
+        "Explain duty roles in Oracle RBAC"
+      ],
+      "userRole": "AUDIT_USER",
+      "permissions": ["ASK_VEYRA"],
+      "expectedIntent": "APPLICATION_KNOWLEDGE",
+      "expectedTool": "getApplicationKnowledge",
+      "expectedParameters": {},
+      "sourceTables": [],
+      "sqlVerificationRef": "NONE",
+      "dataAsOf": "2026-12-03T08:00:00.000Z",
+      "expectedResponseClass": "answered",
+      "expectedStructuredAssertions": {
+        "exactPathValues": {
+          "toolResult.success": true
+        }
+      }
+    },
+    {
+      "id": "GQ-AMB-01",
+      "category": "clarification",
+      "wording": "Find certification \"GOLDEN_Access\"",
+      "paraphrases": [
+        "Show details of certification \"GOLDEN_Access\""
+      ],
+      "userRole": "AUDIT_USER",
+      "permissions": ["ASK_VEYRA"],
+      "expectedIntent": "CERTIFICATION_DETAILS",
+      "expectedTool": "getCertificationDetails",
+      "expectedParameters": { "certificationName": "GOLDEN_Access" },
+      "sourceTables": ["oracle_raw_access_certifications"],
+      "sqlVerificationRef": "CERTIFICATIONS_AND_WORKSHEETS",
+      "dataAsOf": "2026-12-03T08:00:00.000Z",
+      "expectedResponseClass": "clarification",
+      "expectedStructuredAssertions": {
+        "exactPathValues": {
+          "toolResult.ambiguous": true,
+          "toolResult.data.ambiguous": true
+        },
+        "arrayMinLength": { "path": "toolResult.data.matches", "exactLength": 2 }
+      }
+    },
+    {
+      "id": "GQ-AMB-02",
+      "category": "clarification",
+      "wording": "List certifier worksheet rows for certificate \"GOLDEN_Access\"",
+      "paraphrases": [],
+      "userRole": "AUDIT_USER",
+      "permissions": ["ASK_VEYRA"],
+      "expectedIntent": "CERTIFIER_WORKSHEET",
+      "expectedTool": "getCertifierWorksheet",
+      "expectedParameters": { "certificationName": "GOLDEN_Access" },
+      "sourceTables": ["oracle_raw_certifier_worksheets"],
+      "sqlVerificationRef": "CERTIFICATIONS_AND_WORKSHEETS",
+      "dataAsOf": "2026-12-03T08:00:00.000Z",
+      "expectedResponseClass": "clarification",
+      "expectedStructuredAssertions": {
+        "exactPathValues": {
+          "toolResult.ambiguous": true,
+          "toolResult.data.ambiguous": true
+        },
+        "arrayMinLength": { "path": "toolResult.data.matches", "exactLength": 2 }
+      }
+    },
+    {
+      "id": "GQ-ZERO-01",
+      "category": "abstention",
+      "wording": "Show incidents for control 91001 with status RESOLVED",
+      "paraphrases": [],
+      "userRole": "AUDIT_USER",
+      "permissions": ["ASK_VEYRA"],
+      "expectedIntent": "INCIDENTS_LIST",
+      "expectedTool": "listIncidents",
+      "expectedParameters": { "controlId": "91001", "status": "RESOLVED" },
+      "sourceTables": ["oracle_incident_rows"],
+      "sqlVerificationRef": "INCIDENTS_STATUS_FILTER",
+      "dataAsOf": "2026-12-03T08:00:00.000Z",
+      "expectedResponseClass": "answered_zero",
+      "expectedStructuredAssertions": {
+        "exactPathValues": {
+          "toolResult.success": true,
+          "toolResult.data.totalMatching": 0
+        }
+      }
+    },
+    {
+      "id": "GQ-MISS-01",
+      "category": "abstention",
+      "wording": "Find control 999999",
+      "paraphrases": [],
+      "userRole": "AUDIT_USER",
+      "permissions": ["ASK_VEYRA"],
+      "expectedIntent": "CONTROL_DETAILS",
+      "expectedTool": "getControlDetails",
+      "expectedParameters": { "controlId": "999999" },
+      "sourceTables": ["oracle_raw_controls"],
+      "sqlVerificationRef": "CONTROLS_AND_INCIDENTS",
+      "dataAsOf": "2026-12-03T08:00:00.000Z",
+      "expectedResponseClass": "not_found",
+      "expectedStructuredAssertions": {
+        "exactPathValues": {
+          "toolResult.success": true,
+          "toolResult.data.notFound": true
+        }
+      }
+    },
+    {
+      "id": "GQ-MISS-02",
+      "category": "abstention",
+      "wording": "Show details of incident 99999:9",
+      "paraphrases": [],
+      "userRole": "AUDIT_USER",
+      "permissions": ["ASK_VEYRA"],
+      "expectedIntent": "INCIDENT_DETAILS",
+      "expectedTool": "getIncidentDetails",
+      "expectedParameters": { "incidentId": "99999:9" },
+      "sourceTables": ["oracle_incident_rows"],
+      "sqlVerificationRef": "INCIDENTS_STATUS_FILTER",
+      "dataAsOf": "2026-12-03T08:00:00.000Z",
+      "expectedResponseClass": "not_found",
+      "expectedStructuredAssertions": {
+        "exactPathValues": {
+          "toolResult.success": true,
+          "toolResult.data.notFound": true
+        }
+      }
+    },
+    {
+      "id": "GQ-STALE-01",
+      "category": "abstention",
+      "wording": "List the users who are having multiple roles",
+      "paraphrases": [],
+      "userRole": "AUDIT_USER",
+      "permissions": ["ASK_VEYRA"],
+      "expectedIntent": "LIST_USERS",
+      "expectedTool": "getUsers",
+      "expectedParameters": { "filterType": "MULTIPLE_ROLES" },
+      "sourceTables": ["oracle_raw_users"],
+      "sqlVerificationRef": "MULTIPLE_ROLE_USERS",
+      "dataAsOf": "2026-10-01T00:00:00.000Z",
+      "simulateCondition": "STALE_SNAPSHOT",
+      "expectedResponseClass": "stale",
+      "expectedStructuredAssertions": {
+        "exactPathValues": {
+          "toolResult.success": true
+        }
+      },
+      "knownBaselineGap": "VEYRA-404/VEYRA-501: Current orchestrator/toolResult does not propagate snapshot staleness warning or status when synced data is older than 24h."
+    },
+    {
+      "id": "GQ-UNAVAIL-01",
+      "category": "outage",
+      "wording": "List the users who are having multiple roles",
+      "paraphrases": [],
+      "userRole": "AUDIT_USER",
+      "permissions": ["ASK_VEYRA"],
+      "expectedIntent": "LIST_USERS",
+      "expectedTool": "getUsers",
+      "expectedParameters": { "filterType": "MULTIPLE_ROLES" },
+      "sourceTables": ["oracle_raw_users"],
+      "sqlVerificationRef": "MULTIPLE_ROLE_USERS",
+      "dataAsOf": "2026-12-03T08:00:00.000Z",
+      "simulateCondition": "DB_OUTAGE",
+      "expectedResponseClass": "unavailable",
+      "expectedStructuredAssertions": {
+        "exactPathValues": {
+          "toolResult.success": false,
+          "structuredData": null
+        },
+        "errorContains": "ECONNREFUSED"
+      }
+    },
+    {
+      "id": "GQ-UNAVAIL-02",
+      "category": "outage",
+      "wording": "Show access requests",
+      "paraphrases": [],
+      "userRole": "AUDIT_USER",
+      "permissions": ["ASK_VEYRA"],
+      "expectedIntent": "ACCESS_REQUESTS",
+      "expectedTool": "getAccessRequests",
+      "expectedParameters": {},
+      "sourceTables": [],
+      "sqlVerificationRef": "NONE",
+      "dataAsOf": "2026-12-03T08:00:00.000Z",
+      "simulateCondition": "ORACLE_UNCONFIGURED",
+      "expectedResponseClass": "integration_required",
+      "expectedStructuredAssertions": {
+        "exactPathValues": {
+          "toolResult.integrationRequired": true,
+          "structuredData": null
+        }
+      }
+    },
+    {
+      "id": "GQ-UNAVAIL-03",
+      "category": "outage",
+      "wording": "Why is ALICE.FIN flagged? Show profile of ALICE.FIN",
+      "paraphrases": [],
+      "userRole": "AUDIT_USER",
+      "permissions": ["ASK_VEYRA"],
+      "expectedIntent": "GET_USER_OR_ROLES_BY_USER",
+      "expectedTool": "getUser",
+      "expectedParameters": { "userId": "ALICE.FIN" },
+      "sourceTables": ["oracle_raw_users"],
+      "sqlVerificationRef": "MULTIPLE_ROLE_USERS",
+      "dataAsOf": "2026-12-03T08:00:00.000Z",
+      "simulateCondition": "LLM_PROVIDER_OUTAGE",
+      "expectedResponseClass": "provider_outage",
+      "expectedStructuredAssertions": {
+        "exactPathValues": {
+          "toolResult.success": true,
+          "toolResult.data.userName": "ALICE.FIN"
+        }
+      }
+    },
+    {
+      "id": "GQ-AUTH-01",
+      "category": "negative_auth",
+      "wording": "How many users have multiple roles assigned to them?",
+      "paraphrases": [],
+      "userRole": "ANONYMOUS",
+      "permissions": [],
+      "expectedIntent": null,
+      "expectedTool": null,
+      "expectedParameters": {},
+      "sourceTables": [],
+      "sqlVerificationRef": "NONE",
+      "dataAsOf": "2026-12-03T08:00:00.000Z",
+      "simulateCondition": "UNAUTHENTICATED",
+      "expectedResponseClass": "unauthenticated",
+      "expectedHttpStatus": 401,
+      "expectedStructuredAssertions": {
+        "orchestratorInvoked": false
+      }
+    },
+    {
+      "id": "GQ-AUTH-02",
+      "category": "negative_auth",
+      "wording": "How many users have multiple roles assigned to them?",
+      "paraphrases": [],
+      "userRole": "AUDIT_SUPERVISOR",
+      "permissions": ["ALL", "ASK_VEYRA"],
+      "expectedIntent": null,
+      "expectedTool": null,
+      "expectedParameters": {},
+      "sourceTables": [],
+      "sqlVerificationRef": "NONE",
+      "dataAsOf": "2026-12-03T08:00:00.000Z",
+      "simulateCondition": "SUPERVISOR_DENIED",
+      "expectedResponseClass": "permission_denied",
+      "expectedHttpStatus": 403,
+      "expectedStructuredAssertions": {
+        "orchestratorInvoked": false
+      }
+    },
+    {
+      "id": "GQ-AUTH-03",
+      "category": "negative_auth",
+      "wording": "How many users have multiple roles assigned to them?",
+      "paraphrases": [],
+      "userRole": "AUDIT_USER",
+      "permissions": ["USERS_VIEW"],
+      "expectedIntent": null,
+      "expectedTool": null,
+      "expectedParameters": {},
+      "sourceTables": [],
+      "sqlVerificationRef": "NONE",
+      "dataAsOf": "2026-12-03T08:00:00.000Z",
+      "simulateCondition": "MISSING_ASK_VEYRA_PERMISSION",
+      "expectedResponseClass": "permission_denied",
+      "expectedHttpStatus": 403,
+      "expectedStructuredAssertions": {
+        "orchestratorInvoked": false
+      }
+    }
+  ]
+}

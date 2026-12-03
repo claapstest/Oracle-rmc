@@ -1,0 +1,551 @@
+{
+  "datasetId": "VEYRA_GOLDEN_BASELINE_2026_12",
+  "description": "Synthetic, deterministic, PII-free fixed dataset for VEYRA-102 golden evaluation. Deliberately uses non-example counts so any hardcoded sample defaults (907, 105, 2054, 3066, 4713, 62374, 55) are immediately exposed.",
+  "environmentHost": "golden-test.oraclecloud.com",
+  "dataAsOf": "2026-12-03T08:00:00.000Z",
+  "staleDataAsOf": "2026-10-01T00:00:00.000Z",
+  "staleThresholdHours": 24,
+  "users": [
+    {
+      "id": "u-001",
+      "userName": "ALICE.FIN",
+      "displayName": "Alice Fin",
+      "email": "alice.fin@golden.example",
+      "active": true,
+      "businessUnit": "North America Finance",
+      "department": "Finance",
+      "personNumber": "10000001",
+      "assignedRoles": [
+        { "roleCode": "ORA_FND_IT_SECURITY_MANAGER_JOB", "roleName": "IT Security Manager", "category": "Job" },
+        { "roleCode": "ORA_AP_ACCOUNTS_PAYABLE_MANAGER_JOB", "roleName": "Accounts Payable Manager", "category": "Job" },
+        { "roleCode": "ORA_ASM_APPLICATION_IMPL_ADMIN_JOB", "roleName": "Application Implementation Consultant", "category": "Job" }
+      ]
+    },
+    {
+      "id": "u-002",
+      "userName": "BOB.SEC",
+      "displayName": "Bob Sec",
+      "email": "bob.sec@golden.example",
+      "active": true,
+      "businessUnit": "Corporate Security",
+      "department": "IT & Security",
+      "personNumber": "10000002",
+      "assignedRoles": [
+        { "roleCode": "ORA_FND_IT_SECURITY_MANAGER_JOB", "roleName": "IT Security Manager", "category": "Job" },
+        { "roleCode": "ORA_ASM_APPLICATION_IMPL_ADMIN_JOB", "roleName": "Application Implementation Consultant", "category": "Job" }
+      ]
+    },
+    {
+      "id": "u-003",
+      "userName": "CAROL.GL",
+      "displayName": "Carol GL",
+      "email": "carol.gl@golden.example",
+      "active": true,
+      "businessUnit": "North America Finance",
+      "department": "Finance",
+      "personNumber": "10000003",
+      "assignedRoles": [
+        { "roleCode": "ORA_GL_GENERAL_ACCOUNTANT_JOB", "roleName": "General Accountant", "category": "Job" },
+        { "roleCode": "ORA_GL_JOURNAL_ENTRY_DUTY", "roleName": "Journal Entry Duty", "category": "Duty" }
+      ]
+    },
+    {
+      "id": "u-004",
+      "userName": "DAVE.PRC",
+      "displayName": "Dave Prc",
+      "email": "dave.prc@golden.example",
+      "active": true,
+      "businessUnit": "Global Procurement",
+      "department": "Procurement",
+      "personNumber": "10000004",
+      "assignedRoles": [
+        { "roleCode": "ORA_PO_BUYER_JOB", "roleName": "Buyer", "category": "Job" },
+        { "roleCode": "ORA_AP_ACCOUNTS_PAYABLE_MANAGER_JOB", "roleName": "Accounts Payable Manager", "category": "Job" }
+      ]
+    },
+    {
+      "id": "u-005",
+      "userName": "EVE.RMC",
+      "displayName": "Eve RMC",
+      "email": "eve.rmc@golden.example",
+      "active": true,
+      "businessUnit": "Risk & Compliance",
+      "department": "Governance",
+      "personNumber": "10000005",
+      "assignedRoles": [
+        { "roleCode": "ORA_GTG_ADVANCED_ACCESS_CONTROLS_ANALYST_JOB", "roleName": "Advanced Access Controls Analyst", "category": "GRC" },
+        { "roleCode": "ORA_PER_EMPLOYEE_ABSTRACT", "roleName": "Employee", "category": "Abstract" }
+      ]
+    },
+    {
+      "id": "u-006",
+      "userName": "FRANK.BUYER",
+      "displayName": "Frank Buyer",
+      "email": "frank.buyer@golden.example",
+      "active": true,
+      "businessUnit": "Global Procurement",
+      "department": "Procurement",
+      "personNumber": "10000006",
+      "assignedRoles": [
+        { "roleCode": "ORA_PO_BUYER_JOB", "roleName": "Buyer", "category": "Job" }
+      ]
+    },
+    {
+      "id": "u-007",
+      "userName": "GRACE.EMP",
+      "displayName": "Grace Emp",
+      "email": "grace.emp@golden.example",
+      "active": true,
+      "businessUnit": "EMEA Operations",
+      "department": "Operations",
+      "personNumber": "10000007",
+      "assignedRoles": [
+        { "roleCode": "ORA_PER_EMPLOYEE_ABSTRACT", "roleName": "Employee", "category": "Abstract" }
+      ]
+    },
+    {
+      "id": "u-008",
+      "userName": "HEIDI.DATA",
+      "displayName": "Heidi Data",
+      "email": "heidi.data@golden.example",
+      "active": true,
+      "businessUnit": "North America Finance",
+      "department": "Finance",
+      "personNumber": "10000008",
+      "assignedRoles": [
+        { "roleCode": "ORA_GL_US_LEDGER_DATA", "roleName": "General Ledger US Primary Ledger Data", "category": "Data" }
+      ]
+    },
+    {
+      "id": "u-009",
+      "userName": "IVAN.SINGLE",
+      "displayName": "Ivan Single",
+      "email": "ivan.single@golden.example",
+      "active": false,
+      "businessUnit": "EMEA Operations",
+      "department": "Operations",
+      "personNumber": "10000009",
+      "assignedRoles": [
+        { "roleCode": "ORA_PER_EMPLOYEE_ABSTRACT", "roleName": "Employee", "category": "Abstract" }
+      ]
+    },
+    {
+      "id": "u-010",
+      "userName": "JUDY.NOROLE",
+      "displayName": "Judy NoRole",
+      "email": "judy.norole@golden.example",
+      "active": true,
+      "businessUnit": "Corporate Security",
+      "department": "IT & Security",
+      "personNumber": "10000010",
+      "assignedRoles": []
+    },
+    {
+      "id": "u-011",
+      "userName": "KARL.DORMANT",
+      "displayName": "Karl Dormant",
+      "email": "karl.dormant@golden.example",
+      "active": false,
+      "businessUnit": "Global Procurement",
+      "department": "Procurement",
+      "personNumber": "10000011",
+      "assignedRoles": []
+    },
+    {
+      "id": "u-012",
+      "userName": "LAURA.DORMANT",
+      "displayName": "Laura Dormant",
+      "email": "laura.dormant@golden.example",
+      "active": false,
+      "businessUnit": "North America Finance",
+      "department": "Finance",
+      "personNumber": "10000012",
+      "assignedRoles": []
+    }
+  ],
+  "roles": [
+    { "id": "r-001", "roleCode": "ORA_FND_IT_SECURITY_MANAGER_JOB", "displayName": "IT Security Manager", "name": "IT Security Manager", "category": "Job", "description": "Administers security profiles and role hierarchy" },
+    { "id": "r-002", "roleCode": "ORA_AP_ACCOUNTS_PAYABLE_MANAGER_JOB", "displayName": "Accounts Payable Manager", "name": "Accounts Payable Manager", "category": "Job", "description": "Manages accounts payable invoicing and payments" },
+    { "id": "r-003", "roleCode": "ORA_PO_BUYER_JOB", "displayName": "Buyer", "name": "Buyer", "category": "Job", "description": "Manages purchase orders and supplier agreements" },
+    { "id": "r-004", "roleCode": "ORA_GL_JOURNAL_ENTRY_DUTY", "displayName": "Journal Entry Duty", "name": "Journal Entry Duty", "category": "Duty", "description": "Creates and posts general ledger journals" },
+    { "id": "r-005", "roleCode": "ORA_AP_PAYMENT_PROCESSING_DUTY", "displayName": "Payment Processing Duty", "name": "Payment Processing Duty", "category": "Duty", "description": "Processes outbound vendor payments" },
+    { "id": "r-006", "roleCode": "ORA_PO_SUPPLIER_MAINT_DUTY", "displayName": "Supplier Maintenance Duty", "name": "Supplier Maintenance Duty", "category": "Duty", "description": "Maintains supplier master records and contacts" },
+    { "id": "r-007", "roleCode": "ORA_FND_USER_ADMIN_DUTY", "displayName": "User Account Administration Duty", "name": "User Account Administration Duty", "category": "Duty", "description": "Maintains application user accounts" },
+    { "id": "r-008", "roleCode": "ORA_PER_EMPLOYEE_ABSTRACT", "displayName": "Employee", "name": "Employee", "category": "Abstract", "description": "Baseline employee self-service persona" },
+    { "id": "r-009", "roleCode": "ORA_GL_US_LEDGER_DATA", "displayName": "General Ledger US Primary Ledger Data", "name": "General Ledger US Primary Ledger Data", "category": "Data", "description": "US Primary Ledger data access set" },
+    { "id": "r-010", "roleCode": "ORA_GTG_ADVANCED_ACCESS_CONTROLS_ANALYST_JOB", "displayName": "Advanced Access Controls Analyst", "name": "Advanced Access Controls Analyst", "category": "GRC", "description": "Monitors Risk Management Cloud access controls" }
+  ],
+  "roleHierarchies": {
+    "IT Security Manager": {
+      "roleName": "IT Security Manager",
+      "roleCode": "ORA_FND_IT_SECURITY_MANAGER_JOB",
+      "children": [
+        { "roleName": "User Account Administration Duty", "roleCode": "ORA_FND_USER_ADMIN_DUTY", "category": "Duty" }
+      ]
+    },
+    "Buyer": {
+      "roleName": "Buyer",
+      "roleCode": "ORA_PO_BUYER_JOB",
+      "children": [
+        { "roleName": "Supplier Maintenance Duty", "roleCode": "ORA_PO_SUPPLIER_MAINT_DUTY", "category": "Duty" }
+      ]
+    }
+  },
+  "privileges": [
+    {
+      "privilegeName": "Maintain Supplier Contact",
+      "privilegeCode": "POZ_MAINTAIN_SUPPLIER_CONTACT_PRIV",
+      "roles": [
+        { "roleName": "Buyer", "roleCode": "ORA_PO_BUYER_JOB" },
+        { "roleName": "Supplier Maintenance Duty", "roleCode": "ORA_PO_SUPPLIER_MAINT_DUTY" }
+      ],
+      "users": ["DAVE.PRC", "FRANK.BUYER"]
+    },
+    {
+      "privilegeName": "Manage Supplier Bank Accounts",
+      "privilegeCode": "IBY_MANAGE_SUPPLIER_BANK_PRIV",
+      "roles": [
+        { "roleName": "Accounts Payable Manager", "roleCode": "ORA_AP_ACCOUNTS_PAYABLE_MANAGER_JOB" },
+        { "roleName": "Payment Processing Duty", "roleCode": "ORA_AP_PAYMENT_PROCESSING_DUTY" }
+      ],
+      "users": ["ALICE.FIN", "DAVE.PRC"]
+    },
+    {
+      "privilegeName": "Create Purchase Order",
+      "privilegeCode": "PO_CREATE_PURCHASE_ORDER_PRIV",
+      "roles": [
+        { "roleName": "Buyer", "roleCode": "ORA_PO_BUYER_JOB" }
+      ],
+      "users": ["DAVE.PRC", "FRANK.BUYER"]
+    }
+  ],
+  "controls": [
+    {
+      "id": "91001",
+      "name": "91001: Create Suppliers and Approve Payments",
+      "description": "Detects Segregation of Duties conflict between supplier setup and payment approval.",
+      "type": 173,
+      "status": "ACTIVE",
+      "state": "APPROVED",
+      "createdBy": "GOLDEN.ADMIN",
+      "creationDate": "2026-01-15T10:00:00.000Z",
+      "lastRunDate": "2026-12-03T06:00:00.000Z",
+      "lastUpdateDate": "2026-12-03T06:00:00.000Z",
+      "incidentCount": 4,
+      "assignedCount": 2,
+      "acceptedCount": 1,
+      "remediateCount": 1,
+      "resolvedCount": 0
+    },
+    {
+      "id": "91002",
+      "name": "91002: IT Security Admin and Journal Entry",
+      "description": "Detects privileged security administration combined with financial journal posting.",
+      "type": 173,
+      "status": "ACTIVE",
+      "state": "APPROVED",
+      "createdBy": "GOLDEN.ADMIN",
+      "creationDate": "2026-02-10T10:00:00.000Z",
+      "lastRunDate": "2026-12-03T06:00:00.000Z",
+      "lastUpdateDate": "2026-12-03T06:00:00.000Z",
+      "incidentCount": 2,
+      "assignedCount": 1,
+      "acceptedCount": 0,
+      "remediateCount": 0,
+      "resolvedCount": 1
+    },
+    {
+      "id": "91003",
+      "name": "91003: Duplicate Invoice Threshold Check",
+      "description": "Transaction control monitoring duplicate vendor invoice amounts within 24 hours.",
+      "type": 174,
+      "status": "ACTIVE",
+      "state": "APPROVED",
+      "createdBy": "GOLDEN.ADMIN",
+      "creationDate": "2026-03-01T10:00:00.000Z",
+      "lastRunDate": "2026-12-03T06:00:00.000Z",
+      "lastUpdateDate": "2026-12-03T06:00:00.000Z",
+      "incidentCount": 1,
+      "assignedCount": 1,
+      "acceptedCount": 0,
+      "remediateCount": 0,
+      "resolvedCount": 0
+    },
+    {
+      "id": "91004",
+      "name": "91004: Legacy Petty Cash Monitor",
+      "description": "Retired transaction control retained for historical auditability.",
+      "type": 174,
+      "status": "INACTIVE",
+      "state": "CLOSED",
+      "createdBy": "GOLDEN.ADMIN",
+      "creationDate": "2025-05-01T10:00:00.000Z",
+      "lastRunDate": "2025-11-01T10:00:00.000Z",
+      "lastUpdateDate": "2025-12-01T10:00:00.000Z",
+      "incidentCount": 0,
+      "assignedCount": 0,
+      "acceptedCount": 0,
+      "remediateCount": 0,
+      "resolvedCount": 0
+    }
+  ],
+  "incidents": [
+    {
+      "id": "91001:1",
+      "controlId": "91001",
+      "controlName": "91001: Create Suppliers and Approve Payments",
+      "globalUserName": "DAVE.PRC",
+      "role": "Accounts Payable Manager",
+      "conflictingRoles": "Buyer <-> Accounts Payable Manager",
+      "accessPointName": "Create Payments",
+      "status": "ASSIGNED",
+      "state": "OPEN",
+      "priority": 1,
+      "creationDate": "2026-11-20T09:00:00.000Z"
+    },
+    {
+      "id": "91001:2",
+      "controlId": "91001",
+      "controlName": "91001: Create Suppliers and Approve Payments",
+      "globalUserName": "ALICE.FIN",
+      "role": "Accounts Payable Manager",
+      "conflictingRoles": "Buyer <-> Accounts Payable Manager",
+      "accessPointName": "Approve Payables Invoices",
+      "status": "ASSIGNED",
+      "state": "OPEN",
+      "priority": 1,
+      "creationDate": "2026-11-21T09:00:00.000Z"
+    },
+    {
+      "id": "91001:3",
+      "controlId": "91001",
+      "controlName": "91001: Create Suppliers and Approve Payments",
+      "globalUserName": "DAVE.PRC",
+      "role": "Buyer",
+      "conflictingRoles": "Buyer <-> Accounts Payable Manager",
+      "accessPointName": "Maintain Supplier Contact",
+      "status": "ACCEPTED",
+      "state": "CLOSED",
+      "priority": 1,
+      "creationDate": "2026-11-22T09:00:00.000Z"
+    },
+    {
+      "id": "91001:4",
+      "controlId": "91001",
+      "controlName": "91001: Create Suppliers and Approve Payments",
+      "globalUserName": "FRANK.BUYER",
+      "role": "Buyer",
+      "conflictingRoles": "Buyer <-> Accounts Payable Manager",
+      "accessPointName": "Create Purchase Order",
+      "status": "REMEDIATE",
+      "state": "IN_INVESTIGATION",
+      "priority": 1,
+      "creationDate": "2026-11-23T09:00:00.000Z"
+    },
+    {
+      "id": "91002:1",
+      "controlId": "91002",
+      "controlName": "91002: IT Security Admin and Journal Entry",
+      "globalUserName": "ALICE.FIN",
+      "role": "IT Security Manager",
+      "conflictingRoles": "IT Security Manager <-> General Accountant",
+      "accessPointName": "Manage Security Profiles",
+      "status": "ASSIGNED",
+      "state": "OPEN",
+      "priority": 1,
+      "creationDate": "2026-11-24T09:00:00.000Z"
+    },
+    {
+      "id": "91002:2",
+      "controlId": "91002",
+      "controlName": "91002: IT Security Admin and Journal Entry",
+      "globalUserName": "CAROL.GL",
+      "role": "General Accountant",
+      "conflictingRoles": "IT Security Manager <-> General Accountant",
+      "accessPointName": "Post Journal Entry",
+      "status": "RESOLVED",
+      "state": "CLOSED",
+      "priority": 1,
+      "creationDate": "2026-11-25T09:00:00.000Z"
+    },
+    {
+      "id": "91003:1",
+      "controlId": "91003",
+      "controlName": "91003: Duplicate Invoice Threshold Check",
+      "globalUserName": "ALICE.FIN",
+      "role": "Accounts Payable Manager",
+      "conflictingRoles": "Transaction Duplicate Invoice",
+      "accessPointName": "Payables Invoice Import",
+      "status": "ASSIGNED",
+      "state": "OPEN",
+      "priority": 1,
+      "creationDate": "2026-11-26T09:00:00.000Z"
+    }
+  ],
+  "auditRecords": [
+    {
+      "id": "aud-001",
+      "product": "General Ledger",
+      "business_object": "Accounting Calendar Setup",
+      "username": "CAROL.GL",
+      "event_type": "UPDATE",
+      "event_timestamp": "2026-11-18T14:20:00.000Z",
+      "identifier": "US_CORP_CAL",
+      "details": "Updated accounting period status",
+      "attributeDetails": [{ "attribute": "Status", "oldValue": "Never Opened", "newValue": "Open" }]
+    },
+    {
+      "id": "aud-002",
+      "product": "General Ledger",
+      "business_object": "Ledger Options",
+      "username": "CAROL.GL",
+      "event_type": "UPDATE",
+      "event_timestamp": "2026-10-05T11:10:00.000Z",
+      "identifier": "US_PRIMARY_LEDGER",
+      "details": "Updated retained earnings threshold",
+      "attributeDetails": [{ "attribute": "RetainedEarnings", "oldValue": "100", "newValue": "200" }]
+    },
+    {
+      "id": "aud-003",
+      "product": "Payables",
+      "business_object": "Payment Terms",
+      "username": "ALICE.FIN",
+      "event_type": "CREATE",
+      "event_timestamp": "2026-11-12T08:45:00.000Z",
+      "identifier": "NET_45",
+      "details": "Created Net 45 payment term",
+      "attributeDetails": [{ "attribute": "DueDays", "oldValue": null, "newValue": "45" }]
+    },
+    {
+      "id": "aud-004",
+      "product": "Oracle Platform Security Services",
+      "business_object": "Role Assignment",
+      "username": "BOB.SEC",
+      "event_type": "UPDATE",
+      "event_timestamp": "2026-11-19T16:00:00.000Z",
+      "identifier": "ORA_AP_ACCOUNTS_PAYABLE_MANAGER_JOB",
+      "details": "Modified role membership",
+      "attributeDetails": [{ "attribute": "Member", "oldValue": "NONE", "newValue": "ALICE.FIN" }]
+    },
+    {
+      "id": "aud-005",
+      "product": "Global Human Resources",
+      "business_object": "Person",
+      "username": "GRACE.EMP",
+      "event_type": "UPDATE",
+      "event_timestamp": "2025-09-14T10:00:00.000Z",
+      "identifier": "EMP_10000007",
+      "details": "Updated work location",
+      "attributeDetails": [{ "attribute": "Location", "oldValue": "London", "newValue": "Dublin" }]
+    },
+    {
+      "id": "aud-006",
+      "product": "Payables",
+      "business_object": "Distribution Sets",
+      "username": "DAVE.PRC",
+      "event_type": "DELETE",
+      "event_timestamp": "2025-11-02T12:00:00.000Z",
+      "identifier": "DIST_OLD_01",
+      "details": "Deleted obsolete distribution set",
+      "attributeDetails": []
+    }
+  ],
+  "certifications": [
+    {
+      "certificationId": "88001",
+      "certificationName": "GOLDEN_Access_Q4_2026",
+      "type": "USER_ROLE",
+      "status": "Active",
+      "percentComplete": 60,
+      "dueDate": "2026-12-20",
+      "creationDate": "2026-11-01",
+      "ownerName": "EVE.RMC",
+      "managerName": "ALICE.FIN",
+      "certifierName": "BOB.SEC",
+      "authoritativeSource": "PostgreSQL"
+    },
+    {
+      "certificationId": "88002",
+      "certificationName": "GOLDEN_Access_Privilege_2026",
+      "type": "ROLE_MEMBERSHIP",
+      "status": "Active",
+      "percentComplete": 25,
+      "dueDate": "2026-10-31",
+      "creationDate": "2026-10-01",
+      "ownerName": "BOB.SEC",
+      "managerName": "ALICE.FIN",
+      "certifierName": "EVE.RMC",
+      "authoritativeSource": "PostgreSQL"
+    },
+    {
+      "certificationId": "88003",
+      "certificationName": "SOC_Compliance_Review_2025",
+      "type": "USER_ROLE",
+      "status": "Completed",
+      "percentComplete": 100,
+      "dueDate": "2025-12-15",
+      "creationDate": "2025-11-01",
+      "ownerName": "EVE.RMC",
+      "managerName": "BOB.SEC",
+      "certifierName": "EVE.RMC",
+      "authoritativeSource": "PostgreSQL"
+    }
+  ],
+  "certifierWorksheets": [
+    {
+      "certificationId": "88001",
+      "certificate": "GOLDEN_Access_Q4_2026",
+      "user": "DAVE.PRC",
+      "role": "Accounts Payable Manager",
+      "roleCode": "ORA_AP_ACCOUNTS_PAYABLE_MANAGER_JOB",
+      "manager": "ALICE.FIN",
+      "unit": "Global Procurement",
+      "location": "New York",
+      "action": "REVOKED"
+    },
+    {
+      "certificationId": "88001",
+      "certificate": "GOLDEN_Access_Q4_2026",
+      "user": "CAROL.GL",
+      "role": "General Accountant",
+      "roleCode": "ORA_GL_GENERAL_ACCOUNTANT_JOB",
+      "manager": "ALICE.FIN",
+      "unit": "North America Finance",
+      "location": "Chicago",
+      "action": "APPROVED"
+    },
+    {
+      "certificationId": "88001",
+      "certificate": "GOLDEN_Access_Q4_2026",
+      "user": "FRANK.BUYER",
+      "role": "Buyer",
+      "roleCode": "ORA_PO_BUYER_JOB",
+      "manager": "DAVE.PRC",
+      "unit": "Global Procurement",
+      "location": "New York",
+      "action": "PENDING"
+    },
+    {
+      "certificationId": "88002",
+      "certificate": "GOLDEN_Access_Privilege_2026",
+      "user": "ALICE.FIN",
+      "role": "IT Security Manager",
+      "roleCode": "ORA_FND_IT_SECURITY_MANAGER_JOB",
+      "manager": "BOB.SEC",
+      "unit": "Corporate Security",
+      "location": "San Jose",
+      "action": "APPROVED"
+    },
+    {
+      "certificationId": "88003",
+      "certificate": "SOC_Compliance_Review_2025",
+      "user": "GRACE.EMP",
+      "role": "Employee",
+      "roleCode": "ORA_PER_EMPLOYEE_ABSTRACT",
+      "manager": "BOB.SEC",
+      "unit": "EMEA Operations",
+      "location": "Dublin",
+      "action": "CERTIFIED"
+    }
+  ]
+}
