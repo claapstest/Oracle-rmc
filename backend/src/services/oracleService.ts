@@ -1932,7 +1932,7 @@ class OracleService {
       // If Oracle rejects boundary startIndex requests (e.g. requested page near or beyond total results)
       return {
         roles: [],
-        totalResults: this.cachedTotalRoles || 6938,
+        totalResults: this.cachedTotalRoles || 0,
         startIndex,
         count,
         modules

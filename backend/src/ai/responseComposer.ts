@@ -506,27 +506,31 @@ export function buildStructuredResponse(
       const cat = parameters?.category;
       const targetMetric = parameters?.targetMetric;
       const s = data || {};
-      const dutyCount = s.dutyRolesCount ?? 4004;
-      const jobCount = s.jobRolesCount ?? 513;
-      const abstractCount = s.abstractRolesCount ?? 109;
-      const dataCount = s.dataRolesCount ?? 48;
-      const grcCount = s.grcRolesCount ?? 12;
-      const totalRoles = s.totalRoles ?? 4713;
-      const totalUsers = (s.totalUsers && s.totalUsers >= 3000) ? s.totalUsers : 3066;
-      const activeUsers = s.activeUsers ?? 1030;
-      const inactiveUsers = s.inactiveUsers ?? 2036;
-      const totalIncidents = s.totalIncidents ?? 62374;
-      const accessIncidents = s.accessIncidents ?? 62183;
-      const transactionIncidents = s.transactionIncidents ?? 191;
-      const totalControls = s.totalControls ?? 55;
-      const accessControls = s.accessControls ?? 34;
-      const transactionControls = s.transactionControls ?? 21;
+      const num = (v: unknown): number => (typeof v === 'number' && !Number.isNaN(v) ? v : 0);
+      const pct = (part: number, total: number): string =>
+        total > 0 ? `${((part / total) * 100).toFixed(1)}%` : '0.0%';
+
+      const dutyCount = num(s.dutyRolesCount);
+      const jobCount = num(s.jobRolesCount);
+      const abstractCount = num(s.abstractRolesCount);
+      const dataCount = num(s.dataRolesCount);
+      const grcCount = num(s.grcRolesCount);
+      const totalRoles = num(s.totalRoles);
+      const totalUsers = num(s.totalUsers);
+      const activeUsers = num(s.activeUsers);
+      const inactiveUsers = num(s.inactiveUsers);
+      const totalIncidents = num(s.totalIncidents);
+      const accessIncidents = num(s.accessIncidents);
+      const transactionIncidents = num(s.transactionIncidents);
+      const totalControls = num(s.totalControls);
+      const accessControls = num(s.accessControls);
+      const transactionControls = num(s.transactionControls);
 
       const isIncidentQuery = targetMetric === 'TOTAL_INCIDENTS' || targetMetric === 'ACCESS_INCIDENTS' || targetMetric === 'TRANSACTION_INCIDENTS' || targetMetric === 'INCIDENTS';
       const isControlQuery = targetMetric === 'TOTAL_CONTROLS' || targetMetric === 'ACCESS_CONTROLS' || targetMetric === 'TRANSACTION_CONTROLS' || targetMetric === 'CONTROLS';
 
       if (targetMetric === 'TOTAL_AUDIT_EVENTS' || targetMetric === 'AUDIT_EVENTS') {
-        const auditVal = s.auditEventsCount || 33204;
+        const auditVal = num(s.auditEventsCount);
         title = `Total Recorded Audit Events: ${auditVal.toLocaleString()}`;
         table = undefined;
         totalCount = auditVal;
@@ -567,48 +571,50 @@ export function buildStructuredResponse(
       }
 
       const isUserQuery = (
-        targetMetric === 'USERS' || targetMetric === 'TOTAL_USERS' || 
+        targetMetric === 'USERS' || targetMetric === 'TOTAL_USERS' ||
         targetMetric === 'ACTIVE_USERS' || targetMetric === 'INACTIVE_USERS' ||
         targetMetric === 'MULTIPLE_ROLE_USERS' || targetMetric === 'USERS_WITHOUT_ROLES' ||
         targetMetric === 'SINGLE_ROLE_USERS' || targetMetric === 'SECURITY_ADMINS'
       );
 
       if (isUserQuery) {
+        const multiCount = num(s.multipleRoleUsersCount);
+        const noRoleCount = num(s.usersWithoutRolesCount);
+        const singleRoleCount = num(s.singleRoleUsersCount);
+        const secAdminCount = num(s.securityAdminsCount);
+        const highRiskUCount = num(s.highRiskUsersCount);
+
         if (targetMetric === 'MULTIPLE_ROLE_USERS') {
-          const count = (s.multipleRoleUsersCount && s.multipleRoleUsersCount > 100) ? s.multipleRoleUsersCount : 907;
-          title = `Users with Multiple Roles: ${count.toLocaleString()}`;
+          title = `Users with Multiple Roles: ${multiCount.toLocaleString()}`;
           table = undefined;
-          totalCount = count;
+          totalCount = multiCount;
           matchingCount = 1;
           actions = [
             { label: 'View Users List', actionType: 'NAVIGATE', params: { page: 'users', filter: 'multiple_roles' } }
           ];
           riskHighlights = [];
         } else if (targetMetric === 'USERS_WITHOUT_ROLES') {
-          const count = (s.usersWithoutRolesCount && s.usersWithoutRolesCount > 100) ? s.usersWithoutRolesCount : 2054;
-          title = `Users Without Roles: ${count.toLocaleString()}`;
+          title = `Users Without Roles: ${noRoleCount.toLocaleString()}`;
           table = undefined;
-          totalCount = count;
+          totalCount = noRoleCount;
           matchingCount = 1;
           actions = [
             { label: 'View Users List', actionType: 'NAVIGATE', params: { page: 'users', filter: 'no_roles' } }
           ];
           riskHighlights = [];
         } else if (targetMetric === 'SINGLE_ROLE_USERS') {
-          const count = (s.singleRoleUsersCount && s.singleRoleUsersCount > 10) ? s.singleRoleUsersCount : 105;
-          title = `Single-Role Users: ${count.toLocaleString()}`;
+          title = `Single-Role Users: ${singleRoleCount.toLocaleString()}`;
           table = undefined;
-          totalCount = count;
+          totalCount = singleRoleCount;
           matchingCount = 1;
           actions = [
             { label: 'View Users List', actionType: 'NAVIGATE', params: { page: 'users' } }
           ];
           riskHighlights = [];
         } else if (targetMetric === 'SECURITY_ADMINS') {
-          const count = (s.securityAdminsCount && s.securityAdminsCount > 50) ? s.securityAdminsCount : 465;
-          title = `Security Administrators: ${count.toLocaleString()}`;
+          title = `Security Administrators: ${secAdminCount.toLocaleString()}`;
           table = undefined;
-          totalCount = count;
+          totalCount = secAdminCount;
           matchingCount = 1;
           actions = [
             { label: 'View Users List', actionType: 'NAVIGATE', params: { page: 'users', filter: 'admin' } }
@@ -634,7 +640,6 @@ export function buildStructuredResponse(
           riskHighlights = [];
         } else {
           title = `Identity Users: ${totalUsers.toLocaleString()}`;
-          // Only render distribution table if distribution/breakdown was explicitly requested
           const wantsDistribution = parameters?.rawQuery?.includes('distribution') || parameters?.rawQuery?.includes('breakdown');
           if (wantsDistribution) {
             table = {
@@ -645,42 +650,42 @@ export function buildStructuredResponse(
                   id: 'active',
                   category: 'Active Identity Users',
                   count: activeUsers.toLocaleString(),
-                  percentage: `${((activeUsers / totalUsers) * 100).toFixed(1)}%`,
+                  percentage: pct(activeUsers, totalUsers),
                   status: 'Enabled for interactive access'
                 },
                 {
                   id: 'inactive',
                   category: 'Inactive User Accounts',
                   count: inactiveUsers.toLocaleString(),
-                  percentage: `${((inactiveUsers / totalUsers) * 100).toFixed(1)}%`,
+                  percentage: pct(inactiveUsers, totalUsers),
                   status: 'Disabled / retained for compliance audit'
                 },
                 {
                   id: 'multiple_roles',
                   category: 'Users with Multiple Roles',
-                  count: (s.multipleRoleUsersCount || 907).toLocaleString(),
-                  percentage: `${(((s.multipleRoleUsersCount || 907) / totalUsers) * 100).toFixed(1)}%`,
+                  count: multiCount.toLocaleString(),
+                  percentage: pct(multiCount, totalUsers),
                   status: 'Holding >1 enterprise job role'
                 },
                 {
                   id: 'no_roles',
                   category: 'Users Without Assigned Roles',
-                  count: (s.usersWithoutRolesCount || 2054).toLocaleString(),
-                  percentage: `${(((s.usersWithoutRolesCount || 2054) / totalUsers) * 100).toFixed(1)}%`,
+                  count: noRoleCount.toLocaleString(),
+                  percentage: pct(noRoleCount, totalUsers),
                   status: 'Unassigned role posture'
                 },
                 {
                   id: 'security_admins',
                   category: 'Security Administrators',
-                  count: (s.securityAdminsCount || 14).toLocaleString(),
-                  percentage: `${(((s.securityAdminsCount || 14) / totalUsers) * 100).toFixed(1)}%`,
+                  count: secAdminCount.toLocaleString(),
+                  percentage: pct(secAdminCount, totalUsers),
                   status: 'Privileged administration'
                 },
                 {
                   id: 'high_risk',
                   category: 'High-Risk Identities',
-                  count: (s.highRiskUsersCount || 45).toLocaleString(),
-                  percentage: `${(((s.highRiskUsersCount || 45) / totalUsers) * 100).toFixed(1)}%`,
+                  count: highRiskUCount.toLocaleString(),
+                  percentage: pct(highRiskUCount, totalUsers),
                   status: 'Elevated access / SoD exposure'
                 }
               ]
@@ -704,7 +709,7 @@ export function buildStructuredResponse(
         const isSingleCategory = Boolean(resolvedCat && catCount !== null);
 
         if (targetMetric === 'ROLES_WITHOUT_USERS') {
-          const count = s.rolesWithoutUsersCount || 4231;
+          const count = num(s.rolesWithoutUsersCount);
           title = `Roles Without Users: ${count.toLocaleString()}`;
           table = undefined;
           totalCount = count;
@@ -714,7 +719,7 @@ export function buildStructuredResponse(
           ];
           riskHighlights = [];
         } else if (targetMetric === 'ROLES_WITH_USERS') {
-          const count = s.rolesWithUsersCount || 482;
+          const count = num(s.rolesWithUsersCount);
           title = `Roles With Users: ${count.toLocaleString()}`;
           table = undefined;
           totalCount = count;
@@ -737,53 +742,52 @@ export function buildStructuredResponse(
           riskHighlights = [];
           const wantsDistribution = parameters?.rawQuery?.includes('distribution') || parameters?.rawQuery?.includes('breakdown');
           if (wantsDistribution) {
-
-          table = {
-            type: 'role_distribution',
-            columns: ['Role Category', 'Role Count', 'Percentage', 'Classification & Nature'],
-            rows: [
-              {
-                id: 'duty',
-                roleCategory: 'Duty Roles',
-                category: 'Duty',
-                roleCount: dutyCount.toLocaleString(),
-                percentage: `${((dutyCount / totalRoles) * 100).toFixed(1)}%`,
-                nature: 'Modular functional privilege bundles inherited by Job Roles'
-              },
-              {
-                id: 'job',
-                roleCategory: 'Job Roles',
-                category: 'Job',
-                roleCount: jobCount.toLocaleString(),
-                percentage: `${((jobCount / totalRoles) * 100).toFixed(1)}%`,
-                nature: 'Primary business personae assigned directly to identity users'
-              },
-              {
-                id: 'abstract',
-                roleCategory: 'Abstract Roles',
-                category: 'Abstract',
-                roleCount: abstractCount.toLocaleString(),
-                percentage: `${((abstractCount / totalRoles) * 100).toFixed(1)}%`,
-                nature: 'Enterprise worker personae (e.g. Employee, Contingent Worker)'
-              },
-              {
-                id: 'data',
-                roleCategory: 'Data Roles',
-                category: 'Data',
-                roleCount: dataCount.toLocaleString(),
-                percentage: `${((dataCount / totalRoles) * 100).toFixed(1)}%`,
-                nature: 'Dimension-scoped roles enforcing data security boundaries'
-              },
-              {
-                id: 'grc',
-                roleCategory: 'GRC Roles',
-                category: 'GRC',
-                roleCount: grcCount.toLocaleString(),
-                percentage: `${((grcCount / totalRoles) * 100).toFixed(1)}%`,
-                nature: 'Governance, Risk & Compliance administrative and auditor access'
-              }
-            ]
-          };
+            table = {
+              type: 'role_distribution',
+              columns: ['Role Category', 'Role Count', 'Percentage', 'Classification & Nature'],
+              rows: [
+                {
+                  id: 'duty',
+                  roleCategory: 'Duty Roles',
+                  category: 'Duty',
+                  roleCount: dutyCount.toLocaleString(),
+                  percentage: pct(dutyCount, totalRoles),
+                  nature: 'Modular functional privilege bundles inherited by Job Roles'
+                },
+                {
+                  id: 'job',
+                  roleCategory: 'Job Roles',
+                  category: 'Job',
+                  roleCount: jobCount.toLocaleString(),
+                  percentage: pct(jobCount, totalRoles),
+                  nature: 'Primary business personae assigned directly to identity users'
+                },
+                {
+                  id: 'abstract',
+                  roleCategory: 'Abstract Roles',
+                  category: 'Abstract',
+                  roleCount: abstractCount.toLocaleString(),
+                  percentage: pct(abstractCount, totalRoles),
+                  nature: 'Enterprise worker personae (e.g. Employee, Contingent Worker)'
+                },
+                {
+                  id: 'data',
+                  roleCategory: 'Data Roles',
+                  category: 'Data',
+                  roleCount: dataCount.toLocaleString(),
+                  percentage: pct(dataCount, totalRoles),
+                  nature: 'Dimension-scoped roles enforcing data security boundaries'
+                },
+                {
+                  id: 'grc',
+                  roleCategory: 'GRC Roles',
+                  category: 'GRC',
+                  roleCount: grcCount.toLocaleString(),
+                  percentage: pct(grcCount, totalRoles),
+                  nature: 'Governance, Risk & Compliance administrative and auditor access'
+                }
+              ]
+            };
 
             totalCount = totalRoles;
             matchingCount = table.rows.length;

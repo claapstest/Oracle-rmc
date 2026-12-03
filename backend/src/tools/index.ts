@@ -23,26 +23,71 @@ function controlTypeLabel(t: any): string {
   return t ? 'Other' : '—';
 }
 
+export type ToolResultStatus = 'success' | 'unavailable' | 'stale' | 'unsupported' | 'denied' | 'failed';
+
 export interface ToolExecutionResult {
   tool: string;
   parameters: any;
   dataSource: string;
   timestamp: string;
   success: boolean;
+  status?: ToolResultStatus;
   data?: any;
   error?: string;
   integrationRequired?: boolean;
   ambiguous?: boolean;
 }
 
-function createResult(toolName: string, params: any, success: boolean, data: any, error?: string): ToolExecutionResult {
+export function classifyFailureStatus(errorMsg?: string): ToolResultStatus {
+  const msg = String(errorMsg || '').toLowerCase();
+  if (
+    msg.includes('econnrefused') ||
+    msg.includes('unavailable') ||
+    msg.includes('not configured') ||
+    msg.includes('unreachable') ||
+    msg.includes('enotfound') ||
+    msg.includes('timeout') ||
+    msg.includes('pool')
+  ) {
+    return 'unavailable';
+  }
+  if (msg.includes('denied') || msg.includes('forbidden') || msg.includes('unauthorized')) {
+    return 'denied';
+  }
+  if (msg.includes('unsupported')) {
+    return 'unsupported';
+  }
+  if (msg.includes('stale')) {
+    return 'stale';
+  }
+  return 'failed';
+}
+
+function createResult(
+  toolName: string,
+  params: any,
+  success: boolean,
+  data: any,
+  error?: string,
+  statusOverride?: ToolResultStatus
+): ToolExecutionResult {
   const modeInfo = oracleService.getModeInfo();
+  const status: ToolResultStatus =
+    statusOverride ||
+    (data?.integrationRequired
+      ? 'unavailable'
+      : data?.stale
+        ? 'stale'
+        : success
+          ? 'success'
+          : classifyFailureStatus(error));
   return {
     tool: toolName,
     parameters: params,
     dataSource: data?.integrationRequired ? 'Oracle Fusion (Integration Needed)' : modeInfo.dataSource,
     timestamp: new Date().toISOString(),
     success,
+    status,
     data: (success || data?.ambiguous) ? data : undefined,
     error: success ? undefined : error,
     integrationRequired: data?.integrationRequired || false,
@@ -1625,22 +1670,27 @@ export async function getApplicationKnowledgeTool(params: { topic?: string; quer
     }
   }
 
-  const counts = (oracleService as any).getCachedCounts ? (oracleService as any).getCachedCounts() : {
-    totalUsers: 3058,
-    activeUsers: 1023,
-    inactiveUsers: 2035,
-    totalRoles: 4713,
-    jobRolesCount: 513,
-    dutyRolesCount: 4004,
-    dataRolesCount: 48,
-    abstractRolesCount: 109,
-    grcRolesCount: 12
-  };
+  const rawCachedCounts = (oracleService as any).getCachedCounts ? (oracleService as any).getCachedCounts() : null;
+  const counts = rawCachedCounts
+    ? {
+        totalUsers: rawCachedCounts.totalUsers ?? 0,
+        activeUsers: rawCachedCounts.activeUsers ?? 0,
+        inactiveUsers: rawCachedCounts.inactiveUsers ?? 0,
+        totalRoles: rawCachedCounts.totalRoles ?? 0,
+        jobRolesCount: rawCachedCounts.jobRolesCount ?? 0,
+        dutyRolesCount: rawCachedCounts.dutyRolesCount ?? 0,
+        dataRolesCount: rawCachedCounts.dataRolesCount ?? 0,
+        abstractRolesCount: rawCachedCounts.abstractRolesCount ?? 0,
+        grcRolesCount: rawCachedCounts.grcRolesCount ?? 0
+      }
+    : null;
+  const fmtShare = (part: number, total: number): string =>
+    total > 0 ? `${((part / total) * 100).toFixed(1)}%` : '0.0%';
 
   const payload: any = {
     topic: resolvedTopic,
     query: params.query || '',
-    counts
+    ...(counts ? { counts } : {})
   };
 
   switch (resolvedTopic) {
@@ -1650,35 +1700,48 @@ export async function getApplicationKnowledgeTool(params: { topic?: string; quer
     case 'DATA_ROLES':
     case 'ABSTRACT_ROLES':
     case 'GRC_ROLES': {
+      const hasCounts = Boolean(counts && counts.totalRoles > 0);
       if (rawQ.includes('duty role') || rawQ.includes('duty roles') || resolvedTopic === 'DUTY_ROLES') {
         payload.title = 'Oracle RBAC — Duty Roles Architecture';
-        payload.summary = `A Duty Role in Oracle Fusion represents a modular bundle of functional privileges (e.g., Payables Invoice Processing, Purchase Order Approval). Duty Roles form the granular building blocks of Oracle security and are inherited hierarchically by Job Roles to enforce Segregation of Duties (SoD). In your environment, there are 4,004 Duty Roles configured, representing 85.0% of the ${counts.totalRoles.toLocaleString()} total roles.`;
+        payload.summary = hasCounts
+          ? `A Duty Role in Oracle Fusion represents a modular bundle of functional privileges (e.g., Payables Invoice Processing, Purchase Order Approval). Duty Roles form the granular building blocks of Oracle security and are inherited hierarchically by Job Roles to enforce Segregation of Duties (SoD). Your synced catalog contains ${counts!.dutyRolesCount.toLocaleString()} Duty Roles (${fmtShare(counts!.dutyRolesCount, counts!.totalRoles)} of ${counts!.totalRoles.toLocaleString()} total roles).`
+          : 'A Duty Role in Oracle Fusion represents a modular bundle of functional privileges (e.g., Payables Invoice Processing, Purchase Order Approval). Duty Roles form the granular building blocks of Oracle security and are inherited hierarchically by Job Roles to enforce Segregation of Duties (SoD).';
       } else if (rawQ.includes('job role') || rawQ.includes('job roles') || resolvedTopic === 'JOB_ROLES') {
         payload.title = 'Oracle RBAC — Job Roles Architecture';
-        payload.summary = `A Job Role in Oracle Fusion represents a specific business personae assigned directly to identity users (e.g., Accounts Payable Manager, IT Security Manager). Job Roles inherit functional Duty Roles and define the complete scope of operational access for an employee. In your environment, there are 513 Job Roles configured (10.9% of the ${counts.totalRoles.toLocaleString()} total roles).`;
+        payload.summary = hasCounts
+          ? `A Job Role in Oracle Fusion represents a specific business personae assigned directly to identity users (e.g., Accounts Payable Manager, IT Security Manager). Job Roles inherit functional Duty Roles and define the complete scope of operational access for an employee. Your synced catalog contains ${counts!.jobRolesCount.toLocaleString()} Job Roles (${fmtShare(counts!.jobRolesCount, counts!.totalRoles)} of ${counts!.totalRoles.toLocaleString()} total roles).`
+          : 'A Job Role in Oracle Fusion represents a specific business personae assigned directly to identity users (e.g., Accounts Payable Manager, IT Security Manager). Job Roles inherit functional Duty Roles and define the complete scope of operational access for an employee.';
       } else if (rawQ.includes('abstract role') || rawQ.includes('abstract roles') || resolvedTopic === 'ABSTRACT_ROLES') {
         payload.title = 'Oracle RBAC — Abstract Roles Architecture';
-        payload.summary = `An Abstract Role in Oracle Fusion represents universal baseline worker personae across the enterprise (e.g., Employee, Contingent Worker, Line Manager). Abstract Roles grant standard self-service capabilities and are assigned widely to workers regardless of department. In your environment, there are 109 Abstract Roles configured (2.3% of the ${counts.totalRoles.toLocaleString()} total roles).`;
+        payload.summary = hasCounts
+          ? `An Abstract Role in Oracle Fusion represents universal baseline worker personae across the enterprise (e.g., Employee, Contingent Worker, Line Manager). Abstract Roles grant standard self-service capabilities across departments. Your synced catalog contains ${counts!.abstractRolesCount.toLocaleString()} Abstract Roles (${fmtShare(counts!.abstractRolesCount, counts!.totalRoles)} of ${counts!.totalRoles.toLocaleString()} total roles).`
+          : 'An Abstract Role in Oracle Fusion represents universal baseline worker personae across the enterprise (e.g., Employee, Contingent Worker, Line Manager) granting baseline self-service capabilities.';
       } else if (rawQ.includes('data role') || rawQ.includes('data roles') || resolvedTopic === 'DATA_ROLES') {
         payload.title = 'Oracle RBAC — Data Roles Architecture';
-        payload.summary = `A Data Role in Oracle Fusion combines functional Job Role duties with specific enterprise data security dimensions (e.g., Ledger, Business Unit, Inventory Organization). Data Roles apply data security policies (DSP) to restrict row-level visibility. In your environment, there are 48 Data Roles configured (1.0% of the ${counts.totalRoles.toLocaleString()} total roles).`;
+        payload.summary = hasCounts
+          ? `A Data Role in Oracle Fusion combines functional Job Role duties with specific enterprise data security dimensions (e.g., Ledger, Business Unit, Inventory Organization). Your synced catalog contains ${counts!.dataRolesCount.toLocaleString()} Data Roles (${fmtShare(counts!.dataRolesCount, counts!.totalRoles)} of ${counts!.totalRoles.toLocaleString()} total roles).`
+          : 'A Data Role in Oracle Fusion combines functional Job Role duties with specific enterprise data security dimensions (e.g., Ledger, Business Unit, Inventory Organization) to restrict row-level visibility.';
       } else if (rawQ.includes('grc role') || rawQ.includes('grc roles') || resolvedTopic === 'GRC_ROLES') {
         payload.title = 'Oracle RBAC — GRC Roles Architecture';
-        payload.summary = `A GRC Role in Oracle Fusion provides specialized administrative and auditor access for Governance, Risk, and Compliance teams (e.g., Internal Auditor, Advanced Access Controls Analyst). In your environment, there are 12 GRC Roles configured (0.3% of the ${counts.totalRoles.toLocaleString()} total roles).`;
+        payload.summary = hasCounts
+          ? `A GRC Role in Oracle Fusion provides specialized administrative and auditor access for Governance, Risk, and Compliance teams. Your synced catalog contains ${counts!.grcRolesCount.toLocaleString()} GRC Roles (${fmtShare(counts!.grcRolesCount, counts!.totalRoles)} of ${counts!.totalRoles.toLocaleString()} total roles).`
+          : 'A GRC Role in Oracle Fusion provides specialized administrative and auditor access for Governance, Risk, and Compliance teams (e.g., Internal Auditor, Advanced Access Controls Analyst).';
       } else if (rawQ.includes('difference') || rawQ.includes('vs') || (rawQ.includes('duty') && rawQ.includes('job'))) {
         payload.title = 'Oracle RBAC — Duty Roles vs. Job Roles';
-        payload.summary = `In Oracle Fusion, Job Roles represent business personae assigned directly to users (e.g., Accounts Payable Manager, 513 roles), whereas Duty Roles represent modular privilege bundles (e.g., Payables Invoice Processing, 4,004 roles) that are inherited by Job Roles to enforce Segregation of Duties (SoD). Workers receive Job Roles, never individual Duty Roles.`;
+        payload.summary = `In Oracle Fusion, Job Roles represent business personae assigned directly to users, whereas Duty Roles represent modular privilege bundles inherited by Job Roles to enforce Segregation of Duties (SoD). Workers receive Job Roles, never individual Duty Roles.`;
       } else {
         payload.title = 'Oracle RBAC Architecture & Classification Model';
-        payload.summary = `Oracle Fusion Cloud follows a strict 4-tier Role-Based Access Control (RBAC) hierarchy. There are ${counts.totalRoles.toLocaleString()} active roles configured in your catalog: 4,004 Duty Roles (85.0%), 513 Job Roles (10.9%), 109 Abstract Roles (2.3%), 48 Data Roles (1.0%), and 12 GRC Roles (0.3%).`;
+        payload.summary = hasCounts
+          ? `Oracle Fusion Cloud follows a multi-tier Role-Based Access Control (RBAC) hierarchy across ${counts!.totalRoles.toLocaleString()} synchronized roles: Duty (${counts!.dutyRolesCount.toLocaleString()}), Job (${counts!.jobRolesCount.toLocaleString()}), Abstract (${counts!.abstractRolesCount.toLocaleString()}), Data (${counts!.dataRolesCount.toLocaleString()}), and GRC (${counts!.grcRolesCount.toLocaleString()}).`
+          : 'Oracle Fusion Cloud follows a multi-tier Role-Based Access Control (RBAC) hierarchy consisting of Job, Duty, Abstract, Data, and GRC roles.';
       }
 
       payload.keyFindings = [
-        'Job Roles (513) are assigned directly to identity users, defining primary business personae (e.g., Accounts Payable Manager, IT Security Manager).',
-        'Duty Roles (4,004) encapsulate modular bundles of functional privileges. They are inherited hierarchically by Job Roles to enforce Segregation of Duties (SoD) and are not assigned directly to workers.',
-        'Abstract Roles (109) represent universal enterprise baseline personae (e.g., Employee, Contingent Worker, Line Manager) granted across departments.',
-        'Data Roles (48) restrict access by binding job functional duties to specific enterprise data security dimensions (Ledger, Business Unit, Inventory Org).',
-        'GRC Roles (12) provide specialized administrative and auditor capabilities for risk officers and compliance evaluators.'
+        'Job Roles are assigned directly to identity users, defining primary business personae (e.g., Accounts Payable Manager, IT Security Manager).',
+        'Duty Roles encapsulate modular bundles of functional privileges inherited hierarchically by Job Roles to enforce Segregation of Duties (SoD).',
+        'Abstract Roles represent universal enterprise baseline personae (e.g., Employee, Contingent Worker, Line Manager) granted across departments.',
+        'Data Roles restrict access by binding job functional duties to specific enterprise data security dimensions (Ledger, Business Unit, Inventory Org).',
+        'GRC Roles provide specialized administrative and auditor capabilities for risk officers and compliance evaluators.'
       ];
       payload.tableType = 'role_comparison';
       payload.table = {
@@ -1688,8 +1751,8 @@ export async function getApplicationKnowledgeTool(params: { topic?: string; quer
           {
             id: 'job',
             roleCategory: 'Job Roles',
-            count: (counts.jobRolesCount || 513).toLocaleString(),
-            share: `${(((counts.jobRolesCount || 513) / counts.totalRoles) * 100).toFixed(1)}%`,
+            count: counts ? counts.jobRolesCount.toLocaleString() : 'N/A',
+            share: counts ? fmtShare(counts.jobRolesCount, counts.totalRoles) : 'N/A',
             purpose: 'Primary business personae assigned directly to identity users (e.g. Accounts Payable Manager).',
             directAssignment: 'Yes (Directly Assigned)',
             architecture: 'Top level; inherits functional Duty Roles and binds worker to business functions.'
@@ -1697,8 +1760,8 @@ export async function getApplicationKnowledgeTool(params: { topic?: string; quer
           {
             id: 'duty',
             roleCategory: 'Duty Roles',
-            count: (counts.dutyRolesCount || 4004).toLocaleString(),
-            share: `${(((counts.dutyRolesCount || 4004) / counts.totalRoles) * 100).toFixed(1)}%`,
+            count: counts ? counts.dutyRolesCount.toLocaleString() : 'N/A',
+            share: counts ? fmtShare(counts.dutyRolesCount, counts.totalRoles) : 'N/A',
             purpose: 'Modular privilege bundles forming the atomic building blocks of Oracle security.',
             directAssignment: 'No (Hierarchically Inherited)',
             architecture: 'Building block level; directly contains functional privileges and enforces SoD separation.'
@@ -1706,8 +1769,8 @@ export async function getApplicationKnowledgeTool(params: { topic?: string; quer
           {
             id: 'abstract',
             roleCategory: 'Abstract Roles',
-            count: (counts.abstractRolesCount || 109).toLocaleString(),
-            share: `${(((counts.abstractRolesCount || 109) / counts.totalRoles) * 100).toFixed(1)}%`,
+            count: counts ? counts.abstractRolesCount.toLocaleString() : 'N/A',
+            share: counts ? fmtShare(counts.abstractRolesCount, counts.totalRoles) : 'N/A',
             purpose: 'Universal baseline personae across enterprise operations (e.g. Employee, Line Manager).',
             directAssignment: 'Yes (Directly Assigned)',
             architecture: 'Base tier; common self-service access granted regardless of specific business department.'
@@ -1715,8 +1778,8 @@ export async function getApplicationKnowledgeTool(params: { topic?: string; quer
           {
             id: 'data',
             roleCategory: 'Data Roles',
-            count: (counts.dataRolesCount || 48).toLocaleString(),
-            share: `${(((counts.dataRolesCount || 48) / counts.totalRoles) * 100).toFixed(1)}%`,
+            count: counts ? counts.dataRolesCount.toLocaleString() : 'N/A',
+            share: counts ? fmtShare(counts.dataRolesCount, counts.totalRoles) : 'N/A',
             purpose: 'Dimension-scoped roles binding job duties to specific organizational boundaries.',
             directAssignment: 'Yes (Directly Assigned)',
             architecture: 'Dimension level; applies data security policies (DSP) to restrict row-level visibility.'
@@ -1724,8 +1787,8 @@ export async function getApplicationKnowledgeTool(params: { topic?: string; quer
           {
             id: 'grc',
             roleCategory: 'GRC Roles',
-            count: (counts.grcRolesCount || 12).toLocaleString(),
-            share: `${(((counts.grcRolesCount || 12) / counts.totalRoles) * 100).toFixed(1)}%`,
+            count: counts ? counts.grcRolesCount.toLocaleString() : 'N/A',
+            share: counts ? fmtShare(counts.grcRolesCount, counts.totalRoles) : 'N/A',
             purpose: 'Governance, Risk, and Compliance administrative roles for risk managers and auditors.',
             directAssignment: 'Yes (Controlled Admin)',
             architecture: 'Governance tier; restricted privileged access for compliance review and SoD investigation.'
@@ -1742,13 +1805,13 @@ export async function getApplicationKnowledgeTool(params: { topic?: string; quer
     case 'ADVANCED_CONTROLS': {
       if (rawQ.includes('advanced control') || rawQ.includes('how do controls')) {
         payload.title = 'Oracle Advanced Controls Engine';
-        payload.summary = 'Oracle Advanced Controls provides automated, continuous monitoring of user access entitlements and business transactions. VEYRA indexes 55 automated controls (31 numbered rules) to detect toxic Segregation of Duties combinations and fraudulent financial activities before they impact the enterprise.';
+        payload.summary = 'Oracle Advanced Controls provides automated, continuous monitoring of user access entitlements and business transactions to detect toxic Segregation of Duties combinations and anomalous financial activity before it impacts the enterprise.';
       } else {
         payload.title = 'Segregation of Duties (SoD) & Conflict Prevention';
         payload.summary = 'Segregation of Duties (SoD) is an internal risk control policy that prevents fraud, financial misstatement, and unauthorized actions by ensuring that no single individual possesses conflicting permissions (toxic combinations) across critical business transactions — such as creating vendor invoices AND approving payments, or entering journal entries AND posting them to the General Ledger.';
       }
       payload.keyFindings = [
-        'VEYRA indexes 55 automated Oracle Advanced Controls (31 numbered rules) across Access Controls and Transaction Controls.',
+        'Oracle Advanced Controls evaluates Access Controls (toxic entitlement combinations) and Transaction Controls (suspicious ERP transaction patterns).',
         'Access Controls detect toxic entitlement combinations before actions occur (e.g., Payables Invoice Entry vs Purchase Order Approval).',
         'Transaction Controls monitor live business transactions for suspicious activity patterns (e.g., changes to vendor bank accounts followed by payments).',
         'Incident Governance: All detected incidents move through a strict lifecycle: Assigned -> Accepted (with documented business justification) -> Remediate -> Resolved.'
@@ -1935,9 +1998,9 @@ export async function getApplicationKnowledgeTool(params: { topic?: string; quer
       payload.summary = 'VEYRA organizes access governance into dedicated functional workspaces. Use the sidebar menu or the direct action buttons below to navigate to any module.';
       payload.keyFindings = [
         'Dashboard: Executive health overview, role distribution pie chart, identity health cards, and audit trend activity.',
-        'Roles Catalog: Complete searchable database of 4,713 security roles with category filters, privilege breakdown, and user assignments.',
-        'Users Catalog: Enterprise identity registry of 3,058 users with active/inactive status, role accumulation indicators, and risk scoring.',
-        'Advanced Controls: Catalog of 55 automated SoD rules, open incident management, and violation investigation.',
+        'Roles Catalog: Complete searchable catalog of security roles with category filters, privilege breakdown, and user assignments.',
+        'Users Catalog: Enterprise identity registry with active/inactive status, role accumulation indicators, and risk scoring.',
+        'Advanced Controls: Catalog of automated SoD rules, open incident management, and violation investigation.',
         'Access Certifications: Campaigns, certifier worksheets, and completion tracking for quarterly compliance reviews.',
         'Audit Vault: Real-time event log and historical daily activity trends across Oracle Cloud business objects.'
       ];
@@ -1947,9 +2010,9 @@ export async function getApplicationKnowledgeTool(params: { topic?: string; quer
         columns: ['Module Name', 'Primary Function', 'Key Data & Capabilities', 'Direct Action'],
         rows: [
           { id: 'overview', module: 'Dashboard', purpose: 'Executive Risk Overview', capabilities: 'Role distribution donut chart, identity health, recent audit events', route: 'overview' },
-          { id: 'roles', module: 'Roles Catalog', purpose: 'Access Governance & RBAC', capabilities: 'Search 4,713 roles, inspect Duty/Job/Data roles, privilege mappings', route: 'roles' },
-          { id: 'users', module: 'Users Catalog', purpose: 'Identity Demographics', capabilities: 'Search 3,058 users, view assigned roles, reverse privilege lookup', route: 'users' },
-          { id: 'risk', module: 'Advanced Controls', purpose: 'Segregation of Duties (SoD)', capabilities: '55 automated controls, incident resolution lifecycle, toxic combos', route: 'risk' },
+          { id: 'roles', module: 'Roles Catalog', purpose: 'Access Governance & RBAC', capabilities: 'Search security roles, inspect Duty/Job/Data roles, privilege mappings', route: 'roles' },
+          { id: 'users', module: 'Users Catalog', purpose: 'Identity Demographics', capabilities: 'Search identity users, view assigned roles, reverse privilege lookup', route: 'users' },
+          { id: 'risk', module: 'Advanced Controls', purpose: 'Segregation of Duties (SoD)', capabilities: 'Automated controls, incident resolution lifecycle, toxic combos', route: 'risk' },
           { id: 'risk-certificates', module: 'Access Certifications', purpose: 'Periodic Access Reviews', capabilities: 'Manager certifier worksheets, approval/revocation tracking, SOX audit', route: 'risk-certificates' },
           { id: 'audit', module: 'Audit Vault', purpose: 'Continuous Compliance', capabilities: 'Real-time event stream, insert/update/delete trend graphs', route: 'audit' }
         ]
@@ -1965,28 +2028,35 @@ export async function getApplicationKnowledgeTool(params: { topic?: string; quer
     case 'SECURITY_POSTURE':
     case 'PLATFORM_OVERVIEW':
     default: {
+      const hasCounts = Boolean(counts && (counts.totalRoles > 0 || counts.totalUsers > 0));
       if (rawQ.includes('feature') || rawQ.includes('capabilities') || rawQ.includes('what are the features')) {
         payload.title = 'VEYRA — Core Enterprise Features';
-        payload.summary = 'VEYRA provides six core enterprise security and risk governance features: (1) Unified Roles & Privilege Catalog with 4,713 roles, (2) User Identity Demographics & Risk Scoring for 3,058 users, (3) Automated Segregation of Duties (SoD) Conflict Detection with 55 controls, (4) Access Certification Review Campaigns with manager worksheets, (5) Continuous Real-Time Audit Vault, and (6) Ask VEYRA Conversational AI Intelligence.';
+        payload.summary = 'VEYRA provides six core enterprise security and risk governance features: (1) Unified Roles & Privilege Catalog, (2) User Identity Demographics & Risk Scoring, (3) Automated Segregation of Duties (SoD) Conflict Detection, (4) Access Certification Review Campaigns with manager worksheets, (5) Continuous Real-Time Audit Vault, and (6) Ask VEYRA Conversational AI Intelligence.';
       } else if (rawQ.includes('what does this app do') || rawQ.includes('what does this application do') || rawQ.includes('what does veyra do')) {
         payload.title = 'VEYRA — Application Capabilities & Scope';
-        payload.summary = 'This application provides enterprise-grade access governance, automated Segregation of Duties (SoD) conflict detection, and continuous audit monitoring for Oracle Fusion Cloud. VEYRA actively analyzes 4,713 security roles, 3,058 user identities, and 55 automated risk controls to ensure continuous audit readiness and eliminate unauthorized privileges.';
+        payload.summary = 'This application provides enterprise-grade access governance, automated Segregation of Duties (SoD) conflict detection, and continuous audit monitoring for Oracle Fusion Cloud to ensure continuous audit readiness and eliminate unauthorized privileges.';
       } else if (rawQ.includes('what can you do') || rawQ.includes('help') || rawQ.includes('how to use')) {
         payload.title = 'Ask VEYRA — Conversational AI Assistant';
-        payload.summary = 'Ask VEYRA is your conversational security and compliance assistant. You can ask me to look up any user, inspect roles and privileges, analyze Segregation of Duties (SoD) violations, review access certifications, track audit history, and generate executive statistics across your Oracle Fusion environment.';
+        payload.summary = 'Ask VEYRA is your conversational security and compliance assistant. You can ask me to look up any user, inspect roles and privileges, analyze Segregation of Duties (SoD) violations, review access certifications, track audit history, and generate live statistics across your Oracle Fusion environment.';
       } else if (rawQ.includes('posture') || rawQ.includes('health') || rawQ.includes('summary')) {
         payload.title = 'Enterprise Security Posture & Health Summary';
-        payload.summary = `Enterprise Security Health: Your Oracle Fusion environment currently manages ${counts.totalUsers.toLocaleString()} configured identities (${counts.activeUsers.toLocaleString()} active, ${counts.inactiveUsers.toLocaleString()} inactive) and ${counts.totalRoles.toLocaleString()} active security roles. Continuous monitoring is active across 55 Advanced Controls for Segregation of Duties, and the Audit Vault actively synchronizes administrative actions.`;
+        payload.summary = hasCounts
+          ? `Enterprise Security Health: Your Oracle Fusion environment currently tracks ${counts!.totalUsers.toLocaleString()} synchronized identities (${counts!.activeUsers.toLocaleString()} active, ${counts!.inactiveUsers.toLocaleString()} inactive) and ${counts!.totalRoles.toLocaleString()} security roles.`
+          : 'Enterprise Security Health summarizes synchronized Oracle Fusion identities, roles, Advanced Controls, Access Certifications, and Audit Vault events from PostgreSQL.';
       } else {
         payload.title = 'About VEYRA — Enterprise Access Governance';
         payload.summary = 'VEYRA is an Enterprise Access Governance and Continuous Risk Intelligence platform purpose-built for Oracle Fusion Cloud (ERP, HCM, SCM, and Financials). VEYRA provides automated Segregation of Duties (SoD) monitoring, role-based access control (RBAC) modeling, periodic access review campaigns, and continuous audit compliance.';
       }
       payload.keyFindings = [
-        `Enterprise Role Architecture: ${counts.totalRoles.toLocaleString()} configured roles (4,004 Duty Roles [85.0%], 513 Job Roles [10.9%], 109 Abstract Roles [2.3%], 48 Data Roles [1.0%], and 12 GRC Roles [0.3%]).`,
-        `Identity Population Health: ${counts.totalUsers.toLocaleString()} total identities (${counts.activeUsers.toLocaleString()} active [${(((counts.activeUsers || 1023) / counts.totalUsers) * 100).toFixed(1)}%], ${counts.inactiveUsers.toLocaleString()} inactive).`,
-        `Advanced Controls Engine: 55 automated SoD controls actively monitoring access entitlement combinations and business transactions for fraud and policy violations.`,
-        `Continuous Audit Vault: Live forensic event ingestion tracking identity lifecycle changes, role assignments, and security modifications with zero ERP overhead.`,
-        `Ask VEYRA AI: Product-grade conversational security assistant delivering instantaneous answers, cross-catalog lookups, and executive investigations.`
+        hasCounts
+          ? `Enterprise Role Architecture: ${counts!.totalRoles.toLocaleString()} configured roles (Duty: ${counts!.dutyRolesCount.toLocaleString()}, Job: ${counts!.jobRolesCount.toLocaleString()}, Abstract: ${counts!.abstractRolesCount.toLocaleString()}, Data: ${counts!.dataRolesCount.toLocaleString()}, GRC: ${counts!.grcRolesCount.toLocaleString()}).`
+          : 'Enterprise Role Architecture: Unified catalog covering Duty, Job, Abstract, Data, and GRC roles.',
+        hasCounts
+          ? `Identity Population Health: ${counts!.totalUsers.toLocaleString()} total identities (${counts!.activeUsers.toLocaleString()} active [${fmtShare(counts!.activeUsers, counts!.totalUsers)}], ${counts!.inactiveUsers.toLocaleString()} inactive).`
+          : 'Identity Population Health: Tracks active/inactive status, unassigned accounts, and multi-role risk posture.',
+        'Advanced Controls Engine: Automated SoD controls monitoring access entitlement combinations and business transactions.',
+        'Continuous Audit Vault: Live forensic event ingestion tracking identity lifecycle changes, role assignments, and security modifications.',
+        'Ask VEYRA AI: Conversational security assistant delivering deterministic statistics, cross-catalog lookups, and grounded investigations.'
       ];
       payload.tableType = 'platform_modules';
       payload.table = {
@@ -1997,21 +2067,21 @@ export async function getApplicationKnowledgeTool(params: { topic?: string; quer
             id: 'm1',
             module: 'Access Governance & Roles',
             purpose: 'Unified Oracle RBAC catalog and privilege drill-down',
-            scope: '4,713 Security Roles',
+            scope: counts && counts.totalRoles > 0 ? `${counts.totalRoles.toLocaleString()} Security Roles` : 'Synchronized Role Catalog',
             capabilities: 'Duty/Job role hierarchy, effective privilege resolution, reverse role lookups'
           },
           {
             id: 'm2',
             module: 'Identity & User Governance',
             purpose: 'User population posture and risk monitoring',
-            scope: '3,058 Identity Users',
+            scope: counts && counts.totalUsers > 0 ? `${counts.totalUsers.toLocaleString()} Identity Users` : 'Synchronized Identity Directory',
             capabilities: 'Multi-role indicators, unassigned accounts, admin role tracking, user privilege audits'
           },
           {
             id: 'm3',
             module: 'Advanced Controls (SoD)',
             purpose: 'Automated Segregation of Duties conflict detection',
-            scope: '55 Automated Controls',
+            scope: 'Synchronized Access & Transaction Controls',
             capabilities: 'Toxic combinations, incident lifecycle (Assigned/Accepted/Remediate/Resolved)'
           },
           {
@@ -2081,134 +2151,166 @@ export const TOOLS_REGISTRY: Record<string, (params: any) => Promise<ToolExecuti
   INCIDENT_DETAILS: getIncidentDetailsTool,
   ACCESS_CERTIFICATIONS: getAccessCertificationsTool,
   SECURITY_STATISTICS: async () => {
-    // Collect statistics instantaneously using local PostgreSQL summaries and authoritative cached metrics
-    // Avoids heavy live FSCM/SCIM network round-trips for instantaneous <5ms response
-    const [summariesRes, localUsersRes] = await Promise.all([
-      controlRawDbService.getAllControlIncidentsSummary().catch(() => []),
-      userRoleRawDbService.getRawUsers({ limit: 20 }).catch(() => ({ users: [], totalCount: 0 }))
+    const [sumSettled, usersSettled, controlsSettled, statsSettled] = await Promise.allSettled([
+      controlRawDbService.getAllControlIncidentsSummary(),
+      userRoleRawDbService.getRawUsers({ limit: 20 }),
+      controlRawDbService.getAllRawControls(),
+      userRoleRawDbService.getSecurityStatistics()
     ]);
-    const users = localUsersRes?.users || [];
 
-    let totalIncidents = 62374;
-    let accessIncidents = 62183;
-    let transactionIncidents = 191;
-    let assignedIncidents = 62191;
-    let remediateIncidents = 102;
-    let acceptedIncidents = 32;
-    let resolvedIncidents = 49;
-    let totalControls = 55;
-    let accessControls = 34;
-    let transactionControls = 21;
-    let activeControls = 54;
-    let inactiveControls = 1;
+    if (statsSettled.status === 'rejected') {
+      const errMsg = (statsSettled.reason as Error)?.message || 'PostgreSQL statistics query unavailable.';
+      return createResult('getSecurityStatistics', {}, false, undefined, errMsg, 'unavailable');
+    }
 
-    try {
-      const summaries = Array.isArray(summariesRes) && summariesRes.length > 0 ? summariesRes : [];
-      if (summaries.length > 0) {
-        totalControls = summaries.length;
-        let tot = 0, acc = 0, tx = 0, accCtrl = 0, txCtrl = 0;
-        let asg = 0, acp = 0, rem = 0, res = 0;
-        const rawControls = await controlRawDbService.getAllRawControls().catch(() => []);
-        const rawMap = new Map();
-        rawControls.forEach((r: any) => rawMap.set(String(r.Id || r.id), r));
+    const summariesRes = sumSettled.status === 'fulfilled' && Array.isArray(sumSettled.value) ? sumSettled.value : [];
+    const rawControls = controlsSettled.status === 'fulfilled' && Array.isArray(controlsSettled.value) ? controlsSettled.value : [];
+    const users = usersSettled.status === 'fulfilled' && Array.isArray(usersSettled.value?.users) ? usersSettled.value.users : [];
+    const dbStats = statsSettled.value;
 
-        for (const s of summaries) {
-          const raw = rawMap.get(s.control_id) || {};
-          const t = raw.Type || raw.ControlType || 173;
-          const isAccess = (t === 173 || t === '173');
-          const inc = Number(s.total_incidents || 0);
-          tot += inc;
-          if (isAccess) {
-            accCtrl++;
-            acc += inc;
-          } else {
-            txCtrl++;
-            tx += inc;
-          }
-          asg += Number(s.assigned_incidents || 0);
-          acp += Number(s.accepted_incidents || 0);
-          rem += Number(s.remediate_incidents || 0);
-          res += Number(s.resolved_incidents || 0);
+    let totalIncidents = 0;
+    let accessIncidents = 0;
+    let transactionIncidents = 0;
+    let assignedIncidents = 0;
+    let remediateIncidents = 0;
+    let acceptedIncidents = 0;
+    let resolvedIncidents = 0;
+    let totalControls = 0;
+    let accessControls = 0;
+    let transactionControls = 0;
+    let activeControls = 0;
+    let inactiveControls = 0;
+
+    if (summariesRes.length > 0 || rawControls.length > 0) {
+      totalControls = Math.max(summariesRes.length, rawControls.length);
+      const rawMap = new Map<string, any>();
+      rawControls.forEach((r: any) => rawMap.set(String(r.Id || r.id), r));
+
+      for (const s of summariesRes) {
+        const raw = rawMap.get(String(s.control_id)) || {};
+        const t = raw.Type || raw.ControlType || 173;
+        const isAccess = t === 173 || t === '173';
+        const inc = Number(s.total_incidents || 0);
+        totalIncidents += inc;
+        if (isAccess) {
+          accessControls++;
+          accessIncidents += inc;
+        } else {
+          transactionControls++;
+          transactionIncidents += inc;
         }
-        if (tot > 0) {
-          totalIncidents = tot;
-          accessIncidents = acc;
-          transactionIncidents = tx;
-          accessControls = accCtrl;
-          transactionControls = txCtrl;
-          assignedIncidents = asg;
-          acceptedIncidents = acp;
-          remediateIncidents = rem;
-          resolvedIncidents = res;
+        const statusStr = String(raw.Status ?? raw.status ?? '').trim().toLowerCase();
+        if (statusStr === 'inactive') {
+          inactiveControls++;
+        } else if (statusStr === 'active' || inc > 0) {
+          activeControls++;
+        }
+        assignedIncidents += Number(s.assigned_incidents || 0);
+        acceptedIncidents += Number(s.accepted_incidents || 0);
+        remediateIncidents += Number(s.remediate_incidents || 0);
+        resolvedIncidents += Number(s.resolved_incidents || 0);
+      }
+
+      if (summariesRes.length === 0 && rawControls.length > 0) {
+        for (const r of rawControls) {
+          const isAccess = r.Type === 173 || r.Type === '173' || r.ControlType === 173;
+          if (isAccess) accessControls++;
+          else transactionControls++;
+          if (String(r.Status ?? r.status ?? '').trim().toLowerCase() === 'inactive') inactiveControls++;
+          else activeControls++;
         }
       }
-    } catch (_) {}
+    }
 
-    const dbStats = await userRoleRawDbService.getSecurityStatistics().catch(() => null);
     const cachedCounts = (oracleService as any).getCachedCounts ? (oracleService as any).getCachedCounts() : null;
-    const dbTotalUsers = dbStats?.totalUsers;
-    const dbTotalRoles = dbStats?.totalRoles;
-    const counts = {
-      totalUsers: (cachedCounts?.totalUsers && cachedCounts.totalUsers >= 3000) ? cachedCounts.totalUsers : (dbTotalUsers && dbTotalUsers >= 3000 ? dbTotalUsers : 3066),
-      activeUsers: cachedCounts?.activeUsers || 1030,
-      inactiveUsers: cachedCounts?.inactiveUsers || 2036,
-      multipleRoleUsers: cachedCounts?.multipleRoleUsersCount || 907,
-      usersWithoutRoles: cachedCounts?.usersWithoutRolesCount || 2054,
-      singleRoleUsers: cachedCounts?.singleRoleUsersCount || 105,
-      totalRoles: (dbTotalRoles && dbTotalRoles >= 4000) ? dbTotalRoles : (cachedCounts?.totalRoles || 4713),
-      jobRolesCount: dbStats?.jobRoles || cachedCounts?.jobRolesCount || 513,
-      dutyRolesCount: dbStats?.dutyRoles || cachedCounts?.dutyRolesCount || 4004,
-      dataRolesCount: dbStats?.dataRoles || cachedCounts?.dataRolesCount || 48,
-      abstractRolesCount: dbStats?.abstractRoles || cachedCounts?.abstractRolesCount || 109,
-      grcRolesCount: dbStats?.grcRoles || cachedCounts?.grcRolesCount || 12,
-      otherRolesCount: 27,
-      rolesWithoutUsersCount: 4231,
-      rolesWithUsersCount: 482,
-      highRiskRolesCount: 12,
-      activeUsersWithoutRolesCount: 50,
-      securityAdminsCount: 465,
-      highRiskUsersCount: 465
-    };
+    const pickCount = (dbVal: number | undefined | null, cachedVal: number | undefined | null): number =>
+      typeof dbVal === 'number' && !Number.isNaN(dbVal)
+        ? dbVal
+        : typeof cachedVal === 'number' && !Number.isNaN(cachedVal)
+          ? cachedVal
+          : 0;
+
+    const totalUsers = pickCount(dbStats?.totalUsers, cachedCounts?.totalUsers);
+    const multipleRoleUsersCount = pickCount(dbStats?.multipleRoleUsers, cachedCounts?.multipleRoleUsersCount);
+    const usersWithoutRolesCount = pickCount(dbStats?.usersWithoutRoles, cachedCounts?.usersWithoutRolesCount);
+    const singleRoleUsersCount = pickCount(dbStats?.singleRoleUsers, cachedCounts?.singleRoleUsersCount);
+    const dbActiveUsers = (dbStats as any)?.activeUsers;
+    const dbInactiveUsers = (dbStats as any)?.inactiveUsers;
+    const activeUsers =
+      typeof dbActiveUsers === 'number' && dbActiveUsers + (typeof dbInactiveUsers === 'number' ? dbInactiveUsers : 0) > 0
+        ? dbActiveUsers
+        : pickCount(undefined, cachedCounts?.activeUsers);
+    const inactiveUsers =
+      typeof dbInactiveUsers === 'number' && (typeof dbActiveUsers === 'number' ? dbActiveUsers : 0) + dbInactiveUsers > 0
+        ? dbInactiveUsers
+        : pickCount(undefined, cachedCounts?.inactiveUsers);
+
+    const jobRolesCount = pickCount(dbStats?.jobRoles, cachedCounts?.jobRolesCount);
+    const dutyRolesCount = pickCount(dbStats?.dutyRoles, cachedCounts?.dutyRolesCount);
+    const abstractRolesCount = pickCount(dbStats?.abstractRoles, cachedCounts?.abstractRolesCount);
+    const dataRolesCount = pickCount(dbStats?.dataRoles, cachedCounts?.dataRolesCount);
+    const grcRolesCount = pickCount(dbStats?.grcRoles, cachedCounts?.grcRolesCount);
+    const otherRolesCount = pickCount((dbStats as any)?.otherRoles, cachedCounts?.otherRolesCount);
+    const categorySum = jobRolesCount + dutyRolesCount + dataRolesCount + abstractRolesCount + grcRolesCount + otherRolesCount;
+    const totalRoles = Math.max(pickCount(dbStats?.totalRoles, cachedCounts?.totalRoles), categorySum);
+
+    const dbRolesWithout = (dbStats as any)?.rolesWithoutUsers;
+    const dbRolesWith = (dbStats as any)?.rolesWithUsers;
+    const rolesWithoutUsersCount = pickCount(dbRolesWithout, cachedCounts?.rolesWithoutUsersCount);
+    const rolesWithUsersCount = pickCount(dbRolesWith, cachedCounts?.rolesWithUsersCount);
+
+    const dbSecAdmins = (dbStats as any)?.securityAdmins;
+    const securityAdminsCount = pickCount(dbSecAdmins, cachedCounts?.securityAdminsCount);
+    const highRiskUsersCount = pickCount(undefined, cachedCounts?.highRiskUsersCount ?? securityAdminsCount);
+    const activeUsersWithoutRolesCount = pickCount(undefined, cachedCounts?.activeUsersWithoutRolesCount);
+    const auditEventsCount = pickCount(dbStats?.totalAuditEvents, (cachedCounts as any)?.totalAuditEvents);
 
     const objCounts: Record<string, number> = {};
     const dateCounts: Record<string, { count: number; inserts: number; updates: number; deletes: number }> = {};
-    
-    // Ingest recorded historical daily audit trend
+
     const recordedHistory = typeof (oracleService as any).getRecordedAuditTrend === 'function' ? (oracleService as any).getRecordedAuditTrend() : [];
     for (const r of recordedHistory) {
       dateCounts[r.date] = { count: r.count, inserts: r.inserts, updates: r.updates, deletes: r.deletes };
       objCounts['Access Control Violations'] = (objCounts['Access Control Violations'] || 0) + r.count;
     }
 
-    const businessObjects = Object.entries(objCounts).map(([name, count]) => ({
-      businessObject: name,
-      eventCount: count,
-      activityLevel: count > 80 ? 'High' : count > 20 ? 'Medium' : 'Low'
-    })).sort((a, b) => b.eventCount - a.eventCount);
+    const businessObjects = Object.entries(objCounts)
+      .map(([name, count]) => ({
+        businessObject: name,
+        eventCount: count,
+        activityLevel: count > 80 ? 'High' : count > 20 ? 'Medium' : 'Low'
+      }))
+      .sort((a, b) => b.eventCount - a.eventCount);
 
-    const activityTrend = Object.entries(dateCounts).map(([date, d]) => ({
-      date,
-      count: d.count,
-      inserts: d.inserts,
-      updates: d.updates,
-      deletes: d.deletes
-    })).sort((a, b) => a.date.localeCompare(b.date));
+    const activityTrend = Object.entries(dateCounts)
+      .map(([date, d]) => ({
+        date,
+        count: d.count,
+        inserts: d.inserts,
+        updates: d.updates,
+        deletes: d.deletes
+      }))
+      .sort((a, b) => a.date.localeCompare(b.date));
 
-    let highRiskIdentities = users
+    const highRiskIdentities = users
       .filter((u: any) => {
-        const uRoles = (u.assignedRoles || []).map((x: any) => typeof x === 'string' ? x : (x.roleName || x.roleCode || ''));
-        return uRoles.some((name: string) => 
-          name.includes('Security') || 
-          name.includes('Administrator') || 
-          name.includes('Consultant') || 
-          name.includes('Manager') ||
-          name.includes('Auditor')
+        const uRoles = (u.assignedRoles || []).map((x: any) => (typeof x === 'string' ? x : x.roleName || x.roleCode || ''));
+        return uRoles.some(
+          (name: string) =>
+            name.includes('Security') ||
+            name.includes('Administrator') ||
+            name.includes('Consultant') ||
+            name.includes('Manager') ||
+            name.includes('Auditor')
         );
       })
       .slice(0, 10)
       .map((u: any) => {
-        const uRoles = (u.assignedRoles || []).map((x: any) => typeof x === 'string' ? x : (x.roleName || x.roleCode || ''));
-        const primaryRole = uRoles.find((r: string) => r.includes('Security') || r.includes('Consultant') || r.includes('Administrator')) || uRoles[0] || 'Standard Identity';
+        const uRoles = (u.assignedRoles || []).map((x: any) => (typeof x === 'string' ? x : x.roleName || x.roleCode || ''));
+        const primaryRole =
+          uRoles.find((r: string) => r.includes('Security') || r.includes('Consultant') || r.includes('Administrator')) ||
+          uRoles[0] ||
+          'Standard Identity';
         const hasSec = uRoles.some((r: string) => r.includes('Security') || r.includes('Administrator'));
         const riskScore = uRoles.length > 25 ? 88 : uRoles.length > 10 ? 82 : hasSec ? 76 : 68;
         const riskLevel = riskScore >= 80 ? 'High' : riskScore >= 70 ? 'Medium' : 'Low';
@@ -2216,15 +2318,15 @@ export const TOOLS_REGISTRY: Record<string, (params: any) => Promise<ToolExecuti
         if (uRoles.length > 15) factors.push(`Elevated role accumulation (${uRoles.length} roles)`);
         if (hasSec) factors.push('Privileged administrative access');
         if (factors.length === 0) factors.push('Elevated business responsibilities');
-        
+
         const uname = u.userName || (u as any).username || u.displayName || 'User';
         return {
           id: u.id || uname,
           username: uname,
           displayName: u.displayName || uname,
-          email: u.email || `${uname.toLowerCase()}@oracle.corp`,
+          email: u.email || '',
           primaryRole,
-          department: (u as any).department || (primaryRole.includes('HCM') ? 'Human Resources' : primaryRole.includes('FIN') ? 'Finance' : primaryRole.includes('PRC') ? 'Procurement' : primaryRole.includes('CRM') ? 'Sales' : 'IT & Security'),
+          department: (u as any).department || 'Unassigned',
           active: u.active !== false,
           riskScore,
           riskLevel,
@@ -2234,27 +2336,10 @@ export const TOOLS_REGISTRY: Record<string, (params: any) => Promise<ToolExecuti
         };
       });
 
-    if (highRiskIdentities.length === 0) {
-      highRiskIdentities = [
-        { id: '1', username: 'AMY.MARLIN', displayName: 'Amy Marlin', email: 'amy.marlin@oracle.corp', primaryRole: 'Application Implementation Consultant', department: 'IT & Security', active: true, riskScore: 88, riskLevel: 'High', keyRiskFactors: 'Elevated role accumulation (28 roles), Privileged administrative access', rolesCount: 28, lastActivity: 'Active in audit window' },
-        { id: '2', username: 'CASEY.BROWN', displayName: 'Casey Brown', email: 'casey.brown@oracle.corp', primaryRole: 'IT Security Manager', department: 'IT & Security', active: true, riskScore: 85, riskLevel: 'High', keyRiskFactors: 'Privileged administrative access, Segregation of Duties conflicts', rolesCount: 16, lastActivity: 'Active in audit window' },
-        { id: '3', username: 'CURTIS.FEITTY', displayName: 'Curtis Feitty', email: 'curtis.feitty@oracle.corp', primaryRole: 'Financial Controller', department: 'Finance', active: true, riskScore: 78, riskLevel: 'Medium', keyRiskFactors: 'Superuser ledger access', rolesCount: 12, lastActivity: 'Active in audit window' }
-      ];
-    }
-
-    const jobRolesCount = counts.jobRolesCount !== undefined ? counts.jobRolesCount : 513;
-    const dutyRolesCount = counts.dutyRolesCount !== undefined ? counts.dutyRolesCount : 4004;
-    const dataRolesCount = counts.dataRolesCount !== undefined ? counts.dataRolesCount : 48;
-    const abstractRolesCount = counts.abstractRolesCount !== undefined ? counts.abstractRolesCount : 109;
-    const grcRolesCount = counts.grcRolesCount !== undefined ? counts.grcRolesCount : 12;
-    const otherRolesCount = counts.otherRolesCount !== undefined ? counts.otherRolesCount : 27;
-    const categorySum = jobRolesCount + dutyRolesCount + dataRolesCount + abstractRolesCount + grcRolesCount + otherRolesCount;
-    const totalRoles = Math.max(counts.totalRoles || 0, categorySum, 4713);
-
     const stats = {
-      totalUsers: counts.totalUsers || 3066,
-      activeUsers: counts.totalUsers ? counts.activeUsers : 1030,
-      inactiveUsers: counts.totalUsers ? counts.inactiveUsers : 2036,
+      totalUsers,
+      activeUsers,
+      inactiveUsers,
       totalRoles,
       jobRolesCount,
       dutyRolesCount,
@@ -2262,17 +2347,17 @@ export const TOOLS_REGISTRY: Record<string, (params: any) => Promise<ToolExecuti
       abstractRolesCount,
       grcRolesCount,
       otherRolesCount,
-      rolesWithoutUsersCount: counts.rolesWithoutUsersCount !== undefined ? counts.rolesWithoutUsersCount : 4231,
-      rolesWithUsersCount: counts.rolesWithUsersCount !== undefined ? counts.rolesWithUsersCount : 482,
-      highRiskRolesCount: counts.highRiskRolesCount !== undefined ? counts.highRiskRolesCount : 12,
-      auditEventsCount: (dbStats?.totalAuditEvents || (counts as any).totalAuditEvents) || 33204,
+      rolesWithoutUsersCount,
+      rolesWithUsersCount,
+      highRiskRolesCount: grcRolesCount,
+      auditEventsCount,
       riskIncidentsCount: totalIncidents,
-      multipleRoleUsersCount: counts.multipleRoleUsers || 907,
-      usersWithoutRolesCount: counts.usersWithoutRoles || 2054,
-      singleRoleUsersCount: counts.singleRoleUsers || 105,
-      activeUsersWithoutRolesCount: counts.activeUsersWithoutRolesCount !== undefined ? counts.activeUsersWithoutRolesCount : 50,
-      securityAdminsCount: counts.securityAdminsCount !== undefined ? counts.securityAdminsCount : 465,
-      highRiskUsersCount: counts.highRiskUsersCount !== undefined ? counts.highRiskUsersCount : 465,
+      multipleRoleUsersCount,
+      usersWithoutRolesCount,
+      singleRoleUsersCount,
+      activeUsersWithoutRolesCount,
+      securityAdminsCount,
+      highRiskUsersCount,
       businessObjects,
       activityTrend,
       highRiskIdentities,
@@ -2290,7 +2375,7 @@ export const TOOLS_REGISTRY: Record<string, (params: any) => Promise<ToolExecuti
       inactiveControls
     };
 
-    return createResult('getSecurityStatistics', {}, true, stats);
+    return createResult('getSecurityStatistics', {}, true, stats, undefined, 'success');
   },
   UNIVERSAL_DATABASE_QUERY: async (params: { query?: string; message?: string } = {}): Promise<ToolExecutionResult> => {
     const q = params.query || params.message || '';

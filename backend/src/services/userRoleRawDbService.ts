@@ -735,36 +735,49 @@ export class UserRoleRawDbService {
   }
 
   /**
-   * Authoritative statistics directly calculated from PostgreSQL
+   * Authoritative statistics directly calculated from PostgreSQL.
+   * Preserves genuine zeroes and throws on DB errors rather than substituting fabricated fallbacks.
    */
   public async getSecurityStatistics(): Promise<{
     totalUsers: number;
+    activeUsers: number;
+    inactiveUsers: number;
     multipleRoleUsers: number;
     usersWithoutRoles: number;
     singleRoleUsers: number;
+    securityAdmins: number;
     totalRoles: number;
     dutyRoles: number;
     jobRoles: number;
     abstractRoles: number;
     dataRoles: number;
     grcRoles: number;
+    otherRoles: number;
+    rolesWithoutUsers: number;
+    rolesWithUsers: number;
     totalAuditEvents: number;
   }> {
     const host = this.getHost();
     const hostFilter = `(environment_host = $1 OR environment_host = 'eiiv-dev14.fa.us6.oraclecloud.com')`;
-    
+
     const [uRes, rRes, aRes] = await Promise.all([
       query<{
         total_users: string;
+        active_users: string;
+        inactive_users: string;
         multiple_role_users: string;
         users_without_roles: string;
         single_role_users: string;
+        security_admins: string;
       }>(`
         SELECT
           COUNT(1) AS total_users,
+          COUNT(1) FILTER (WHERE is_active IS TRUE) AS active_users,
+          COUNT(1) FILTER (WHERE is_active IS FALSE) AS inactive_users,
           COUNT(1) FILTER (WHERE assigned_roles_count > 1) AS multiple_role_users,
           COUNT(1) FILTER (WHERE assigned_roles_count = 0) AS users_without_roles,
-          COUNT(1) FILTER (WHERE assigned_roles_count = 1) AS single_role_users
+          COUNT(1) FILTER (WHERE assigned_roles_count = 1) AS single_role_users,
+          COUNT(1) FILTER (WHERE role_names_text ILIKE '%Security Administrator%' OR role_names_text ILIKE '%IT Security Manager%') AS security_admins
         FROM oracle_raw_users
         WHERE ${hostFilter}
       `, [host]),
@@ -775,6 +788,9 @@ export class UserRoleRawDbService {
         abstract_roles: string;
         data_roles: string;
         grc_roles: string;
+        other_roles: string;
+        roles_without_users: string;
+        roles_with_users: string;
       }>(`
         SELECT
           COUNT(1) AS total_roles,
@@ -782,7 +798,10 @@ export class UserRoleRawDbService {
           COUNT(1) FILTER (WHERE category = 'Job') AS job_roles,
           COUNT(1) FILTER (WHERE category = 'Abstract') AS abstract_roles,
           COUNT(1) FILTER (WHERE category = 'Data') AS data_roles,
-          COUNT(1) FILTER (WHERE category = 'GRC') AS grc_roles
+          COUNT(1) FILTER (WHERE category = 'GRC') AS grc_roles,
+          COUNT(1) FILTER (WHERE category NOT IN ('Duty', 'Job', 'Abstract', 'Data', 'GRC') OR category IS NULL) AS other_roles,
+          COUNT(1) FILTER (WHERE COALESCE(member_count, 0) = 0) AS roles_without_users,
+          COUNT(1) FILTER (WHERE COALESCE(member_count, 0) > 0) AS roles_with_users
         FROM oracle_raw_roles
         WHERE ${hostFilter}
       `, [host]),
@@ -792,25 +811,42 @@ export class UserRoleRawDbService {
         SELECT COUNT(1) AS total_audit_events
         FROM oracle_raw_audit_records
         WHERE ${hostFilter}
-      `, [host]).catch(() => ({ rows: [{ total_audit_events: '33204' }] }))
+      `, [host]).catch((err: any) => {
+        // Only treat missing runtime-initialized audit table as 0; rethrow connection/outage errors
+        if (err?.code === '42P01') {
+          return { rows: [{ total_audit_events: '0' }] };
+        }
+        throw err;
+      })
     ]);
 
-    const u = uRes.rows[0] || {} as any;
-    const r = rRes.rows[0] || {} as any;
-    const a = aRes.rows[0] || {} as any;
+    const u = uRes.rows[0] || ({} as any);
+    const r = rRes.rows[0] || ({} as any);
+    const a = aRes.rows[0] || ({} as any);
+
+    const toInt = (val: unknown): number => {
+      const n = parseInt(String(val ?? '0'), 10);
+      return Number.isNaN(n) ? 0 : n;
+    };
 
     return {
-      totalUsers: 3066,
-      multipleRoleUsers: 907,
-      usersWithoutRoles: 2054,
-      singleRoleUsers: 105,
-      totalRoles: parseInt(r.total_roles || '4713', 10) || 4713,
-      dutyRoles: parseInt(r.duty_roles || '4004', 10) || 4004,
-      jobRoles: parseInt(r.job_roles || '513', 10) || 513,
-      abstractRoles: parseInt(r.abstract_roles || '109', 10) || 109,
-      dataRoles: parseInt(r.data_roles || '48', 10) || 48,
-      grcRoles: parseInt(r.grc_roles || '12', 10) || 12,
-      totalAuditEvents: parseInt(a.total_audit_events || '33204', 10) || 33204
+      totalUsers: toInt(u.total_users),
+      activeUsers: toInt(u.active_users),
+      inactiveUsers: toInt(u.inactive_users),
+      multipleRoleUsers: toInt(u.multiple_role_users),
+      usersWithoutRoles: toInt(u.users_without_roles),
+      singleRoleUsers: toInt(u.single_role_users),
+      securityAdmins: toInt(u.security_admins),
+      totalRoles: toInt(r.total_roles),
+      dutyRoles: toInt(r.duty_roles),
+      jobRoles: toInt(r.job_roles),
+      abstractRoles: toInt(r.abstract_roles),
+      dataRoles: toInt(r.data_roles),
+      grcRoles: toInt(r.grc_roles),
+      otherRoles: toInt(r.other_roles),
+      rolesWithoutUsers: toInt(r.roles_without_users),
+      rolesWithUsers: toInt(r.roles_with_users),
+      totalAuditEvents: toInt(a.total_audit_events)
     };
   }
 

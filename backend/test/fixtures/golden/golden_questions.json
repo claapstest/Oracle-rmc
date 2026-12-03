@@ -26,8 +26,7 @@
         "truthKey": "multipleRoleUsersCount",
         "path": "toolResult.data.multipleRoleUsersCount",
         "summaryMustContainTruth": true
-      },
-      "knownBaselineGap": "VEYRA-501/505: orchestrator.ts line 2803 overrides multipleRoleUsersCount<=100 with hardcoded example 907 inside structuredData.summary & message prose."
+      }
     },
     {
       "id": "GQ-STAT-02",
@@ -49,8 +48,7 @@
       "expectedStructuredAssertions": {
         "truthKey": "usersWithoutRolesCount",
         "path": "toolResult.data.usersWithoutRolesCount"
-      },
-      "knownBaselineGap": "VEYRA-501: userRoleRawDbService.getSecurityStatistics() & TOOLS_REGISTRY.SECURITY_STATISTICS currently fall back to hardcoded sample count 2054 when dataset totalUsers < 3000."
+      }
     },
     {
       "id": "GQ-STAT-03",

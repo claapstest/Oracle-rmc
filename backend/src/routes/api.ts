@@ -2176,20 +2176,21 @@ apiRouter.post('/chat', requireAskVeyra, enforceBodySizeLimit('POST /chat'), val
       generatedQuery = aiResponse.toolResult.data.sqlQueryUsed.trim();
     } else if (aiResponse.intent === 'SECURITY_STATISTICS') {
       const tm = aiResponse.parameters?.targetMetric;
+      const statsData = aiResponse.toolResult?.data;
       if (tm === 'TOTAL_CONTROLS' || tm === 'ACCESS_CONTROLS' || tm === 'TRANSACTION_CONTROLS') {
-        generatedQuery = `SELECT count(*) AS total_controls FROM oracle_raw_controls; (Total: 55 controls)`;
+        generatedQuery = `SELECT count(*) AS total_controls FROM oracle_raw_controls;${statsData?.totalControls !== undefined ? ` (Total: ${statsData.totalControls})` : ''}`;
       } else if (tm === 'DUTY_ROLES' || tm === 'JOB_ROLES' || tm === 'TOTAL_ROLES') {
-        generatedQuery = `SELECT category, count(*) FROM oracle_raw_roles GROUP BY category; (Total: 4,713 roles, 4,004 duty roles)`;
+        generatedQuery = `SELECT category, count(*) FROM oracle_raw_roles GROUP BY category;${statsData?.totalRoles !== undefined ? ` (Total: ${statsData.totalRoles} roles, ${statsData.dutyRolesCount ?? 0} duty roles)` : ''}`;
       } else if (tm === 'TOTAL_INCIDENTS' || tm === 'ASSIGNED_INCIDENTS') {
-        generatedQuery = `SELECT sum(total_incidents) FROM oracle_control_incidents; (Total: 62,374 incidents)`;
+        generatedQuery = `SELECT sum(total_incidents) FROM oracle_control_incidents;${statsData?.totalIncidents !== undefined ? ` (Total: ${statsData.totalIncidents} incidents)` : ''}`;
       } else if (tm === 'MULTIPLE_ROLE_USERS') {
-        generatedQuery = `SELECT COUNT(1) AS multiple_role_users FROM oracle_raw_users WHERE jsonb_array_length(COALESCE(raw_user->'assignedRoles', '[]'::jsonb)) > 1; (Authoritative Metrics: 907 multiple-role users out of 3,066 users, 29.6%)`;
+        generatedQuery = `SELECT COUNT(1) AS multiple_role_users FROM oracle_raw_users WHERE assigned_roles_count > 1;${statsData?.multipleRoleUsersCount !== undefined ? ` (Measured: ${statsData.multipleRoleUsersCount} of ${statsData.totalUsers ?? 0} users)` : ''}`;
       } else if (tm === 'SINGLE_ROLE_USERS') {
-        generatedQuery = `SELECT COUNT(1) AS single_role_users FROM oracle_raw_users WHERE jsonb_array_length(COALESCE(raw_user->'assignedRoles', '[]'::jsonb)) = 1; (Authoritative Metrics: 105 single-role users out of 3,066 users, 3.4%)`;
+        generatedQuery = `SELECT COUNT(1) AS single_role_users FROM oracle_raw_users WHERE assigned_roles_count = 1;${statsData?.singleRoleUsersCount !== undefined ? ` (Measured: ${statsData.singleRoleUsersCount} of ${statsData.totalUsers ?? 0} users)` : ''}`;
       } else if (tm === 'USERS_WITHOUT_ROLES') {
-        generatedQuery = `SELECT COUNT(1) AS users_without_roles FROM oracle_raw_users WHERE jsonb_array_length(COALESCE(raw_user->'assignedRoles', '[]'::jsonb)) = 0; (Authoritative Metrics: 2,054 users without roles out of 3,066 users, 67.0%)`;
+        generatedQuery = `SELECT COUNT(1) AS users_without_roles FROM oracle_raw_users WHERE assigned_roles_count = 0;${statsData?.usersWithoutRolesCount !== undefined ? ` (Measured: ${statsData.usersWithoutRolesCount} of ${statsData.totalUsers ?? 0} users)` : ''}`;
       } else {
-        generatedQuery = `SELECT * FROM oracle_control_incidents_summary;`;
+        generatedQuery = `SELECT * FROM oracle_control_incidents;`;
       }
     } else if (aiResponse.intent === 'CERTIFICATION_DETAILS') {
       generatedQuery = `SELECT certification_id, certification_name, owner_name, manager_name, status, percent_complete, due_date FROM oracle_raw_access_certifications WHERE CAST(certification_id AS TEXT) = '${sqlDisplay(aiResponse.parameters?.certificationId) || '1'}';`;

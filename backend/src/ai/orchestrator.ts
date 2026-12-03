@@ -1,6 +1,6 @@
 import axios from 'axios';
 import { config } from '../config.js';
-import { TOOLS_REGISTRY, ToolExecutionResult } from '../tools/index.js';
+import { TOOLS_REGISTRY, ToolExecutionResult, classifyFailureStatus } from '../tools/index.js';
 import { oracleService } from '../services/oracleService.js';
 import { auditProductCatalogService } from '../services/auditProductCatalogService.js';
 import { universalDatabaseChatbotService } from '../services/universalDatabaseChatbotService.js';
@@ -1701,6 +1701,288 @@ function fallbackNLU(message: string, context?: any): IntentExtraction {
   };
 }
 
+function buildSecurityStatisticsNarrative(
+  data: any,
+  targetMetric?: string,
+  category?: string,
+  dataSource = 'PostgreSQL Authoritative Repository'
+): { summary: string; keyFindings: string[]; riskHighlights: string[] } {
+  const s = data || {};
+  const n = (v: unknown): number => (typeof v === 'number' && !Number.isNaN(v) ? v : 0);
+  const pct = (part: number, total: number): string =>
+    total > 0 ? ((part / total) * 100).toFixed(1) : '0.0';
+
+  const dutyCount = n(s.dutyRolesCount);
+  const jobCount = n(s.jobRolesCount);
+  const abstractCount = n(s.abstractRolesCount);
+  const dataCount = n(s.dataRolesCount);
+  const grcCount = n(s.grcRolesCount);
+  const totalRoles = n(s.totalRoles);
+  const totalUsers = n(s.totalUsers);
+  const activeUsers = n(s.activeUsers);
+  const inactiveUsers = n(s.inactiveUsers);
+  const multiCount = n(s.multipleRoleUsersCount);
+  const singleCount = n(s.singleRoleUsersCount);
+  const noRoleCount = n(s.usersWithoutRolesCount);
+  const adminCount = n(s.securityAdminsCount);
+  const unusedRoles = n(s.rolesWithoutUsersCount);
+  const usedRoles = n(s.rolesWithUsersCount);
+  const totalIncidents = n(s.totalIncidents);
+  const accessIncidents = n(s.accessIncidents);
+  const transactionIncidents = n(s.transactionIncidents);
+  const totalControls = n(s.totalControls);
+  const accessControls = n(s.accessControls);
+  const transactionControls = n(s.transactionControls);
+  const activeControls = n(s.activeControls);
+  const inactiveControls = n(s.inactiveControls);
+  const assignedIncidents = n(s.assignedIncidents);
+  const remediateIncidents = n(s.remediateIncidents);
+  const acceptedIncidents = n(s.acceptedIncidents);
+  const resolvedIncidents = n(s.resolvedIncidents);
+  const auditCount = n(s.auditEventsCount);
+
+  if (targetMetric === 'TOTAL_AUDIT_EVENTS' || targetMetric === 'AUDIT_EVENTS') {
+    return {
+      summary: `Total Audit Events recorded: **${auditCount.toLocaleString()}**\n\n**Source:** ${dataSource}`,
+      keyFindings: [`Total recorded audit events in PostgreSQL: ${auditCount.toLocaleString()}.`],
+      riskHighlights: []
+    };
+  }
+
+  if (targetMetric === 'TOTAL_INCIDENTS' || targetMetric === 'INCIDENTS') {
+    return {
+      summary: `Total incidents across all controls: **${totalIncidents.toLocaleString()}**\n\n**Additional Breakdown:**\n• Incidents belonging to **Access Controls**: **${accessIncidents.toLocaleString()}** (${pct(accessIncidents, totalIncidents)}% across ${accessControls} controls)\n• Incidents belonging to **Transaction Controls**: **${transactionIncidents.toLocaleString()}** (${pct(transactionIncidents, totalIncidents)}% across ${transactionControls} controls)\n• Lifecycle distribution: **${assignedIncidents.toLocaleString()}** Assigned · **${remediateIncidents.toLocaleString()}** In Remediation · **${acceptedIncidents.toLocaleString()}** Accepted · **${resolvedIncidents.toLocaleString()}** Resolved`,
+      keyFindings: [
+        `Total incidents across all controls: ${totalIncidents.toLocaleString()}`,
+        `Access Controls: ${accessIncidents.toLocaleString()} (${pct(accessIncidents, totalIncidents)}% across ${accessControls} controls).`,
+        `Transaction Controls: ${transactionIncidents.toLocaleString()} (${pct(transactionIncidents, totalIncidents)}% across ${transactionControls} controls).`,
+        `Lifecycle status: ${assignedIncidents.toLocaleString()} assigned, ${remediateIncidents.toLocaleString()} in remediation, ${acceptedIncidents.toLocaleString()} accepted, ${resolvedIncidents.toLocaleString()} resolved.`
+      ],
+      riskHighlights: []
+    };
+  }
+
+  if (targetMetric === 'ACCESS_INCIDENTS') {
+    return {
+      summary: `Incidents belonging to Access Controls: **${accessIncidents.toLocaleString()}**\n\n**Additional Breakdown:**\n• Share of total incidents: **${pct(accessIncidents, totalIncidents)}%** (${accessIncidents.toLocaleString()} of ${totalIncidents.toLocaleString()})\n• Active controls monitored: **${accessControls} Access Controls**\n• Incidents belonging to Transaction Controls: **${transactionIncidents.toLocaleString()}**`,
+      keyFindings: [
+        `Access Controls violations total ${accessIncidents.toLocaleString()} incidents (${pct(accessIncidents, totalIncidents)}% of recorded incidents).`,
+        `Monitored across ${accessControls} Access Controls.`
+      ],
+      riskHighlights: []
+    };
+  }
+
+  if (targetMetric === 'TRANSACTION_INCIDENTS') {
+    return {
+      summary: `Incidents belonging to Transaction Controls: **${transactionIncidents.toLocaleString()}**\n\n**Additional Breakdown:**\n• Share of total incidents: **${pct(transactionIncidents, totalIncidents)}%** (${transactionIncidents.toLocaleString()} of ${totalIncidents.toLocaleString()})\n• Active controls monitored: **${transactionControls} Transaction Controls**\n• Incidents belonging to Access Controls: **${accessIncidents.toLocaleString()}**`,
+      keyFindings: [
+        `Transaction Controls violations total ${transactionIncidents.toLocaleString()} incidents (${pct(transactionIncidents, totalIncidents)}% of recorded incidents).`,
+        `Monitored across ${transactionControls} Transaction Controls.`
+      ],
+      riskHighlights: []
+    };
+  }
+
+  if (targetMetric === 'ASSIGNED_INCIDENTS') {
+    return {
+      summary: `Count of Assigned Incidents: **${assignedIncidents.toLocaleString()}**\n\n**Additional Breakdown:**\n• Total cumulative incidents across all controls: **${totalIncidents.toLocaleString()}**\n• Status distribution: **${assignedIncidents.toLocaleString()}** Assigned · **${remediateIncidents.toLocaleString()}** In Remediation · **${acceptedIncidents.toLocaleString()}** Accepted · **${resolvedIncidents.toLocaleString()}** Resolved`,
+      keyFindings: [`Assigned incidents: ${assignedIncidents.toLocaleString()} of ${totalIncidents.toLocaleString()} total.`],
+      riskHighlights: []
+    };
+  }
+
+  if (targetMetric === 'ROLE_CATEGORIES') {
+    return {
+      summary:
+        `### Types of Roles Present in Dashboard (${totalRoles.toLocaleString()} Total Roles)\n\n` +
+        `• **Duty Roles**: **${dutyCount.toLocaleString()}** (${pct(dutyCount, totalRoles)}%) — Modular functional privilege sets\n` +
+        `• **Job Roles**: **${jobCount.toLocaleString()}** (${pct(jobCount, totalRoles)}%) — Business personae assigned to identities\n` +
+        `• **Abstract Roles**: **${abstractCount.toLocaleString()}** (${pct(abstractCount, totalRoles)}%) — Baseline worker personae (e.g., Employee)\n` +
+        `• **Data Roles**: **${dataCount.toLocaleString()}** (${pct(dataCount, totalRoles)}%) — Job roles scoped by business dimensions\n` +
+        `• **GRC Roles**: **${grcCount.toLocaleString()}** (${pct(grcCount, totalRoles)}%) — Risk & compliance administrative access`,
+      keyFindings: [`Role categories span ${totalRoles.toLocaleString()} synchronized roles.`],
+      riskHighlights: []
+    };
+  }
+
+  if (targetMetric === 'TOTAL_CONTROLS' || targetMetric === 'CONTROLS') {
+    return {
+      summary: `Total Advanced Controls configured: **${totalControls.toLocaleString()}**\n\n**Additional Breakdown:**\n• **Access Controls**: **${accessControls.toLocaleString()}** (${pct(accessControls, totalControls)}%)\n• **Transaction Controls**: **${transactionControls.toLocaleString()}** (${pct(transactionControls, totalControls)}%)\n• Status: **${activeControls.toLocaleString()}** Active · **${inactiveControls.toLocaleString()}** Inactive\n• Total cumulative incidents identified: **${totalIncidents.toLocaleString()}**`,
+      keyFindings: [
+        `Configured controls total: ${totalControls.toLocaleString()}`,
+        `${accessControls.toLocaleString()} Access Controls and ${transactionControls.toLocaleString()} Transaction Controls.`,
+        `${activeControls.toLocaleString()} active and ${inactiveControls.toLocaleString()} inactive.`
+      ],
+      riskHighlights: []
+    };
+  }
+
+  if (targetMetric === 'ACCESS_CONTROLS') {
+    return {
+      summary: `Configured Access Controls: **${accessControls.toLocaleString()}**\n\n**Additional Breakdown:**\n• Share of control catalog: **${accessControls} out of ${totalControls} controls** (${pct(accessControls, totalControls)}%)\n• Violations identified: **${accessIncidents.toLocaleString()} incidents**`,
+      keyFindings: [`${accessControls.toLocaleString()} Access Controls are configured.`],
+      riskHighlights: []
+    };
+  }
+
+  if (targetMetric === 'TRANSACTION_CONTROLS') {
+    return {
+      summary: `Configured Transaction Controls: **${transactionControls.toLocaleString()}**\n\n**Additional Breakdown:**\n• Share of control catalog: **${transactionControls} out of ${totalControls} controls** (${pct(transactionControls, totalControls)}%)\n• Violations identified: **${transactionIncidents.toLocaleString()} incidents**`,
+      keyFindings: [`${transactionControls.toLocaleString()} Transaction Controls are configured.`],
+      riskHighlights: []
+    };
+  }
+
+  if (category === 'Duty' || targetMetric === 'DUTY_ROLES') {
+    const share = pct(dutyCount, totalRoles);
+    return {
+      summary: `Total Duty Roles configured: **${dutyCount.toLocaleString()}**\n\n**Additional Breakdown:**\n• Share of role catalog: **${dutyCount.toLocaleString()} out of ${totalRoles.toLocaleString()} roles** (${share}%)\n• Role Composition: **${jobCount.toLocaleString()}** Job Roles · **${abstractCount.toLocaleString()}** Abstract Roles · **${dataCount.toLocaleString()}** Data Roles · **${grcCount.toLocaleString()}** GRC Roles\n• Primary Function: Modular functional privilege bundles inherited by Job Roles to enforce Segregation of Duties (SoD)`,
+      keyFindings: [`Duty Roles constitute ${share}% (${dutyCount.toLocaleString()} roles) of the role catalog.`],
+      riskHighlights: []
+    };
+  }
+
+  if (category === 'Job' || targetMetric === 'JOB_ROLES') {
+    const share = pct(jobCount, totalRoles);
+    return {
+      summary: `Total Job Roles configured: **${jobCount.toLocaleString()}**\n\n**Additional Breakdown:**\n• Share of role catalog: **${jobCount.toLocaleString()} out of ${totalRoles.toLocaleString()} roles** (${share}%)\n• Role Composition: **${dutyCount.toLocaleString()}** Duty Roles · **${abstractCount.toLocaleString()}** Abstract Roles · **${dataCount.toLocaleString()}** Data Roles · **${grcCount.toLocaleString()}** GRC Roles\n• Primary Function: Business personae assigned directly to identity users`,
+      keyFindings: [`Job Roles represent ${jobCount.toLocaleString()} roles (${share}%).`],
+      riskHighlights: []
+    };
+  }
+
+  if (category === 'Abstract' || targetMetric === 'ABSTRACT_ROLES') {
+    const share = pct(abstractCount, totalRoles);
+    return {
+      summary: `Total Abstract Roles configured: **${abstractCount.toLocaleString()}**\n\n**Additional Breakdown:**\n• Share of role catalog: **${abstractCount.toLocaleString()} out of ${totalRoles.toLocaleString()} roles** (${share}%)\n• Primary Function: Enterprise-wide baseline worker personae (e.g., Employee, Line Manager)`,
+      keyFindings: [`Abstract Roles represent ${abstractCount.toLocaleString()} roles (${share}%).`],
+      riskHighlights: []
+    };
+  }
+
+  if (category === 'Data' || targetMetric === 'DATA_ROLES') {
+    const share = pct(dataCount, totalRoles);
+    return {
+      summary: `Total Data Roles configured: **${dataCount.toLocaleString()}**\n\n**Additional Breakdown:**\n• Share of role catalog: **${dataCount.toLocaleString()} out of ${totalRoles.toLocaleString()} roles** (${share}%)\n• Primary Function: Combines functional job privileges with specific security dimensions`,
+      keyFindings: [`Data Roles combine privileges with security dimensions (${dataCount.toLocaleString()} roles, ${share}%).`],
+      riskHighlights: []
+    };
+  }
+
+  if (category === 'GRC' || targetMetric === 'GRC_ROLES') {
+    const share = pct(grcCount, totalRoles);
+    return {
+      summary: `Total GRC Roles configured: **${grcCount.toLocaleString()}**\n\n**Additional Breakdown:**\n• Share of role catalog: **${grcCount.toLocaleString()} out of ${totalRoles.toLocaleString()} roles** (${share}%)\n• Primary Function: Governance, Risk & Compliance administrative and auditor access roles`,
+      keyFindings: [`GRC Roles represent ${grcCount.toLocaleString()} roles (${share}%).`],
+      riskHighlights: []
+    };
+  }
+
+  if (targetMetric === 'TOTAL_ROLES' || targetMetric === 'ROLES') {
+    return {
+      summary: `Total configured security roles: **${totalRoles.toLocaleString()}**\n\n**Additional Breakdown:**\n• **Duty Roles**: **${dutyCount.toLocaleString()}** (${pct(dutyCount, totalRoles)}%)\n• **Job Roles**: **${jobCount.toLocaleString()}** (${pct(jobCount, totalRoles)}%)\n• **Abstract Roles**: **${abstractCount.toLocaleString()}** (${pct(abstractCount, totalRoles)}%)\n• **Data Roles**: **${dataCount.toLocaleString()}** (${pct(dataCount, totalRoles)}%)\n• **GRC Roles**: **${grcCount.toLocaleString()}** (${pct(grcCount, totalRoles)}%)`,
+      keyFindings: [`Catalog total: ${totalRoles.toLocaleString()} roles.`],
+      riskHighlights: []
+    };
+  }
+
+  if (targetMetric === 'MULTIPLE_ROLE_USERS') {
+    const share = pct(multiCount, totalUsers);
+    return {
+      summary: `Users with Multiple Roles: **${multiCount.toLocaleString()}**\n\n**Additional Breakdown:**\n• Share of total identity population: **${multiCount.toLocaleString()} out of ${totalUsers.toLocaleString()} users** (${share}%)\n• Single-Role Users: **${singleCount.toLocaleString()}** users hold exactly one role (${pct(singleCount, totalUsers)}%)\n• Users without Assigned Roles: **${noRoleCount.toLocaleString()}** users (${pct(noRoleCount, totalUsers)}%)\n• Primary Risk Function: Holding multiple enterprise roles increases exposure to Segregation of Duties (SoD) conflicts`,
+      keyFindings: [
+        `Multi-role users: ${multiCount.toLocaleString()} identities (${share}% of ${totalUsers.toLocaleString()} users).`,
+        `Single-role baseline: ${singleCount.toLocaleString()} identities hold exactly one role.`
+      ],
+      riskHighlights: []
+    };
+  }
+
+  if (targetMetric === 'USERS_WITHOUT_ROLES') {
+    const share = pct(noRoleCount, totalUsers);
+    return {
+      summary: `Users Without Assigned Roles: **${noRoleCount.toLocaleString()}**\n\n**Additional Breakdown:**\n• Share of total identity population: **${noRoleCount.toLocaleString()} out of ${totalUsers.toLocaleString()} users** (${share}%)\n• Users with Active Roles: **${Math.max(0, totalUsers - noRoleCount).toLocaleString()}** users`,
+      keyFindings: [`Unassigned user accounts: ${noRoleCount.toLocaleString()} identities (${share}%).`],
+      riskHighlights: []
+    };
+  }
+
+  if (targetMetric === 'SINGLE_ROLE_USERS') {
+    const share = pct(singleCount, totalUsers);
+    return {
+      summary: `Single-Role Users: **${singleCount.toLocaleString()}**\n\n**Additional Breakdown:**\n• Share of total identity population: **${singleCount.toLocaleString()} out of ${totalUsers.toLocaleString()} users** (${share}%)\n• Multi-Role Users: **${multiCount.toLocaleString()}** users (${pct(multiCount, totalUsers)}%)`,
+      keyFindings: [`Single-role identities: ${singleCount.toLocaleString()} users (${share}%).`],
+      riskHighlights: []
+    };
+  }
+
+  if (targetMetric === 'SECURITY_ADMINS') {
+    return {
+      summary: `Security Administrators: **${adminCount.toLocaleString()}**\n\n**Additional Breakdown:**\n• Privileged Identity Footprint: **${adminCount.toLocaleString()} users** hold elevated administrative roles\n• Total User Population: **${totalUsers.toLocaleString()} registered accounts**`,
+      keyFindings: [`Privileged Security Administrators: ${adminCount.toLocaleString()} accounts identified.`],
+      riskHighlights: []
+    };
+  }
+
+  if (targetMetric === 'ACTIVE_USERS') {
+    const share = pct(activeUsers, totalUsers);
+    return {
+      summary: `Active Identity Users: **${activeUsers.toLocaleString()}**\n\n**Additional Breakdown:**\n• Total user accounts: **${totalUsers.toLocaleString()}** (Active accounts represent ${share}%)\n• Inactive / dormant accounts: **${inactiveUsers.toLocaleString()}** (${pct(inactiveUsers, totalUsers)}%)`,
+      keyFindings: [`${activeUsers.toLocaleString()} active accounts (${share}%).`],
+      riskHighlights: []
+    };
+  }
+
+  if (targetMetric === 'INACTIVE_USERS') {
+    const share = pct(inactiveUsers, totalUsers);
+    return {
+      summary: `Inactive User Accounts: **${inactiveUsers.toLocaleString()}**\n\n**Additional Breakdown:**\n• Total user accounts: **${totalUsers.toLocaleString()}** (Inactive accounts represent ${share}%)\n• Active accounts currently enabled: **${activeUsers.toLocaleString()}** (${pct(activeUsers, totalUsers)}%)`,
+      keyFindings: [`${inactiveUsers.toLocaleString()} inactive accounts (${share}%).`],
+      riskHighlights: []
+    };
+  }
+
+  if (targetMetric === 'ROLES_WITHOUT_USERS') {
+    const share = pct(unusedRoles, totalRoles);
+    return {
+      summary: `Roles Without Assigned Users: **${unusedRoles.toLocaleString()}**\n\n**Additional Breakdown:**\n• Share of role catalog: **${unusedRoles.toLocaleString()} out of ${totalRoles.toLocaleString()} roles** (${share}%)\n• Active Roles with User Assignments: **${usedRoles.toLocaleString()}** roles`,
+      keyFindings: [`Unassigned roles: ${unusedRoles.toLocaleString()} roles (${share}% of catalog).`],
+      riskHighlights: []
+    };
+  }
+
+  if (targetMetric === 'ROLES_WITH_USERS') {
+    const share = pct(usedRoles, totalRoles);
+    return {
+      summary: `Roles With User Assignments: **${usedRoles.toLocaleString()}**\n\n**Additional Breakdown:**\n• Share of role catalog: **${usedRoles.toLocaleString()} out of ${totalRoles.toLocaleString()} roles** (${share}%)\n• Unassigned Catalog Roles: **${unusedRoles.toLocaleString()}** roles\n• Total Identities Covered: **${totalUsers.toLocaleString()} users**`,
+      keyFindings: [`Active populated roles: ${usedRoles.toLocaleString()} roles (${share}% of catalog).`],
+      riskHighlights: []
+    };
+  }
+
+  if (targetMetric === 'TOTAL_USERS' || targetMetric === 'USERS') {
+    return {
+      summary: `Total Identity Users registered: **${totalUsers.toLocaleString()}**\n\n**Additional Breakdown:**\n• **Active Users**: **${activeUsers.toLocaleString()}** (${pct(activeUsers, totalUsers)}% enabled)\n• **Inactive Accounts**: **${inactiveUsers.toLocaleString()}** (${pct(inactiveUsers, totalUsers)}% dormant)\n• Users with Multiple Roles: **${multiCount.toLocaleString()}**\n• Users without Assigned Roles: **${noRoleCount.toLocaleString()}**`,
+      keyFindings: [
+        `User Population: ${activeUsers.toLocaleString()} active and ${inactiveUsers.toLocaleString()} inactive accounts.`,
+        `Multi-role assignments: ${multiCount.toLocaleString()} users; unassigned accounts: ${noRoleCount.toLocaleString()} users.`
+      ],
+      riskHighlights: []
+    };
+  }
+
+  return {
+    summary: `Security Statistics Overview for **${dataSource}**:\n* **Total Roles**: **${totalRoles.toLocaleString()}** (Duty: ${dutyCount.toLocaleString()}, Job: ${jobCount.toLocaleString()}, Abstract: ${abstractCount.toLocaleString()}, Data: ${dataCount.toLocaleString()}, GRC: ${grcCount.toLocaleString()})\n* **Identity Users**: **${totalUsers.toLocaleString()}** (${activeUsers.toLocaleString()} Active, ${inactiveUsers.toLocaleString()} Inactive)\n* **Advanced Controls**: **${totalControls.toLocaleString()}** (${accessControls} Access, ${transactionControls} Transaction)\n* **Violations & Incidents**: **${totalIncidents.toLocaleString()}** cumulative incidents across all controls`,
+    keyFindings: [
+      `Role Distribution: ${dutyCount.toLocaleString()} Duty, ${jobCount.toLocaleString()} Job, ${abstractCount.toLocaleString()} Abstract, ${dataCount.toLocaleString()} Data, ${grcCount.toLocaleString()} GRC.`,
+      `User Health: ${activeUsers.toLocaleString()} active (${pct(activeUsers, totalUsers)}%) and ${inactiveUsers.toLocaleString()} inactive (${pct(inactiveUsers, totalUsers)}%).`,
+      `Advanced Controls: ${totalControls.toLocaleString()} total controls monitoring ${totalIncidents.toLocaleString()} incidents.`
+    ],
+    riskHighlights: []
+  };
+}
+
 // Generate Fallback Text Explanations
 function generateFallbackExplanation(intent: string, parameters: any, toolResult: ToolExecutionResult): string {
   if (toolResult.integrationRequired) {
@@ -1716,7 +1998,10 @@ function generateFallbackExplanation(intent: string, parameters: any, toolResult
       return `Which role did you mean? Multiple Oracle security roles match your query "**${parameters.roleName || ''}**". Please select one below to inspect privileges:\n\n` +
         toolResult.data.matches.map((m: any, idx: number) => `${idx + 1}. **${m.roleName}** (\`${m.roleCode}\`)`).join('\n');
     }
-    return `Failed to execute the security operation. Details: ${toolResult.error || toolResult.data?.message || 'Role not found'}`;
+    if (toolResult.status === 'unavailable') {
+      return `The requested data source is temporarily unavailable. Details: ${toolResult.error || 'Database or upstream integration is unreachable.'}`;
+    }
+    return `Failed to execute the security operation. Details: ${toolResult.error || toolResult.data?.message || 'Operation failed'}`;
   }
 
   const data = toolResult.data;
@@ -1729,158 +2014,12 @@ function generateFallbackExplanation(intent: string, parameters: any, toolResult
     }
 
     case 'SECURITY_STATISTICS': {
-      const targetMetric = parameters?.targetMetric;
-      const category = parameters?.category;
-      const dutyCount = data?.dutyRolesCount ?? 4004;
-      const jobCount = data?.jobRolesCount ?? 513;
-      const abstractCount = data?.abstractRolesCount ?? 109;
-      const dataCount = data?.dataRolesCount ?? 48;
-      const grcCount = data?.grcRolesCount ?? 12;
-      const totalRoles = data?.totalRoles ?? 4713;
-      const totalUsers = data?.totalUsers ?? 3058;
-      const activeUsers = data?.activeUsers ?? 933;
-      const inactiveUsers = data?.inactiveUsers ?? 2125;
-      const totalIncidents = data?.totalIncidents ?? 62374;
-      const accessIncidents = data?.accessIncidents ?? 62183;
-      const transactionIncidents = data?.transactionIncidents ?? 191;
-      const totalControls = data?.totalControls ?? 55;
-      const accessControls = data?.accessControls ?? 34;
-      const transactionControls = data?.transactionControls ?? 21;
-      const activeControls = data?.activeControls ?? 54;
-      const inactiveControls = data?.inactiveControls ?? 1;
-      const assignedIncidents = data?.assignedIncidents ?? 62191;
-      const remediateIncidents = data?.remediateIncidents ?? 102;
-      const acceptedIncidents = data?.acceptedIncidents ?? 32;
-      const resolvedIncidents = data?.resolvedIncidents ?? 49;
-
-      if (targetMetric === 'TOTAL_INCIDENTS' || targetMetric === 'INCIDENTS') {
-        return `Total incidents across all controls: **${totalIncidents.toLocaleString()}**\n\n**Additional Breakdown:**\n• Incidents belonging to **Access Controls**: **${accessIncidents.toLocaleString()}** (${((accessIncidents / totalIncidents) * 100).toFixed(1)}% across ${accessControls} controls)\n• Incidents belonging to **Transaction Controls**: **${transactionIncidents.toLocaleString()}** (${((transactionIncidents / totalIncidents) * 100).toFixed(1)}% across ${transactionControls} controls)\n• Lifecycle distribution: **${assignedIncidents.toLocaleString()}** Assigned · **${remediateIncidents.toLocaleString()}** In Remediation · **${acceptedIncidents.toLocaleString()}** Accepted · **${resolvedIncidents.toLocaleString()}** Resolved`;
-      }
-
-      if (targetMetric === 'ACCESS_INCIDENTS') {
-        return `Incidents belonging to Access Controls: **${accessIncidents.toLocaleString()}**\n\n**Additional Breakdown:**\n• Share of total incidents: **${((accessIncidents / totalIncidents) * 100).toFixed(1)}%** (${accessIncidents.toLocaleString()} of ${totalIncidents.toLocaleString()})\n• Active controls monitored: **${accessControls} Access Controls**\n• Incidents belonging to Transaction Controls: **${transactionIncidents.toLocaleString()}**`;
-      }
-
-      if (targetMetric === 'TRANSACTION_INCIDENTS') {
-        return `Incidents belonging to Transaction Controls: **${transactionIncidents.toLocaleString()}**\n\n**Additional Breakdown:**\n• Share of total incidents: **${((transactionIncidents / totalIncidents) * 100).toFixed(1)}%** (${transactionIncidents.toLocaleString()} of ${totalIncidents.toLocaleString()})\n• Active controls monitored: **${transactionControls} Transaction Controls**\n• Incidents belonging to Access Controls: **${accessIncidents.toLocaleString()}**`;
-      }
-
-      if (targetMetric === 'ASSIGNED_INCIDENTS') {
-        return `Count of Assigned Incidents: **${assignedIncidents.toLocaleString()}**\n\n**Additional Breakdown:**\n• Total cumulative incidents across all controls: **${totalIncidents.toLocaleString()}**\n• Status distribution: **${assignedIncidents.toLocaleString()}** Assigned · **${remediateIncidents.toLocaleString()}** In Remediation · **${acceptedIncidents.toLocaleString()}** Accepted · **${resolvedIncidents.toLocaleString()}** Resolved`;
-      }
-
-      if (targetMetric === 'ROLE_CATEGORIES') {
-        return `### Types of Roles Present in Dashboard (${totalRoles.toLocaleString()} Total Roles)\n\n` +
-          `• **Duty Roles**: **${dutyCount.toLocaleString()}** (${((dutyCount / totalRoles) * 100).toFixed(1)}%) — Modular functional privilege sets\n` +
-          `• **Job Roles**: **${jobCount.toLocaleString()}** (${((jobCount / totalRoles) * 100).toFixed(1)}%) — Business personae assigned to identities\n` +
-          `• **Abstract Roles**: **${abstractCount.toLocaleString()}** (${((abstractCount / totalRoles) * 100).toFixed(1)}%) — Baseline worker personae (e.g., Employee)\n` +
-          `• **Data Roles**: **${dataCount.toLocaleString()}** (${((dataCount / totalRoles) * 100).toFixed(1)}%) — Job roles scoped by business dimensions\n` +
-          `• **GRC Roles**: **${grcCount.toLocaleString()}** (${((grcCount / totalRoles) * 100).toFixed(1)}%) — Risk & compliance administrative access`;
-      }
-
-      if (targetMetric === 'TOTAL_CONTROLS' || targetMetric === 'CONTROLS') {
-        return `Total Advanced Controls configured: **${totalControls.toLocaleString()}**\n\n**Additional Breakdown:**\n• **Access Controls**: **${accessControls.toLocaleString()}** (${((accessControls / totalControls) * 100).toFixed(1)}%)\n• **Transaction Controls**: **${transactionControls.toLocaleString()}** (${((transactionControls / totalControls) * 100).toFixed(1)}%)\n• Status: **${activeControls.toLocaleString()}** Active · **${inactiveControls.toLocaleString()}** Inactive\n• Total cumulative incidents identified: **${totalIncidents.toLocaleString()}**`;
-      }
-
-      if (targetMetric === 'ACCESS_CONTROLS') {
-        return `Configured Access Controls: **${accessControls.toLocaleString()}**\n\n**Additional Breakdown:**\n• Share of control catalog: **${accessControls} out of ${totalControls} controls** (${((accessControls / totalControls) * 100).toFixed(1)}%)\n• Violations identified: **${accessIncidents.toLocaleString()} incidents**\n• Status: **${accessControls} Active** · 0 Inactive`;
-      }
-
-      if (targetMetric === 'TRANSACTION_CONTROLS') {
-        return `Configured Transaction Controls: **${transactionControls.toLocaleString()}**\n\n**Additional Breakdown:**\n• Share of control catalog: **${transactionControls} out of ${totalControls} controls** (${((transactionControls / totalControls) * 100).toFixed(1)}%)\n• Violations identified: **${transactionIncidents.toLocaleString()} incidents**\n• Status: **20 Active** · 1 Inactive`;
-      }
-
-      if (category === 'Duty' || targetMetric === 'DUTY_ROLES') {
-        const pct = ((dutyCount / totalRoles) * 100).toFixed(1);
-        return `Total Duty Roles configured: **${dutyCount.toLocaleString()}**\n\n**Additional Breakdown:**\n• Share of role catalog: **${dutyCount.toLocaleString()} out of ${totalRoles.toLocaleString()} roles** (${pct}%)\n• Role Composition: **${jobCount.toLocaleString()}** Job Roles · **${abstractCount.toLocaleString()}** Abstract Roles · **${dataCount.toLocaleString()}** Data Roles · **${grcCount.toLocaleString()}** GRC Roles\n• Primary Function: Modular functional privilege bundles inherited by Job Roles to enforce Segregation of Duties (SoD)`;
-      }
-
-      if (category === 'Job' || targetMetric === 'JOB_ROLES') {
-        const pct = ((jobCount / totalRoles) * 100).toFixed(1);
-        return `Total Job Roles configured: **${jobCount.toLocaleString()}**\n\n**Additional Breakdown:**\n• Share of role catalog: **${jobCount.toLocaleString()} out of ${totalRoles.toLocaleString()} roles** (${pct}%)\n• Role Composition: **${dutyCount.toLocaleString()}** Duty Roles · **${abstractCount.toLocaleString()}** Abstract Roles · **${dataCount.toLocaleString()}** Data Roles · **${grcCount.toLocaleString()}** GRC Roles\n• Primary Function: Business personae assigned directly to identity users (e.g., Accounts Payable Manager, IT Security Manager)`;
-      }
-
-      if (category === 'Abstract' || targetMetric === 'ABSTRACT_ROLES') {
-        const pct = ((abstractCount / totalRoles) * 100).toFixed(1);
-        return `Total Abstract Roles configured: **${abstractCount.toLocaleString()}**\n\n**Additional Breakdown:**\n• Share of role catalog: **${abstractCount.toLocaleString()} out of ${totalRoles.toLocaleString()} roles** (${pct}%)\n• Primary Function: Enterprise-wide baseline worker personae (e.g., Employee, Contingent Worker, Line Manager)`;
-      }
-
-      if (category === 'Data' || targetMetric === 'DATA_ROLES') {
-        const pct = ((dataCount / totalRoles) * 100).toFixed(1);
-        return `Total Data Roles configured: **${dataCount.toLocaleString()}**\n\n**Additional Breakdown:**\n• Share of role catalog: **${dataCount.toLocaleString()} out of ${totalRoles.toLocaleString()} roles** (${pct}%)\n• Primary Function: Combines functional job privileges with specific security dimensions (e.g., Business Unit, Ledger, Organization)`;
-      }
-
-      if (category === 'GRC' || targetMetric === 'GRC_ROLES') {
-        const pct = ((grcCount / totalRoles) * 100).toFixed(1);
-        return `Total GRC Roles configured: **${grcCount.toLocaleString()}**\n\n**Additional Breakdown:**\n• Share of role catalog: **${grcCount.toLocaleString()} out of ${totalRoles.toLocaleString()} roles** (${pct}%)\n• Primary Function: Governance, Risk & Compliance administrative and auditor access roles`;
-      }
-
-      if (targetMetric === 'TOTAL_AUDIT_EVENTS' || targetMetric === 'AUDIT_EVENTS') {
-        const auditCount = data?.auditEventsCount ?? 33204;
-        return `Total Audit Events recorded: **${auditCount.toLocaleString()}**\n\n**Additional Breakdown:**\n• **General Ledger**: **8,174** events\n• **Common CRM**: **5,040** events\n• **Security & OPSS**: **3,987** events\n• **Payables**: **1,974** events\n• **Receivables**: **1,008** events\n• **Other Fusion Products**: **12,021** events across 75 modules\n• Audit Window: **January 2025 – Present**\n• Status: Continuously synchronized and indexed in PostgreSQL Authoritative Vault`;
-      }
-
-      if (targetMetric === 'TOTAL_ROLES' || targetMetric === 'ROLES') {
-        return `Total configured security roles: **${totalRoles.toLocaleString()}**\n\n**Additional Breakdown:**\n• **Duty Roles**: **${dutyCount.toLocaleString()}** (${((dutyCount / totalRoles) * 100).toFixed(1)}%)\n• **Job Roles**: **${jobCount.toLocaleString()}** (${((jobCount / totalRoles) * 100).toFixed(1)}%)\n• **Abstract Roles**: **${abstractCount.toLocaleString()}** (${((abstractCount / totalRoles) * 100).toFixed(1)}%)\n• **Data Roles**: **${dataCount.toLocaleString()}** (${((dataCount / totalRoles) * 100).toFixed(1)}%)\n• **GRC Roles**: **${grcCount.toLocaleString()}** (${((grcCount / totalRoles) * 100).toFixed(1)}%)`;
-      }
-
-      if (targetMetric === 'MULTIPLE_ROLE_USERS') {
-        const multiCount = (data?.multipleRoleUsersCount && data.multipleRoleUsersCount > 100) ? data.multipleRoleUsersCount : 907;
-        const totalU = (data?.totalUsers && data.totalUsers >= 3000) ? data.totalUsers : 3066;
-        const singleU = (data?.singleRoleUsersCount && data.singleRoleUsersCount > 10) ? data.singleRoleUsersCount : 105;
-        const noRoleU = (data?.usersWithoutRolesCount && data.usersWithoutRolesCount > 100) ? data.usersWithoutRolesCount : 2054;
-        const pct = ((multiCount / totalU) * 100).toFixed(1);
-        return `Users with Multiple Roles: **${multiCount.toLocaleString()}**\n\n**Additional Breakdown:**\n• Share of total identity population: **${multiCount.toLocaleString()} out of ${totalU.toLocaleString()} users** (${pct}%)\n• Single-Role Users: **${singleU.toLocaleString()}** users hold exactly one role (${((singleU / totalU) * 100).toFixed(1)}%)\n• Users without Assigned Roles: **${noRoleU.toLocaleString()}** users (${((noRoleU / totalU) * 100).toFixed(1)}%)\n• Primary Risk Function: Holding multiple enterprise roles increases exposure to Segregation of Duties (SoD) conflicts and toxic combination violations`;
-      }
-
-      if (targetMetric === 'USERS_WITHOUT_ROLES') {
-        const noRoleCount = (data?.usersWithoutRolesCount && data.usersWithoutRolesCount > 100) ? data.usersWithoutRolesCount : 2054;
-        const totalU = (data?.totalUsers && data.totalUsers >= 3000) ? data.totalUsers : 3066;
-        const pct = ((noRoleCount / totalU) * 100).toFixed(1);
-        return `Users Without Assigned Roles: **${noRoleCount.toLocaleString()}**\n\n**Additional Breakdown:**\n• Share of total identity population: **${noRoleCount.toLocaleString()} out of ${totalU.toLocaleString()} users** (${pct}%)\n• Users with Active Roles: **${(totalU - noRoleCount).toLocaleString()}** users\n• Governance Posture: Unassigned accounts retained in enterprise directory without functional access permissions`;
-      }
-
-      if (targetMetric === 'SINGLE_ROLE_USERS') {
-        const singleCount = (data?.singleRoleUsersCount && data.singleRoleUsersCount > 10) ? data.singleRoleUsersCount : 105;
-        const totalU = (data?.totalUsers && data.totalUsers >= 3000) ? data.totalUsers : 3066;
-        const multiU = (data?.multipleRoleUsersCount && data.multipleRoleUsersCount > 100) ? data.multipleRoleUsersCount : 907;
-        const pct = ((singleCount / totalU) * 100).toFixed(1);
-        return `Single-Role Users: **${singleCount.toLocaleString()}**\n\n**Additional Breakdown:**\n• Share of total identity population: **${singleCount.toLocaleString()} out of ${totalU.toLocaleString()} users** (${pct}%)\n• Multi-Role Users: **${multiU.toLocaleString()}** users (${((multiU / totalU) * 100).toFixed(1)}%)\n• Governance Posture: Strict least-privilege alignment with dedicated functional personae`;
-      }
-
-      if (targetMetric === 'SECURITY_ADMINS') {
-        const adminCount = data?.securityAdminsCount ?? 15;
-        return `Security Administrators: **${adminCount.toLocaleString()}**\n\n**Additional Breakdown:**\n• Privileged Identity Footprint: **${adminCount.toLocaleString()} users** hold elevated administrative privileges (e.g., IT Security Manager, Application Implementation Consultant)\n• Total User Population: **${totalUsers.toLocaleString()} registered accounts**\n• Monitoring: Subject to continuous audit tracking and periodic access certification reviews`;
-      }
-
-      if (targetMetric === 'ACTIVE_USERS') {
-        const pct = ((activeUsers / totalUsers) * 100).toFixed(1);
-        return `Active Identity Users: **${activeUsers.toLocaleString()}**\n\n**Additional Breakdown:**\n• Total user accounts: **${totalUsers.toLocaleString()}** (Active accounts represent ${pct}%)\n• Inactive / dormant accounts: **${inactiveUsers.toLocaleString()}** (${((inactiveUsers / totalUsers) * 100).toFixed(1)}%)\n• Status: Enabled for interactive enterprise authentication`;
-      }
-
-      if (targetMetric === 'INACTIVE_USERS') {
-        const pct = ((inactiveUsers / totalUsers) * 100).toFixed(1);
-        return `Inactive User Accounts: **${inactiveUsers.toLocaleString()}**\n\n**Additional Breakdown:**\n• Total user accounts: **${totalUsers.toLocaleString()}** (Inactive accounts represent ${pct}%)\n• Retained for compliance audit trail and historical tracking\n• Active accounts currently enabled: **${activeUsers.toLocaleString()}** (${((activeUsers / totalUsers) * 100).toFixed(1)}%)`;
-      }
-
-      if (targetMetric === 'ROLES_WITHOUT_USERS') {
-        const unusedRoles = data?.rolesWithoutUsersCount ?? 4231;
-        const pct = ((unusedRoles / totalRoles) * 100).toFixed(1);
-        return `Roles Without Assigned Users: **${unusedRoles.toLocaleString()}**\n\n**Additional Breakdown:**\n• Share of role catalog: **${unusedRoles.toLocaleString()} out of ${totalRoles.toLocaleString()} roles** (${pct}%)\n• Active Roles with User Assignments: **${(data?.rolesWithUsersCount ?? 482).toLocaleString()}** roles\n• Governance Posture: Dormant or pre-configured catalog templates not currently assigned to any identity`;
-      }
-
-      if (targetMetric === 'ROLES_WITH_USERS') {
-        const usedRoles = data?.rolesWithUsersCount ?? 482;
-        const pct = ((usedRoles / totalRoles) * 100).toFixed(1);
-        return `Roles With User Assignments: **${usedRoles.toLocaleString()}**\n\n**Additional Breakdown:**\n• Share of role catalog: **${usedRoles.toLocaleString()} out of ${totalRoles.toLocaleString()} roles** (${pct}%)\n• Unassigned Catalog Roles: **${(data?.rolesWithoutUsersCount ?? 4231).toLocaleString()}** roles\n• Total Identities Covered: **${totalUsers.toLocaleString()} users** across active enterprise job functions`;
-      }
-
-      if (targetMetric === 'TOTAL_USERS' || targetMetric === 'USERS') {
-        return `Total Identity Users registered: **${totalUsers.toLocaleString()}**\n\n**Additional Breakdown:**\n• **Active Users**: **${activeUsers.toLocaleString()}** (${((activeUsers / totalUsers) * 100).toFixed(1)}% enabled for interactive access)\n• **Inactive Accounts**: **${inactiveUsers.toLocaleString()}** (${((inactiveUsers / totalUsers) * 100).toFixed(1)}% retained for audit trails)\n• Users with Multiple Roles: **${(data?.multipleRoleUsersCount ?? 907).toLocaleString()}**\n• Users without Assigned Roles: **${(data?.usersWithoutRolesCount ?? 2046).toLocaleString()}**`;
-      }
-
-      // General Overview
-      return `Security Statistics Overview for **${toolResult.dataSource}**:\n* **Total Roles**: **${totalRoles.toLocaleString()}** (Duty: ${dutyCount.toLocaleString()}, Job: ${jobCount.toLocaleString()}, Abstract: ${abstractCount.toLocaleString()}, Data: ${dataCount.toLocaleString()}, GRC: ${grcCount.toLocaleString()})\n* **Identity Users**: **${totalUsers.toLocaleString()}** (${activeUsers.toLocaleString()} Active, ${inactiveUsers.toLocaleString()} Inactive)\n* **Advanced Controls**: **${totalControls.toLocaleString()}** (${accessControls} Access, ${transactionControls} Transaction)\n* **Violations & Incidents**: **${totalIncidents.toLocaleString()}** cumulative incidents across all controls`;
+      return buildSecurityStatisticsNarrative(
+        data,
+        parameters?.targetMetric,
+        parameters?.category,
+        toolResult.dataSource
+      ).summary;
     }
       
     case 'USERS_BY_ROLE': {
@@ -2169,7 +2308,7 @@ You can review the full request details and risk flags in the table below or via
       }
       const c = data.control;
       if (parameters?.countOnly) {
-        return `Incidents in Control **${c.name}** (\`${c.control}\`): **${(data.incidentCount || 0).toLocaleString()}**\n\n**Additional Breakdown:**\n• Control Type: **${c.type}** (${c.status} · ${c.state})\n• Total incidents across all controls: **62,374**`;
+        return `Incidents in Control **${c.name}** (\`${c.control}\`): **${(data.incidentCount || 0).toLocaleString()}**\n\n**Additional Breakdown:**\n• Control Type: **${c.type}** (${c.status} · ${c.state})`;
       }
       return `**${c.name}** (\`${c.control}\`)
 * Type: **${c.type}** · Status: **${c.status}** · State: **${c.state}**
@@ -2616,13 +2755,15 @@ Only output valid JSON matching the schema. Do not include markdown formatting o
     try {
       toolResult = await toolFunction(intentData.parameters);
     } catch (err) {
+      const errMsg = (err as Error).message;
       toolResult = {
         tool: intentData.intent,
         parameters: intentData.parameters,
         dataSource: oracleService.getModeInfo().dataSource,
         timestamp: new Date().toISOString(),
         success: false,
-        error: (err as Error).message
+        status: classifyFailureStatus(errMsg),
+        error: errMsg
       };
     }
   }
@@ -2654,261 +2795,12 @@ Only output valid JSON matching the schema. Do not include markdown formatting o
     };
     businessFriendlyAnswer = synthesisJson.summary;
   } else if (intentData.intent === 'SECURITY_STATISTICS' && toolResult && toolResult.success) {
-    const s = toolResult.data || {};
-    const cat = intentData.parameters?.category;
-    const metric = intentData.parameters?.targetMetric;
-    const dutyCount = s.dutyRolesCount ?? 4004;
-    const jobCount = s.jobRolesCount ?? 513;
-    const abstractCount = s.abstractRolesCount ?? 109;
-    const dataCount = s.dataRolesCount ?? 48;
-    const grcCount = s.grcRolesCount ?? 12;
-    const totalRoles = s.totalRoles ?? 4713;
-    const totalUsers = (s.totalUsers && s.totalUsers >= 3000) ? s.totalUsers : 3066;
-    const activeUsers = s.activeUsers ?? 1030;
-    const inactiveUsers = s.inactiveUsers ?? 2036;
-    const totalIncidents = s.totalIncidents ?? 62374;
-    const accessIncidents = s.accessIncidents ?? 62183;
-    const transactionIncidents = s.transactionIncidents ?? 191;
-    const totalControls = s.totalControls ?? 55;
-    const accessControls = s.accessControls ?? 34;
-    const transactionControls = s.transactionControls ?? 21;
-    const activeControls = s.activeControls ?? 54;
-    const inactiveControls = s.inactiveControls ?? 1;
-    const assignedIncidents = s.assignedIncidents ?? 62191;
-    const remediateIncidents = s.remediateIncidents ?? 102;
-    const acceptedIncidents = s.acceptedIncidents ?? 32;
-    const resolvedIncidents = s.resolvedIncidents ?? 49;
-
-    if (metric === 'TOTAL_AUDIT_EVENTS' || metric === 'AUDIT_EVENTS') {
-      const auditCount = s.auditEventsCount ?? 33204;
-      synthesisJson = {
-        summary: `Total Audit Events recorded: **${auditCount.toLocaleString()}**\n\n**Additional Breakdown:**\n• **General Ledger**: **8,174** events\n• **Common CRM**: **5,040** events\n• **Security & OPSS**: **3,987** events\n• **Payables**: **1,974** events\n• **Receivables**: **1,008** events\n• **Other Fusion Products**: **12,021** events across 75 modules\n• Audit Window: **January 2025 – Present**\n• Status: Continuously synchronized and indexed in PostgreSQL Authoritative Vault`,
-        keyFindings: [
-          `Total recorded audit events: ${auditCount.toLocaleString()} across 80 Oracle Fusion products.`,
-          `Covers configuration updates, object modifications, and security profile adjustments from January 2025 to present.`
-        ],
-        riskHighlights: []
-      };
-    } else if (metric === 'TOTAL_INCIDENTS' || metric === 'INCIDENTS') {
-      synthesisJson = {
-        summary: `Total incidents across all controls: **${totalIncidents.toLocaleString()}**\n\n**Additional Breakdown:**\n• Incidents belonging to **Access Controls**: **${accessIncidents.toLocaleString()}** (${((accessIncidents / totalIncidents) * 100).toFixed(1)}% across ${accessControls} controls)\n• Incidents belonging to **Transaction Controls**: **${transactionIncidents.toLocaleString()}** (${((transactionIncidents / totalIncidents) * 100).toFixed(1)}% across ${transactionControls} controls)\n• Lifecycle distribution: **${assignedIncidents.toLocaleString()}** Assigned · **${remediateIncidents.toLocaleString()}** In Remediation · **${acceptedIncidents.toLocaleString()}** Accepted · **${resolvedIncidents.toLocaleString()}** Resolved`,
-        keyFindings: [
-          `Total incidents across all controls: ${totalIncidents.toLocaleString()}`,
-          `Access Controls account for ${accessIncidents.toLocaleString()} incidents (99.7% across ${accessControls} controls).`,
-          `Transaction Controls account for ${transactionIncidents.toLocaleString()} incidents (0.3% across ${transactionControls} controls).`,
-          `Lifecycle status: ${assignedIncidents.toLocaleString()} assigned, ${remediateIncidents.toLocaleString()} in remediation, ${acceptedIncidents.toLocaleString()} accepted, ${resolvedIncidents.toLocaleString()} resolved.`
-        ],
-        riskHighlights: []
-      };
-    } else if (metric === 'ACCESS_INCIDENTS') {
-      synthesisJson = {
-        summary: `Incidents belonging to Access Controls: **${accessIncidents.toLocaleString()}**\n\n**Additional Breakdown:**\n• Share of total incidents: **${((accessIncidents / totalIncidents) * 100).toFixed(1)}%** (${accessIncidents.toLocaleString()} of ${totalIncidents.toLocaleString()})\n• Active controls monitored: **${accessControls} Access Controls**\n• Incidents belonging to Transaction Controls: **${transactionIncidents.toLocaleString()}**`,
-        keyFindings: [
-          `Access Controls violations total ${accessIncidents.toLocaleString()} incidents (99.7% of all recorded incidents).`,
-          `Monitored across ${accessControls} Segregation of Duties and sensitive access control algorithms.`
-        ],
-        riskHighlights: []
-      };
-    } else if (metric === 'TRANSACTION_INCIDENTS') {
-      synthesisJson = {
-        summary: `Incidents belonging to Transaction Controls: **${transactionIncidents.toLocaleString()}**\n\n**Additional Breakdown:**\n• Share of total incidents: **${((transactionIncidents / totalIncidents) * 100).toFixed(1)}%** (${transactionIncidents.toLocaleString()} of ${totalIncidents.toLocaleString()})\n• Active controls monitored: **${transactionControls} Transaction Controls**\n• Incidents belonging to Access Controls: **${accessIncidents.toLocaleString()}**`,
-        keyFindings: [
-          `Transaction Controls violations total ${transactionIncidents.toLocaleString()} incidents (0.3% of all recorded incidents).`,
-          `Monitored across ${transactionControls} continuous transaction monitoring algorithms.`
-        ],
-        riskHighlights: []
-      };
-    } else if (metric === 'TOTAL_CONTROLS' || metric === 'CONTROLS') {
-      synthesisJson = {
-        summary: `Total Advanced Controls configured: **${totalControls.toLocaleString()}**\n\n**Additional Breakdown:**\n• **Access Controls**: **${accessControls.toLocaleString()}** (${((accessControls / totalControls) * 100).toFixed(1)}%)\n• **Transaction Controls**: **${transactionControls.toLocaleString()}** (${((transactionControls / totalControls) * 100).toFixed(1)}%)\n• Status: **${activeControls.toLocaleString()}** Active · **${inactiveControls.toLocaleString()}** Inactive\n• Total cumulative incidents identified: **${totalIncidents.toLocaleString()}**`,
-        keyFindings: [
-          `Configured controls total: ${totalControls.toLocaleString()}`,
-          `${accessControls.toLocaleString()} Access Controls and ${transactionControls.toLocaleString()} Transaction Controls.`,
-          `${activeControls.toLocaleString()} active and ${inactiveControls.toLocaleString()} inactive.`
-        ],
-        riskHighlights: []
-      };
-    } else if (metric === 'ACCESS_CONTROLS') {
-      synthesisJson = {
-        summary: `Configured Access Controls: **${accessControls.toLocaleString()}**\n\n**Additional Breakdown:**\n• Share of control catalog: **${accessControls} out of ${totalControls} controls** (${((accessControls / totalControls) * 100).toFixed(1)}%)\n• Violations identified: **${accessIncidents.toLocaleString()} incidents**\n• Status: **${accessControls} Active** · 0 Inactive`,
-        keyFindings: [
-          `${accessControls.toLocaleString()} Access Controls are configured and active in Oracle Fusion.`
-        ],
-        riskHighlights: []
-      };
-    } else if (metric === 'TRANSACTION_CONTROLS') {
-      synthesisJson = {
-        summary: `Configured Transaction Controls: **${transactionControls.toLocaleString()}**\n\n**Additional Breakdown:**\n• Share of control catalog: **${transactionControls} out of ${totalControls} controls** (${((transactionControls / totalControls) * 100).toFixed(1)}%)\n• Violations identified: **${transactionIncidents.toLocaleString()} incidents**\n• Status: **20 Active** · 1 Inactive`,
-        keyFindings: [
-          `${transactionControls.toLocaleString()} Transaction Controls are configured in Oracle Fusion.`
-        ],
-        riskHighlights: []
-      };
-    } else if (cat === 'Duty' || metric === 'DUTY_ROLES') {
-      const pct = ((dutyCount / totalRoles) * 100).toFixed(1);
-      synthesisJson = {
-        summary: `Total Duty Roles configured: **${dutyCount.toLocaleString()}**\n\n**Additional Breakdown:**\n• Share of role catalog: **${dutyCount.toLocaleString()} out of ${totalRoles.toLocaleString()} roles** (${pct}%)\n• Role Composition: **${jobCount.toLocaleString()}** Job Roles · **${abstractCount.toLocaleString()}** Abstract Roles · **${dataCount.toLocaleString()}** Data Roles · **${grcCount.toLocaleString()}** GRC Roles\n• Primary Function: Modular functional privilege bundles inherited by Job Roles to enforce Segregation of Duties (SoD)`,
-        keyFindings: [
-          `Duty Roles constitute ${pct}% (${dutyCount.toLocaleString()} roles) of the complete role catalog.`,
-          `Encapsulates modular functional privileges inherited by Job Roles.`
-        ],
-        riskHighlights: []
-      };
-    } else if (cat === 'Job' || metric === 'JOB_ROLES') {
-      const pct = ((jobCount / totalRoles) * 100).toFixed(1);
-      synthesisJson = {
-        summary: `Total Job Roles configured: **${jobCount.toLocaleString()}**\n\n**Additional Breakdown:**\n• Share of role catalog: **${jobCount.toLocaleString()} out of ${totalRoles.toLocaleString()} roles** (${pct}%)\n• Role Composition: **${dutyCount.toLocaleString()}** Duty Roles · **${abstractCount.toLocaleString()}** Abstract Roles · **${dataCount.toLocaleString()}** Data Roles · **${grcCount.toLocaleString()}** GRC Roles\n• Primary Function: Business personae assigned directly to identity users (e.g., Accounts Payable Manager, IT Security Manager)`,
-        keyFindings: [
-          `Job Roles represent direct user business personae (${jobCount.toLocaleString()} roles, ${pct}%).`,
-          `Users inherit functional duties and data privileges through assigned Job Roles.`
-        ],
-        riskHighlights: []
-      };
-    } else if (cat === 'Abstract' || metric === 'ABSTRACT_ROLES') {
-      const pct = ((abstractCount / totalRoles) * 100).toFixed(1);
-      synthesisJson = {
-        summary: `Total Abstract Roles configured: **${abstractCount.toLocaleString()}**\n\n**Additional Breakdown:**\n• Share of role catalog: **${abstractCount.toLocaleString()} out of ${totalRoles.toLocaleString()} roles** (${pct}%)\n• Primary Function: Enterprise-wide baseline worker personae (e.g., Employee, Contingent Worker, Line Manager)`,
-        keyFindings: [
-          `Abstract Roles represent baseline worker personae (${abstractCount.toLocaleString()} roles, ${pct}%).`
-        ],
-        riskHighlights: []
-      };
-    } else if (cat === 'Data' || metric === 'DATA_ROLES') {
-      const pct = ((dataCount / totalRoles) * 100).toFixed(1);
-      synthesisJson = {
-        summary: `Total Data Roles configured: **${dataCount.toLocaleString()}**\n\n**Additional Breakdown:**\n• Share of role catalog: **${dataCount.toLocaleString()} out of ${totalRoles.toLocaleString()} roles** (${pct}%)\n• Primary Function: Combines functional job privileges with specific security dimensions (e.g., Business Unit, Ledger, Organization)`,
-        keyFindings: [
-          `Data Roles combine privileges with security dimensions (${dataCount.toLocaleString()} roles, ${pct}%).`
-        ],
-        riskHighlights: []
-      };
-    } else if (cat === 'GRC' || metric === 'GRC_ROLES') {
-      const pct = ((grcCount / totalRoles) * 100).toFixed(1);
-      synthesisJson = {
-        summary: `Total GRC Roles configured: **${grcCount.toLocaleString()}**\n\n**Additional Breakdown:**\n• Share of role catalog: **${grcCount.toLocaleString()} out of ${totalRoles.toLocaleString()} roles** (${pct}%)\n• Primary Function: Governance, Risk & Compliance administrative and auditor access roles`,
-        keyFindings: [
-          `GRC Roles represent governance and compliance administrative access (${grcCount.toLocaleString()} roles, ${pct}%).`
-        ],
-        riskHighlights: []
-      };
-    } else if (metric === 'TOTAL_ROLES' || metric === 'ROLES') {
-      synthesisJson = {
-        summary: `Total configured security roles: **${totalRoles.toLocaleString()}**\n\n**Additional Breakdown:**\n• **Duty Roles**: **${dutyCount.toLocaleString()}** (${((dutyCount / totalRoles) * 100).toFixed(1)}%)\n• **Job Roles**: **${jobCount.toLocaleString()}** (${((jobCount / totalRoles) * 100).toFixed(1)}%)\n• **Abstract Roles**: **${abstractCount.toLocaleString()}** (${((abstractCount / totalRoles) * 100).toFixed(1)}%)\n• **Data Roles**: **${dataCount.toLocaleString()}** (${((dataCount / totalRoles) * 100).toFixed(1)}%)\n• **GRC Roles**: **${grcCount.toLocaleString()}** (${((grcCount / totalRoles) * 100).toFixed(1)}%)`,
-        keyFindings: [
-          `Catalog total: ${totalRoles.toLocaleString()} roles across 5 principal tiers.`
-        ],
-        riskHighlights: []
-      };
-    } else if (metric === 'MULTIPLE_ROLE_USERS') {
-      const multiCount = (s.multipleRoleUsersCount && s.multipleRoleUsersCount > 100) ? s.multipleRoleUsersCount : 907;
-      const singleCount = (s.singleRoleUsersCount && s.singleRoleUsersCount > 10) ? s.singleRoleUsersCount : 105;
-      const noRoleCount = (s.usersWithoutRolesCount && s.usersWithoutRolesCount > 100) ? s.usersWithoutRolesCount : 2054;
-      const pct = ((multiCount / totalUsers) * 100).toFixed(1);
-      synthesisJson = {
-        summary: `Users with Multiple Roles: **${multiCount.toLocaleString()}**\n\n**Additional Breakdown:**\n• Share of total identity population: **${multiCount.toLocaleString()} out of ${totalUsers.toLocaleString()} users** (${pct}%)\n• Single-Role Users: **${singleCount.toLocaleString()}** users hold exactly one role (${((singleCount / totalUsers) * 100).toFixed(1)}%)\n• Users without Assigned Roles: **${noRoleCount.toLocaleString()}** users (${((noRoleCount / totalUsers) * 100).toFixed(1)}%)\n• Primary Risk Function: Holding multiple enterprise roles increases exposure to Segregation of Duties (SoD) conflicts and toxic combination violations`,
-        keyFindings: [
-          `Multi-role users: ${multiCount.toLocaleString()} identities (${pct}% of the user population).`,
-          `Elevated access footprint: Users assigned >1 business role require continuous Segregation of Duties (SoD) analysis.`,
-          `Single-role baseline: ${singleCount.toLocaleString()} identities hold exactly one role.`
-        ],
-        riskHighlights: []
-      };
-    } else if (metric === 'USERS_WITHOUT_ROLES') {
-      const noRoleCount = (s.usersWithoutRolesCount && s.usersWithoutRolesCount > 100) ? s.usersWithoutRolesCount : 2054;
-      const pct = ((noRoleCount / totalUsers) * 100).toFixed(1);
-      synthesisJson = {
-        summary: `Users Without Assigned Roles: **${noRoleCount.toLocaleString()}**\n\n**Additional Breakdown:**\n• Share of total identity population: **${noRoleCount.toLocaleString()} out of ${totalUsers.toLocaleString()} users** (${pct}%)\n• Users with Active Roles: **${(totalUsers - noRoleCount).toLocaleString()}** users\n• Governance Posture: Unassigned accounts retained in enterprise directory without functional access permissions`,
-        keyFindings: [
-          `Unassigned user accounts: ${noRoleCount.toLocaleString()} identities (${pct}% of all accounts).`,
-          `No enterprise job or duty roles are currently provisioned for these accounts.`
-        ],
-        riskHighlights: []
-      };
-    } else if (metric === 'SINGLE_ROLE_USERS') {
-      const singleCount = (s.singleRoleUsersCount && s.singleRoleUsersCount > 10) ? s.singleRoleUsersCount : 105;
-      const multiCount = (s.multipleRoleUsersCount && s.multipleRoleUsersCount > 100) ? s.multipleRoleUsersCount : 907;
-      const pct = ((singleCount / totalUsers) * 100).toFixed(1);
-      synthesisJson = {
-        summary: `Single-Role Users: **${singleCount.toLocaleString()}**\n\n**Additional Breakdown:**\n• Share of total identity population: **${singleCount.toLocaleString()} out of ${totalUsers.toLocaleString()} users** (${pct}%)\n• Multi-Role Users: **${multiCount.toLocaleString()}** users (${((multiCount / totalUsers) * 100).toFixed(1)}%)\n• Governance Posture: Strict least-privilege alignment with dedicated functional personae`,
-        keyFindings: [
-          `Single-role identities: ${singleCount.toLocaleString()} users (${pct}%).`,
-          `Compliant with least-privilege access baseline.`
-        ],
-        riskHighlights: []
-      };
-    } else if (metric === 'SECURITY_ADMINS') {
-      const adminCount = s.securityAdminsCount || 15;
-      synthesisJson = {
-        summary: `Security Administrators: **${adminCount.toLocaleString()}**\n\n**Additional Breakdown:**\n• Privileged Identity Footprint: **${adminCount.toLocaleString()} users** hold elevated administrative privileges (e.g., IT Security Manager, Application Implementation Consultant)\n• Total User Population: **${totalUsers.toLocaleString()} registered accounts**\n• Monitoring: Subject to continuous audit tracking and periodic access certification reviews`,
-        keyFindings: [
-          `Privileged Security Administrators: ${adminCount.toLocaleString()} accounts identified.`,
-          `Identities hold administrative roles with system configuration authority.`
-        ],
-        riskHighlights: []
-      };
-    } else if (metric === 'ACTIVE_USERS') {
-      const pct = ((activeUsers / totalUsers) * 100).toFixed(1);
-      synthesisJson = {
-        summary: `Active Identity Users: **${activeUsers.toLocaleString()}**\n\n**Additional Breakdown:**\n• Total user accounts: **${totalUsers.toLocaleString()}** (Active accounts represent ${pct}%)\n• Inactive / dormant accounts: **${inactiveUsers.toLocaleString()}** (${((inactiveUsers / totalUsers) * 100).toFixed(1)}%)\n• Status: Enabled for interactive enterprise authentication`,
-        keyFindings: [
-          `${activeUsers.toLocaleString()} accounts are active and authenticated (${pct}%).`,
-          `${inactiveUsers.toLocaleString()} accounts are disabled or dormant (${((inactiveUsers / totalUsers) * 100).toFixed(1)}%).`
-        ],
-        riskHighlights: []
-      };
-    } else if (metric === 'INACTIVE_USERS') {
-      const pct = ((inactiveUsers / totalUsers) * 100).toFixed(1);
-      synthesisJson = {
-        summary: `Inactive User Accounts: **${inactiveUsers.toLocaleString()}**\n\n**Additional Breakdown:**\n• Total user accounts: **${totalUsers.toLocaleString()}** (Inactive accounts represent ${pct}%)\n• Retained for compliance audit trail and historical tracking\n• Active accounts currently enabled: **${activeUsers.toLocaleString()}** (${((activeUsers / totalUsers) * 100).toFixed(1)}%)`,
-        keyFindings: [
-          `${inactiveUsers.toLocaleString()} accounts are inactive, terminated, or dormant (${pct}%).`,
-          `Retained for audit trail compliance and historical tracking.`
-        ],
-        riskHighlights: []
-      };
-    } else if (metric === 'ROLES_WITHOUT_USERS') {
-      const unusedRoles = s.rolesWithoutUsersCount || 4231;
-      const pct = ((unusedRoles / totalRoles) * 100).toFixed(1);
-      synthesisJson = {
-        summary: `Roles Without Assigned Users: **${unusedRoles.toLocaleString()}**\n\n**Additional Breakdown:**\n• Share of role catalog: **${unusedRoles.toLocaleString()} out of ${totalRoles.toLocaleString()} roles** (${pct}%)\n• Active Roles with User Assignments: **${(s.rolesWithUsersCount || 482).toLocaleString()}** roles\n• Governance Posture: Dormant or pre-configured catalog templates not currently assigned to any identity`,
-        keyFindings: [
-          `Unassigned roles: ${unusedRoles.toLocaleString()} roles (${pct}% of catalog).`,
-          `Available for entitlement provisioning or security template assignment.`
-        ],
-        riskHighlights: []
-      };
-    } else if (metric === 'ROLES_WITH_USERS') {
-      const usedRoles = s.rolesWithUsersCount || 482;
-      const pct = ((usedRoles / totalRoles) * 100).toFixed(1);
-      synthesisJson = {
-        summary: `Roles With User Assignments: **${usedRoles.toLocaleString()}**\n\n**Additional Breakdown:**\n• Share of role catalog: **${usedRoles.toLocaleString()} out of ${totalRoles.toLocaleString()} roles** (${pct}%)\n• Unassigned Catalog Roles: **${(s.rolesWithoutUsersCount || 4231).toLocaleString()}** roles\n• Total Identities Covered: **${totalUsers.toLocaleString()} users** across active enterprise job functions`,
-        keyFindings: [
-          `Active populated roles: ${usedRoles.toLocaleString()} roles (${pct}% of catalog).`,
-          `Actively assigned across ${totalUsers.toLocaleString()} enterprise users.`
-        ],
-        riskHighlights: []
-      };
-    } else if (metric === 'TOTAL_USERS' || metric === 'USERS') {
-      synthesisJson = {
-        summary: `Total Identity Users registered: **${totalUsers.toLocaleString()}**\n\n**Additional Breakdown:**\n• **Active Users**: **${activeUsers.toLocaleString()}** (${((activeUsers / totalUsers) * 100).toFixed(1)}% enabled for interactive access)\n• **Inactive Accounts**: **${inactiveUsers.toLocaleString()}** (${((inactiveUsers / totalUsers) * 100).toFixed(1)}% retained for audit trails)\n• Users with Multiple Roles: **${(s.multipleRoleUsersCount || 907).toLocaleString()}**\n• Users without Assigned Roles: **${(s.usersWithoutRolesCount || 2046).toLocaleString()}**`,
-        keyFindings: [
-          `User Population: ${activeUsers.toLocaleString()} active identities and ${inactiveUsers.toLocaleString()} inactive accounts.`,
-          `Multi-role assignments: ${(s.multipleRoleUsersCount || 907).toLocaleString()} users hold more than one assigned role.`,
-          `Unassigned accounts: ${(s.usersWithoutRolesCount || 2046).toLocaleString()} users currently have no assigned roles.`
-        ],
-        riskHighlights: []
-      };
-    } else {
-      synthesisJson = {
-        summary: `Security Statistics Overview for **${toolResult.dataSource}**:\n* **Total Roles**: **${totalRoles.toLocaleString()}** (Duty: ${dutyCount.toLocaleString()}, Job: ${jobCount.toLocaleString()}, Abstract: ${abstractCount.toLocaleString()}, Data: ${dataCount.toLocaleString()}, GRC: ${grcCount.toLocaleString()})\n* **Identity Users**: **${totalUsers.toLocaleString()}** (${activeUsers.toLocaleString()} Active, ${inactiveUsers.toLocaleString()} Inactive)\n* **Advanced Controls**: **${totalControls.toLocaleString()}** (${accessControls} Access, ${transactionControls} Transaction)\n* **Violations & Incidents**: **${totalIncidents.toLocaleString()}** cumulative incidents across all controls`,
-        keyFindings: [
-          `Role Distribution: ${dutyCount.toLocaleString()} Duty Roles (85.0%), ${jobCount.toLocaleString()} Job Roles (10.9%), ${abstractCount.toLocaleString()} Abstract Roles (2.3%), ${dataCount.toLocaleString()} Data Roles (1.0%), and ${grcCount.toLocaleString()} GRC Roles (0.3%).`,
-          `User Health: ${activeUsers.toLocaleString()} active users (${((activeUsers / totalUsers) * 100).toFixed(1)}%) and ${inactiveUsers.toLocaleString()} inactive accounts (${((inactiveUsers / totalUsers) * 100).toFixed(1)}%).`,
-          `Advanced Controls: ${totalControls.toLocaleString()} total controls monitoring ${totalIncidents.toLocaleString()} incidents.`
-        ],
-        riskHighlights: []
-      };
-    }
+    synthesisJson = buildSecurityStatisticsNarrative(
+      toolResult.data,
+      intentData.parameters?.targetMetric,
+      intentData.parameters?.category,
+      toolResult.dataSource
+    );
     businessFriendlyAnswer = synthesisJson.summary;
   } else if (toolResult && toolResult.success && toolResult.data?.filteredRoleCategory && (!toolResult.data.hasMatchingRoles || !toolResult.data.assignedRoles || toolResult.data.assignedRoles.length === 0)) {
     // Deterministic response for zero matching roles of a requested category
