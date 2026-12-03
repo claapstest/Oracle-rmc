@@ -3710,16 +3710,53 @@ export default function Reports({
                     <span>Back to Role Hierarchy Summary</span>
                   </button>
 
-                  <button
-                    type="button"
-                    onClick={() => handleOpenTreeModal(selectedRolePrivilegeCode || selectedRolePrivilegeName)}
-                    className="btn btn-primary"
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.84rem', fontWeight: 600, padding: '0.4rem 0.9rem' }}
-                    title="Open Role Hierarchy Explorer for this role"
-                  >
-                    <FolderTree size={16} />
-                    <span>View Hierarchy Tree</span>
-                  </button>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
+                    <EnterpriseExportControl
+                      filename={`role_privileges_${(selectedRolePrivilegeCode || 'role').replace(/[^a-zA-Z0-9_]/g, '_')}`}
+                      sheetName="Role Privileges"
+                      reportTitle={`Role Privilege Detail — ${selectedRolePrivilegeName || selectedRolePrivilegeCode}`}
+                      dataSource="Oracle Fusion Security Cloud (BIP: /Custom/privilege Count check Report.xdo)"
+                      entityName="Privileges"
+                      buttonText="Export Report"
+                      disabled={rhPrivilegeDetailLoading || !(rhPrivilegeDetailData?.details?.length)}
+                      currentPageData={paginatedDetailsSlice}
+                      filteredCount={activeDetails.length}
+                      totalCount={rhPrivilegeDetailData?.details?.length || 0}
+                      appliedFilters={[
+                        { label: 'Role', value: `${selectedRolePrivilegeName || selectedRolePrivilegeCode} (${selectedRolePrivilegeCode})` },
+                        {
+                          label: 'Summary',
+                          value: `Direct: ${rhPrivilegeDetailData?.directCount ?? 0} | Indirect: ${rhPrivilegeDetailData?.indirectCount ?? 0} | Total: ${rhPrivilegeDetailData?.totalCount ?? (rhPrivilegeDetailData?.details?.length || 0)}`
+                        },
+                        ...(rhPrivilegeDetailTab !== 'all' ? [{ label: 'Type Filter', value: rhPrivilegeDetailTab.toUpperCase() }] : []),
+                        ...(rolePrivilegeDetailSearch.trim() ? [{ label: 'Search', value: rolePrivilegeDetailSearch.trim() }] : [])
+                      ]}
+                      availableColumns={[
+                        { key: 'roleName', label: 'Role Name', defaultSelected: true, getValue: () => selectedRolePrivilegeName || selectedRolePrivilegeCode || '' },
+                        { key: 'roleCode', label: 'Role Code', defaultSelected: true, getValue: () => selectedRolePrivilegeCode || '' },
+                        { key: 'type', label: 'Type', defaultSelected: true, getValue: (d: any) => d.type || '' },
+                        { key: 'sourceRoles', label: 'Inherited From Role Code', defaultSelected: true, getValue: (d: any) => d.sourceRoles || selectedRolePrivilegeCode || '' },
+                        { key: 'privilegeName', label: 'Privilege Name', defaultSelected: true, getValue: (d: any) => d.privilegeName || '' },
+                        { key: 'privilegeCode', label: 'Privilege Code', defaultSelected: true, getValue: (d: any) => d.privilegeCode || '' }
+                      ]}
+                      onFetchScopeData={async (scope) => {
+                        if (scope === 'PAGE') return paginatedDetailsSlice;
+                        if (scope === 'FILTERED') return activeDetails;
+                        return rhPrivilegeDetailData?.details || [];
+                      }}
+                    />
+
+                    <button
+                      type="button"
+                      onClick={() => handleOpenTreeModal(selectedRolePrivilegeCode || selectedRolePrivilegeName)}
+                      className="btn btn-primary"
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.84rem', fontWeight: 600, padding: '0.4rem 0.9rem' }}
+                      title="Open Role Hierarchy Explorer for this role"
+                    >
+                      <FolderTree size={16} />
+                      <span>View Hierarchy Tree</span>
+                    </button>
+                  </div>
 
                 </div>
 
