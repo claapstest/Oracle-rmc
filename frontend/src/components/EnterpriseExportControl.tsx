@@ -39,6 +39,17 @@ export interface EnterpriseExportControlProps<T = any> {
 
   // Provider for fetching data according to chosen scope
   onFetchScopeData?: (scope: ExportScope) => Promise<T[]>;
+
+  // Optional non-blocking background export handler (closes dialog immediately on start)
+  onStartBackgroundExport?: (params: {
+    scope: ExportScope;
+    format: ExportFormat;
+    columns: ExcelColumn[];
+  }) => void;
+  isBackgroundExporting?: boolean;
+  defaultFormat?: ExportFormat;
+  maxXlsxRows?: number;
+  xlsxDisabledDisclaimer?: string;
 }
 
 export const EnterpriseExportControl: React.FC<EnterpriseExportControlProps> = ({
@@ -58,11 +69,16 @@ export const EnterpriseExportControl: React.FC<EnterpriseExportControlProps> = (
   totalCount,
   availableColumns = [],
   appliedFilters = [],
-  onFetchScopeData
+  onFetchScopeData,
+  onStartBackgroundExport,
+  isBackgroundExporting = false,
+  defaultFormat = 'xlsx',
+  maxXlsxRows,
+  xlsxDisabledDisclaimer
 }) => {
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [selectedScope, setSelectedScope] = useState<ExportScope>('FILTERED');
-  const [selectedFormat, setSelectedFormat] = useState<ExportFormat>('xlsx');
+  const [selectedFormat, setSelectedFormat] = useState<ExportFormat>(defaultFormat);
   const [selectedColumnKeys, setSelectedColumnKeys] = useState<Set<string>>(new Set());
   const [isExporting, setIsExporting] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
@@ -162,6 +178,13 @@ export const EnterpriseExportControl: React.FC<EnterpriseExportControlProps> = (
   };
 
   const targetCount = getTargetCount();
+  const isXlsxDisabled = maxXlsxRows !== undefined && targetCount > maxXlsxRows;
+
+  useEffect(() => {
+    if (isXlsxDisabled && selectedFormat === 'xlsx') {
+      setSelectedFormat('csv');
+    }
+  }, [isXlsxDisabled, selectedFormat]);
 
   // Dynamic button label
   const getExportActionLabel = () => {
@@ -175,6 +198,25 @@ export const EnterpriseExportControl: React.FC<EnterpriseExportControlProps> = (
   const handleExecuteExport = async () => {
     if (selectedColumnKeys.size === 0) {
       setErrorMessage('Please select at least one column to export.');
+      return;
+    }
+
+    // Filter export columns based on user selection
+    const activeColumns: ExcelColumn[] = availableColumns
+      .filter(c => selectedColumnKeys.has(c.key))
+      .map(c => ({
+        key: c.key,
+        label: c.label,
+        getValue: c.getValue
+      }));
+
+    if (onStartBackgroundExport) {
+      setIsDialogOpen(false);
+      onStartBackgroundExport({
+        scope: selectedScope,
+        format: selectedFormat,
+        columns: activeColumns
+      });
       return;
     }
 
@@ -193,15 +235,6 @@ export const EnterpriseExportControl: React.FC<EnterpriseExportControlProps> = (
         // Fallback to currentPageData if no provider provided
         exportDataset = currentPageData;
       }
-
-      // Filter export columns based on user selection
-      const activeColumns: ExcelColumn[] = availableColumns
-        .filter(c => selectedColumnKeys.has(c.key))
-        .map(c => ({
-          key: c.key,
-          label: c.label,
-          getValue: c.getValue
-        }));
 
       const exportOptions = {
         filename: `${filename}_${selectedScope.toLowerCase()}`,
@@ -239,7 +272,7 @@ export const EnterpriseExportControl: React.FC<EnterpriseExportControlProps> = (
       <button
         type="button"
         onClick={handleOpenDialog}
-        disabled={disabled || (effectiveTotalCount === 0 && !onFetchScopeData)}
+        disabled={disabled || isBackgroundExporting || (effectiveTotalCount === 0 && !onFetchScopeData)}
         className="btn btn-secondary"
         title={title}
         style={{
@@ -248,7 +281,7 @@ export const EnterpriseExportControl: React.FC<EnterpriseExportControlProps> = (
           gap: '0.45rem',
           fontSize: size === 'sm' ? '0.8rem' : '0.88rem',
           padding: size === 'sm' ? '0.4rem 0.85rem' : '0.55rem 1.1rem',
-          cursor: disabled ? 'not-allowed' : 'pointer',
+          cursor: disabled || isBackgroundExporting ? 'not-allowed' : 'pointer',
           fontWeight: 600,
           color: 'var(--text-primary)',
           backgroundColor: 'var(--bg-secondary)',
@@ -258,8 +291,17 @@ export const EnterpriseExportControl: React.FC<EnterpriseExportControlProps> = (
           transition: 'all 0.15s ease'
         }}
       >
-        <FileSpreadsheet size={size === 'sm' ? 14 : 16} style={{ color: '#10B981' }} />
-        <span>{buttonText}</span>
+        {isBackgroundExporting ? (
+          <>
+            <RefreshCw size={size === 'sm' ? 14 : 16} className="animate-spin" style={{ color: '#2563EB' }} />
+            <span>Exporting...</span>
+          </>
+        ) : (
+          <>
+            <FileSpreadsheet size={size === 'sm' ? 14 : 16} style={{ color: '#10B981' }} />
+            <span>{buttonText}</span>
+          </>
+        )}
       </button>
 
       {/* Modal Dialog — rendered via portal to escape backdrop-filter stacking contexts */}
@@ -592,24 +634,30 @@ export const EnterpriseExportControl: React.FC<EnterpriseExportControlProps> = (
                     gap: '0.6rem',
                     padding: '0.6rem 0.85rem',
                     borderRadius: '8px',
-                    border: `1px solid ${selectedFormat === 'xlsx' ? '#2563EB' : '#E2E8F0'}`,
-                    backgroundColor: selectedFormat === 'xlsx' ? '#EFF6FF' : '#FFFFFF',
-                    cursor: 'pointer'
+                    border: `1px solid ${selectedFormat === 'xlsx' && !isXlsxDisabled ? '#2563EB' : '#E2E8F0'}`,
+                    backgroundColor: isXlsxDisabled ? '#F8FAFC' : (selectedFormat === 'xlsx' ? '#EFF6FF' : '#FFFFFF'),
+                    opacity: isXlsxDisabled ? 0.55 : 1,
+                    cursor: isXlsxDisabled ? 'not-allowed' : 'pointer'
                   }}>
                     <input
                       type="radio"
                       name="exportFormat"
                       checked={selectedFormat === 'xlsx'}
-                      onChange={() => setSelectedFormat('xlsx')}
-                      style={{ accentColor: '#2563EB' }}
+                      disabled={isXlsxDisabled}
+                      onChange={() => {
+                        if (!isXlsxDisabled) setSelectedFormat('xlsx');
+                      }}
+                      style={{ accentColor: '#2563EB', cursor: isXlsxDisabled ? 'not-allowed' : 'pointer' }}
                     />
-                    <FileSpreadsheet size={18} style={{ color: '#10B981' }} />
+                    <FileSpreadsheet size={18} style={{ color: isXlsxDisabled ? '#94A3B8' : '#10B981' }} />
                     <div>
                       <div style={{ fontSize: '0.82rem', fontWeight: 700, color: '#0F172A' }}>
                         Excel Workbook (.xlsx)
                       </div>
                       <div style={{ fontSize: '0.7rem', color: '#64748B' }}>
-                        Includes formatting & metadata sheet
+                        {isXlsxDisabled && maxXlsxRows !== undefined
+                          ? `Available for ≤ ${maxXlsxRows.toLocaleString()} roles`
+                          : 'Includes formatting & metadata sheet'}
                       </div>
                     </div>
                   </label>
@@ -643,6 +691,20 @@ export const EnterpriseExportControl: React.FC<EnterpriseExportControlProps> = (
                     </div>
                   </label>
                 </div>
+                {isXlsxDisabled && xlsxDisabledDisclaimer && (
+                  <div style={{
+                    marginTop: '0.5rem',
+                    padding: '0.5rem 0.7rem',
+                    borderRadius: '6px',
+                    backgroundColor: '#FEF3C7',
+                    border: '1px solid #FDE68A',
+                    fontSize: '0.73rem',
+                    color: '#92400E',
+                    lineHeight: 1.4
+                  }}>
+                    {xlsxDisabledDisclaimer}
+                  </div>
+                )}
               </div>
             </div>
 

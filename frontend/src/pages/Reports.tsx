@@ -40,6 +40,12 @@ import {
 } from 'lucide-react';
 import { api, clearClientApiCache } from '../services/api';
 import { EnterpriseExportControl } from '../components/EnterpriseExportControl';
+import {
+  useRoleHierarchyExportState,
+  startRoleHierarchyExport,
+  startRoleHierarchyBiCsvExport,
+  clearRoleHierarchyExportError
+} from '../utils/roleHierarchyExportStore';
 import { ReportSelectorDropdown } from '../components/ReportSelectorDropdown';
 import ReportsList from '../components/ReportsList';
 import { TableLoadingState, ContentLoadingState } from '../components/TableLoadingState';
@@ -375,6 +381,7 @@ export default function Reports({
   const [rhSummaryData, setRhSummaryData] = useState<any[]>([]);
   const [hierarchyLoading, setHierarchyLoading] = useState<boolean>(false);
   const [hierarchyError, setHierarchyError] = useState<string>('');
+  const rhExportState = useRoleHierarchyExportState();
   const [hierarchyIntegrationNotice, setHierarchyIntegrationNotice] = useState<string>('');
   const [rhSearch, setRhSearch] = useState<string>('');
   const [rhCategoryFilter, setRhCategoryFilter] = useState<string>('ALL');
@@ -2044,30 +2051,121 @@ export default function Reports({
             )}
 
             {activeReportId === 'ROLE_HIERARCHY' && !selectedRolePrivilegeCode && (
-              <EnterpriseExportControl
-                filename="roles_privilege_summary"
-                sheetName="Role Privilege Summary"
-                reportTitle="Oracle Fusion Role Privilege Summary Report"
-                dataSource="Oracle Fusion Security Cloud (BIP: sharedfolders/custom/privilege Count check Report.xdo)"
-                entityName="Roles"
-                buttonText="Export Excel"
-                currentPageData={paginatedSlice}
-                filteredCount={filteredRhSummaryData.length}
-                totalCount={rhSummaryData.length}
-                appliedFilters={[]}
-                availableColumns={[
-                  { key: 'roleName', label: 'Role Name', defaultSelected: true },
-                  { key: 'roleCode', label: 'Role Code', defaultSelected: true },
-                  { key: 'directCount', label: 'Direct Privileges', defaultSelected: true },
-                  { key: 'indirectCount', label: 'Indirect Privileges', defaultSelected: true },
-                  { key: 'totalCount', label: 'Total', defaultSelected: true },
-                ]}
-                onFetchScopeData={async (scope) => {
-                  if (scope === 'PAGE') return paginatedSlice;
-                  if (scope === 'FILTERED') return filteredRhSummaryData;
-                  return rhSummaryData;
-                }}
-              />
+              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '0.45rem' }}>
+                <EnterpriseExportControl
+                  filename="role_privilege_count_report"
+                  sheetName="Role Privilege Details"
+                  reportTitle="Oracle Fusion Privilege Count Check Report"
+                  dataSource="Oracle Fusion Security Cloud (BIP: /Custom/privilege Count check Report.xdo)"
+                  entityName="Roles"
+                  buttonText="Export Report"
+                  defaultFormat="csv"
+                  maxXlsxRows={25}
+                  xlsxDisabledDisclaimer="Full 9-column BI report in Excel (.xlsx) is limited to ≤ 25 roles to prevent browser slowdown. Use CSV (.csv) for larger exports — CSV opens directly in Excel."
+                  currentPageData={paginatedSlice}
+                  filteredCount={filteredRhSummaryData.length}
+                  totalCount={rhSummaryData.length}
+                  appliedFilters={[]}
+                  isBackgroundExporting={rhExportState.isExporting}
+                  availableColumns={[
+                    { key: 'roleName', label: 'Role Name', defaultSelected: true },
+                    { key: 'roleCode', label: 'Role Code', defaultSelected: true },
+                    { key: 'directCount', label: 'Direct Privilege Count', defaultSelected: true },
+                    { key: 'indirectCount', label: 'Indirect Privilege Count', defaultSelected: true },
+                    { key: 'totalCount', label: 'Total Privilege Count', defaultSelected: true },
+                    { key: 'privilegeType', label: 'Privilege Type', defaultSelected: true },
+                    { key: 'privilegeCode', label: 'Privilege Code', defaultSelected: true },
+                    { key: 'privilegeName', label: 'Privilege Name', defaultSelected: true },
+                    { key: 'sourceRoles', label: 'Source Roles', defaultSelected: true },
+                  ]}
+                  onStartBackgroundExport={({ scope, format, columns }) => {
+                    const pageCodes = paginatedSlice.map((r: any) => r.roleCode).filter(Boolean);
+                    const filteredCodes = filteredRhSummaryData.map((r: any) => r.roleCode).filter(Boolean);
+                    const allCodes = rhSummaryData.map((r: any) => r.roleCode).filter(Boolean);
+
+                    if (format === 'csv') {
+                      void startRoleHierarchyBiCsvExport({
+                        scope,
+                        roleCodes: scope === 'PAGE' ? pageCodes : scope === 'FILTERED' ? filteredCodes : undefined
+                      });
+                      return;
+                    }
+
+                    const targetCodes = scope === 'PAGE' ? pageCodes : scope === 'FILTERED' ? filteredCodes : allCodes;
+                    void startRoleHierarchyExport({
+                      filename: 'role_privilege_count_report',
+                      sheetName: 'Role Privilege Details',
+                      reportTitle: 'Oracle Fusion Privilege Count Check Report',
+                      dataSource: 'Oracle Fusion Security Cloud (BIP: /Custom/privilege Count check Report.xdo)',
+                      scope,
+                      format,
+                      columns,
+                      appliedFilters: [],
+                      fetchDataset: async () => {
+                        const res = await api.getRoleHierarchyXlsxExportData(targetCodes);
+                        return Array.isArray(res?.rows) ? res.rows : [];
+                      }
+                    });
+                  }}
+                />
+                {rhExportState.isExporting && (
+                  <div
+                    style={{
+                      width: '280px',
+                      padding: '0.45rem 0.65rem',
+                      borderRadius: '8px',
+                      background: 'rgba(37, 99, 235, 0.06)',
+                      border: '1px solid rgba(37, 99, 235, 0.2)'
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '0.3rem' }}>
+                      <span>Downloading report...</span>
+                      <span>{Math.round(rhExportState.progress)}%</span>
+                    </div>
+                    <div style={{ width: '100%', height: '6px', borderRadius: '9999px', backgroundColor: 'rgba(37, 99, 235, 0.15)', overflow: 'hidden' }}>
+                      <div
+                        style={{
+                          width: `${rhExportState.progress}%`,
+                          height: '100%',
+                          backgroundColor: '#2563EB',
+                          borderRadius: '9999px',
+                          transition: 'width 0.3s ease'
+                        }}
+                      />
+                    </div>
+                    <div style={{ fontSize: '0.68rem', color: 'var(--text-secondary)', marginTop: '0.28rem', lineHeight: 1.3 }}>
+                      {rhExportState.stageMessage}
+                    </div>
+                  </div>
+                )}
+                {!rhExportState.isExporting && rhExportState.error && (
+                  <div
+                    style={{
+                      width: '280px',
+                      padding: '0.4rem 0.6rem',
+                      borderRadius: '6px',
+                      background: 'rgba(239, 68, 68, 0.08)',
+                      border: '1px solid rgba(239, 68, 68, 0.3)',
+                      fontSize: '0.72rem',
+                      color: 'var(--accent-red)',
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: '0.4rem'
+                    }}
+                  >
+                    <span>{rhExportState.error}</span>
+                    <button
+                      type="button"
+                      onClick={clearRoleHierarchyExportError}
+                      style={{ background: 'none', border: 'none', color: 'inherit', cursor: 'pointer', fontWeight: 700 }}
+                      title="Dismiss"
+                    >
+                      ×
+                    </button>
+                  </div>
+                )}
+              </div>
             )}
 
             {activeReportId === 'AUDIT_HISTORY' && (

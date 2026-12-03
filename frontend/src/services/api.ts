@@ -394,6 +394,13 @@ export const api = {
     return apiRequest(`/reports/role-privilege-summary${qs}`);
   },
 
+  async getRoleHierarchyXlsxExportData(roleCodes: string[]) {
+    return apiRequest('/reports/role-hierarchy/export-xlsx-data', {
+      method: 'POST',
+      body: JSON.stringify({ roleCodes })
+    });
+  },
+
   async getRoleHierarchyReport(forceRefresh = false) {
     const res = await apiRequest(`/reports/role-hierarchy${forceRefresh ? '?refresh=true' : ''}`);
     if (res && Array.isArray(res.items) && Array.isArray(res.privilegesCatalog) && Array.isArray(res.privilegeSets)) {
