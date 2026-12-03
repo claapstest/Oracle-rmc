@@ -13,7 +13,9 @@ import {
   Calendar,
   CheckCircle2,
   Clock,
-  FileSpreadsheet
+  FileSpreadsheet,
+  ChevronLeft,
+  ChevronRight
 } from 'lucide-react';
 import { api } from '../services/api.js';
 import { exportToExcel } from '../utils/excelExport';
@@ -848,7 +850,7 @@ export default function AccessCertificates({
             </div>
           </div>
 
-          {/* Counts */}
+          {/* Top Pagination Controls */}
           <div
             style={{
               display: 'flex',
@@ -856,15 +858,92 @@ export default function AccessCertificates({
               alignItems: 'center',
               fontSize: '0.84rem',
               color: '#64748B',
-              marginBottom: '0.85rem'
+              marginBottom: '0.85rem',
+              flexWrap: 'wrap',
+              gap: '0.75rem'
             }}
           >
             <div>
-              <strong style={{ color: '#0F172A' }}>{totalWorksheetRecords}</strong> worksheet records returned
+              Showing <strong style={{ color: '#0F172A' }}>{totalWorksheetRecords > 0 ? (worksheetCurrentPage - 1) * worksheetPageSize + 1 : 0}–{Math.min(worksheetCurrentPage * worksheetPageSize, totalWorksheetRecords)}</strong> of <strong style={{ color: '#0F172A' }}>{totalWorksheetRecords}</strong> records
             </div>
-            <div>
-              Showing {totalWorksheetRecords > 0 ? (worksheetCurrentPage - 1) * worksheetPageSize + 1 : 0}-
-              {Math.min(worksheetCurrentPage * worksheetPageSize, totalWorksheetRecords)} of {totalWorksheetRecords}
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.8rem' }}>
+                <span>Rows per page:</span>
+                <select
+                  className="form-select"
+                  value={worksheetPageSize}
+                  onChange={(e) => {
+                    setWorksheetPageSize(Number(e.target.value));
+                    setWorksheetCurrentPage(1);
+                  }}
+                  style={{
+                    width: '78px',
+                    minWidth: '78px',
+                    height: '28px',
+                    padding: '0.15rem 1.6rem 0.15rem 0.6rem',
+                    fontSize: '0.78rem',
+                    lineHeight: 1.2,
+                    backgroundPosition: 'right 0.45rem center',
+                    backgroundSize: '0.75rem',
+                    borderRadius: '6px',
+                    cursor: 'pointer'
+                  }}
+                >
+                  <option value={10}>10</option>
+                  <option value={25}>25</option>
+                  <option value={50}>50</option>
+                  <option value={100}>100</option>
+                </select>
+              </div>
+
+              {totalWorksheetPages > 1 && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                  <button
+                    type="button"
+                    onClick={() => setWorksheetCurrentPage((p) => Math.max(p - 1, 1))}
+                    disabled={worksheetCurrentPage === 1}
+                    style={{
+                      padding: '0.25rem 0.55rem',
+                      height: '28px',
+                      fontSize: '0.8rem',
+                      border: '1px solid #CBD5E1',
+                      borderRadius: '6px',
+                      backgroundColor: '#FFFFFF',
+                      cursor: worksheetCurrentPage === 1 ? 'not-allowed' : 'pointer',
+                      opacity: worksheetCurrentPage === 1 ? 0.5 : 1,
+                      display: 'flex',
+                      alignItems: 'center'
+                    }}
+                  >
+                    <ChevronLeft size={14} />
+                  </button>
+
+                  <span style={{ fontSize: '0.78rem', color: '#0F172A', padding: '0 0.35rem' }}>
+                    Page {worksheetCurrentPage} of {totalWorksheetPages}
+                  </span>
+
+                  <button
+                    type="button"
+                    onClick={() => setWorksheetCurrentPage((p) => Math.min(p + 1, totalWorksheetPages))}
+                    disabled={worksheetCurrentPage === totalWorksheetPages}
+                    style={{
+                      padding: '0.25rem 0.55rem',
+                      height: '28px',
+                      fontSize: '0.8rem',
+                      border: '1px solid #CBD5E1',
+                      borderRadius: '6px',
+                      backgroundColor: '#FFFFFF',
+                      cursor: worksheetCurrentPage === totalWorksheetPages ? 'not-allowed' : 'pointer',
+                      opacity: worksheetCurrentPage === totalWorksheetPages ? 0.5 : 1,
+                      display: 'flex',
+                      alignItems: 'center'
+                    }}
+                  >
+                    <ChevronRight size={14} />
+                  </button>
+                </div>
+              )}
             </div>
           </div>
 

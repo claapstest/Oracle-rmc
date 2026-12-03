@@ -1568,6 +1568,9 @@ export default function Reports({
   }, [activeReportId, urmSearch]);
 
   // 3. User Role Mappings Filtered
+  const urmActiveCount = useMemo(() => userRoleData.filter(item => item.status && item.status.toUpperCase() === 'ACTIVE').length, [userRoleData]);
+  const urmInactiveCount = useMemo(() => userRoleData.filter(item => item.status && item.status.toUpperCase() === 'INACTIVE').length, [userRoleData]);
+
   const filteredUserRoleData = useMemo(() => {
     return userRoleData.filter(item => {
       const q = urmSearch.toLowerCase().trim();
@@ -2762,11 +2765,11 @@ export default function Reports({
               className="form-select"
               value={urmStatusFilter}
               onChange={(e) => { setUrmStatusFilter(e.target.value); setCurrentPage(1); }}
-              style={{ width: '135px', fontSize: '0.84rem' }}
+              style={{ width: 'auto', minWidth: '135px', fontSize: '0.84rem' }}
             >
-              <option value="ALL">Status: All</option>
-              <option value="ACTIVE">Active Users</option>
-              <option value="INACTIVE">Inactive Users</option>
+              <option value="ALL">Status: All ({userRoleData.length.toLocaleString()})</option>
+              <option value="ACTIVE">Active Users ({urmActiveCount.toLocaleString()})</option>
+              <option value="INACTIVE">Inactive Users ({urmInactiveCount.toLocaleString()})</option>
             </select>
 
             <button
@@ -2984,6 +2987,74 @@ export default function Reports({
           }}>
             <AlertCircle size={16} />
             <span>{controlsError || incidentsError || userRoleError || hierarchyError || auditError}</span>
+          </div>
+        )}
+
+        {/* Top Pagination Controls */}
+        {activeReportId && !(activeReportId === 'ROLE_HIERARCHY' && selectedRolePrivilegeCode) && totalRows > 0 && (
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem', fontSize: '0.8rem', color: 'var(--text-secondary)', flexWrap: 'wrap', gap: '0.75rem' }}>
+            <div>
+              Showing <strong style={{ color: 'var(--text-primary)' }}>{totalRows === 0 ? 0 : (currentPage - 1) * pageSize + 1}</strong> to <strong style={{ color: 'var(--text-primary)' }}>{Math.min(currentPage * pageSize, totalRows)}</strong> of <strong style={{ color: 'var(--text-primary)' }}>{totalRows.toLocaleString()}</strong> records
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.78rem' }}>
+                <span style={{ color: 'var(--text-secondary)' }}>Rows per page:</span>
+                <select
+                  className="form-select"
+                  value={pageSize}
+                  onChange={(e) => {
+                    setPageSize(parseInt(e.target.value, 10));
+                    setCurrentPage(1);
+                  }}
+                  style={{
+                    width: '78px',
+                    minWidth: '78px',
+                    height: '28px',
+                    padding: '0.15rem 1.6rem 0.15rem 0.6rem',
+                    fontSize: '0.78rem',
+                    lineHeight: 1.2,
+                    backgroundPosition: 'right 0.45rem center',
+                    backgroundSize: '0.75rem',
+                    borderRadius: '6px',
+                    cursor: 'pointer'
+                  }}
+                >
+                  <option value={10}>10</option>
+                  <option value={25}>25</option>
+                  <option value={50}>50</option>
+                  <option value={100}>100</option>
+                </select>
+              </div>
+
+              {totalPages > 1 && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
+                    disabled={currentPage === 1}
+                    style={{ padding: '0.25rem 0.55rem', height: '28px' }}
+                  >
+                    <ChevronLeft size={14} />
+                  </button>
+
+                  <span style={{ fontSize: '0.78rem', color: 'var(--text-primary)', padding: '0 0.35rem' }}>
+                    Page {currentPage} of {totalPages}
+                  </span>
+
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
+                    disabled={currentPage === totalPages || totalRows === 0}
+                    style={{ padding: '0.25rem 0.55rem', height: '28px' }}
+                  >
+                    <ChevronRight size={14} />
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         )}
 
