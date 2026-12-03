@@ -7,6 +7,11 @@ import { auditProductCatalogService } from '../services/auditProductCatalogServi
 import { universalDatabaseChatbotService } from '../services/universalDatabaseChatbotService.js';
 import { buildStructuredResponse } from './responseComposer.js';
 import { resolveMetricFromQuery, resolveCanonicalMetricId } from './metricCatalog.js';
+import {
+  sanitizeApprovedContextForLlm,
+  canInvokeLlmSynthesis,
+  verifyAndGuardLlmNarrative
+} from './factGuard.js';
 
 export interface AIResponse {
   message: string;
@@ -2400,17 +2405,18 @@ export async function processUserMessage(
   let intentData: IntentExtraction = { intent: 'UNKNOWN', parameters: {}, explanation: '' };
   let errorMsg = '';
 
-  const contextPrompt = context ? `
+  const approvedContext = sanitizeApprovedContextForLlm(context);
+  const contextPrompt = approvedContext ? `
 Active Entity Context:
-- Active Page View: ${context.currentView || 'N/A'}
-- Entity Type: ${context.entityType || 'N/A'}
-- Entity ID/Username: ${context.entityId || 'N/A'}
-- Entity Name/Display Name: ${context.entityName || 'N/A'}
+- Active Page View: ${approvedContext.currentView || 'N/A'}
+- Entity Type: ${approvedContext.entityType || 'N/A'}
+- Entity ID/Username: ${approvedContext.entityId || 'N/A'}
+- Entity Name/Display Name: ${approvedContext.entityName || 'N/A'}
 
 The user may refer to this entity implicitly (e.g. "who has this role?", "what are its privileges?", "show their audit history", "explain this role").
 Based on this context, map those pronouns to the current entity:
-- If the entity is a ROLE and name is "${context.entityName}", then "this role" or "it" refers to "${context.entityName}". Map it to USERS_BY_ROLE with parameters {"roleName": "${context.entityName}"} or ROLE_PRIVILEGES with parameters {"roleName": "${context.entityName}"}.
-- If the entity is a USER and username/id is "${context.entityId}", then "this user" or "their" refers to "${context.entityId}". Map it to ROLES_BY_USER / GET_USER with parameters {"userId": "${context.entityId}"} or AUDIT_HISTORY with parameters {"username": "${context.entityId}"}.
+- If the entity is a ROLE and name is "${approvedContext.entityName}", then "this role" or "it" refers to "${approvedContext.entityName}". Map it to USERS_BY_ROLE with parameters {"roleName": "${approvedContext.entityName}"} or ROLE_PRIVILEGES with parameters {"roleName": "${approvedContext.entityName}"}.
+- If the entity is a USER and username/id is "${approvedContext.entityId}", then "this user" or "their" refers to "${approvedContext.entityId}". Map it to ROLES_BY_USER / GET_USER with parameters {"userId": "${approvedContext.entityId}"} or AUDIT_HISTORY with parameters {"username": "${approvedContext.entityId}"}.
 ` : '';
 
 async function callGroqCompletions(payload: any): Promise<any> {
@@ -2875,19 +2881,34 @@ Only output valid JSON matching the schema. Do not include markdown formatting o
     );
 
     const shouldBypassStage2LLM = !isReasoningQuery && isDeterministicIntent;
+    const llmSynthesisGate = canInvokeLlmSynthesis(toolResult);
+    const deterministicFallback = toolResult
+      ? generateFallbackExplanation(intentData.intent, intentData.parameters, toolResult)
+      : '';
 
-    if (shouldBypassStage2LLM && toolResult && toolResult.success && !toolResult.integrationRequired) {
-      businessFriendlyAnswer = generateFallbackExplanation(intentData.intent, intentData.parameters, toolResult);
+    if (toolResult && toolResult.status === 'stale') {
+      businessFriendlyAnswer = `Warning: Synchronized snapshot data may be stale. ${deterministicFallback}`;
+      synthesisJson = {
+        summary: businessFriendlyAnswer,
+        keyFindings: [],
+        riskHighlights: [],
+        explanationStatus: 'BLOCKED_BY_TOOL_STATUS'
+      };
+    } else if (shouldBypassStage2LLM && llmSynthesisGate.allowed) {
+      businessFriendlyAnswer = deterministicFallback;
       if (!synthesisJson) {
         synthesisJson = {
           summary: businessFriendlyAnswer,
           keyFindings: [],
-          riskHighlights: []
+          riskHighlights: [],
+          explanationStatus: 'DETERMINISTIC'
         };
+      } else {
+        synthesisJson.explanationStatus = synthesisJson.explanationStatus || 'DETERMINISTIC';
       }
-    } else if ((config.togetherApiKey || config.groqApiKey) && toolResult && toolResult.success && !toolResult.integrationRequired) {
+    } else if ((config.togetherApiKey || config.groqApiKey) && llmSynthesisGate.allowed && toolResult) {
       try {
-        // 2. AI Reasoning & Investigation Route (invoked ONLY when user asks "why", risk analysis, or remediation)
+        // 2. AI Reasoning & Investigation Route (invoked ONLY on verified status='success' data)
         let dataForPrompt = toolResult.data;
         let isTruncated = false;
         let totalCount = 0;
@@ -2956,15 +2977,15 @@ Output a strict JSON object:
 
 COMPLIANCE & RISK RULES:
 - Focus on root-cause analysis, privilege accumulation, and Segregation of Duties.
-- Base all reasoning strictly on the provided security data; never invent conflicts or unsupported claims.
+- Base all reasoning strictly on the provided security data; never invent numbers, IDs, or conflicts.
 - Do NOT output any markdown tables, bulleted lists of raw records, HTML, or raw record dumps.`
             },
             {
               role: 'user',
               content: `The user asked: "${message}"
-${context ? `Active context: ${JSON.stringify(context)}` : ''}
+${approvedContext ? `Active context: ${JSON.stringify(approvedContext)}` : ''}
 
-Executed tool "${toolResult.tool}" on datasource "${toolResult.dataSource}".
+Executed tool "${toolResult.tool}" on datasource "${toolResult.dataSource}" (status: ${toolResult.status || 'success'}).
 Structured evidence:
 ${JSON.stringify(dataForPrompt, null, 2)}
 ${isTruncated ? `\n(Note: The data list above was truncated to the first 10 items out of ${totalCount} total items for context efficiency.)` : ''}`
@@ -2975,15 +2996,24 @@ ${isTruncated ? `\n(Note: The data list above was truncated to the first 10 item
         });
         
         const content = response.data.choices[0].message.content;
-        synthesisJson = JSON.parse(content);
-        businessFriendlyAnswer = synthesisJson.summary || '';
+        const parsedSynthesis = JSON.parse(content);
+        const guarded = verifyAndGuardLlmNarrative(
+          parsedSynthesis,
+          toolResult,
+          deterministicFallback,
+          intentData.parameters,
+          message
+        );
+        synthesisJson = guarded.synthesisJson;
+        businessFriendlyAnswer = synthesisJson.summary;
       } catch (err: any) {
-        console.warn('[Groq Synthesis Error] Generating fallback response:', err.message || err);
-        businessFriendlyAnswer = generateFallbackExplanation(intentData.intent, intentData.parameters, toolResult);
+        console.warn('[Groq Synthesis Error] Generating deterministic fallback response:', err.message || err);
+        businessFriendlyAnswer = deterministicFallback;
         synthesisJson = {
           summary: businessFriendlyAnswer,
           keyFindings: [],
-          riskHighlights: []
+          riskHighlights: [],
+          explanationStatus: 'EXPLANATION_UNAVAILABLE_FALLBACK'
         };
       }
     } else if (toolResult) {
@@ -2992,14 +3022,16 @@ ${isTruncated ? `\n(Note: The data list above was truncated to the first 10 item
         synthesisJson = {
           summary: businessFriendlyAnswer,
           keyFindings: [],
-          riskHighlights: []
+          riskHighlights: [],
+          explanationStatus: 'DETERMINISTIC'
         };
       } else {
-        businessFriendlyAnswer = generateFallbackExplanation(intentData.intent, intentData.parameters, toolResult);
+        businessFriendlyAnswer = deterministicFallback;
         synthesisJson = {
           summary: businessFriendlyAnswer,
           keyFindings: [],
-          riskHighlights: []
+          riskHighlights: [],
+          explanationStatus: llmSynthesisGate.allowed ? 'DETERMINISTIC' : 'BLOCKED_BY_TOOL_STATUS'
         };
       }
     } else {

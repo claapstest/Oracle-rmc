@@ -1036,7 +1036,9 @@ export function buildStructuredResponse(
       source,
       retrievedAt: timestamp,
       totalCount,
-      matchingCount
+      matchingCount,
+      dataStatus: toolResult.status || (toolResult.success ? 'success' : 'failed'),
+      explanationStatus: synthesisJson?.explanationStatus || 'DETERMINISTIC'
     }
   };
 }
