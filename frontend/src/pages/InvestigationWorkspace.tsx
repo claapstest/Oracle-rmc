@@ -1723,19 +1723,45 @@ export default function InvestigationWorkspace({
                       </div>
                     </div>
 
-                    {/* Filter / Count Summary */}
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
-                      <span>
-                        Showing <strong>{filteredPrivileges.length === 0 ? 0 : startIndex + 1}–{endIndex}</strong> of <strong>{filteredPrivileges.length}</strong> privileges
-                        {filteredPrivileges.length !== allPrivileges.length && ` (filtered from ${allPrivileges.length} total)`}
-                      </span>
-                      {privilegeSearch && (
-                        <button 
-                          onClick={() => { setPrivilegeSearch(''); setPrivilegeInheritanceFilter('ALL'); setPrivilegePage(1); }}
-                          style={{ background: 'none', border: 'none', color: 'var(--accent-blue)', cursor: 'pointer', fontSize: '0.75rem', textDecoration: 'underline' }}
-                        >
-                          Clear search
-                        </button>
+                    {/* Filter / Count Summary with Top Pagination */}
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.78rem', color: 'var(--text-secondary)', flexWrap: 'wrap', gap: '0.5rem' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                        <span>
+                          Showing <strong>{filteredPrivileges.length === 0 ? 0 : startIndex + 1}–{endIndex}</strong> of <strong>{filteredPrivileges.length}</strong> privileges
+                          {filteredPrivileges.length !== allPrivileges.length && ` (filtered from ${allPrivileges.length} total)`}
+                        </span>
+                        {privilegeSearch && (
+                          <button
+                            onClick={() => { setPrivilegeSearch(''); setPrivilegeInheritanceFilter('ALL'); setPrivilegePage(1); }}
+                            style={{ background: 'none', border: 'none', color: 'var(--accent-blue)', cursor: 'pointer', fontSize: '0.75rem', textDecoration: 'underline' }}
+                          >
+                            Clear search
+                          </button>
+                        )}
+                      </div>
+
+                      {totalPages > 1 && (
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                          <button
+                            onClick={() => setPrivilegePage(prev => Math.max(1, prev - 1))}
+                            disabled={privilegePage === 1}
+                            className="btn btn-secondary"
+                            style={{ padding: '0.25rem 0.5rem', fontSize: '0.75rem', display: 'flex', alignItems: 'center' }}
+                          >
+                            <ChevronLeft size={14} />
+                          </button>
+                          <span style={{ padding: '0 0.35rem', fontSize: '0.75rem', color: 'var(--text-primary)' }}>
+                            Page {privilegePage} of {totalPages}
+                          </span>
+                          <button
+                            onClick={() => setPrivilegePage(prev => Math.min(totalPages, prev + 1))}
+                            disabled={privilegePage === totalPages}
+                            className="btn btn-secondary"
+                            style={{ padding: '0.25rem 0.5rem', fontSize: '0.75rem', display: 'flex', alignItems: 'center' }}
+                          >
+                            <ChevronRight size={14} />
+                          </button>
+                        </div>
                       )}
                     </div>
                   </div>

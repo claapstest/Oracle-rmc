@@ -414,13 +414,52 @@ export default function AdvancedAccessRequests({ environmentMode }: AdvancedAcce
 
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.75rem', fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
           <div>
-            <strong style={{ color: 'var(--text-primary)' }}>{accessRequests.length.toLocaleString()}</strong> requests found
+            Showing <strong style={{ color: 'var(--text-primary)' }}>{requestRangeStart}&ndash;{requestRangeEnd}</strong> of <strong style={{ color: 'var(--text-primary)' }}>{filteredRequests.length.toLocaleString()}</strong> requests
             {filteredRequests.length !== accessRequests.length && (
-              <span> · <strong style={{ color: 'var(--accent-blue)' }}>{filteredRequests.length.toLocaleString()}</strong> matching filters</span>
+              <span> (filtered from {accessRequests.length.toLocaleString()})</span>
             )}
           </div>
-          <div>
-            Showing {requestRangeStart}&ndash;{requestRangeEnd} of {filteredRequests.length.toLocaleString()}
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+              <label htmlFor="aar-top-page-size" style={{ fontSize: '0.8rem' }}>Rows per page:</label>
+              <select
+                id="aar-top-page-size"
+                value={requestPageSize}
+                onChange={e => { setRequestPageSize(Number(e.target.value)); setRequestPage(1); }}
+                style={{ backgroundColor: 'var(--bg-secondary)', border: '1px solid var(--border-color)', borderRadius: '6px', padding: '0.3rem 0.5rem', fontSize: '0.8rem' }}
+              >
+                <option value={10}>10</option>
+                <option value={25}>25</option>
+                <option value={50}>50</option>
+              </select>
+            </div>
+
+            {requestTotalPages > 1 && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                <button
+                  className="btn btn-secondary"
+                  onClick={() => setRequestPage(p => Math.max(1, p - 1))}
+                  disabled={safeRequestPage <= 1}
+                  style={{ padding: '0.25rem 0.55rem', height: '28px' }}
+                >
+                  <ChevronLeft size={14} />
+                </button>
+
+                <span style={{ fontSize: '0.78rem', color: 'var(--text-primary)', padding: '0 0.35rem' }}>
+                  Page {safeRequestPage} of {requestTotalPages}
+                </span>
+
+                <button
+                  className="btn btn-secondary"
+                  onClick={() => setRequestPage(p => Math.min(requestTotalPages, p + 1))}
+                  disabled={safeRequestPage >= requestTotalPages}
+                  style={{ padding: '0.25rem 0.55rem', height: '28px' }}
+                >
+                  <ChevronRight size={14} />
+                </button>
+              </div>
+            )}
           </div>
         </div>
 

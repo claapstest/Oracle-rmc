@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { api } from '../services/api.js';
 import { TableExportControl } from '../components/TableExportControl';
+import { EnterpriseExportControl } from '../components/EnterpriseExportControl';
 import { TableLoadingState } from '../components/TableLoadingState';
 
 interface AuditProductBO {
@@ -1042,22 +1043,111 @@ export default function Audit({
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
             {logs.length > 0 && (
-              <TableExportControl
+              <EnterpriseExportControl
                 filename="audit_history"
-                data={logs}
+                sheetName="Audit Trail"
+                reportTitle="Oracle Fusion Audit Trail Export"
+                dataSource={dataSource || 'Oracle Fusion Cloud'}
+                entityName="Audit Records"
+                categoryLabel="Audit Records"
+                currentPageData={logs.slice(startIndex, endIndex)}
+                filteredCount={totalRecords || logs.length}
                 totalCount={totalRecords || logs.length}
-                columns={[
-                  { key: 'date', label: 'Date' },
-                  { key: 'user', label: 'User' },
-                  { key: 'userId', label: 'User ID' },
-                  { key: 'eventType', label: 'Event Type' },
-                  { key: 'businessObjectType', label: 'Business Object Type' },
-                  { key: 'description', label: 'Description' },
-                  { key: 'attribute', label: 'Attribute' },
-                  { key: 'oldValue', label: 'Old Value' },
-                  { key: 'newValue', label: 'New Value' }
+                availableColumns={[
+                  { key: 'date', label: 'Date', defaultSelected: true, getValue: (item: AuditLogItem) => item.date || item.timestamp },
+                  { key: 'user', label: 'User', defaultSelected: true, getValue: (item: AuditLogItem) => item.user || item.username || '' },
+                  { key: 'userId', label: 'User ID', defaultSelected: true, getValue: (item: AuditLogItem) => item.userId || item.userInternalName || '' },
+                  { key: 'eventType', label: 'Event Type', defaultSelected: true, getValue: (item: AuditLogItem) => item.eventType || item.event || item.action || '' },
+                  { key: 'businessObjectType', label: 'Business Object Type', defaultSelected: true, getValue: (item: AuditLogItem) => item.businessObjectType || item.businessObject || '' },
+                  { key: 'description', label: 'Description', defaultSelected: true, getValue: (item: AuditLogItem) => item.description || item.identifier || '' },
+                  { key: 'attribute', label: 'Attribute', defaultSelected: true, getValue: (item: AuditLogItem) => item.attribute || '' },
+                  { key: 'oldValue', label: 'Old Value', defaultSelected: true, getValue: (item: AuditLogItem) => item.oldValue || '' },
+                  { key: 'newValue', label: 'New Value', defaultSelected: true, getValue: (item: AuditLogItem) => item.newValue || '' },
+                  { key: 'identifier', label: 'Identifier', defaultSelected: false, getValue: (item: AuditLogItem) => item.identifier || '' },
+                  { key: 'qualifiedBusinessObject', label: 'Qualified Business Object', defaultSelected: false, getValue: (item: AuditLogItem) => item.qualifiedBusinessObject || '' },
+                  { key: 'impersonator', label: 'Impersonator', defaultSelected: false, getValue: (item: AuditLogItem) => item.impersonator || '' }
                 ]}
+                appliedFilters={[
+                  ...(lastQuerySummary ? [{ label: 'Product', value: cleanProductName(lastQuerySummary.productDisplayName) }] : []),
+                  ...(lastQuerySummary ? [{ label: 'Business Object', value: lastQuerySummary.businessObjectDisplayName }] : []),
+                  ...(lastQuerySummary ? [{ label: 'Date Range', value: `${lastQuerySummary.fromDate} to ${lastQuerySummary.toDate}` }] : []),
+                  ...(userQuery.trim() ? [{ label: 'User', value: userQuery.trim() }] : []),
+                  ...(actionFilter !== 'ALL' ? [{ label: 'Event Type', value: actionFilter }] : [])
+                ]}
+                onFetchScopeData={async (scope) => {
+                  if (scope === 'PAGE') return logs.slice(startIndex, endIndex);
+                  return logs;
+                }}
               />
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Pagination Controls (Top) */}
+      {hasSearched && logs.length > 0 && (
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem', fontSize: '0.8rem', color: 'var(--text-secondary)', flexWrap: 'wrap', gap: '0.75rem' }}>
+          <div>
+            Showing <strong style={{ color: 'var(--text-primary)' }}>{startIndex + 1}–{endIndex}</strong> of <strong style={{ color: 'var(--text-primary)' }}>{totalRecords}</strong> records
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+              <span style={{ fontSize: '0.75rem' }}>Rows per page:</span>
+              <select
+                className="form-select"
+                style={{
+                  width: '78px',
+                  minWidth: '78px',
+                  height: '28px',
+                  padding: '0.15rem 1.6rem 0.15rem 0.6rem',
+                  fontSize: '0.75rem',
+                  lineHeight: 1.2,
+                  backgroundPosition: 'right 0.45rem center',
+                  backgroundSize: '0.75rem',
+                  borderRadius: '6px',
+                  cursor: 'pointer'
+                }}
+                value={pageSize}
+                onChange={(e) => {
+                  const newSize = Number(e.target.value);
+                  setPageSize(newSize);
+                  setCurrentPage(1);
+                }}
+              >
+                <option value={10}>10</option>
+                <option value={25}>25</option>
+                <option value={50}>50</option>
+                <option value={100}>100</option>
+              </select>
+            </div>
+
+            {totalPages > 1 && (
+              <div style={{ display: 'flex', gap: '0.3rem', alignItems: 'center' }}>
+                <button
+                  onClick={() => setCurrentPage(Math.max(1, currentPage - 1))}
+                  disabled={currentPage === 1 || isSearching}
+                  className="btn btn-secondary"
+                  style={{ padding: '0.25rem 0.6rem', fontSize: '0.75rem', opacity: currentPage === 1 ? 0.4 : 1, cursor: currentPage === 1 ? 'not-allowed' : 'pointer' }}
+                  title="Previous Page"
+                >
+                  &lt;
+                </button>
+
+                <div style={{ padding: '0.2rem 0.6rem', fontWeight: 600, color: 'var(--text-primary)', fontSize: '0.75rem' }}>
+                  Page {currentPage} of {totalPages}
+                </div>
+
+                <button
+                  onClick={() => setCurrentPage(Math.min(totalPages, currentPage + 1))}
+                  disabled={currentPage === totalPages || isSearching}
+                  className="btn btn-secondary"
+                  style={{ padding: '0.25rem 0.6rem', fontSize: '0.75rem', opacity: currentPage === totalPages ? 0.4 : 1, cursor: currentPage === totalPages ? 'not-allowed' : 'pointer' }}
+                  title="Next Page"
+                >
+                  &gt;
+                </button>
+              </div>
             )}
           </div>
         </div>
