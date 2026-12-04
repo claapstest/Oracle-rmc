@@ -259,6 +259,144 @@ export class SnapshotStagingService {
     return this.inMemorySnapshots.get(snapshotId) || null;
   }
 
+  public async getActivePointerInfo(environmentHost: string): Promise<{
+    activeSnapshotId: string | null;
+    previousSnapshotId: string | null;
+    publishedAt?: string | null;
+    updatedAt?: string | null;
+    updatedBy?: string | null;
+  }> {
+    if (this.shouldAttemptDb()) {
+      try {
+        const res = await query(
+          `SELECT a.active_snapshot_id, a.previous_snapshot_id, a.updated_at, a.updated_by, s.published_at
+           FROM veyra_active_snapshot a
+           LEFT JOIN veyra_sync_snapshots s ON s.snapshot_id = a.active_snapshot_id
+           WHERE a.environment_host = $1`,
+          [environmentHost]
+        );
+        this.isDbAvailable = true;
+        if (res.rows.length > 0) {
+          const r = res.rows[0];
+          return {
+            activeSnapshotId: r.active_snapshot_id || null,
+            previousSnapshotId: r.previous_snapshot_id || null,
+            publishedAt: r.published_at ? new Date(r.published_at).toISOString() : null,
+            updatedAt: r.updated_at ? new Date(r.updated_at).toISOString() : null,
+            updatedBy: r.updated_by || null,
+          };
+        }
+      } catch {
+        this.isDbAvailable = false;
+        this.lastDbFailureTime = Date.now();
+      }
+    }
+
+    const mem = this.inMemoryActivePointer.get(environmentHost);
+    const activeSnap = mem?.activeSnapshotId ? this.inMemorySnapshots.get(mem.activeSnapshotId) : null;
+    return {
+      activeSnapshotId: mem?.activeSnapshotId || null,
+      previousSnapshotId: mem?.previousSnapshotId || null,
+      publishedAt: activeSnap?.publishedAt || null,
+      updatedAt: activeSnap?.updatedAt || null,
+      updatedBy: activeSnap?.triggeredBy || null,
+    };
+  }
+
+  public async commitAtomicPointerSwitch(params: {
+    environmentHost: string;
+    targetSnapshotId: string;
+    actor: string;
+    priorSnapshotStatus: SnapshotStatus;
+    targetSnapshotStatus: SnapshotStatus;
+    isRollback?: boolean;
+  }): Promise<{
+    previousSnapshotId: string | null;
+    activeSnapshotId: string;
+    switchedAt: string;
+  }> {
+    const now = new Date().toISOString();
+    const currentPtr = await this.getActivePointerInfo(params.environmentHost);
+    const oldActiveId = currentPtr.activeSnapshotId;
+
+    if (this.shouldAttemptDb()) {
+      try {
+        await query('BEGIN');
+        if (oldActiveId && oldActiveId !== params.targetSnapshotId) {
+          await query(
+            `UPDATE veyra_sync_snapshots
+             SET status = $2,
+                 rolled_back_at = CASE WHEN $3 THEN $4 ELSE rolled_back_at END,
+                 updated_at = $4
+             WHERE snapshot_id = $1`,
+            [oldActiveId, params.priorSnapshotStatus, Boolean(params.isRollback), now]
+          );
+        }
+        await query(
+          `UPDATE veyra_sync_snapshots
+           SET status = $2,
+               published_at = CASE WHEN $3 THEN published_at ELSE COALESCE(published_at, $4) END,
+               updated_at = $4
+           WHERE snapshot_id = $1`,
+          [params.targetSnapshotId, params.targetSnapshotStatus, Boolean(params.isRollback), now]
+        );
+        await query(
+          `INSERT INTO veyra_active_snapshot (
+             environment_host, active_snapshot_id, previous_snapshot_id, updated_at, updated_by
+           ) VALUES ($1, $2, $3, $4, $5)
+           ON CONFLICT (environment_host) DO UPDATE SET
+             previous_snapshot_id = veyra_active_snapshot.active_snapshot_id,
+             active_snapshot_id = EXCLUDED.active_snapshot_id,
+             updated_at = EXCLUDED.updated_at,
+             updated_by = EXCLUDED.updated_by`,
+          [params.environmentHost, params.targetSnapshotId, oldActiveId, now, params.actor]
+        );
+        await query('COMMIT');
+        this.isDbAvailable = true;
+      } catch (err) {
+        try {
+          await query('ROLLBACK');
+        } catch {}
+        this.isDbAvailable = false;
+        this.lastDbFailureTime = Date.now();
+        throw err;
+      }
+    }
+
+    if (oldActiveId && oldActiveId !== params.targetSnapshotId) {
+      const oldSnap = this.inMemorySnapshots.get(oldActiveId);
+      if (oldSnap) {
+        this.inMemorySnapshots.set(oldActiveId, {
+          ...oldSnap,
+          status: params.priorSnapshotStatus,
+          rolledBackAt: params.isRollback ? now : oldSnap.rolledBackAt || null,
+          updatedAt: now,
+        });
+      }
+    }
+
+    const targetSnap = this.inMemorySnapshots.get(params.targetSnapshotId);
+    if (targetSnap) {
+      this.inMemorySnapshots.set(params.targetSnapshotId, {
+        ...targetSnap,
+        status: params.targetSnapshotStatus,
+        publishedAt: params.isRollback ? targetSnap.publishedAt || now : now,
+        updatedAt: now,
+      });
+    }
+
+    this.inMemoryActivePointer.set(params.environmentHost, {
+      activeSnapshotId: params.targetSnapshotId,
+      previousSnapshotId: oldActiveId === params.targetSnapshotId ? currentPtr.previousSnapshotId : oldActiveId,
+    });
+
+    return {
+      previousSnapshotId: oldActiveId === params.targetSnapshotId ? currentPtr.previousSnapshotId : oldActiveId,
+      activeSnapshotId: params.targetSnapshotId,
+      switchedAt: now,
+    };
+  }
+
   public async getActiveSnapshotId(environmentHost: string): Promise<string | null> {
     if (this.shouldAttemptDb()) {
       try {

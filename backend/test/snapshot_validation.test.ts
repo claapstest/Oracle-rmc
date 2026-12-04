@@ -183,9 +183,9 @@ async function runTests() {
       assert.equal(pipeRes.success, true);
       assert.ok(pipeRes.validationReport, 'PipelineResult must include validationReport');
       assert.equal(pipeRes.validationReport?.valid, true);
-      const elig = await snapshotValidationService.isSnapshotEligibleForPublication(pipeRes.snapshotId!);
-      assert.equal(elig.eligible, true);
-      console.log('PASS [6]: End-to-end pipeline produces VALIDATED snapshot eligible for VEYRA-404 publish');
+      const finalSnap = await snapshotStagingService.getSnapshot(pipeRes.snapshotId!);
+      assert.ok(finalSnap?.status === 'VALIDATED' || finalSnap?.status === 'ACTIVE', 'Snapshot must be VALIDATED or ACTIVE');
+      console.log('PASS [6]: End-to-end pipeline produces VALIDATED/ACTIVE snapshot with passing validationReport');
     } finally {
       (userRoleRawDbService as any).saveRawRolesBatch = origSaveRoles;
     }

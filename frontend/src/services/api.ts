@@ -106,6 +106,7 @@ interface ClientCacheEntry {
   timestamp: number;
 }
 const clientCache = new Map<string, ClientCacheEntry>();
+let lastObservedSnapshotId: string | null = null;
 
 export function clearClientApiCache() {
   clientCache.clear();
@@ -232,12 +233,25 @@ export async function apiRequest(endpoint: string, options: ApiRequestOptions = 
 
       const data = await res.json();
 
+      // VEYRA-404: Bust 120s client GET cache immediately when an active snapshot changes
+      const responseSnapshotId =
+        res.headers.get('X-Veyra-Snapshot-Id') ||
+        data?.activeSnapshot?.activeSnapshotId ||
+        data?.activeSnapshot?.snapshotId ||
+        null;
+      if (responseSnapshotId) {
+        if (lastObservedSnapshotId && lastObservedSnapshotId !== responseSnapshotId) {
+          clientCache.clear();
+        }
+        lastObservedSnapshotId = responseSnapshotId;
+      }
+
       if (token && !endpoint.startsWith('/auth/logout') && !endpoint.startsWith('/auth/refresh')) {
         window.dispatchEvent(new CustomEvent('app:api-activity'));
       }
 
-      // Store successful GET responses in fast client memory cache
-      if (method === 'GET') {
+      // Store successful GET responses in fast client memory cache (never cache /admin/sync/)
+      if (method === 'GET' && !endpoint.startsWith('/admin/sync/')) {
         if (clientCache.size > 200) {
           const oldest = clientCache.keys().next().value;
           if (oldest) clientCache.delete(oldest);

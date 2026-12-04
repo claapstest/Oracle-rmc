@@ -33,6 +33,7 @@ import { paginateWithCheckpoints } from '../oracle/paginationHelper.js';
 import { syncCheckpointService, type SyncCheckpoint, type QuarantinedRecord } from './syncCheckpointService.js';
 import { snapshotStagingService } from './snapshotStagingService.js';
 import { snapshotValidationService, type SnapshotValidationReport } from './snapshotValidationService.js';
+import { snapshotPublicationService, type PublishSnapshotResult } from './snapshotPublicationService.js';
 import {
   encryptionPreflight,
   safePipelineError,
@@ -98,6 +99,8 @@ export interface PipelineResult {
   snapshotId?: string;
   /** VEYRA-403: Validation report for the candidate snapshot */
   validationReport?: SnapshotValidationReport;
+  /** VEYRA-404: Atomic publication result when validation passes */
+  publishedSnapshot?: PublishSnapshotResult;
   /** VYR-042: Workload/service identity under which this sync executed. */
   serviceIdentity?: {
     principalName: string;
@@ -576,11 +579,18 @@ export class IngestionPipelineService {
       const completedAt = new Date();
       const allOk = results.every((r) => r.success);
       let validationReport: SnapshotValidationReport | undefined;
+      let publishedSnapshot: PublishSnapshotResult | undefined;
       if (allOk) {
         validationReport = await snapshotValidationService.validateCandidateSnapshot(
           candidateSnapshot.snapshotId,
           { requiredDomains: domains }
         );
+        if (validationReport.valid) {
+          publishedSnapshot = await snapshotPublicationService.publishValidatedSnapshot(
+            candidateSnapshot.snapshotId,
+            { actor: triggeredBy }
+          );
+        }
       } else {
         await snapshotStagingService.markSnapshotFailed(
           candidateSnapshot.snapshotId,
@@ -611,6 +621,7 @@ export class IngestionPipelineService {
         success: true,
         snapshotId: candidateSnapshot.snapshotId,
         ...(validationReport ? { validationReport } : {}),
+        ...(publishedSnapshot ? { publishedSnapshot } : {}),
         message: allOk
           ? 'Oracle data synchronization completed successfully.'
           : 'Oracle synchronization completed with partial failures (see domains).',

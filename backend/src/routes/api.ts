@@ -37,6 +37,8 @@ import { serviceIdentityRegistry } from '../oracle/serviceIdentity.js';
 import { bipClient } from '../oracle/bipClient.js';
 import { distributedLockService } from '../services/distributedLockService.js';
 import { syncCheckpointService } from '../services/syncCheckpointService.js';
+import { snapshotStagingService } from '../services/snapshotStagingService.js';
+import { snapshotPublicationService } from '../services/snapshotPublicationService.js';
 import { entitlementService } from '../services/entitlementService.js';
 import { schemaDiscoveryService } from '../services/schemaDiscoveryService.js';
 import { metadataCatalogService } from '../services/metadataCatalogService.js';
@@ -100,6 +102,9 @@ apiRouter.use(enforceTenantIsolation);
 
 // PII-004: Global PII masking on all business API responses
 apiRouter.use(piiEnforcementMiddleware);
+
+// VEYRA-404: Pin one active snapshot version per request across dashboards, reports, and Ask VEYRA
+apiRouter.use(snapshotPublicationService.expressPinningMiddleware());
 
 // Write Audit Logs securely without exposing secrets
 function logAudit(username: string, action: string, details: string) {
@@ -3680,10 +3685,15 @@ apiRouter.delete('/command-center/saved-requests/:id', requirePrivilege('ORACLE_
 // =========================================================
 
 // GET /api/admin/sync/status - Real-time synchronization state
-apiRouter.get('/admin/sync/status', requireAuth, (_req: Request, res: Response) => {
+apiRouter.get('/admin/sync/status', requireAuth, async (_req: Request, res: Response) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const activeSnapshot = await snapshotStagingService.getActivePointerInfo(
+    process.env.ORACLE_HOST || 'default'
+  );
   res.json({
     success: true,
-    status: oracleSyncService.getStatus()
+    status: oracleSyncService.getStatus(),
+    activeSnapshot,
   });
 });
 
