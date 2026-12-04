@@ -1152,25 +1152,6 @@ export default function Reports({
               </button>
             )}
 
-            <button
-              type="button"
-              onClick={() => loadRoleTree(node.name)}
-              className="btn btn-secondary"
-              style={{ padding: '0.2rem 0.5rem', fontSize: '0.72rem', display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}
-              title="Focus this role in tree"
-            >
-              <GitFork size={12} /> Focus
-            </button>
-
-            <button
-              type="button"
-              onClick={() => loadPrivilegeDetail(node.code || node.name, node.name)}
-              className="btn btn-primary"
-              style={{ padding: '0.2rem 0.5rem', fontSize: '0.72rem', display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}
-              title="View live privilege details"
-            >
-              <Key size={12} /> Privileges
-            </button>
           </div>
         </div>
 
@@ -1284,22 +1265,6 @@ export default function Reports({
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={expandAllTreeNodes}
-              style={{ fontSize: '0.76rem', padding: '0.3rem 0.65rem' }}
-            >
-              Expand All
-            </button>
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={collapseAllTreeNodes}
-              style={{ fontSize: '0.76rem', padding: '0.3rem 0.65rem' }}
-            >
-              Collapse All
-            </button>
           </div>
         </div>
 
