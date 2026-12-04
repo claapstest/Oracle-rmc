@@ -1951,21 +1951,34 @@ export function ProductActivityMonitor({ onNavigatePage }: ProductActivityMonito
                   title={`Open Audit Trail for ${item.businessObjectName} (${data.targetDate || yesterdayDateStr})`}
                   style={{
                     cursor: 'pointer',
-                    backgroundColor: '#FFFFFF',
-                    border: `1px solid ${hasRecords ? '#BFDBFE' : '#E2E8F0'}`,
+                    backgroundColor: '#EFF6FF',
+                    borderTop: '3.5px solid #2563EB',
+                    borderLeft: '1px solid #DCE8FA',
+                    borderRight: '1px solid #DCE8FA',
+                    borderBottom: '1px solid #DCE8FA',
                     borderRadius: '10px',
                     padding: '0.85rem 1rem',
                     display: 'flex',
                     flexDirection: 'column',
                     justifyContent: 'space-between',
                     gap: '0.65rem',
-                    transition: 'box-shadow 0.15s ease, border-color 0.15s ease',
-                    boxShadow: '0 1px 2px rgba(15, 23, 42, 0.04)'
+                    transition: 'all 0.2s ease',
+                    boxShadow: '0 2px 8px rgba(37, 99, 235, 0.07)'
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.boxShadow = '0 6px 16px rgba(37, 99, 235, 0.13)';
+                    e.currentTarget.style.transform = 'translateY(-2px)';
+                    e.currentTarget.style.borderTopWidth = '4px';
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.boxShadow = '0 2px 8px rgba(37, 99, 235, 0.07)';
+                    e.currentTarget.style.transform = 'translateY(0)';
+                    e.currentTarget.style.borderTopWidth = '3.5px';
                   }}
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.6rem' }}>
                     <div style={{ minWidth: 0 }}>
-                      <div style={{ fontSize: '0.84rem', fontWeight: 700, color: '#0F172A', lineHeight: 1.3, wordBreak: 'break-word' }}>
+                      <div style={{ fontSize: '0.84rem', fontWeight: 700, color: '#172554', lineHeight: 1.3, wordBreak: 'break-word' }}>
                         {item.businessObjectName}
                       </div>
                       <div style={{ fontSize: '0.73rem', fontWeight: 500, color: '#64748B', marginTop: '0.2rem' }}>
@@ -1979,15 +1992,15 @@ export function ProductActivityMonitor({ onNavigatePage }: ProductActivityMonito
                       fontWeight: 800,
                       padding: '0.2rem 0.55rem',
                       borderRadius: '9999px',
-                      backgroundColor: hasRecords ? '#EFF6FF' : '#F1F5F9',
-                      color: hasRecords ? '#1D4ED8' : '#64748B',
+                      backgroundColor: hasRecords ? '#DBEAFE' : '#F1F5F9',
+                      color: hasRecords ? '#1E40AF' : '#64748B',
                       border: `1px solid ${hasRecords ? '#BFDBFE' : '#E2E8F0'}`
                     }}>
                       {item.recordCount.toLocaleString()}
                     </span>
                   </div>
 
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', paddingTop: '0.4rem', borderTop: '1px solid #F1F5F9' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', paddingTop: '0.4rem', borderTop: '1px solid #EFF6FF' }}>
                     <span style={{ fontSize: '0.69rem', color: '#64748B' }}>
                       {item.syncedAt ? `Synced ${new Date(item.syncedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : 'Not synced'}
                     </span>
@@ -2000,10 +2013,19 @@ export function ProductActivityMonitor({ onNavigatePage }: ProductActivityMonito
                         fontWeight: 600,
                         padding: '0.2rem 0.55rem',
                         borderRadius: '5px',
-                        border: '1px solid #CBD5E1',
+                        border: '1px solid #BFDBFE',
                         backgroundColor: '#F8FAFC',
                         color: '#1E40AF',
-                        cursor: 'pointer'
+                        cursor: 'pointer',
+                        transition: 'all 0.15s ease'
+                      }}
+                      onMouseEnter={(e) => {
+                        e.currentTarget.style.backgroundColor = '#EFF6FF';
+                        e.currentTarget.style.borderColor = '#2563EB';
+                      }}
+                      onMouseLeave={(e) => {
+                        e.currentTarget.style.backgroundColor = '#F8FAFC';
+                        e.currentTarget.style.borderColor = '#BFDBFE';
                       }}
                       title={`View Today's (${todayDateStr}) live records for ${item.businessObjectName}`}
                     >
