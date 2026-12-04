@@ -38,6 +38,8 @@ export interface EntityStagingStatus {
   recordCount: number;
   checkpointCursor?: string | null;
   sanitizedError?: string | null;
+  confirmedEmpty?: boolean;
+  childFetchFailed?: boolean;
   updatedAt: string;
 }
 
@@ -281,6 +283,8 @@ export class SnapshotStagingService {
       status: EntityStagingStatus['status'];
       recordCount: number;
       checkpointCursor?: string | null;
+      confirmedEmpty?: boolean;
+      childFetchFailed?: boolean;
       error?: unknown;
     }
   ): Promise<SyncSnapshotRecord | null> {
@@ -296,6 +300,8 @@ export class SnapshotStagingService {
         recordCount: statusUpdate.recordCount,
         checkpointCursor: statusUpdate.checkpointCursor ?? snap.entityStatus?.[entityKey]?.checkpointCursor ?? null,
         sanitizedError,
+        ...(statusUpdate.confirmedEmpty !== undefined ? { confirmedEmpty: statusUpdate.confirmedEmpty } : {}),
+        ...(statusUpdate.childFetchFailed !== undefined ? { childFetchFailed: statusUpdate.childFetchFailed } : {}),
         updatedAt: now,
       },
     };
@@ -429,6 +435,48 @@ export class SnapshotStagingService {
       }
     }
     return out;
+  }
+
+  public async updateSnapshotValidation(
+    snapshotId: string,
+    params: {
+      status: 'VALIDATING' | 'VALIDATED' | 'FAILED';
+      validationReport: Record<string, unknown>;
+    }
+  ): Promise<SyncSnapshotRecord | null> {
+    const snap = await this.getSnapshot(snapshotId);
+    if (!snap) return null;
+
+    const now = new Date().toISOString();
+    const validatedAt = params.status === 'VALIDATED' ? now : snap.validatedAt || null;
+    const updated: SyncSnapshotRecord = {
+      ...snap,
+      status: params.status,
+      validatedAt,
+      validationReport: params.validationReport,
+      updatedAt: now,
+    };
+
+    if (this.shouldAttemptDb()) {
+      try {
+        await query(
+          `UPDATE veyra_sync_snapshots
+           SET status = $2,
+               validated_at = COALESCE($3, validated_at),
+               validation_report = $4,
+               updated_at = $5
+           WHERE snapshot_id = $1`,
+          [snapshotId, params.status, params.status === 'VALIDATED' ? now : null, JSON.stringify(params.validationReport), now]
+        );
+        this.isDbAvailable = true;
+      } catch {
+        this.isDbAvailable = false;
+        this.lastDbFailureTime = Date.now();
+      }
+    }
+
+    this.inMemorySnapshots.set(snapshotId, updated);
+    return updated;
   }
 
   public async markSnapshotFailed(snapshotId: string, reason: string): Promise<SyncSnapshotRecord | null> {

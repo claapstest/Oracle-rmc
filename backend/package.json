@@ -30,6 +30,7 @@
     "test:sync-lock": "tsx test/sync_lock_concurrency.test.ts",
     "test:sync-pagination": "tsx test/sync_pagination_checkpoint.test.ts",
     "test:snapshot-staging": "tsx test/snapshot_staging.test.ts",
+    "test:snapshot-validation": "tsx test/snapshot_validation.test.ts",
     "test:response-composer": "tsx --test test/responseComposer.test.ts",
     "test:frontend-consumption": "tsx ../frontend/src/test/assistant_consumption.test.ts",
     "test:auth-provider": "node scripts/test_story_auth_provider.cjs",

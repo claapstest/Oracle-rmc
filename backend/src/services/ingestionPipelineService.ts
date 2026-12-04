@@ -32,6 +32,7 @@ import { executeWithRetry, throttleBetweenPages, deduplicateBatch, computeRecord
 import { paginateWithCheckpoints } from '../oracle/paginationHelper.js';
 import { syncCheckpointService, type SyncCheckpoint, type QuarantinedRecord } from './syncCheckpointService.js';
 import { snapshotStagingService } from './snapshotStagingService.js';
+import { snapshotValidationService, type SnapshotValidationReport } from './snapshotValidationService.js';
 import {
   encryptionPreflight,
   safePipelineError,
@@ -95,6 +96,8 @@ export interface PipelineResult {
   triggeredBy: string;
   /** VEYRA-402: Candidate snapshot ID created for this pipeline run */
   snapshotId?: string;
+  /** VEYRA-403: Validation report for the candidate snapshot */
+  validationReport?: SnapshotValidationReport;
   /** VYR-042: Workload/service identity under which this sync executed. */
   serviceIdentity?: {
     principalName: string;
@@ -572,13 +575,19 @@ export class IngestionPipelineService {
 
       const completedAt = new Date();
       const allOk = results.every((r) => r.success);
-      if (!allOk) {
+      let validationReport: SnapshotValidationReport | undefined;
+      if (allOk) {
+        validationReport = await snapshotValidationService.validateCandidateSnapshot(
+          candidateSnapshot.snapshotId,
+          { requiredDomains: domains }
+        );
+      } else {
         await snapshotStagingService.markSnapshotFailed(
           candidateSnapshot.snapshotId,
           'One or more sync domains failed during candidate staging'
         );
       }
-      oracleSyncService.releaseLock(allOk);
+      oracleSyncService.releaseLock(allOk && (validationReport?.valid ?? false));
       await distributedLockService.releaseLock(distLock);
 
       // Refresh all dashboard analytics & PostgreSQL KPI snapshots immediately after every sync
@@ -601,6 +610,7 @@ export class IngestionPipelineService {
       return {
         success: true,
         snapshotId: candidateSnapshot.snapshotId,
+        ...(validationReport ? { validationReport } : {}),
         message: allOk
           ? 'Oracle data synchronization completed successfully.'
           : 'Oracle synchronization completed with partial failures (see domains).',
