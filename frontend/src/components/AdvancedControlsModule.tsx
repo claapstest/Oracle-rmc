@@ -67,6 +67,7 @@ export interface AdvancedControlRecord {
   createdBy: string | null;
   status: string;
   state: string;
+  creationDate: string | null;
   lastUpdatedBy: string | null;
   incidentCount?: number;
   incidentBreakdown?: {
