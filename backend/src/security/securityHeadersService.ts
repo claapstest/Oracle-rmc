@@ -34,7 +34,8 @@ function resolveAllowedOrigins(): string[] {
         'https://oracle-rmc-dev-frnd.onrender.com',
         'https://oracle-rmc-uat-frnd.onrender.com',
         'https://oracle-rmc-prod-frnd.onrender.com',
-        'https://oracle-rmc-frnd.onrender.com'
+        'https://oracle-rmc-frnd.onrender.com',
+        'https://oracle-rmc-frontend.onrender.com'
       );
       const ext = (process.env.RENDER_EXTERNAL_URL || '').trim().replace(/\/+$/, '');
       if (ext.includes('-bcknd.onrender.com')) {
