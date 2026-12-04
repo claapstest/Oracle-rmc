@@ -39,6 +39,7 @@ import { distributedLockService } from '../services/distributedLockService.js';
 import { syncCheckpointService } from '../services/syncCheckpointService.js';
 import { snapshotStagingService } from '../services/snapshotStagingService.js';
 import { snapshotPublicationService } from '../services/snapshotPublicationService.js';
+import { snapshotRollbackService } from '../services/snapshotRollbackService.js';
 import { entitlementService } from '../services/entitlementService.js';
 import { schemaDiscoveryService } from '../services/schemaDiscoveryService.js';
 import { metadataCatalogService } from '../services/metadataCatalogService.js';
@@ -3693,6 +3694,65 @@ apiRouter.get('/admin/sync/status', requireAuth, async (_req: Request, res: Resp
   res.json({
     success: true,
     status: oracleSyncService.getStatus(),
+    activeSnapshot,
+  });
+});
+
+// GET /api/admin/sync/snapshots - List snapshots, active pointer & publish/rollback audit log (Admin Only)
+apiRouter.get('/admin/sync/snapshots', requireAdmin, async (_req: Request, res: Response) => {
+  const envHost = process.env.ORACLE_HOST || 'default';
+  const [activeSnapshot, snapshots] = await Promise.all([
+    snapshotStagingService.getActivePointerInfo(envHost),
+    snapshotStagingService.listSnapshots(envHost, 25),
+  ]);
+  res.json({
+    success: true,
+    activeSnapshot,
+    snapshots,
+    auditLog: snapshotPublicationService.getPublishAuditLog(25),
+  });
+});
+
+// POST /api/admin/sync/snapshots/rollback - Atomic audited rollback to previous known-good snapshot (Admin Only)
+apiRouter.post('/admin/sync/snapshots/rollback', requireAdmin, sensitiveAdminRateLimiter, async (req: Request, res: Response) => {
+  const actor = res.locals.email || 'SITE_ADMIN';
+  const reason = String(req.body?.reason || '').trim();
+  if (!reason) {
+    return res.status(400).json({
+      success: false,
+      code: 'ROLLBACK_REASON_REQUIRED',
+      message: 'A non-empty rollback reason is required for auditability.',
+    });
+  }
+  const environmentHost = String(req.body?.environmentHost || process.env.ORACLE_HOST || 'default').trim();
+  const targetSnapshotId = req.body?.targetSnapshotId ? String(req.body.targetSnapshotId).trim() : undefined;
+
+  const result = await snapshotRollbackService.rollbackToSnapshot({
+    environmentHost,
+    targetSnapshotId,
+    actor,
+    reason,
+  });
+
+  if (!result.success) {
+    return res.status(400).json({
+      success: false,
+      code: 'ROLLBACK_REJECTED',
+      message: result.error || 'Snapshot rollback could not be completed.',
+      result,
+    });
+  }
+
+  logAudit(
+    actor,
+    'ADMIN_SNAPSHOT_ROLLBACK',
+    `Rolled back ${environmentHost} from ${result.sourceSnapshotId || 'none'} to ${result.targetSnapshotId} (reason: ${reason})`
+  );
+
+  const activeSnapshot = await snapshotStagingService.getActivePointerInfo(environmentHost);
+  return res.json({
+    success: true,
+    rollback: result,
     activeSnapshot,
   });
 });

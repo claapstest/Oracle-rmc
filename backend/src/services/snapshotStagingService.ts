@@ -647,6 +647,77 @@ export class SnapshotStagingService {
     this.inMemorySnapshots.set(snapshotId, updated);
     return updated;
   }
+
+  public async listSnapshots(environmentHost?: string, limit = 25): Promise<SyncSnapshotRecord[]> {
+    if (this.shouldAttemptDb()) {
+      try {
+        const res = environmentHost
+          ? await query(
+              `SELECT snapshot_id, environment_host, mode, status, triggered_by, worker_holder_id,
+                      created_at, validated_at, published_at, rolled_back_at, entity_status,
+                      validation_report, updated_at
+               FROM veyra_sync_snapshots
+               WHERE environment_host = $1
+               ORDER BY created_at DESC
+               LIMIT $2`,
+              [environmentHost, limit]
+            )
+          : await query(
+              `SELECT snapshot_id, environment_host, mode, status, triggered_by, worker_holder_id,
+                      created_at, validated_at, published_at, rolled_back_at, entity_status,
+                      validation_report, updated_at
+               FROM veyra_sync_snapshots
+               ORDER BY created_at DESC
+               LIMIT $1`,
+              [limit]
+            );
+        this.isDbAvailable = true;
+        return res.rows.map((r) => ({
+          snapshotId: r.snapshot_id,
+          environmentHost: r.environment_host,
+          mode: r.mode,
+          status: r.status,
+          triggeredBy: r.triggered_by,
+          workerHolderId: r.worker_holder_id,
+          createdAt: new Date(r.created_at).toISOString(),
+          validatedAt: r.validated_at ? new Date(r.validated_at).toISOString() : null,
+          publishedAt: r.published_at ? new Date(r.published_at).toISOString() : null,
+          rolledBackAt: r.rolled_back_at ? new Date(r.rolled_back_at).toISOString() : null,
+          entityStatus: r.entity_status || {},
+          validationReport: r.validation_report || null,
+          updatedAt: new Date(r.updated_at).toISOString(),
+        }));
+      } catch {
+        this.isDbAvailable = false;
+        this.lastDbFailureTime = Date.now();
+      }
+    }
+
+    const all = Array.from(this.inMemorySnapshots.values()).filter(
+      (s) => !environmentHost || s.environmentHost === environmentHost
+    );
+    all.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    return all.slice(0, limit);
+  }
+
+  public async deleteSnapshot(snapshotId: string): Promise<boolean> {
+    if (this.shouldAttemptDb()) {
+      try {
+        await query(`DELETE FROM veyra_sync_snapshots WHERE snapshot_id = $1`, [snapshotId]);
+        this.isDbAvailable = true;
+      } catch {
+        this.isDbAvailable = false;
+        this.lastDbFailureTime = Date.now();
+      }
+    }
+    const existed = this.inMemorySnapshots.delete(snapshotId);
+    for (const [k, rec] of this.inMemoryCandidateRecords.entries()) {
+      if (rec.snapshotId === snapshotId) {
+        this.inMemoryCandidateRecords.delete(k);
+      }
+    }
+    return existed;
+  }
 }
 
 export const snapshotStagingService = new SnapshotStagingService();
