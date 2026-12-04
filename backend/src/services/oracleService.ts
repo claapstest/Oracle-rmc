@@ -2766,7 +2766,8 @@ class OracleService {
           if (curPage === pageNumber && resp?.totalResults) {
             reportedTotal = Number(resp.totalResults) || 0;
           }
-          if (resp?.hasMore === false || pageAudits.length === 0 || (resp?.hasMore !== true && pageAudits.length < queryPageSize)) {
+          // Page 1 omits ?pageNumber=1&pageSize=500 so Oracle returns the full unpaginated dataset
+          if ((curPage === 1 && resp?.hasMore !== true) || resp?.hasMore === false || pageAudits.length === 0 || (resp?.hasMore !== true && pageAudits.length < queryPageSize)) {
             break;
           }
           curPage++;

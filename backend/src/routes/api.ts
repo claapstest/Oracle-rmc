@@ -30,6 +30,7 @@ import * as incidentAnalyticsService from '../services/incidentAnalyticsService.
 import { roleHierarchyService } from '../services/roleHierarchyService.js';
 import { rolePrivilegeSummaryService } from '../services/rolePrivilegeSummaryService.js';
 import { auditRawDbService } from '../services/auditRawDbService.js';
+import { auditCountSyncService } from '../services/auditCountSyncService.js';
 import { oracleSyncService } from '../services/oracleSyncService.js';
 import { ingestionPipeline, type SyncDomain } from '../services/ingestionPipelineService.js';
 import { syncMonitorService } from '../services/syncMonitorService.js';
@@ -1293,11 +1294,10 @@ apiRouter.get('/dashboard/risk-trend', requireAuditManagerDashboard, async (req:
   }
 });
 
-// GET /api/dashboard/product-activity - Products with recent audit records (today, yesterday, etc.)
-apiRouter.get('/dashboard/product-activity', requireAuditManagerDashboard, async (req: Request, res: Response) => {
+// GET /api/dashboard/product-activity - Yesterday's audit record counts per Business Object & Product
+apiRouter.get('/dashboard/product-activity', requireAuditManagerDashboard, async (_req: Request, res: Response) => {
   try {
-    const timeframe = req.query.timeframe ? String(req.query.timeframe) : '24h';
-    const result = await auditRawDbService.getProductActivitySummary({ timeframe });
+    const result = await auditCountSyncService.getYesterdayCountsSummary();
 
     return res.status(200).json({
       success: true,
@@ -1311,6 +1311,32 @@ apiRouter.get('/dashboard/product-activity', requireAuditManagerDashboard, async
       message: err.message || 'Failed to retrieve product activity data.'
     });
   }
+});
+
+// POST /api/dashboard/product-activity/sync - Trigger background product-by-product Yesterday count sync
+apiRouter.post('/dashboard/product-activity/sync', requireAuditManagerDashboard, async (req: Request, res: Response) => {
+  try {
+    const productId = req.body?.productId ? String(req.body.productId) : undefined;
+    const result = auditCountSyncService.startBackgroundSync(oracleService, { productId });
+    return res.status(200).json({
+      success: true,
+      ...result
+    });
+  } catch (err: any) {
+    console.error('[Product Activity Sync API Error]:', err);
+    return res.status(500).json({
+      success: false,
+      message: err.message || 'Failed to start product activity sync.'
+    });
+  }
+});
+
+// GET /api/dashboard/product-activity/sync-status - Poll live progress of Yesterday count sync
+apiRouter.get('/dashboard/product-activity/sync-status', requireAuditManagerDashboard, (_req: Request, res: Response) => {
+  return res.status(200).json({
+    success: true,
+    syncStatus: auditCountSyncService.getSyncStatus()
+  });
 });
 
 // GET /api/dashboard/history - Retrieve historical metric snapshots (VY-STRY-013)

@@ -360,6 +360,92 @@ export class OracleFusionClient {
     }
   }
 
+  /**
+   * Streams only the first few lines/bytes of getaudithistory to extract "pageSize" (or "totalResults")
+   * and immediately destroys the stream so large auditData arrays are never downloaded.
+   */
+  async getAuditHistoryCountFast(
+    payload: Record<string, any>,
+    timeout = 30000
+  ): Promise<{ count: number }> {
+    const path = `/fscmRestApi/fndAuditRESTService/audittrail/getaudithistory`;
+    try {
+      const response = await this.client.post(path, payload, {
+        timeout,
+        responseType: 'stream'
+      });
+
+      const stream = response.data as NodeJS.ReadableStream & { destroy?: () => void };
+      return await new Promise<{ count: number }>((resolve, reject) => {
+        let headBuffer = '';
+        let settled = false;
+
+        const finish = (count: number) => {
+          if (settled) return;
+          settled = true;
+          try {
+            stream.destroy?.();
+          } catch (_) {}
+          resolve({ count });
+        };
+
+        const fail = (err: Error) => {
+          if (settled) return;
+          settled = true;
+          try {
+            stream.destroy?.();
+          } catch (_) {}
+          reject(err);
+        };
+
+        stream.on('data', (chunk: Buffer | string) => {
+          if (settled) return;
+          headBuffer += typeof chunk === 'string' ? chunk : chunk.toString('utf8');
+
+          const totalMatch = headBuffer.match(/"totalResults"\s*:\s*"?(\d+)"?/i);
+          if (totalMatch) {
+            finish(parseInt(totalMatch[1], 10) || 0);
+            return;
+          }
+
+          const pageSizeMatch = headBuffer.match(/"pageSize"\s*:\s*"?(\d+)"?/i);
+          if (pageSizeMatch) {
+            finish(parseInt(pageSizeMatch[1], 10) || 0);
+            return;
+          }
+
+          if (/"auditData"\s*:\s*\[\s*\]/i.test(headBuffer) || /"status"\s*:\s*"FAIL"/i.test(headBuffer)) {
+            finish(0);
+            return;
+          }
+
+          if (headBuffer.length >= 4096) {
+            // Head bytes read without pageSize; avoid downloading full body
+            finish(0);
+          }
+        });
+
+        stream.on('end', () => {
+          if (settled) return;
+          const totalMatch = headBuffer.match(/"totalResults"\s*:\s*"?(\d+)"?/i);
+          if (totalMatch) {
+            finish(parseInt(totalMatch[1], 10) || 0);
+            return;
+          }
+          const pageSizeMatch = headBuffer.match(/"pageSize"\s*:\s*"?(\d+)"?/i);
+          finish(pageSizeMatch ? parseInt(pageSizeMatch[1], 10) || 0 : 0);
+        });
+
+        stream.on('error', (err: Error) => {
+          if (settled) return;
+          fail(err);
+        });
+      });
+    } catch (error) {
+      this.handleError(error, 'Get Audit History Count API');
+    }
+  }
+
   async getRoleBriefing(roleCode: string) {
     const activeBaseUrl = config.oracle.baseUrl || 'https://mock.fusion.oracle.com';
     const path = '/fscmRestApi/resources/11.13.18.05/advancedAccessRequests/action/getRoleBriefing';

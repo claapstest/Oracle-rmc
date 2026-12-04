@@ -453,6 +453,8 @@ export default function Audit({
     }
   }, [initialBOId, initialProductId, initialFromDate, initialToDate]);
 
+  const autoSearchedRef = useRef<boolean>(false);
+
   // 1. Load authoritative product catalog on mount
   useEffect(() => {
     let isCancelled = false;
@@ -517,6 +519,16 @@ export default function Audit({
       isCancelled = true;
     };
   }, []);
+
+  // Auto-run search once when navigated from Dashboard Business Object cards (Yesterday / Today)
+  useEffect(() => {
+    if (autoSearchedRef.current) return;
+    if (products.length === 0) return;
+    if (initialProductId && initialFromDate && initialToDate) {
+      autoSearchedRef.current = true;
+      handleSearch(1, selectedProductId, selectedBOId, initialFromDate, initialToDate);
+    }
+  }, [products, selectedProductId, selectedBOId, initialProductId, initialFromDate, initialToDate]);
 
   // Update business object selection when selected product changes (user manual dropdown change)
   useEffect(() => {

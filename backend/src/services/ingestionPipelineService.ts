@@ -20,6 +20,7 @@ import { controlRawDbService } from './controlRawDbService.js';
 import { roleHierarchyService } from './roleHierarchyService.js';
 import { rolePrivilegeSummaryService } from './rolePrivilegeSummaryService.js';
 import { auditRawDbService } from './auditRawDbService.js';
+import { auditCountSyncService } from './auditCountSyncService.js';
 import { auditProductCatalogService } from './auditProductCatalogService.js';
 import { userRoleRawDbService } from './userRoleRawDbService.js';
 import { userAccessReportService } from './userAccessReportService.js';
@@ -179,11 +180,10 @@ async function syncAudit(
   oracleService: any,
   filter?: PipelineOptions['auditFilter']
 ): Promise<Omit<DomainResult, 'durationMs'>> {
-  const client = oracleService?.client ?? oracleService;
   const { result: res, attempts } = await executeWithRetry(
-    () => auditRawDbService.runDailyIncrementalSync(client, auditProductCatalogService, filter),
+    () => auditCountSyncService.syncYesterdayCounts(oracleService, { productId: filter?.product }),
     {},
-    'Audit Sync'
+    'Audit Count Sync'
   );
   return {
     success: true,
@@ -571,6 +571,15 @@ export class IngestionPipelineService {
                 checkpoint: failedCp,
                 quarantinedCount: qSummary.quarantined,
               });
+            }
+
+            // Staggered cooldown between categories so Oracle Fusion is not overloaded back-to-back
+            const cooldownMs = Math.max(0, Number(process.env.SYNC_DOMAIN_COOLDOWN_MS ?? 3000));
+            if (stepNum < domains.length && cooldownMs > 0) {
+              oracleSyncService.setCurrentTask(
+                `Cooldown (${Math.round(cooldownMs / 1000)}s) before next category...`
+              );
+              await new Promise((r) => setTimeout(r, cooldownMs));
             }
           }
         });
