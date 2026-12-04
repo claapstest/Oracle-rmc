@@ -1328,7 +1328,7 @@ export default function App() {
                 )}
                 {currentPage === 'pii-protection' && (
                   <div style={{ height: '100%' }}>
-                    <PiiDataProtection isActive={currentPage === 'pii-protection'} />
+ c                    <PiiDataProtection isActive={currentPage === 'pii-protection'} />
                   </div>
                 )}
               </>

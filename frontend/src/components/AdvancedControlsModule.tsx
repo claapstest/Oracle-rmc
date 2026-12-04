@@ -2177,63 +2177,157 @@ export const AdvancedControlsModule: React.FC<AdvancedControlsModuleProps> = ({
               </div>
             </div>
           )}
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
-            <div role="tablist" aria-label="Advanced Controls views" style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-              <button
-                id="tab-access-controls"
-                role="tab"
-                aria-selected={activeSubSection === 'ACCESS'}
-                onClick={() => handleSwitchSubSection('ACCESS')}
-                style={{
-                  background: activeSubSection === 'ACCESS' ? 'var(--accent-blue)' : 'var(--bg-tertiary)',
-                  border: activeSubSection === 'ACCESS' ? '1px solid var(--accent-blue)' : '1px solid var(--border-color)',
-                  outline: 'none',
-                  cursor: 'pointer',
-                  padding: '0.55rem 1.1rem',
-                  borderRadius: '8px',
-                  fontSize: '0.88rem',
-                  fontWeight: 700,
-                  color: activeSubSection === 'ACCESS' ? '#ffffff' : 'var(--text-secondary)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '0.55rem',
-                  boxShadow: activeSubSection === 'ACCESS' ? '0 2px 8px rgba(37, 99, 235, 0.3)' : 'none'
-                }}
-              >
-                <Shield size={16} />
-                <span>Access Controls</span>
-                <span style={{ fontSize: '0.72rem', padding: '0.1rem 0.5rem', borderRadius: '9999px', backgroundColor: activeSubSection === 'ACCESS' ? 'rgba(255,255,255,0.22)' : '#DBEAFE', color: activeSubSection === 'ACCESS' ? '#ffffff' : '#1D4ED8', fontWeight: 800 }}>
+          <div role="tablist" aria-label="Advanced Controls views" style={{
+            display: 'flex',
+            gap: '0.75rem',
+            width: '100%'
+          }}>
+            <button
+              id="tab-access-controls"
+              role="tab"
+              aria-selected={activeSubSection === 'ACCESS'}
+              onClick={() => handleSwitchSubSection('ACCESS')}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.boxShadow = '0 6px 20px rgba(56, 149, 211, 0.28), 0 2px 6px rgba(0, 0, 0, 0.06)';
+                e.currentTarget.style.transform = 'translateY(-1px)';
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.transform = 'translateY(0)';
+                e.currentTarget.style.boxShadow = '0 2px 8px rgba(56, 149, 211, 0.12), 0 1px 3px rgba(0, 0, 0, 0.04)';
+              }}
+              style={{
+                flex: 1,
+                background: 'linear-gradient(135deg, #E8F4FD 0%, #C5E4F7 40%, #9DD1F0 100%)',
+                border: activeSubSection === 'ACCESS' ? '2.5px solid #2E8AD8' : '2.5px solid transparent',
+                outline: 'none',
+                cursor: 'pointer',
+                padding: '1.2rem 1.5rem',
+                borderRadius: '16px',
+                fontSize: '1rem',
+                fontWeight: 800,
+                color: '#1565A8',
+                display: 'flex',
+                flexDirection: 'column' as const,
+                alignItems: 'flex-start',
+                gap: '0.5rem',
+                boxShadow: '0 2px 8px rgba(56, 149, 211, 0.12), 0 1px 3px rgba(0, 0, 0, 0.04)',
+                transition: 'all 250ms cubic-bezier(0.4, 0, 0.2, 1)',
+                transform: 'translateY(0)',
+                position: 'relative' as const,
+                overflow: 'hidden'
+              }}
+            >
+              <svg style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', pointerEvents: 'none', zIndex: 0 }} viewBox="0 0 400 120" preserveAspectRatio="none">
+                <defs>
+                  <linearGradient id="accessWave" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0%" stopColor="#7EC8F0" stopOpacity="0.15" />
+                    <stop offset="100%" stopColor="#2E8AD8" stopOpacity="0.08" />
+                  </linearGradient>
+                </defs>
+                <path d="M0,80 C80,40 160,100 240,60 C320,20 360,70 400,50 L400,120 L0,120 Z" fill="url(#accessWave)" />
+                <path d="M0,95 C100,70 200,110 300,80 C350,65 380,90 400,85 L400,120 L0,120 Z" fill="rgba(255,255,255,0.1)" />
+                <ellipse cx="340" cy="25" rx="80" ry="60" fill="rgba(46,138,216,0.06)" />
+              </svg>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', position: 'relative', zIndex: 1 }}>
+                <Shield size={22} style={{ color: '#1E7FBF', flexShrink: 0, transition: 'color 250ms ease' }} />
+                <span style={{
+                  fontSize: '1.05rem',
+                  padding: '0.3rem 0.9rem',
+                  borderRadius: '9999px',
+                  backgroundColor: 'rgba(46, 138, 216, 0.15)',
+                  color: '#1565A8',
+                  fontWeight: 800,
+                  transition: 'all 250ms ease'
+                }}>
                   {accessControls.length}
                 </span>
-              </button>
-              <button
-                id="tab-transaction-controls"
-                role="tab"
-                aria-selected={activeSubSection === 'TRANSACTION'}
-                onClick={() => handleSwitchSubSection('TRANSACTION')}
-                style={{
-                  background: activeSubSection === 'TRANSACTION' ? '#047857' : 'var(--bg-tertiary)',
-                  border: activeSubSection === 'TRANSACTION' ? '1px solid #047857' : '1px solid var(--border-color)',
-                  outline: 'none',
-                  cursor: 'pointer',
-                  padding: '0.55rem 1.1rem',
-                  borderRadius: '8px',
-                  fontSize: '0.88rem',
-                  fontWeight: 700,
-                  color: activeSubSection === 'TRANSACTION' ? '#ffffff' : 'var(--text-secondary)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '0.55rem',
-                  boxShadow: activeSubSection === 'TRANSACTION' ? '0 2px 8px rgba(4, 120, 87, 0.3)' : 'none'
-                }}
-              >
-                <Zap size={16} />
-                <span>Transaction Controls</span>
-                <span style={{ fontSize: '0.72rem', padding: '0.1rem 0.5rem', borderRadius: '9999px', backgroundColor: activeSubSection === 'TRANSACTION' ? 'rgba(255,255,255,0.22)' : '#D1FAE5', color: activeSubSection === 'TRANSACTION' ? '#ffffff' : '#047857', fontWeight: 800 }}>
+              </div>
+              <div style={{ position: 'relative', zIndex: 1 }}>
+                <div style={{ fontSize: '1.05rem', fontWeight: 800, lineHeight: 1.3 }}>Access Controls</div>
+                <div style={{
+                  fontSize: '0.78rem',
+                  fontWeight: 500,
+                  color: '#1E7FBF',
+                  marginTop: '0.15rem',
+                  transition: 'color 250ms ease'
+                }}>
+                  Manage access & permissions
+                </div>
+              </div>
+            </button>
+            <button
+              id="tab-transaction-controls"
+              role="tab"
+              aria-selected={activeSubSection === 'TRANSACTION'}
+              onClick={() => handleSwitchSubSection('TRANSACTION')}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.boxShadow = '0 6px 20px rgba(16, 185, 129, 0.3), 0 2px 6px rgba(0, 0, 0, 0.08)';
+                e.currentTarget.style.transform = 'translateY(-1px)';
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.transform = 'translateY(0)';
+                e.currentTarget.style.boxShadow = '0 2px 8px rgba(16, 185, 129, 0.15), 0 1px 3px rgba(0, 0, 0, 0.05)';
+              }}
+              style={{
+                flex: 1,
+                background: 'linear-gradient(135deg, #D1FAE5 0%, #A7F3D0 50%, #6EE7B7 100%)',
+                border: activeSubSection === 'TRANSACTION' ? '2.5px solid #059669' : '2.5px solid transparent',
+                outline: 'none',
+                cursor: 'pointer',
+                padding: '1.2rem 1.5rem',
+                borderRadius: '16px',
+                fontSize: '1rem',
+                fontWeight: 800,
+                color: '#064E3B',
+                display: 'flex',
+                flexDirection: 'column' as const,
+                alignItems: 'flex-start',
+                gap: '0.5rem',
+                boxShadow: '0 2px 8px rgba(16, 185, 129, 0.15), 0 1px 3px rgba(0, 0, 0, 0.05)',
+                transition: 'all 250ms cubic-bezier(0.4, 0, 0.2, 1)',
+                transform: 'translateY(0)',
+                position: 'relative' as const,
+                overflow: 'hidden'
+              }}
+            >
+              <svg style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', pointerEvents: 'none', zIndex: 0 }} viewBox="0 0 400 120" preserveAspectRatio="none">
+                <defs>
+                  <linearGradient id="txnWave" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0%" stopColor="#6EE7B7" stopOpacity="0.12" />
+                    <stop offset="100%" stopColor="#059669" stopOpacity="0.08" />
+                  </linearGradient>
+                </defs>
+                <path d="M0,80 C80,40 160,100 240,60 C320,20 360,70 400,50 L400,120 L0,120 Z" fill="url(#txnWave)" />
+                <path d="M0,95 C100,70 200,110 300,80 C350,65 380,90 400,85 L400,120 L0,120 Z" fill="rgba(255,255,255,0.1)" />
+                <ellipse cx="340" cy="25" rx="80" ry="60" fill="rgba(16,185,129,0.06)" />
+              </svg>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', position: 'relative', zIndex: 1 }}>
+                <Zap size={22} style={{ color: '#047857', flexShrink: 0, transition: 'color 250ms ease' }} />
+                <span style={{
+                  fontSize: '1.05rem',
+                  padding: '0.3rem 0.9rem',
+                  borderRadius: '9999px',
+                  backgroundColor: 'rgba(5, 150, 105, 0.18)',
+                  color: '#064E3B',
+                  fontWeight: 800,
+                  transition: 'all 250ms ease'
+                }}>
                   {transactionControls.length}
                 </span>
-              </button>
-            </div>
+              </div>
+              <div style={{ position: 'relative', zIndex: 1 }}>
+                <div style={{ fontSize: '1.05rem', fontWeight: 800, lineHeight: 1.3 }}>Transaction Controls</div>
+                <div style={{
+                  fontSize: '0.78rem',
+                  fontWeight: 500,
+                  color: '#059669',
+                  marginTop: '0.15rem',
+                  transition: 'color 250ms ease'
+                }}>
+                  Manage transaction rules
+                </div>
+              </div>
+            </button>
           </div>
         </div>
       ) : (
@@ -2291,44 +2385,69 @@ export const AdvancedControlsModule: React.FC<AdvancedControlsModuleProps> = ({
           <div
             style={{
               display: 'flex',
-              gap: '1rem',
+              gap: '0.75rem',
               position: 'relative',
               zIndex: 2,
               borderTop: '1px solid rgba(255, 255, 255, 0.15)',
-              paddingTop: '0.75rem'
+              paddingTop: '0.75rem',
+              paddingBottom: '0.5rem'
             }}
           >
             {/* Tab 1: Access Controls (Oracle Type 173) */}
             <button
               id="tab-access-controls"
               onClick={() => handleSwitchSubSection('ACCESS')}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.transform = 'translateY(-1px)';
+                e.currentTarget.style.boxShadow = activeSubSection === 'ACCESS'
+                  ? '0 6px 20px rgba(255, 255, 255, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.5)'
+                  : '0 4px 14px rgba(255, 255, 255, 0.1)';
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.transform = 'translateY(0)';
+                e.currentTarget.style.boxShadow = activeSubSection === 'ACCESS'
+                  ? '0 4px 16px rgba(255, 255, 255, 0.15), inset 0 1px 0 rgba(255, 255, 255, 0.4)'
+                  : '0 1px 4px rgba(0, 0, 0, 0.1)';
+              }}
+              onMouseDown={(e) => { e.currentTarget.style.transform = 'translateY(0.5px)'; }}
+              onMouseUp={(e) => { e.currentTarget.style.transform = 'translateY(-1px)'; }}
               style={{
-                background: activeSubSection === 'ACCESS' ? '#ffffff' : 'rgba(255, 255, 255, 0.12)',
-                border: 'none',
+                background: activeSubSection === 'ACCESS'
+                  ? 'linear-gradient(135deg, rgba(255, 255, 255, 0.95) 0%, rgba(254, 243, 199, 0.9) 100%)'
+                  : 'linear-gradient(135deg, rgba(255, 255, 255, 0.15) 0%, rgba(255, 255, 255, 0.08) 100%)',
+                border: activeSubSection === 'ACCESS'
+                  ? '1.5px solid rgba(255, 255, 255, 0.6)'
+                  : '1px solid rgba(255, 255, 255, 0.2)',
                 outline: 'none',
                 cursor: 'pointer',
                 padding: '0.65rem 1.25rem',
-                borderRadius: '8px 8px 0 0',
+                borderRadius: '18px',
                 fontSize: '0.92rem',
                 fontWeight: 700,
-                color: activeSubSection === 'ACCESS' ? '#1E3A8A' : '#ffffff',
+                color: activeSubSection === 'ACCESS' ? '#92400E' : '#ffffff',
                 display: 'flex',
                 alignItems: 'center',
                 gap: '0.65rem',
-                transition: 'all 0.15s ease',
-                boxShadow: activeSubSection === 'ACCESS' ? '0 -2px 10px rgba(0,0,0,0.1)' : 'none'
+                backdropFilter: 'blur(12px)',
+                WebkitBackdropFilter: 'blur(12px)',
+                transition: 'all 220ms cubic-bezier(0.4, 0, 0.2, 1)',
+                transform: 'translateY(0)',
+                boxShadow: activeSubSection === 'ACCESS'
+                  ? '0 4px 16px rgba(255, 255, 255, 0.15), inset 0 1px 0 rgba(255, 255, 255, 0.4)'
+                  : '0 1px 4px rgba(0, 0, 0, 0.1)'
               }}
             >
-              <Shield size={17} style={{ color: activeSubSection === 'ACCESS' ? '#2563EB' : 'rgba(255, 255, 255, 0.8)' }} />
+              <Shield size={18} style={{ color: activeSubSection === 'ACCESS' ? '#D97706' : 'rgba(255, 255, 255, 0.9)', flexShrink: 0 }} />
               <span>Access Controls</span>
               <span
                 style={{
-                  fontSize: '0.75rem',
-                  padding: '0.12rem 0.55rem',
+                  fontSize: '0.73rem',
+                  padding: '0.15rem 0.6rem',
                   borderRadius: '9999px',
-                  backgroundColor: activeSubSection === 'ACCESS' ? '#DBEAFE' : 'rgba(255, 255, 255, 0.25)',
-                  color: activeSubSection === 'ACCESS' ? '#1D4ED8' : '#ffffff',
-                  fontWeight: 800
+                  backgroundColor: activeSubSection === 'ACCESS' ? 'rgba(217, 119, 6, 0.12)' : 'rgba(255, 255, 255, 0.25)',
+                  color: activeSubSection === 'ACCESS' ? '#B45309' : '#ffffff',
+                  fontWeight: 800,
+                  border: activeSubSection === 'ACCESS' ? '1px solid rgba(217, 119, 6, 0.15)' : '1px solid rgba(255, 255, 255, 0.15)'
                 }}
               >
                 {accessControls.length}
@@ -2339,33 +2458,57 @@ export const AdvancedControlsModule: React.FC<AdvancedControlsModuleProps> = ({
             <button
               id="tab-transaction-controls"
               onClick={() => handleSwitchSubSection('TRANSACTION')}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.transform = 'translateY(-1px)';
+                e.currentTarget.style.boxShadow = activeSubSection === 'TRANSACTION'
+                  ? '0 6px 20px rgba(255, 255, 255, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.5)'
+                  : '0 4px 14px rgba(255, 255, 255, 0.1)';
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.transform = 'translateY(0)';
+                e.currentTarget.style.boxShadow = activeSubSection === 'TRANSACTION'
+                  ? '0 4px 16px rgba(255, 255, 255, 0.15), inset 0 1px 0 rgba(255, 255, 255, 0.4)'
+                  : '0 1px 4px rgba(0, 0, 0, 0.1)';
+              }}
+              onMouseDown={(e) => { e.currentTarget.style.transform = 'translateY(0.5px)'; }}
+              onMouseUp={(e) => { e.currentTarget.style.transform = 'translateY(-1px)'; }}
               style={{
-                background: activeSubSection === 'TRANSACTION' ? '#ffffff' : 'rgba(255, 255, 255, 0.12)',
-                border: 'none',
+                background: activeSubSection === 'TRANSACTION'
+                  ? 'linear-gradient(135deg, rgba(255, 255, 255, 0.95) 0%, rgba(209, 250, 229, 0.9) 100%)'
+                  : 'linear-gradient(135deg, rgba(255, 255, 255, 0.15) 0%, rgba(255, 255, 255, 0.08) 100%)',
+                border: activeSubSection === 'TRANSACTION'
+                  ? '1.5px solid rgba(255, 255, 255, 0.6)'
+                  : '1px solid rgba(255, 255, 255, 0.2)',
                 outline: 'none',
                 cursor: 'pointer',
                 padding: '0.65rem 1.25rem',
-                borderRadius: '8px 8px 0 0',
+                borderRadius: '18px',
                 fontSize: '0.92rem',
                 fontWeight: 700,
                 color: activeSubSection === 'TRANSACTION' ? '#065F46' : '#ffffff',
                 display: 'flex',
                 alignItems: 'center',
                 gap: '0.65rem',
-                transition: 'all 0.15s ease',
-                boxShadow: activeSubSection === 'TRANSACTION' ? '0 -2px 10px rgba(0,0,0,0.1)' : 'none'
+                backdropFilter: 'blur(12px)',
+                WebkitBackdropFilter: 'blur(12px)',
+                transition: 'all 220ms cubic-bezier(0.4, 0, 0.2, 1)',
+                transform: 'translateY(0)',
+                boxShadow: activeSubSection === 'TRANSACTION'
+                  ? '0 4px 16px rgba(255, 255, 255, 0.15), inset 0 1px 0 rgba(255, 255, 255, 0.4)'
+                  : '0 1px 4px rgba(0, 0, 0, 0.1)'
               }}
             >
-              <Zap size={17} style={{ color: activeSubSection === 'TRANSACTION' ? '#10B981' : 'rgba(255, 255, 255, 0.8)' }} />
+              <Zap size={18} style={{ color: activeSubSection === 'TRANSACTION' ? '#10B981' : 'rgba(255, 255, 255, 0.9)', flexShrink: 0 }} />
               <span>Transaction Controls</span>
               <span
                 style={{
-                  fontSize: '0.75rem',
-                  padding: '0.12rem 0.55rem',
+                  fontSize: '0.73rem',
+                  padding: '0.15rem 0.6rem',
                   borderRadius: '9999px',
-                  backgroundColor: activeSubSection === 'TRANSACTION' ? '#D1FAE5' : 'rgba(255, 255, 255, 0.25)',
+                  backgroundColor: activeSubSection === 'TRANSACTION' ? 'rgba(16, 185, 129, 0.12)' : 'rgba(255, 255, 255, 0.25)',
                   color: activeSubSection === 'TRANSACTION' ? '#047857' : '#ffffff',
-                  fontWeight: 800
+                  fontWeight: 800,
+                  border: activeSubSection === 'TRANSACTION' ? '1px solid rgba(16, 185, 129, 0.15)' : '1px solid rgba(255, 255, 255, 0.15)'
                 }}
               >
                 {transactionControls.length}
@@ -3775,38 +3918,82 @@ export const AdvancedControlsModule: React.FC<AdvancedControlsModuleProps> = ({
             </div>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
-              <div role="tablist" aria-label="Domain analytics view" style={{ display: 'inline-flex', backgroundColor: 'var(--bg-primary)', border: '1px solid var(--border-color)', borderRadius: '8px', padding: '3px', gap: '2px' }}>
+              <div role="tablist" aria-label="Domain analytics view" style={{ display: 'inline-flex', gap: '0.6rem' }}>
                 <button
                   type="button"
                   role="tab"
                   aria-selected={domainChartView === 'LIFECYCLE'}
                   onClick={() => setDomainChartView('LIFECYCLE')}
+                  onMouseEnter={(e) => {
+                    if (domainChartView === 'LIFECYCLE') {
+                      e.currentTarget.style.boxShadow = '0 6px 24px rgba(30, 64, 175, 0.4), 0 2px 8px rgba(0, 0, 0, 0.1)';
+                    } else {
+                      e.currentTarget.style.background = 'linear-gradient(135deg, #BFDBFE 0%, #93C5FD 100%)';
+                      e.currentTarget.style.boxShadow = '0 4px 16px rgba(37, 99, 235, 0.25), 0 1px 4px rgba(0, 0, 0, 0.06)';
+                    }
+                  }}
+                  onMouseLeave={(e) => {
+                    if (domainChartView === 'LIFECYCLE') {
+                      e.currentTarget.style.boxShadow = '0 3px 12px rgba(30, 64, 175, 0.3), 0 1px 4px rgba(0, 0, 0, 0.08)';
+                    } else {
+                      e.currentTarget.style.background = 'linear-gradient(135deg, #DBEAFE 0%, #BFDBFE 100%)';
+                      e.currentTarget.style.boxShadow = '0 2px 8px rgba(37, 99, 235, 0.15), 0 1px 3px rgba(0, 0, 0, 0.05)';
+                    }
+                  }}
                   style={{
-                    display: 'inline-flex', alignItems: 'center', gap: '0.35rem',
-                    fontSize: '0.76rem', fontWeight: 700, padding: '0.35rem 0.8rem',
-                    borderRadius: '6px', border: 'none', cursor: 'pointer',
-                    backgroundColor: domainChartView === 'LIFECYCLE' ? '#2563EB' : 'transparent',
-                    color: domainChartView === 'LIFECYCLE' ? '#fff' : 'var(--text-secondary)'
+                    display: 'inline-flex', alignItems: 'center', gap: '0.4rem',
+                    fontSize: '0.78rem', fontWeight: 800, padding: '0.45rem 1rem',
+                    borderRadius: '10px', border: 'none', cursor: 'pointer',
+                    background: domainChartView === 'LIFECYCLE'
+                      ? 'linear-gradient(135deg, #2563EB 0%, #1D4ED8 100%)'
+                      : 'linear-gradient(135deg, #DBEAFE 0%, #BFDBFE 100%)',
+                    color: domainChartView === 'LIFECYCLE' ? '#ffffff' : '#1E3A8A',
+                    boxShadow: domainChartView === 'LIFECYCLE'
+                      ? '0 3px 12px rgba(30, 64, 175, 0.3), 0 1px 4px rgba(0, 0, 0, 0.08)'
+                      : '0 2px 8px rgba(37, 99, 235, 0.15), 0 1px 3px rgba(0, 0, 0, 0.05)',
+                    transition: 'all 250ms cubic-bezier(0.4, 0, 0.2, 1)'
                   }}
                   title="Show lifecycle donut charts"
                 >
-                  <PieChart size={13} /> Lifecycle View
+                  <PieChart size={14} style={{ color: domainChartView === 'LIFECYCLE' ? '#ffffff' : '#1D4ED8', transition: 'color 250ms ease' }} /> Lifecycle View
                 </button>
                 <button
                   type="button"
                   role="tab"
                   aria-selected={domainChartView === 'ANALYTICS'}
                   onClick={() => setDomainChartView('ANALYTICS')}
+                  onMouseEnter={(e) => {
+                    if (domainChartView === 'ANALYTICS') {
+                      e.currentTarget.style.boxShadow = '0 6px 24px rgba(4, 120, 87, 0.4), 0 2px 8px rgba(0, 0, 0, 0.1)';
+                    } else {
+                      e.currentTarget.style.background = 'linear-gradient(135deg, #A7F3D0 0%, #6EE7B7 100%)';
+                      e.currentTarget.style.boxShadow = '0 4px 16px rgba(16, 185, 129, 0.25), 0 1px 4px rgba(0, 0, 0, 0.06)';
+                    }
+                  }}
+                  onMouseLeave={(e) => {
+                    if (domainChartView === 'ANALYTICS') {
+                      e.currentTarget.style.boxShadow = '0 3px 12px rgba(4, 120, 87, 0.3), 0 1px 4px rgba(0, 0, 0, 0.08)';
+                    } else {
+                      e.currentTarget.style.background = 'linear-gradient(135deg, #D1FAE5 0%, #A7F3D0 100%)';
+                      e.currentTarget.style.boxShadow = '0 2px 8px rgba(16, 185, 129, 0.15), 0 1px 3px rgba(0, 0, 0, 0.05)';
+                    }
+                  }}
                   style={{
-                    display: 'inline-flex', alignItems: 'center', gap: '0.35rem',
-                    fontSize: '0.76rem', fontWeight: 700, padding: '0.35rem 0.8rem',
-                    borderRadius: '6px', border: 'none', cursor: 'pointer',
-                    backgroundColor: domainChartView === 'ANALYTICS' ? '#2563EB' : 'transparent',
-                    color: domainChartView === 'ANALYTICS' ? '#fff' : 'var(--text-secondary)'
+                    display: 'inline-flex', alignItems: 'center', gap: '0.4rem',
+                    fontSize: '0.78rem', fontWeight: 800, padding: '0.45rem 1rem',
+                    borderRadius: '10px', border: 'none', cursor: 'pointer',
+                    background: domainChartView === 'ANALYTICS'
+                      ? 'linear-gradient(135deg, #10B981 0%, #059669 100%)'
+                      : 'linear-gradient(135deg, #D1FAE5 0%, #A7F3D0 100%)',
+                    color: domainChartView === 'ANALYTICS' ? '#ffffff' : '#064E3B',
+                    boxShadow: domainChartView === 'ANALYTICS'
+                      ? '0 3px 12px rgba(4, 120, 87, 0.3), 0 1px 4px rgba(0, 0, 0, 0.08)'
+                      : '0 2px 8px rgba(16, 185, 129, 0.15), 0 1px 3px rgba(0, 0, 0, 0.05)',
+                    transition: 'all 250ms cubic-bezier(0.4, 0, 0.2, 1)'
                   }}
                   title="Show top violators bar charts for this domain"
                 >
-                  <BarChart3 size={13} /> Incident Analytics
+                  <BarChart3 size={14} style={{ color: domainChartView === 'ANALYTICS' ? '#ffffff' : '#047857', transition: 'color 250ms ease' }} /> Incident Analytics
                 </button>
               </div>
               {lastRefreshed && (
