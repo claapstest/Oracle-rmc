@@ -33,6 +33,7 @@
     "test:snapshot-validation": "tsx test/snapshot_validation.test.ts",
     "test:snapshot-publish": "tsx test/snapshot_publication.test.ts",
     "test:snapshot-rollback": "tsx test/snapshot_rollback_retention.test.ts",
+    "test:load-sync-reads": "tsx test/load_test_sync_reads.test.ts",
     "test:response-composer": "tsx --test test/responseComposer.test.ts",
     "test:frontend-consumption": "tsx ../frontend/src/test/assistant_consumption.test.ts",
     "test:auth-provider": "node scripts/test_story_auth_provider.cjs",
