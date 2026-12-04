@@ -448,12 +448,12 @@ export default function Users({
             availableColumns={[
               { key: 'userName', label: 'Username', defaultSelected: true },
               { key: 'userCategory', label: 'User Category', defaultSelected: true, getValue: (u: any) => u.userCategory || '' },
+              { key: 'personNumber', label: 'Person Number', defaultSelected: true, getValue: (u: any) => u.personNumber || '' },
               { key: 'firstName', label: 'First Name', defaultSelected: true, getValue: (u: any) => u.firstName || '' },
               { key: 'lastName', label: 'Last Name', defaultSelected: true, getValue: (u: any) => u.lastName || '' },
               { key: 'email', label: 'Email Address', defaultSelected: true, getValue: (u: any) => u.email || 'N/A' },
               { key: 'status', label: 'Status', defaultSelected: true, getValue: (u: any) => u.active ? 'Active' : 'Inactive' },
               { key: 'roleCount', label: 'Number of Roles', defaultSelected: true, getValue: (u: any) => Array.isArray(u.assignedRoles) ? u.assignedRoles.length : (typeof u.roleCount === 'number' ? u.roleCount : 0) },
-              { key: 'personNumber', label: 'Person Number', defaultSelected: true, getValue: (u: any) => u.personNumber || '' },
               { key: 'department', label: 'Department', defaultSelected: true, getValue: (u: any) => u.department || '' },
               { key: 'job', label: 'Job', defaultSelected: true, getValue: (u: any) => u.job || '' },
               { key: 'businessUnit', label: 'Business Unit', defaultSelected: true, getValue: (u: any) => u.businessUnit || '' },
@@ -525,12 +525,12 @@ export default function Users({
               <tr>
                 <th style={{ minWidth: '220px', whiteSpace: wrapText ? 'normal' : 'nowrap' }}>Username</th>
                 <th style={{ minWidth: '120px', whiteSpace: 'nowrap' }}>User Category</th>
+                <th style={{ minWidth: '120px', whiteSpace: 'nowrap' }}>Person Number</th>
                 <th style={{ minWidth: '130px', whiteSpace: 'nowrap' }}>First Name</th>
                 <th style={{ minWidth: '150px', whiteSpace: 'nowrap' }}>Last Name</th>
                 <th style={{ minWidth: '240px', whiteSpace: wrapText ? 'normal' : 'nowrap' }}>Email Address</th>
                 <th style={{ minWidth: '80px', whiteSpace: 'nowrap' }}>Status</th>
                 <th style={{ minWidth: '80px', whiteSpace: 'nowrap' }}>Number of Roles</th>
-                <th style={{ minWidth: '120px', whiteSpace: 'nowrap' }}>Person Number</th>
                 <th style={{ minWidth: '140px', whiteSpace: wrapText ? 'normal' : 'nowrap' }}>Department</th>
                 <th style={{ minWidth: '140px', whiteSpace: wrapText ? 'normal' : 'nowrap' }}>Job</th>
                 <th style={{ minWidth: '150px', whiteSpace: wrapText ? 'normal' : 'nowrap' }}>Business Unit</th>
@@ -564,6 +564,7 @@ export default function Users({
                   >
                     <td style={{ whiteSpace: wrapText ? 'normal' : 'nowrap', wordBreak: wrapText ? 'break-word' : undefined }}><code>{user.userName}</code></td>
                     <td style={{ whiteSpace: 'nowrap' }}>{user.userCategory || '—'}</td>
+                    <td style={{ whiteSpace: 'nowrap' }}>{user.personNumber || '—'}</td>
                     <td style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{user.firstName || '—'}</td>
                     <td style={{ fontWeight: 600, whiteSpace: wrapText ? 'normal' : 'nowrap' }}>{user.lastName || '—'}</td>
                     <td style={{ whiteSpace: wrapText ? 'normal' : 'nowrap', wordBreak: wrapText ? 'break-word' : undefined }}>{user.email || 'N/A'}</td>
@@ -573,7 +574,6 @@ export default function Users({
                       </span>
                     </td>
                     <td style={{ whiteSpace: 'nowrap' }}>{roleCount}</td>
-                    <td style={{ whiteSpace: 'nowrap' }}>{user.personNumber || '—'}</td>
                     <td style={{ whiteSpace: wrapText ? 'normal' : 'nowrap' }}>{user.department || '—'}</td>
                     <td style={{ whiteSpace: wrapText ? 'normal' : 'nowrap' }}>{user.job || '—'}</td>
                     <td style={{ whiteSpace: wrapText ? 'normal' : 'nowrap' }}>{user.businessUnit || '—'}</td>
