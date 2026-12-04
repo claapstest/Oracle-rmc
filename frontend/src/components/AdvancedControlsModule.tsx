@@ -2207,9 +2207,9 @@ export const AdvancedControlsModule: React.FC<AdvancedControlsModuleProps> = ({
                 fontWeight: 800,
                 color: '#1565A8',
                 display: 'flex',
-                flexDirection: 'column' as const,
-                alignItems: 'flex-start',
-                gap: '0.5rem',
+                flexDirection: 'row' as const,
+                alignItems: 'center',
+                gap: '1rem',
                 boxShadow: '0 2px 8px rgba(56, 149, 211, 0.12), 0 1px 3px rgba(0, 0, 0, 0.04)',
                 transition: 'all 250ms cubic-bezier(0.4, 0, 0.2, 1)',
                 transform: 'translateY(0)',
@@ -2228,32 +2228,30 @@ export const AdvancedControlsModule: React.FC<AdvancedControlsModuleProps> = ({
                 <path d="M0,95 C100,70 200,110 300,80 C350,65 380,90 400,85 L400,120 L0,120 Z" fill="rgba(255,255,255,0.1)" />
                 <ellipse cx="340" cy="25" rx="80" ry="60" fill="rgba(46,138,216,0.06)" />
               </svg>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', position: 'relative', zIndex: 1 }}>
-                <Shield size={22} style={{ color: '#1E7FBF', flexShrink: 0, transition: 'color 250ms ease' }} />
-                <span style={{
-                  fontSize: '1.05rem',
-                  padding: '0.3rem 0.9rem',
-                  borderRadius: '9999px',
-                  backgroundColor: 'rgba(46, 138, 216, 0.15)',
-                  color: '#1565A8',
-                  fontWeight: 800,
-                  transition: 'all 250ms ease'
-                }}>
-                  {accessControls.length}
-                </span>
-              </div>
-              <div style={{ position: 'relative', zIndex: 1 }}>
+              <Shield size={28} style={{ color: '#1E7FBF', flexShrink: 0, position: 'relative', zIndex: 1 }} />
+              <div style={{ flex: 1, position: 'relative', zIndex: 1 }}>
                 <div style={{ fontSize: '1.05rem', fontWeight: 800, lineHeight: 1.3 }}>Access Controls</div>
                 <div style={{
                   fontSize: '0.78rem',
                   fontWeight: 500,
                   color: '#1E7FBF',
                   marginTop: '0.15rem',
-                  transition: 'color 250ms ease'
                 }}>
                   Manage access & permissions
                 </div>
               </div>
+              <span style={{
+                fontSize: '1.05rem',
+                padding: '0.3rem 0.9rem',
+                borderRadius: '9999px',
+                backgroundColor: 'rgba(46, 138, 216, 0.15)',
+                color: '#1565A8',
+                fontWeight: 800,
+                position: 'relative',
+                zIndex: 1
+              }}>
+                {accessControls.length}
+              </span>
             </button>
             <button
               id="tab-transaction-controls"
@@ -2280,9 +2278,9 @@ export const AdvancedControlsModule: React.FC<AdvancedControlsModuleProps> = ({
                 fontWeight: 800,
                 color: '#064E3B',
                 display: 'flex',
-                flexDirection: 'column' as const,
-                alignItems: 'flex-start',
-                gap: '0.5rem',
+                flexDirection: 'row' as const,
+                alignItems: 'center',
+                gap: '1rem',
                 boxShadow: '0 2px 8px rgba(16, 185, 129, 0.15), 0 1px 3px rgba(0, 0, 0, 0.05)',
                 transition: 'all 250ms cubic-bezier(0.4, 0, 0.2, 1)',
                 transform: 'translateY(0)',
@@ -2301,32 +2299,30 @@ export const AdvancedControlsModule: React.FC<AdvancedControlsModuleProps> = ({
                 <path d="M0,95 C100,70 200,110 300,80 C350,65 380,90 400,85 L400,120 L0,120 Z" fill="rgba(255,255,255,0.1)" />
                 <ellipse cx="340" cy="25" rx="80" ry="60" fill="rgba(16,185,129,0.06)" />
               </svg>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', position: 'relative', zIndex: 1 }}>
-                <Zap size={22} style={{ color: '#047857', flexShrink: 0, transition: 'color 250ms ease' }} />
-                <span style={{
-                  fontSize: '1.05rem',
-                  padding: '0.3rem 0.9rem',
-                  borderRadius: '9999px',
-                  backgroundColor: 'rgba(5, 150, 105, 0.18)',
-                  color: '#064E3B',
-                  fontWeight: 800,
-                  transition: 'all 250ms ease'
-                }}>
-                  {transactionControls.length}
-                </span>
-              </div>
-              <div style={{ position: 'relative', zIndex: 1 }}>
+              <Zap size={28} style={{ color: '#047857', flexShrink: 0, position: 'relative', zIndex: 1 }} />
+              <div style={{ flex: 1, position: 'relative', zIndex: 1 }}>
                 <div style={{ fontSize: '1.05rem', fontWeight: 800, lineHeight: 1.3 }}>Transaction Controls</div>
                 <div style={{
                   fontSize: '0.78rem',
                   fontWeight: 500,
                   color: '#059669',
                   marginTop: '0.15rem',
-                  transition: 'color 250ms ease'
                 }}>
                   Manage transaction rules
                 </div>
               </div>
+              <span style={{
+                fontSize: '1.05rem',
+                padding: '0.3rem 0.9rem',
+                borderRadius: '9999px',
+                backgroundColor: 'rgba(5, 150, 105, 0.18)',
+                color: '#064E3B',
+                fontWeight: 800,
+                position: 'relative',
+                zIndex: 1
+              }}>
+                {transactionControls.length}
+              </span>
             </button>
           </div>
         </div>
