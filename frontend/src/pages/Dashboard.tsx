@@ -23,7 +23,6 @@ import { TableExportControl } from '../components/TableExportControl';
 import {
   UserAccountHealth,
   RoleDistributionDonut,
-  RiskTrend,
   ProductActivityMonitor
 } from '../components/DashboardComponents';
 
@@ -825,14 +824,7 @@ export default function Dashboard({
       </div>
 
       {/* ==========================================================
-          4. FULL-WIDTH ANALYTICS: Risk Trend (Line)
-          ========================================================== */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '1.35rem' }}>
-        <RiskTrend activityTrend={stats?.activityTrend ?? []} onNavigatePage={onNavigatePage} />
-      </div>
-
-      {/* ==========================================================
-          5. PRODUCT-LEVEL AUDIT ACTIVITY MONITOR (Active Products with Recent Records)
+          4. PRODUCT-LEVEL AUDIT ACTIVITY MONITOR (Yesterday's Business Object Counts)
           ========================================================== */}
       <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '1.35rem' }}>
         <ProductActivityMonitor onNavigatePage={onNavigatePage} />

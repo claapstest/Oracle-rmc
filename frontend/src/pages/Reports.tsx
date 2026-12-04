@@ -1,17 +1,17 @@
 import React, { useEffect, useState, useMemo, useRef } from 'react';
-import { 
-  FileSpreadsheet, 
-  Shield, 
-  FileClock, 
-  ShieldAlert, 
-  Search, 
-  Filter, 
-  RefreshCw, 
-  Layers, 
-  Calendar, 
-  AlertCircle, 
-  UserCheck, 
-  CheckCircle2, 
+import {
+  FileSpreadsheet,
+  Shield,
+  FileClock,
+  ShieldAlert,
+  Search,
+  Filter,
+  RefreshCw,
+  Layers,
+  Calendar,
+  AlertCircle,
+  UserCheck,
+  CheckCircle2,
   ArrowRight,
   ArrowLeft,
   GitFork,
@@ -71,11 +71,11 @@ interface ReportsProps {
 }
 
 type ReportSectionId = 'RISK' | 'SECURITY' | 'AUDIT';
-type ReportId = 
+type ReportId =
   | 'CONTROL_SUMMARY'
   | 'INCIDENTS_DETAILED'
-  | 'USER_ROLE_MAPPING' 
-  | 'ROLE_HIERARCHY' 
+  | 'USER_ROLE_MAPPING'
+  | 'ROLE_HIERARCHY'
   | 'AUDIT_HISTORY';
 
 interface ReportMeta {
@@ -240,7 +240,7 @@ export default function Reports({
               const url = new URL(window.location.href);
               url.searchParams.delete('report');
               window.history.pushState({}, '', url.toString());
-            } catch (_) {}
+            } catch (_) { }
           },
           label: 'Reports Catalog'
         });
@@ -765,7 +765,7 @@ export default function Reports({
       });
 
       const rawUsers = res?.users || [];
-      
+
       const expandedRows: any[] = [];
       rawUsers.forEach((u: any) => {
         const username = u.userName || '—';
@@ -798,9 +798,9 @@ export default function Reports({
 
             const rCodeKey = roleCode ? roleCode.trim().toLowerCase() : '';
             const rNameKey = roleName ? roleName.trim().toLowerCase() : '';
-            const matchedPrivs = rolePrivilegeMap.get(rCodeKey) || 
-                                rolePrivilegeMap.get(rNameKey) || 
-                                (Array.isArray(r.privileges) ? r.privileges : []);
+            const matchedPrivs = rolePrivilegeMap.get(rCodeKey) ||
+              rolePrivilegeMap.get(rNameKey) ||
+              (Array.isArray(r.privileges) ? r.privileges : []);
 
             const summaryTotal = summaryCountMap.get(rCodeKey) ?? summaryCountMap.get(rNameKey);
 
@@ -972,7 +972,7 @@ export default function Reports({
       const url = new URL(window.location.href);
       url.searchParams.delete('roleCode');
       window.history.pushState({}, '', url.toString());
-    } catch (_) {}
+    } catch (_) { }
   };
 
   const loadPrivilegeDetail = async (roleCode: string, roleName?: string, forceRefresh = false) => {
@@ -991,7 +991,7 @@ export default function Reports({
       const url = new URL(window.location.href);
       url.searchParams.set('roleCode', cleanCode);
       window.history.pushState({}, '', url.toString());
-    } catch (_) {}
+    } catch (_) { }
 
     try {
       const res = await api.getCompletePrivilegeCount(cleanCode, forceRefresh);
@@ -1376,7 +1376,7 @@ export default function Reports({
       if (urlRoleCode && activeReportId === 'ROLE_HIERARCHY' && !selectedRolePrivilegeCode) {
         loadPrivilegeDetail(urlRoleCode);
       }
-    } catch (_) {}
+    } catch (_) { }
   }, [activeReportId]);
 
   const switchIncidentsDomain = (nextDomain: 'ACCESS' | 'TRANSACTION', initialStatus = 'ALL') => {
@@ -1549,7 +1549,7 @@ export default function Reports({
       const matchesServerUser = Boolean(
         urmServerMatchedKeys &&
         ((item.userId && urmServerMatchedKeys.has(item.userId)) ||
-         (item.username && item.username !== '—' && urmServerMatchedKeys.has(item.username.toLowerCase())))
+          (item.username && item.username !== '—' && urmServerMatchedKeys.has(item.username.toLowerCase())))
       );
       const matchesSearch = !q ||
         matchesServerUser ||
@@ -1559,7 +1559,7 @@ export default function Reports({
         item.roleName.toLowerCase().includes(q) ||
         item.roleCode.toLowerCase().includes(q);
 
-      const matchesStatus = urmStatusFilter === 'ALL' || 
+      const matchesStatus = urmStatusFilter === 'ALL' ||
         item.status.toUpperCase() === urmStatusFilter.toUpperCase();
 
       const matchesCat = urmCategoryFilter === 'ALL' ||
@@ -1772,7 +1772,7 @@ export default function Reports({
 
   return (
     <div style={{ padding: '2rem', maxWidth: '1400px', width: '100%', margin: '0 auto', paddingBottom: '4rem' }}>
-      
+
       {/* -------------------------------------------------------------
           1. SIGNATURE ENTERPRISE BLUE GRADIENT BANNER (Matches Risk.tsx)
           ------------------------------------------------------------- */}
@@ -1789,9 +1789,9 @@ export default function Reports({
         overflow: 'hidden'
       }}>
         {/* Subtle Wave Curve Overlay */}
-        <svg 
-          viewBox="0 0 1440 240" 
-          preserveAspectRatio="none" 
+        <svg
+          viewBox="0 0 1440 240"
+          preserveAspectRatio="none"
           style={{ position: 'absolute', bottom: 0, left: 0, width: '100%', height: '100%', pointerEvents: 'none', zIndex: 1, opacity: 0.9 }}
         >
           <path fill="rgba(255, 255, 255, 0.08)" d="M0,120 C320,190,480,50,800,130 C1120,210,1280,80,1440,120 L1440,240 L0,240 Z" />
@@ -1845,1252 +1845,2251 @@ export default function Reports({
           3. SELECTED REPORT CONTAINER (PART 9)
           ------------------------------------------------------------- */}
       {activeMeta ? (
-      <div className="glass-panel" style={{ borderRadius: '12px', padding: '1.5rem', boxShadow: '0 2px 10px rgba(0,0,0,0.04)' }}>
-        
-        {/* Selected Report Header Bar */}
-        <div style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'flex-start',
-          borderBottom: '1px solid var(--border-color)',
-          paddingBottom: '1.25rem',
-          marginBottom: '1.5rem',
-          flexWrap: 'wrap',
-          gap: '1rem'
-        }}>
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
-              <div style={{
-                width: '32px',
-                height: '32px',
-                borderRadius: '6px',
-                backgroundColor: 'var(--accent-blue-light)',
-                color: 'var(--accent-blue)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center'
-              }}>
-                <activeMeta.icon size={18} />
-              </div>
-              <div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                  <h2 style={{ fontSize: '1.35rem', fontWeight: 700, margin: 0, fontFamily: 'var(--font-header)', color: 'var(--text-primary)' }}>
-                    {activeMeta.title}
-                  </h2>
-                  <span className="badge badge-gold" style={{ fontSize: '0.72rem', fontWeight: 600 }}>
-                    {activeMeta.badge}
-                  </span>
-                </div>
-                <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', margin: '0.25rem 0 0 0' }}>
-                  {activeMeta.subtitle}
-                </p>
-              </div>
-            </div>
-          </div>
+        <div className="glass-panel" style={{ borderRadius: '12px', padding: '1.5rem', boxShadow: '0 2px 10px rgba(0,0,0,0.04)' }}>
 
-          {/* Global Actions (Refresh & Export) */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
-            {/* Refresh Button */}
-            {activeReportId === 'CONTROL_SUMMARY' && (
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={() => loadControlsSummary(true)}
-                disabled={controlsLoading}
-                style={{ fontSize: '0.82rem', padding: '0.45rem 0.85rem' }}
-                title="Refresh control summary report"
-              >
-                <RefreshCw size={13} className={controlsLoading ? 'animate-spin' : ''} />
-                <span>{controlsLoading ? 'Refreshing...' : 'Refresh'}</span>
-              </button>
-            )}
-
-
-
-            {/* Standardized Table Download Control */}
-            {activeReportId === 'CONTROL_SUMMARY' && (
-              <EnterpriseExportControl
-                filename="control_summary_report"
-                sheetName="Control Summary"
-                reportTitle="Oracle Fusion Advanced Controls Summary Report"
-                dataSource="Oracle Fusion Risk Management Cloud"
-                entityName="Controls"
-                buttonText="Export Excel"
-                currentPageData={paginatedSlice}
-                filteredCount={filteredControls.length}
-                totalCount={controlsData.length}
-                appliedFilters={controlsActiveFilters}
-                availableColumns={[
-                  { key: 'controlId', label: 'Control ID', defaultSelected: true },
-                  { key: 'controlName', label: 'Control Name', defaultSelected: true },
-                  { key: 'description', label: 'Description', defaultSelected: false, getValue: (c: any) => c.description || '—' },
-                  { key: 'status', label: 'Status', defaultSelected: true },
-                  { key: 'state', label: 'State', defaultSelected: true },
-                  { key: 'controlType', label: 'Control Type', defaultSelected: true, getValue: (c: any) => c.controlTypeName || (c.controlTypeCode !== null && c.controlTypeCode !== undefined && String(c.controlTypeCode).trim() !== '' ? formatControlTypeName(c.controlTypeCode) : '—') },
-                  { key: 'totalIncidentCount', label: 'Total Incidents', defaultSelected: true, getValue: (c: any) => c.totalIncidentCount ?? 0 },
-                  { key: 'assignedCount', label: 'Assigned', defaultSelected: true, getValue: (c: any) => c.assignedCount ?? 0 },
-                  { key: 'remediateCount', label: 'Remediation', defaultSelected: true, getValue: (c: any) => c.remediateCount ?? 0 },
-                  { key: 'acceptedCount', label: 'Accepted', defaultSelected: true, getValue: (c: any) => c.acceptedCount ?? 0 },
-                  { key: 'closedOrResolvedCount', label: 'Closed / Resolved', defaultSelected: true, getValue: (c: any) => c.closedOrResolvedCount ?? 0 },
-                  { key: 'lastRunDate', label: 'Last Run Date', defaultSelected: true, getValue: (c: any) => c.lastRunDate ? new Date(c.lastRunDate).toLocaleString() : '—' },
-                  { key: 'scheduledBy', label: 'Last Run By', defaultSelected: true, getValue: (c: any) => c.scheduledBy || '—' },
-                  { key: 'lastCalculatedAt', label: 'Last Synced At', defaultSelected: false, getValue: (c: any) => c.lastCalculatedAt ? new Date(c.lastCalculatedAt).toLocaleString() : '—' }
-                ]}
-                onFetchScopeData={async (scope) => {
-                  if (scope === 'PAGE') return paginatedSlice;
-                  if (scope === 'FILTERED') return filteredControls;
-                  return controlsData;
-                }}
-              />
-            )}
-
-            {activeReportId === 'USER_ROLE_MAPPING' && (
-              <EnterpriseExportControl
-                filename="users_role_mapping"
-                sheetName="User Role Mapping"
-                reportTitle="Oracle Fusion User Role Mapping Report"
-                dataSource="Oracle Fusion Security Cloud"
-                entityName="Mappings"
-                buttonText="Export Excel"
-                currentPageData={paginatedSlice}
-                filteredCount={filteredUserRoleData.length}
-                totalCount={userRoleData.length}
-                appliedFilters={urmActiveFilters}
-                availableColumns={[
-                  { key: 'username', label: 'Username', defaultSelected: true },
-                  { key: 'displayName', label: 'Display Name', defaultSelected: true },
-                  { key: 'email', label: 'Email', defaultSelected: true },
-                  { key: 'status', label: 'Status', defaultSelected: true },
-                  { key: 'roleName', label: 'Role Name', defaultSelected: true },
-                  { key: 'roleCode', label: 'Role Code', defaultSelected: true },
-                  { key: 'category', label: 'Role Category', defaultSelected: true },
-                  {
-                    key: 'privilegeCount',
-                    label: 'Privilege Count',
-                    defaultSelected: false,
-                    getValue: (item) => Array.isArray(item.privileges) ? item.privileges.length : (item.privilegeCount || 0)
-                  },
-                  {
-                    key: 'privilegeCodes',
-                    label: 'Privilege Codes',
-                    defaultSelected: false,
-                    getValue: (item) => Array.isArray(item.privileges) && item.privileges.length > 0
-                      ? item.privileges.map((p: any) => typeof p === 'string' ? p : (p.code || p.name || '')).filter(Boolean).join('; ')
-                      : '—'
-                  },
-                  {
-                    key: 'privileges',
-                    label: 'Functional Privileges',
-                    defaultSelected: false,
-                    getValue: (item) => Array.isArray(item.privileges) && item.privileges.length > 0
-                      ? item.privileges.map((p: any) => typeof p === 'string' ? p : (p.name || p.code || '')).filter(Boolean).join('; ')
-                      : '—'
-                  }
-                ]}
-                onFetchScopeData={async (scope) => {
-                  if (scope === 'PAGE') return paginatedSlice;
-                  if (scope === 'FILTERED') return filteredUserRoleData;
-                  return userRoleData;
-                }}
-              />
-            )}
-
-            {activeReportId === 'ROLE_HIERARCHY' && !selectedRolePrivilegeCode && (
-              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '0.45rem' }}>
-                <EnterpriseExportControl
-                  filename="role_privilege_count_report"
-                  sheetName="Role Privilege Details"
-                  reportTitle="Oracle Fusion Privilege Count Check Report"
-                  dataSource="Oracle Fusion Security Cloud (BIP: /Custom/privilege Count check Report.xdo)"
-                  entityName="Roles"
-                  buttonText="Export Report"
-                  defaultFormat="csv"
-                  maxXlsxRows={25}
-                  xlsxDisabledDisclaimer="Full 9-column BI report in Excel (.xlsx) is limited to ≤ 25 roles to prevent browser slowdown. Use CSV (.csv) for larger exports — CSV opens directly in Excel."
-                  currentPageData={paginatedSlice}
-                  filteredCount={filteredRhSummaryData.length}
-                  totalCount={rhSummaryData.length}
-                  appliedFilters={[]}
-                  isBackgroundExporting={rhExportState.isExporting}
-                  availableColumns={[
-                    { key: 'roleName', label: 'Role Name', defaultSelected: true },
-                    { key: 'roleCode', label: 'Role Code', defaultSelected: true },
-                    { key: 'directCount', label: 'Direct Privilege Count', defaultSelected: true },
-                    { key: 'indirectCount', label: 'Indirect Privilege Count', defaultSelected: true },
-                    { key: 'totalCount', label: 'Total Privilege Count', defaultSelected: true },
-                    { key: 'privilegeType', label: 'Privilege Type', defaultSelected: true },
-                    { key: 'privilegeCode', label: 'Privilege Code', defaultSelected: true },
-                    { key: 'privilegeName', label: 'Privilege Name', defaultSelected: true },
-                    { key: 'sourceRoles', label: 'Source Roles', defaultSelected: true },
-                  ]}
-                  onStartBackgroundExport={({ scope, format, columns }) => {
-                    const pageCodes = paginatedSlice.map((r: any) => r.roleCode).filter(Boolean);
-                    const filteredCodes = filteredRhSummaryData.map((r: any) => r.roleCode).filter(Boolean);
-                    const allCodes = rhSummaryData.map((r: any) => r.roleCode).filter(Boolean);
-
-                    if (format === 'csv') {
-                      void startRoleHierarchyBiCsvExport({
-                        scope,
-                        roleCodes: scope === 'PAGE' ? pageCodes : scope === 'FILTERED' ? filteredCodes : undefined
-                      });
-                      return;
-                    }
-
-                    const targetCodes = scope === 'PAGE' ? pageCodes : scope === 'FILTERED' ? filteredCodes : allCodes;
-                    void startRoleHierarchyExport({
-                      filename: 'role_privilege_count_report',
-                      sheetName: 'Role Privilege Details',
-                      reportTitle: 'Oracle Fusion Privilege Count Check Report',
-                      dataSource: 'Oracle Fusion Security Cloud (BIP: /Custom/privilege Count check Report.xdo)',
-                      scope,
-                      format,
-                      columns,
-                      appliedFilters: [],
-                      fetchDataset: async () => {
-                        const res = await api.getRoleHierarchyXlsxExportData(targetCodes);
-                        return Array.isArray(res?.rows) ? res.rows : [];
-                      }
-                    });
-                  }}
-                />
-                {rhExportState.isExporting && (
-                  <div
-                    style={{
-                      width: '280px',
-                      padding: '0.45rem 0.65rem',
-                      borderRadius: '8px',
-                      background: 'rgba(37, 99, 235, 0.06)',
-                      border: '1px solid rgba(37, 99, 235, 0.2)'
-                    }}
-                  >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '0.3rem' }}>
-                      <span>Downloading report...</span>
-                      <span>{Math.round(rhExportState.progress)}%</span>
-                    </div>
-                    <div style={{ width: '100%', height: '6px', borderRadius: '9999px', backgroundColor: 'rgba(37, 99, 235, 0.15)', overflow: 'hidden' }}>
-                      <div
-                        style={{
-                          width: `${rhExportState.progress}%`,
-                          height: '100%',
-                          backgroundColor: '#2563EB',
-                          borderRadius: '9999px',
-                          transition: 'width 0.3s ease'
-                        }}
-                      />
-                    </div>
-                    <div style={{ fontSize: '0.68rem', color: 'var(--text-secondary)', marginTop: '0.28rem', lineHeight: 1.3 }}>
-                      {rhExportState.stageMessage}
-                    </div>
-                  </div>
-                )}
-                {!rhExportState.isExporting && rhExportState.error && (
-                  <div
-                    style={{
-                      width: '280px',
-                      padding: '0.4rem 0.6rem',
-                      borderRadius: '6px',
-                      background: 'rgba(239, 68, 68, 0.08)',
-                      border: '1px solid rgba(239, 68, 68, 0.3)',
-                      fontSize: '0.72rem',
-                      color: 'var(--accent-red)',
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      gap: '0.4rem'
-                    }}
-                  >
-                    <span>{rhExportState.error}</span>
-                    <button
-                      type="button"
-                      onClick={clearRoleHierarchyExportError}
-                      style={{ background: 'none', border: 'none', color: 'inherit', cursor: 'pointer', fontWeight: 700 }}
-                      title="Dismiss"
-                    >
-                      ×
-                    </button>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {activeReportId === 'AUDIT_HISTORY' && (
-              <EnterpriseExportControl
-                filename="audit_history"
-                sheetName="Audit History"
-                reportTitle="Oracle Fusion Enterprise Security Audit History"
-                dataSource="Oracle Fusion Audit Vault"
-                entityName="Audit Events"
-                buttonText="Export Excel"
-                currentPageData={paginatedSlice}
-                filteredCount={filteredAuditLogs.length}
-                totalCount={auditLogs.length}
-                availableColumns={[
-                  { key: 'date', label: 'Date', defaultSelected: true, getValue: (l: any) => l.date || (l.timestamp ? new Date(l.timestamp).toLocaleString() : '') },
-                  { key: 'user', label: 'User', defaultSelected: true, getValue: (l: any) => l.user || l.username || '' },
-                  { key: 'userId', label: 'User ID', defaultSelected: true, getValue: (l: any) => l.userId || l.userInternalName || '' },
-                  { key: 'eventType', label: 'Event Type', defaultSelected: true, getValue: (l: any) => l.eventType || l.action || '' },
-                  { key: 'businessObjectType', label: 'Business Object Type', defaultSelected: true, getValue: (l: any) => l.businessObjectType || l.businessObject || '' },
-                  { key: 'description', label: 'Description', defaultSelected: true, getValue: (l: any) => l.description || '' },
-                  { key: 'attribute', label: 'Attribute', defaultSelected: true, getValue: (l: any) => l.attribute !== null && l.attribute !== undefined ? l.attribute : '' },
-                  { key: 'oldValue', label: 'Old Value', defaultSelected: true, getValue: (l: any) => l.oldValue !== null && l.oldValue !== undefined ? l.oldValue : 'null' },
-                  { key: 'newValue', label: 'New Value', defaultSelected: true, getValue: (l: any) => l.newValue !== null && l.newValue !== undefined ? l.newValue : 'null' }
-                ]}
-                onFetchScopeData={async (scope) => {
-                  if (scope === 'PAGE') return paginatedSlice;
-                  if (scope === 'FILTERED') return filteredAuditLogs;
-                  return auditLogs;
-                }}
-              />
-            )}
-
-
-          </div>
-        </div>
-
-        {/* -------------------------------------------------------------
-            REPORT 1: CONTROL SUMMARY (PART 10)
-            ------------------------------------------------------------- */}
-        {activeReportId === 'CONTROL_SUMMARY' && (
-          <div>
-            {/* Top KPI Metrics Cards (Matches Risk.tsx Style) */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '1rem', marginBottom: '1.5rem' }}>
-              
-              {/* Card 1: Total Controls */}
-              <div className="glass-panel" style={{ padding: '1.25rem', borderRadius: '8px', borderLeft: '4px solid var(--accent-gold)' }}>
-                <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '0.4rem', marginBottom: '0.35rem' }}>
-                  <Scale size={16} style={{ color: 'var(--accent-gold)' }} />
-                  Total Controls
-                </div>
-                <div style={{ fontSize: '1.75rem', fontWeight: 700, color: 'var(--text-primary)' }}>
-                  {controlsSummaryReport?.totalControls ?? controlsData.length}
-                </div>
-                <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>
-                  Authoritative Oracle Catalog
-                </div>
-              </div>
-
-              {/* Card 2: Active Controls */}
-              <div className="glass-panel" style={{ padding: '1.25rem', borderRadius: '8px', borderLeft: '4px solid var(--accent-green)' }}>
-                <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '0.4rem', marginBottom: '0.35rem' }}>
-                  <CheckCircle2 size={16} style={{ color: 'var(--accent-green)' }} />
-                  Active Controls
-                </div>
-                <div style={{ fontSize: '1.75rem', fontWeight: 700, color: 'var(--accent-green)' }}>
-                  {controlsSummaryReport?.activeControls ?? controlsData.filter(c => (c.status || '').toUpperCase() === 'ACTIVE').length}
-                </div>
-                <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>
-                  Active policy enforcement
-                </div>
-              </div>
-
-              {/* Card 3: Inactive Controls */}
-              <div className="glass-panel" style={{ padding: '1.25rem', borderRadius: '8px', borderLeft: '4px solid #94A3B8' }}>
-                <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '0.4rem', marginBottom: '0.35rem' }}>
-                  <AlertCircle size={16} style={{ color: '#94A3B8' }} />
-                  Inactive Controls
-                </div>
-                <div style={{ fontSize: '1.75rem', fontWeight: 700, color: 'var(--text-primary)' }}>
-                  {controlsSummaryReport 
-                    ? (controlsSummaryReport.totalControls - controlsSummaryReport.activeControls) 
-                    : controlsData.filter(c => (c.status || '').toUpperCase() === 'INACTIVE').length}
-                </div>
-                <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>
-                  Disabled or retired rules
-                </div>
-              </div>
-
-              {/* Card 4: Controls With Incidents */}
-              <div className="glass-panel" style={{ padding: '1.25rem', borderRadius: '8px', borderLeft: '4px solid var(--accent-red)' }}>
-                <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '0.4rem', marginBottom: '0.35rem' }}>
-                  <ShieldAlert size={16} style={{ color: (controlsSummaryReport?.controlsWithIncidents || 0) > 0 ? 'var(--accent-red)' : 'var(--text-muted)' }} />
-                  Controls With Incidents
-                </div>
-                <div style={{ fontSize: '1.75rem', fontWeight: 700, color: (controlsSummaryReport?.controlsWithIncidents || 0) > 0 ? 'var(--accent-red)' : 'var(--text-primary)' }}>
-                  {controlsSummaryReport?.controlsWithIncidents ?? controlsData.filter(c => (c.totalIncidentCount || 0) > 0).length}
-                </div>
-                <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>
-                  Detected continuous violations
-                </div>
-              </div>
-
-            </div>
-
-            {/* Calculation Status & Provenance Banner */}
-            <div style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              backgroundColor: 'var(--bg-secondary)',
-              border: '1px solid var(--border-color)',
-              borderRadius: '8px',
-              padding: '0.75rem 1rem',
-              marginBottom: '1.25rem',
-              flexWrap: 'wrap',
-              gap: '0.75rem'
-            }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flexWrap: 'wrap' }}>
-                <span style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
-                  Data Source Status:
-                </span>
-                
-                {/* Status Badge */}
-                <span className="badge badge-active" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem', fontSize: '0.75rem' }}>
-                  <Check size={12} /> {controlsLoading ? 'LOADING' : 'READY'}
-                </span>
-
-                {controlsSummaryReport?.calculatedAt && (
-                  <>
-                    <span style={{ color: 'var(--text-muted)', fontSize: '0.75rem' }}>•</span>
-                    <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-                      Last synced: <strong>{new Date(controlsSummaryReport.calculatedAt).toLocaleString([], { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</strong>
-                    </span>
-                  </>
-                )}
-
-                <span style={{ color: 'var(--text-muted)', fontSize: '0.75rem' }}>•</span>
-                <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-                  Controls loaded: <strong>{controlsSummaryReport?.totalControls ?? controlsData.length}</strong>
-                </span>
-              </div>
-            </div>
-
-            {/* Filter Toolbar */}
-            <div style={{ display: 'flex', gap: '0.65rem', flexWrap: 'wrap', alignItems: 'center', marginBottom: '1.25rem' }}>
-              <div style={{ position: 'relative', flex: 1, minWidth: '240px' }}>
-                <Search size={15} style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
-                <input
-                  type="text"
-                  className="form-input"
-                  placeholder="Search by Control ID or Name..."
-                  value={controlsSearch}
-                  onChange={(e) => { setControlsSearch(e.target.value); setCurrentPage(1); }}
-                  style={{ paddingLeft: '2.1rem', fontSize: '0.84rem' }}
-                />
-              </div>
-
-              <select
-                className="form-select"
-                value={controlsStatusFilter}
-                onChange={(e) => { setControlsStatusFilter(e.target.value); setCurrentPage(1); }}
-                style={{ width: '135px', fontSize: '0.84rem' }}
-                aria-label="Filter by control status"
-              >
-                <option value="ALL">Status: All</option>
-                <option value="ACTIVE">Active</option>
-                <option value="INACTIVE">Inactive</option>
-              </select>
-
-              <select
-                className="form-select"
-                value={controlsTypeFilter}
-                onChange={(e) => { setControlsTypeFilter(e.target.value as 'ALL' | 'ACCESS' | 'TRANSACTION'); setCurrentPage(1); }}
-                style={{ width: '175px', fontSize: '0.84rem' }}
-                aria-label="Filter by control type"
-                title="Filter by verified Oracle control type (173 = Access, 174 = Transaction)"
-              >
-                <option value="ALL">All Control Types</option>
-                <option value="ACCESS">Access Controls</option>
-                <option value="TRANSACTION">Transaction Controls</option>
-              </select>
-
-              <select
-                className="form-select"
-                value={controlsIncidentFilter}
-                onChange={(e) => { setControlsIncidentFilter(e.target.value); setCurrentPage(1); }}
-                style={{ width: '175px', fontSize: '0.84rem' }}
-              >
-                <option value="ALL">Incidents: All</option>
-                <option value="WITH_INCIDENTS">With Incidents (&gt;0)</option>
-                <option value="ZERO_INCIDENTS">Zero Incidents (0)</option>
-              </select>
-
-              {hasActiveControlsFilters && (
-                <button
-                  type="button"
-                  onClick={resetControlsFilters}
-                  className="btn btn-secondary"
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.8rem', padding: '0.4rem 0.75rem', color: 'var(--accent-red)' }}
-                  title="Reset all search and dropdown filters"
-                >
-                  <RotateCcw size={13} />
-                  <span>Reset Filters</span>
-                </button>
-              )}
-            </div>
-
-            {/* Active Filter Chips */}
-            {hasActiveControlsFilters && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap', marginBottom: '1rem' }}>
-                <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontWeight: 600 }}>Active Filters:</span>
-                {controlsSearch && (
-                  <span className="badge badge-blue" style={{ fontSize: '0.72rem', display: 'inline-flex', alignItems: 'center', gap: '0.35rem', padding: '2px 8px' }}>
-                    Search: "{controlsSearch}"
-                    <X size={12} style={{ cursor: 'pointer' }} onClick={() => { setControlsSearch(''); setCurrentPage(1); }} />
-                  </span>
-                )}
-                {controlsStatusFilter !== 'ALL' && (
-                  <span className="badge badge-blue" style={{ fontSize: '0.72rem', display: 'inline-flex', alignItems: 'center', gap: '0.35rem', padding: '2px 8px' }}>
-                    Status: {controlsStatusFilter}
-                    <X size={12} style={{ cursor: 'pointer' }} onClick={() => { setControlsStatusFilter('ALL'); setCurrentPage(1); }} />
-                  </span>
-                )}
-                {controlsTypeFilter !== 'ALL' && (
-                  <span className="badge badge-blue" style={{ fontSize: '0.72rem', display: 'inline-flex', alignItems: 'center', gap: '0.35rem', padding: '2px 8px' }}>
-                    Type: {controlsTypeFilter === 'ACCESS' ? 'Access Controls' : 'Transaction Controls'}
-                    <X size={12} style={{ cursor: 'pointer' }} onClick={() => { setControlsTypeFilter('ALL'); setCurrentPage(1); }} />
-                  </span>
-                )}
-                {controlsIncidentFilter !== 'ALL' && (
-                  <span className="badge badge-blue" style={{ fontSize: '0.72rem', display: 'inline-flex', alignItems: 'center', gap: '0.35rem', padding: '2px 8px' }}>
-                    Exposure: {controlsIncidentFilter}
-                    <X size={12} style={{ cursor: 'pointer' }} onClick={() => { setControlsIncidentFilter('ALL'); setCurrentPage(1); }} />
-                  </span>
-                )}
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* -------------------------------------------------------------
-            REPORT 2: INCIDENTS DETAILED (PART 3, 4, 5, 6)
-            ------------------------------------------------------------- */}
-        {activeReportId === 'INCIDENTS_DETAILED' && (() => {
-          const isAssignedCardActive = incidentsStatusFilter === 'ASSIGNED';
-          const isRemediationCardActive = incidentsStatusFilter === 'IN_REMEDIATION' || incidentsStatusFilter === 'REMEDIATE';
-          const isAcceptedCardActive = incidentsStatusFilter === 'ACCEPTED';
-          const isResolvedCardActive = incidentsStatusFilter === 'RESOLVED' || incidentsStatusFilter === 'CLOSED';
-
-          const toBackendStatus = (k: LifecycleStatusKey): string => (k === 'REMEDIATE' ? 'IN_REMEDIATION' : k);
-          const toCardFilterKey = (s: string): LifecycleStatusKey => {
-            const u = (s || 'ALL').toUpperCase();
-            if (u === 'IN_REMEDIATION' || u === 'REMEDIATE') return 'REMEDIATE';
-            if (u === 'CLOSED' || u === 'RESOLVED') return 'RESOLVED';
-            if (u === 'ASSIGNED' || u === 'ACCEPTED') return u as LifecycleStatusKey;
-            return 'ALL';
-          };
-
-          const handleDomainStatusFilter = (targetDomain: 'ACCESS' | 'TRANSACTION', nextStatus: LifecycleStatusKey) => {
-            const mapped = toBackendStatus(nextStatus);
-            if (targetDomain !== incidentsDomain) {
-              switchIncidentsDomain(targetDomain, mapped);
-              return;
-            }
-            setIncidentsStatusFilter(mapped);
-            setCurrentPage(1);
-            if (selectedIncidentsControlId === 'ALL') {
-              loadRiskIncidents('ALL', false, 1, pageSize, incidentsSearch, mapped, 'ALL', targetDomain);
-            }
-          };
-
-          return (
+          {/* Selected Report Header Bar */}
+          <div style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'flex-start',
+            borderBottom: '1px solid var(--border-color)',
+            paddingBottom: '1.25rem',
+            marginBottom: '1.5rem',
+            flexWrap: 'wrap',
+            gap: '1rem'
+          }}>
             <div>
-              {/* Domain Switcher Buttons (Access Controls vs Transaction Controls) */}
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '1.1rem', maxWidth: '100%' }}>
-                <div style={{ display: 'inline-flex', flexWrap: 'wrap', maxWidth: '100%', gap: '0.5rem', backgroundColor: 'var(--bg-secondary)', padding: '0.3rem', borderRadius: '10px', border: '1px solid var(--border-color)' }}>
-                  <button
-                    type="button"
-                    onClick={() => { if (incidentsDomain !== 'ACCESS') switchIncidentsDomain('ACCESS'); }}
-                    className={`btn ${incidentsDomain === 'ACCESS' ? 'btn-primary' : 'btn-secondary'}`}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '0.45rem',
-                      fontSize: '0.82rem',
-                      fontWeight: 700,
-                      padding: '0.45rem 0.95rem',
-                      borderRadius: '8px',
-                      border: incidentsDomain === 'ACCESS' ? 'none' : '1px solid transparent',
-                      backgroundColor: incidentsDomain === 'ACCESS' ? '#3B82F6' : 'transparent',
-                      color: incidentsDomain === 'ACCESS' ? '#ffffff' : 'var(--text-secondary)',
-                      maxWidth: '100%',
-                    }}
-                  >
-                    <Shield size={14} style={{ flexShrink: 0 }} />
-                    <span>Access Controls Incidents</span>
-                    <span className="badge" style={{
-                      fontSize: '0.7rem',
-                      fontWeight: 700,
-                      backgroundColor: incidentsDomain === 'ACCESS' ? 'rgba(255,255,255,0.2)' : 'rgba(59,130,246,0.12)',
-                      color: incidentsDomain === 'ACCESS' ? '#ffffff' : '#3B82F6',
-                    }}>
-                      {(incidentsDomainKpis.access.total || 0).toLocaleString()}
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => { if (incidentsDomain !== 'TRANSACTION') switchIncidentsDomain('TRANSACTION'); }}
-                    className={`btn ${incidentsDomain === 'TRANSACTION' ? 'btn-primary' : 'btn-secondary'}`}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '0.45rem',
-                      fontSize: '0.82rem',
-                      fontWeight: 700,
-                      padding: '0.45rem 0.95rem',
-                      borderRadius: '8px',
-                      border: incidentsDomain === 'TRANSACTION' ? 'none' : '1px solid transparent',
-                      backgroundColor: incidentsDomain === 'TRANSACTION' ? '#10B981' : 'transparent',
-                      color: incidentsDomain === 'TRANSACTION' ? '#ffffff' : 'var(--text-secondary)',
-                      maxWidth: '100%',
-                    }}
-                  >
-                    <Scale size={14} style={{ flexShrink: 0 }} />
-                    <span>Transaction Controls Incidents</span>
-                    <span className="badge" style={{
-                      fontSize: '0.7rem',
-                      fontWeight: 700,
-                      backgroundColor: incidentsDomain === 'TRANSACTION' ? 'rgba(255,255,255,0.2)' : 'rgba(16,185,129,0.12)',
-                      color: incidentsDomain === 'TRANSACTION' ? '#ffffff' : '#10B981',
-                    }}>
-                      {(incidentsDomainKpis.transaction.total || 0).toLocaleString()}
-                    </span>
-                  </button>
-                </div>
-              </div>
-
-              {/* Active Domain Incident Status Card (Access OR Transaction based on selected tab) */}
-              <div style={{ marginBottom: '1.25rem', width: '100%', minWidth: 0 }}>
-                {incidentsDomain === 'ACCESS' ? (
-                  <DomainIncidentStatusCard
-                    domain="ACCESS"
-                    stats={incidentsDomainKpis.access}
-                    activeFilter={toCardFilterKey(incidentsStatusFilter)}
-                    onFilterChange={(next) => handleDomainStatusFilter('ACCESS', next)}
-                  />
-                ) : (
-                  <DomainIncidentStatusCard
-                    domain="TRANSACTION"
-                    stats={incidentsDomainKpis.transaction}
-                    activeFilter={toCardFilterKey(incidentsStatusFilter)}
-                    onFilterChange={(next) => handleDomainStatusFilter('TRANSACTION', next)}
-                  />
-                )}
-              </div>
-
-              {/* Active Filter Linkage Bar */}
-              {incidentsStatusFilter !== 'ALL' && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
                 <div style={{
+                  width: '32px',
+                  height: '32px',
+                  borderRadius: '6px',
+                  backgroundColor: 'var(--accent-blue-light)',
+                  color: 'var(--accent-blue)',
                   display: 'flex',
                   alignItems: 'center',
-                  justifyContent: 'space-between',
-                  padding: '0.65rem 1rem',
-                  marginBottom: '1rem',
-                  borderRadius: '8px',
-                  backgroundColor: 'var(--bg-secondary)',
-                  border: '1px solid var(--border-color)',
-                  borderLeft: `4px solid ${
-                    isAssignedCardActive ? 'var(--accent-blue)' :
-                    isRemediationCardActive ? '#F59E0B' :
-                    isAcceptedCardActive ? '#8B5CF6' :
-                    'var(--accent-green)'
-                  }`
+                  justifyContent: 'center'
                 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
-                    <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>Showing in table below:</span>
-                    <strong style={{ fontSize: '0.88rem', color: 'var(--text-primary)' }}>
-                      {isAssignedCardActive ? 'Assigned Incidents' :
-                       isRemediationCardActive ? 'In Remediation Incidents' :
-                       isAcceptedCardActive ? 'Accepted Exceptions' :
-                       'Closed / Resolved Incidents'}
-                    </strong>
-                    <span className="badge badge-neutral" style={{ fontSize: '0.72rem' }}>
-                      {isIncidentsServerPaging ? `${incidentsServerTotal.toLocaleString()} records` : `${filteredIncidents.length.toLocaleString()} records`}
+                  <activeMeta.icon size={18} />
+                </div>
+                <div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                    <h2 style={{ fontSize: '1.35rem', fontWeight: 700, margin: 0, fontFamily: 'var(--font-header)', color: 'var(--text-primary)' }}>
+                      {activeMeta.title}
+                    </h2>
+                    <span className="badge badge-gold" style={{ fontSize: '0.72rem', fontWeight: 600 }}>
+                      {activeMeta.badge}
                     </span>
                   </div>
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    onClick={() => handleDomainStatusFilter(incidentsDomain, 'ALL')}
-                    style={{ fontSize: '0.76rem', padding: '0.25rem 0.65rem', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}
-                  >
-                    <RotateCcw size={12} />
-                    <span>Show All Incidents</span>
-                  </button>
+                  <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', margin: '0.25rem 0 0 0' }}>
+                    {activeMeta.subtitle}
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {/* Global Actions (Refresh & Export) */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+              {/* Refresh Button */}
+              {activeReportId === 'CONTROL_SUMMARY' && (
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => loadControlsSummary(true)}
+                  disabled={controlsLoading}
+                  style={{ fontSize: '0.82rem', padding: '0.45rem 0.85rem' }}
+                  title="Refresh control summary report"
+                >
+                  <RefreshCw size={13} className={controlsLoading ? 'animate-spin' : ''} />
+                  <span>{controlsLoading ? 'Refreshing...' : 'Refresh'}</span>
+                </button>
+              )}
+
+
+
+              {/* Standardized Table Download Control */}
+              {activeReportId === 'CONTROL_SUMMARY' && (
+                <EnterpriseExportControl
+                  filename="control_summary_report"
+                  sheetName="Control Summary"
+                  reportTitle="Oracle Fusion Advanced Controls Summary Report"
+                  dataSource="Oracle Fusion Risk Management Cloud"
+                  entityName="Controls"
+                  buttonText="Export Excel"
+                  currentPageData={paginatedSlice}
+                  filteredCount={filteredControls.length}
+                  totalCount={controlsData.length}
+                  appliedFilters={controlsActiveFilters}
+                  availableColumns={[
+                    { key: 'controlId', label: 'Control ID', defaultSelected: true },
+                    { key: 'controlName', label: 'Control Name', defaultSelected: true },
+                    { key: 'description', label: 'Description', defaultSelected: false, getValue: (c: any) => c.description || '—' },
+                    { key: 'status', label: 'Status', defaultSelected: true },
+                    { key: 'state', label: 'State', defaultSelected: true },
+                    { key: 'controlType', label: 'Control Type', defaultSelected: true, getValue: (c: any) => c.controlTypeName || (c.controlTypeCode !== null && c.controlTypeCode !== undefined && String(c.controlTypeCode).trim() !== '' ? formatControlTypeName(c.controlTypeCode) : '—') },
+                    { key: 'totalIncidentCount', label: 'Total Incidents', defaultSelected: true, getValue: (c: any) => c.totalIncidentCount ?? 0 },
+                    { key: 'assignedCount', label: 'Assigned', defaultSelected: true, getValue: (c: any) => c.assignedCount ?? 0 },
+                    { key: 'remediateCount', label: 'Remediation', defaultSelected: true, getValue: (c: any) => c.remediateCount ?? 0 },
+                    { key: 'acceptedCount', label: 'Accepted', defaultSelected: true, getValue: (c: any) => c.acceptedCount ?? 0 },
+                    { key: 'closedOrResolvedCount', label: 'Closed / Resolved', defaultSelected: true, getValue: (c: any) => c.closedOrResolvedCount ?? 0 },
+                    { key: 'lastRunDate', label: 'Last Run Date', defaultSelected: true, getValue: (c: any) => c.lastRunDate ? new Date(c.lastRunDate).toLocaleString() : '—' },
+                    { key: 'scheduledBy', label: 'Last Run By', defaultSelected: true, getValue: (c: any) => c.scheduledBy || '—' },
+                    { key: 'lastCalculatedAt', label: 'Last Synced At', defaultSelected: false, getValue: (c: any) => c.lastCalculatedAt ? new Date(c.lastCalculatedAt).toLocaleString() : '—' }
+                  ]}
+                  onFetchScopeData={async (scope) => {
+                    if (scope === 'PAGE') return paginatedSlice;
+                    if (scope === 'FILTERED') return filteredControls;
+                    return controlsData;
+                  }}
+                />
+              )}
+
+              {activeReportId === 'USER_ROLE_MAPPING' && (
+                <EnterpriseExportControl
+                  filename="users_role_mapping"
+                  sheetName="User Role Mapping"
+                  reportTitle="Oracle Fusion User Role Mapping Report"
+                  dataSource="Oracle Fusion Security Cloud"
+                  entityName="Mappings"
+                  buttonText="Export Excel"
+                  currentPageData={paginatedSlice}
+                  filteredCount={filteredUserRoleData.length}
+                  totalCount={userRoleData.length}
+                  appliedFilters={urmActiveFilters}
+                  availableColumns={[
+                    { key: 'username', label: 'Username', defaultSelected: true },
+                    { key: 'displayName', label: 'Display Name', defaultSelected: true },
+                    { key: 'email', label: 'Email', defaultSelected: true },
+                    { key: 'status', label: 'Status', defaultSelected: true },
+                    { key: 'roleName', label: 'Role Name', defaultSelected: true },
+                    { key: 'roleCode', label: 'Role Code', defaultSelected: true },
+                    { key: 'category', label: 'Role Category', defaultSelected: true },
+                    {
+                      key: 'privilegeCount',
+                      label: 'Privilege Count',
+                      defaultSelected: false,
+                      getValue: (item) => Array.isArray(item.privileges) ? item.privileges.length : (item.privilegeCount || 0)
+                    },
+                    {
+                      key: 'privilegeCodes',
+                      label: 'Privilege Codes',
+                      defaultSelected: false,
+                      getValue: (item) => Array.isArray(item.privileges) && item.privileges.length > 0
+                        ? item.privileges.map((p: any) => typeof p === 'string' ? p : (p.code || p.name || '')).filter(Boolean).join('; ')
+                        : '—'
+                    },
+                    {
+                      key: 'privileges',
+                      label: 'Functional Privileges',
+                      defaultSelected: false,
+                      getValue: (item) => Array.isArray(item.privileges) && item.privileges.length > 0
+                        ? item.privileges.map((p: any) => typeof p === 'string' ? p : (p.name || p.code || '')).filter(Boolean).join('; ')
+                        : '—'
+                    }
+                  ]}
+                  onFetchScopeData={async (scope) => {
+                    if (scope === 'PAGE') return paginatedSlice;
+                    if (scope === 'FILTERED') return filteredUserRoleData;
+                    return userRoleData;
+                  }}
+                />
+              )}
+
+              {activeReportId === 'ROLE_HIERARCHY' && !selectedRolePrivilegeCode && (
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '0.45rem' }}>
+                  <EnterpriseExportControl
+                    filename="role_privilege_count_report"
+                    sheetName="Role Privilege Details"
+                    reportTitle="Oracle Fusion Privilege Count Check Report"
+                    dataSource="Oracle Fusion Security Cloud (BIP: /Custom/privilege Count check Report.xdo)"
+                    entityName="Roles"
+                    buttonText="Export Report"
+                    defaultFormat="csv"
+                    maxXlsxRows={25}
+                    xlsxDisabledDisclaimer="Full 9-column BI report in Excel (.xlsx) is limited to ≤ 25 roles to prevent browser slowdown. Use CSV (.csv) for larger exports — CSV opens directly in Excel."
+                    currentPageData={paginatedSlice}
+                    filteredCount={filteredRhSummaryData.length}
+                    totalCount={rhSummaryData.length}
+                    appliedFilters={[]}
+                    isBackgroundExporting={rhExportState.isExporting}
+                    availableColumns={[
+                      { key: 'roleName', label: 'Role Name', defaultSelected: true },
+                      { key: 'roleCode', label: 'Role Code', defaultSelected: true },
+                      { key: 'directCount', label: 'Direct Privilege Count', defaultSelected: true },
+                      { key: 'indirectCount', label: 'Indirect Privilege Count', defaultSelected: true },
+                      { key: 'totalCount', label: 'Total Privilege Count', defaultSelected: true },
+                      { key: 'privilegeType', label: 'Privilege Type', defaultSelected: true },
+                      { key: 'privilegeCode', label: 'Privilege Code', defaultSelected: true },
+                      { key: 'privilegeName', label: 'Privilege Name', defaultSelected: true },
+                      { key: 'sourceRoles', label: 'Source Roles', defaultSelected: true },
+                    ]}
+                    onStartBackgroundExport={({ scope, format, columns }) => {
+                      const pageCodes = paginatedSlice.map((r: any) => r.roleCode).filter(Boolean);
+                      const filteredCodes = filteredRhSummaryData.map((r: any) => r.roleCode).filter(Boolean);
+                      const allCodes = rhSummaryData.map((r: any) => r.roleCode).filter(Boolean);
+
+                      if (format === 'csv') {
+                        void startRoleHierarchyBiCsvExport({
+                          scope,
+                          roleCodes: scope === 'PAGE' ? pageCodes : scope === 'FILTERED' ? filteredCodes : undefined
+                        });
+                        return;
+                      }
+
+                      const targetCodes = scope === 'PAGE' ? pageCodes : scope === 'FILTERED' ? filteredCodes : allCodes;
+                      void startRoleHierarchyExport({
+                        filename: 'role_privilege_count_report',
+                        sheetName: 'Role Privilege Details',
+                        reportTitle: 'Oracle Fusion Privilege Count Check Report',
+                        dataSource: 'Oracle Fusion Security Cloud (BIP: /Custom/privilege Count check Report.xdo)',
+                        scope,
+                        format,
+                        columns,
+                        appliedFilters: [],
+                        fetchDataset: async () => {
+                          const res = await api.getRoleHierarchyXlsxExportData(targetCodes);
+                          return Array.isArray(res?.rows) ? res.rows : [];
+                        }
+                      });
+                    }}
+                  />
+                  {rhExportState.isExporting && (
+                    <div
+                      style={{
+                        width: '280px',
+                        padding: '0.45rem 0.65rem',
+                        borderRadius: '8px',
+                        background: 'rgba(37, 99, 235, 0.06)',
+                        border: '1px solid rgba(37, 99, 235, 0.2)'
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '0.3rem' }}>
+                        <span>Downloading report...</span>
+                        <span>{Math.round(rhExportState.progress)}%</span>
+                      </div>
+                      <div style={{ width: '100%', height: '6px', borderRadius: '9999px', backgroundColor: 'rgba(37, 99, 235, 0.15)', overflow: 'hidden' }}>
+                        <div
+                          style={{
+                            width: `${rhExportState.progress}%`,
+                            height: '100%',
+                            backgroundColor: '#2563EB',
+                            borderRadius: '9999px',
+                            transition: 'width 0.3s ease'
+                          }}
+                        />
+                      </div>
+                      <div style={{ fontSize: '0.68rem', color: 'var(--text-secondary)', marginTop: '0.28rem', lineHeight: 1.3 }}>
+                        {rhExportState.stageMessage}
+                      </div>
+                    </div>
+                  )}
+                  {!rhExportState.isExporting && rhExportState.error && (
+                    <div
+                      style={{
+                        width: '280px',
+                        padding: '0.4rem 0.6rem',
+                        borderRadius: '6px',
+                        background: 'rgba(239, 68, 68, 0.08)',
+                        border: '1px solid rgba(239, 68, 68, 0.3)',
+                        fontSize: '0.72rem',
+                        color: 'var(--accent-red)',
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        gap: '0.4rem'
+                      }}
+                    >
+                      <span>{rhExportState.error}</span>
+                      <button
+                        type="button"
+                        onClick={clearRoleHierarchyExportError}
+                        style={{ background: 'none', border: 'none', color: 'inherit', cursor: 'pointer', fontWeight: 700 }}
+                        title="Dismiss"
+                      >
+                        ×
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
 
-            {/* Sync Progress Banner if caching or syncing */}
-            {incidentsSyncState.cacheStatus && incidentsSyncState.cacheStatus !== 'READY' && (
+              {activeReportId === 'AUDIT_HISTORY' && (
+                <EnterpriseExportControl
+                  filename="audit_history"
+                  sheetName="Audit History"
+                  reportTitle="Oracle Fusion Enterprise Security Audit History"
+                  dataSource="Oracle Fusion Audit Vault"
+                  entityName="Audit Events"
+                  buttonText="Export Excel"
+                  currentPageData={paginatedSlice}
+                  filteredCount={filteredAuditLogs.length}
+                  totalCount={auditLogs.length}
+                  availableColumns={[
+                    { key: 'date', label: 'Date', defaultSelected: true, getValue: (l: any) => l.date || (l.timestamp ? new Date(l.timestamp).toLocaleString() : '') },
+                    { key: 'user', label: 'User', defaultSelected: true, getValue: (l: any) => l.user || l.username || '' },
+                    { key: 'userId', label: 'User ID', defaultSelected: true, getValue: (l: any) => l.userId || l.userInternalName || '' },
+                    { key: 'eventType', label: 'Event Type', defaultSelected: true, getValue: (l: any) => l.eventType || l.action || '' },
+                    { key: 'businessObjectType', label: 'Business Object Type', defaultSelected: true, getValue: (l: any) => l.businessObjectType || l.businessObject || '' },
+                    { key: 'description', label: 'Description', defaultSelected: true, getValue: (l: any) => l.description || '' },
+                    { key: 'attribute', label: 'Attribute', defaultSelected: true, getValue: (l: any) => l.attribute !== null && l.attribute !== undefined ? l.attribute : '' },
+                    { key: 'oldValue', label: 'Old Value', defaultSelected: true, getValue: (l: any) => l.oldValue !== null && l.oldValue !== undefined ? l.oldValue : 'null' },
+                    { key: 'newValue', label: 'New Value', defaultSelected: true, getValue: (l: any) => l.newValue !== null && l.newValue !== undefined ? l.newValue : 'null' }
+                  ]}
+                  onFetchScopeData={async (scope) => {
+                    if (scope === 'PAGE') return paginatedSlice;
+                    if (scope === 'FILTERED') return filteredAuditLogs;
+                    return auditLogs;
+                  }}
+                />
+              )}
+
+
+            </div>
+          </div>
+
+          {/* -------------------------------------------------------------
+            REPORT 1: CONTROL SUMMARY (PART 10)
+            ------------------------------------------------------------- */}
+          {activeReportId === 'CONTROL_SUMMARY' && (
+            <div>
+              {/* Top KPI Metrics Cards (Matches Risk.tsx Style) */}
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '1rem', marginBottom: '1.5rem' }}>
+
+                {/* Card 1: Total Controls */}
+                <div className="glass-panel" style={{ padding: '1.25rem', borderRadius: '8px', borderLeft: '4px solid var(--accent-gold)' }}>
+                  <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '0.4rem', marginBottom: '0.35rem' }}>
+                    <Scale size={16} style={{ color: 'var(--accent-gold)' }} />
+                    Total Controls
+                  </div>
+                  <div style={{ fontSize: '1.75rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+                    {controlsSummaryReport?.totalControls ?? controlsData.length}
+                  </div>
+                  <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>
+                    Authoritative Oracle Catalog
+                  </div>
+                </div>
+
+                {/* Card 2: Active Controls */}
+                <div className="glass-panel" style={{ padding: '1.25rem', borderRadius: '8px', borderLeft: '4px solid var(--accent-green)' }}>
+                  <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '0.4rem', marginBottom: '0.35rem' }}>
+                    <CheckCircle2 size={16} style={{ color: 'var(--accent-green)' }} />
+                    Active Controls
+                  </div>
+                  <div style={{ fontSize: '1.75rem', fontWeight: 700, color: 'var(--accent-green)' }}>
+                    {controlsSummaryReport?.activeControls ?? controlsData.filter(c => (c.status || '').toUpperCase() === 'ACTIVE').length}
+                  </div>
+                  <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>
+                    Active policy enforcement
+                  </div>
+                </div>
+
+                {/* Card 3: Inactive Controls */}
+                <div className="glass-panel" style={{ padding: '1.25rem', borderRadius: '8px', borderLeft: '4px solid #94A3B8' }}>
+                  <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '0.4rem', marginBottom: '0.35rem' }}>
+                    <AlertCircle size={16} style={{ color: '#94A3B8' }} />
+                    Inactive Controls
+                  </div>
+                  <div style={{ fontSize: '1.75rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+                    {controlsSummaryReport
+                      ? (controlsSummaryReport.totalControls - controlsSummaryReport.activeControls)
+                      : controlsData.filter(c => (c.status || '').toUpperCase() === 'INACTIVE').length}
+                  </div>
+                  <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>
+                    Disabled or retired rules
+                  </div>
+                </div>
+
+                {/* Card 4: Controls With Incidents */}
+                <div className="glass-panel" style={{ padding: '1.25rem', borderRadius: '8px', borderLeft: '4px solid var(--accent-red)' }}>
+                  <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '0.4rem', marginBottom: '0.35rem' }}>
+                    <ShieldAlert size={16} style={{ color: (controlsSummaryReport?.controlsWithIncidents || 0) > 0 ? 'var(--accent-red)' : 'var(--text-muted)' }} />
+                    Controls With Incidents
+                  </div>
+                  <div style={{ fontSize: '1.75rem', fontWeight: 700, color: (controlsSummaryReport?.controlsWithIncidents || 0) > 0 ? 'var(--accent-red)' : 'var(--text-primary)' }}>
+                    {controlsSummaryReport?.controlsWithIncidents ?? controlsData.filter(c => (c.totalIncidentCount || 0) > 0).length}
+                  </div>
+                  <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>
+                    Detected continuous violations
+                  </div>
+                </div>
+
+              </div>
+
+              {/* Calculation Status & Provenance Banner */}
               <div style={{
                 display: 'flex',
+                justifyContent: 'space-between',
                 alignItems: 'center',
-                gap: '0.65rem',
-                backgroundColor: 'rgba(59, 130, 246, 0.08)',
-                border: '1px solid rgba(59, 130, 246, 0.25)',
+                backgroundColor: 'var(--bg-secondary)',
+                border: '1px solid var(--border-color)',
                 borderRadius: '8px',
                 padding: '0.75rem 1rem',
                 marginBottom: '1.25rem',
-                fontSize: '0.82rem',
-                color: 'var(--accent-blue)'
+                flexWrap: 'wrap',
+                gap: '0.75rem'
               }}>
-                <RefreshCw size={14} className={incidentsSyncState.cacheStatus === 'SYNCING' ? 'animate-spin' : ''} />
-                <span>
-                  {incidentsSyncState.message || (incidentsSyncState.cacheStatus === 'SYNCING' ? 'Synchronizing incidents in the background...' : 'Continuous monitoring incidents status: ' + incidentsSyncState.cacheStatus)}
-                </span>
-                {incidentsSyncState.fetchedCount !== undefined && incidentsSyncState.totalCount !== undefined && (
-                  <span style={{ fontWeight: 600 }}>
-                    ({incidentsSyncState.fetchedCount.toLocaleString()} / {incidentsSyncState.totalCount.toLocaleString()})
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
+                    Data Source Status:
                   </span>
-                )}
-              </div>
-            )}
 
-            {/* Filter Toolbar Row 1: Control, Search, Status, State */}
-            <div style={{ display: 'flex', gap: '0.65rem', flexWrap: 'wrap', alignItems: 'center', marginBottom: '0.75rem' }}>
-              
-              {/* Control Scope Selector */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-                <span style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-secondary)' }}>Control:</span>
+                  {/* Status Badge */}
+                  <span className="badge badge-active" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem', fontSize: '0.75rem' }}>
+                    <Check size={12} /> {controlsLoading ? 'LOADING' : 'READY'}
+                  </span>
+
+                  {controlsSummaryReport?.calculatedAt && (
+                    <>
+                      <span style={{ color: 'var(--text-muted)', fontSize: '0.75rem' }}>•</span>
+                      <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                        Last synced: <strong>{new Date(controlsSummaryReport.calculatedAt).toLocaleString([], { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</strong>
+                      </span>
+                    </>
+                  )}
+
+                  <span style={{ color: 'var(--text-muted)', fontSize: '0.75rem' }}>•</span>
+                  <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                    Controls loaded: <strong>{controlsSummaryReport?.totalControls ?? controlsData.length}</strong>
+                  </span>
+                </div>
+              </div>
+
+              {/* Filter Toolbar */}
+              <div style={{ display: 'flex', gap: '0.65rem', flexWrap: 'wrap', alignItems: 'center', marginBottom: '1.25rem' }}>
+                <div style={{ position: 'relative', flex: 1, minWidth: '240px' }}>
+                  <Search size={15} style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
+                  <input
+                    type="text"
+                    className="form-input"
+                    placeholder="Search by Control ID or Name..."
+                    value={controlsSearch}
+                    onChange={(e) => { setControlsSearch(e.target.value); setCurrentPage(1); }}
+                    style={{ paddingLeft: '2.1rem', fontSize: '0.84rem' }}
+                  />
+                </div>
+
                 <select
                   className="form-select"
-                  value={selectedIncidentsControlId}
-                  onChange={(e) => {
-                    const newId = e.target.value;
-                    setSelectedIncidentsControlId(newId);
-                    if (currentPage !== 1) {
-                      incidentsPageReloadGuard.current = true;
-                      setCurrentPage(1);
-                    }
-                    loadRiskIncidents(newId, false, 1, pageSize, incidentsSearch, incidentsStatusFilter, 'ALL', incidentsDomain);
-                  }}
-                  style={{ width: '250px', fontSize: '0.82rem' }}
+                  value={controlsStatusFilter}
+                  onChange={(e) => { setControlsStatusFilter(e.target.value); setCurrentPage(1); }}
+                  style={{ width: '135px', fontSize: '0.84rem' }}
+                  aria-label="Filter by control status"
                 >
-                  <option value="ALL">All {incidentsDomain === 'TRANSACTION' ? 'Transaction' : 'Access'} Controls</option>
-                  {availableIncidentControls.map(c => (
-                    <option key={c.id} value={c.id}>
-                      {c.id} - {c.name ? c.name.substring(0, 32) : 'Control'}{c.incidentCount !== undefined ? ` (${c.incidentCount.toLocaleString()})` : ''}
-                    </option>
-                  ))}
-                  {availableIncidentControls.length === 0 && (
-                    <option value="ALL" disabled>No controls available</option>
-                  )}
+                  <option value="ALL">Status: All</option>
+                  <option value="ACTIVE">Active</option>
+                  <option value="INACTIVE">Inactive</option>
                 </select>
-              </div>
 
-              {/* Universal Search Input */}
-              <div style={{ position: 'relative', flex: 1, minWidth: '210px' }}>
-                <Search size={15} style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
-                <input
-                  type="text"
-                  className="form-input"
-                  placeholder={incidentsDomain === 'TRANSACTION' ? 'Search by ID, Control, Grouping Value, or Group...' : 'Search by ID, User, Role, or Information...'}
-                  value={incidentsSearch}
-                  onChange={(e) => { setIncidentsSearch(e.target.value); setCurrentPage(1); }}
-                  style={{ paddingLeft: '2.1rem', fontSize: '0.84rem' }}
-                />
-              </div>
+                <select
+                  className="form-select"
+                  value={controlsTypeFilter}
+                  onChange={(e) => { setControlsTypeFilter(e.target.value as 'ALL' | 'ACCESS' | 'TRANSACTION'); setCurrentPage(1); }}
+                  style={{ width: '175px', fontSize: '0.84rem' }}
+                  aria-label="Filter by control type"
+                  title="Filter by verified Oracle control type (173 = Access, 174 = Transaction)"
+                >
+                  <option value="ALL">All Control Types</option>
+                  <option value="ACCESS">Access Controls</option>
+                  <option value="TRANSACTION">Transaction Controls</option>
+                </select>
 
-              {/* Status Filter */}
-              <select
-                className="form-select"
-                value={incidentsStatusFilter}
-                onChange={(e) => {
-                  const newStatus = e.target.value;
-                  setIncidentsStatusFilter(newStatus);
-                  setCurrentPage(1);
-                  if (selectedIncidentsControlId === 'ALL') {
-                    loadRiskIncidents('ALL', false, 1, pageSize, incidentsSearch, newStatus, 'ALL', incidentsDomain);
-                  }
-                }}
-                style={{ width: '145px', fontSize: '0.84rem' }}
-              >
-                <option value="ALL">Status: All</option>
-                <option value="ASSIGNED">Assigned</option>
-                <option value="IN_REMEDIATION">In Remediation</option>
-                <option value="ACCEPTED">Accepted</option>
-                <option value="RESOLVED">Closed / Resolved</option>
-              </select>
-            </div>
+                <select
+                  className="form-select"
+                  value={controlsIncidentFilter}
+                  onChange={(e) => { setControlsIncidentFilter(e.target.value); setCurrentPage(1); }}
+                  style={{ width: '175px', fontSize: '0.84rem' }}
+                >
+                  <option value="ALL">Incidents: All</option>
+                  <option value="WITH_INCIDENTS">With Incidents (&gt;0)</option>
+                  <option value="ZERO_INCIDENTS">Zero Incidents (0)</option>
+                </select>
 
-            {/* Table Display & View Controls Bar Row 2 */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.65rem', marginBottom: '1rem' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flexWrap: 'wrap' }}>
-                <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
-                  {incidentsDomain === 'TRANSACTION' ? 'Transaction Controls' : 'Access Controls'} Table &bull; {visibleIncidentKeys.size} of {currentIncidentColumns.length} columns visible
-                </span>
-                {hasActiveIncidentsFilters && (
+                {hasActiveControlsFilters && (
                   <button
                     type="button"
-                    onClick={resetIncidentsFilters}
+                    onClick={resetControlsFilters}
                     className="btn btn-secondary"
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.78rem', padding: '0.32rem 0.65rem', color: 'var(--accent-red)' }}
-                    title="Reset search and status filters"
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.8rem', padding: '0.4rem 0.75rem', color: 'var(--accent-red)' }}
+                    title="Reset all search and dropdown filters"
                   >
-                    <RotateCcw size={12} />
+                    <RotateCcw size={13} />
                     <span>Reset Filters</span>
                   </button>
                 )}
               </div>
 
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginLeft: 'auto' }}>
-                {/* Text Wrap Toggle */}
-                <button
-                  type="button"
-                  onClick={() => setIncidentWrapText(prev => !prev)}
-                  className={`btn ${incidentWrapText ? 'btn-primary' : 'btn-secondary'}`}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.8rem', padding: '0.42rem 0.85rem' }}
-                  title={incidentWrapText ? 'Switch to compact single-line view' : 'Wrap cells to show full text without truncation'}
-                >
-                  <AlignLeft size={14} />
-                  <span>{incidentWrapText ? 'Wrap: Full Text' : 'Wrap: Compact'}</span>
-                </button>
+              {/* Active Filter Chips */}
+              {hasActiveControlsFilters && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap', marginBottom: '1rem' }}>
+                  <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontWeight: 600 }}>Active Filters:</span>
+                  {controlsSearch && (
+                    <span className="badge badge-blue" style={{ fontSize: '0.72rem', display: 'inline-flex', alignItems: 'center', gap: '0.35rem', padding: '2px 8px' }}>
+                      Search: "{controlsSearch}"
+                      <X size={12} style={{ cursor: 'pointer' }} onClick={() => { setControlsSearch(''); setCurrentPage(1); }} />
+                    </span>
+                  )}
+                  {controlsStatusFilter !== 'ALL' && (
+                    <span className="badge badge-blue" style={{ fontSize: '0.72rem', display: 'inline-flex', alignItems: 'center', gap: '0.35rem', padding: '2px 8px' }}>
+                      Status: {controlsStatusFilter}
+                      <X size={12} style={{ cursor: 'pointer' }} onClick={() => { setControlsStatusFilter('ALL'); setCurrentPage(1); }} />
+                    </span>
+                  )}
+                  {controlsTypeFilter !== 'ALL' && (
+                    <span className="badge badge-blue" style={{ fontSize: '0.72rem', display: 'inline-flex', alignItems: 'center', gap: '0.35rem', padding: '2px 8px' }}>
+                      Type: {controlsTypeFilter === 'ACCESS' ? 'Access Controls' : 'Transaction Controls'}
+                      <X size={12} style={{ cursor: 'pointer' }} onClick={() => { setControlsTypeFilter('ALL'); setCurrentPage(1); }} />
+                    </span>
+                  )}
+                  {controlsIncidentFilter !== 'ALL' && (
+                    <span className="badge badge-blue" style={{ fontSize: '0.72rem', display: 'inline-flex', alignItems: 'center', gap: '0.35rem', padding: '2px 8px' }}>
+                      Exposure: {controlsIncidentFilter}
+                      <X size={12} style={{ cursor: 'pointer' }} onClick={() => { setControlsIncidentFilter('ALL'); setCurrentPage(1); }} />
+                    </span>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
 
-                {/* Columns Selector Dropdown (Right-aligned so popover opens inward without clipping) */}
-                <div style={{ position: 'relative' }} ref={incidentColumnsRef}>
-                  <button
-                    type="button"
-                    onClick={() => setIsIncidentColumnsOpen(prev => !prev)}
-                    className="btn btn-secondary"
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.8rem', padding: '0.42rem 0.85rem' }}
-                    title="Select or deselect table columns"
-                  >
-                    <Columns size={14} />
-                    <span>Columns ({visibleIncidentKeys.size}/{currentIncidentColumns.length})</span>
-                    <ChevronDown size={13} />
-                  </button>
+          {/* -------------------------------------------------------------
+            REPORT 2: INCIDENTS DETAILED (PART 3, 4, 5, 6)
+            ------------------------------------------------------------- */}
+          {activeReportId === 'INCIDENTS_DETAILED' && (() => {
+            const isAssignedCardActive = incidentsStatusFilter === 'ASSIGNED';
+            const isRemediationCardActive = incidentsStatusFilter === 'IN_REMEDIATION' || incidentsStatusFilter === 'REMEDIATE';
+            const isAcceptedCardActive = incidentsStatusFilter === 'ACCEPTED';
+            const isResolvedCardActive = incidentsStatusFilter === 'RESOLVED' || incidentsStatusFilter === 'CLOSED';
 
-                  {isIncidentColumnsOpen && (
-                    <div
+            const toBackendStatus = (k: LifecycleStatusKey): string => (k === 'REMEDIATE' ? 'IN_REMEDIATION' : k);
+            const toCardFilterKey = (s: string): LifecycleStatusKey => {
+              const u = (s || 'ALL').toUpperCase();
+              if (u === 'IN_REMEDIATION' || u === 'REMEDIATE') return 'REMEDIATE';
+              if (u === 'CLOSED' || u === 'RESOLVED') return 'RESOLVED';
+              if (u === 'ASSIGNED' || u === 'ACCEPTED') return u as LifecycleStatusKey;
+              return 'ALL';
+            };
+
+            const handleDomainStatusFilter = (targetDomain: 'ACCESS' | 'TRANSACTION', nextStatus: LifecycleStatusKey) => {
+              const mapped = toBackendStatus(nextStatus);
+              if (targetDomain !== incidentsDomain) {
+                switchIncidentsDomain(targetDomain, mapped);
+                return;
+              }
+              setIncidentsStatusFilter(mapped);
+              setCurrentPage(1);
+              if (selectedIncidentsControlId === 'ALL') {
+                loadRiskIncidents('ALL', false, 1, pageSize, incidentsSearch, mapped, 'ALL', targetDomain);
+              }
+            };
+
+            return (
+              <div>
+                {/* Domain Switcher Buttons (Access Controls vs Transaction Controls) */}
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '1.1rem', maxWidth: '100%' }}>
+                  <div style={{ display: 'inline-flex', flexWrap: 'wrap', maxWidth: '100%', gap: '0.5rem', backgroundColor: 'var(--bg-secondary)', padding: '0.3rem', borderRadius: '10px', border: '1px solid var(--border-color)' }}>
+                    <button
+                      type="button"
+                      onClick={() => { if (incidentsDomain !== 'ACCESS') switchIncidentsDomain('ACCESS'); }}
+                      className={`btn ${incidentsDomain === 'ACCESS' ? 'btn-primary' : 'btn-secondary'}`}
                       style={{
-                        position: 'absolute',
-                        right: 0,
-                        top: 'calc(100% + 6px)',
-                        width: '280px',
-                        maxWidth: 'calc(100vw - 2rem)',
-                        backgroundColor: 'var(--bg-primary)',
-                        border: '1px solid var(--border-color)',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '0.45rem',
+                        fontSize: '0.82rem',
+                        fontWeight: 700,
+                        padding: '0.45rem 0.95rem',
                         borderRadius: '8px',
-                        boxShadow: '0 12px 28px -5px rgba(0, 0, 0, 0.35)',
-                        padding: '0.75rem',
-                        zIndex: 80
+                        border: incidentsDomain === 'ACCESS' ? 'none' : '1px solid transparent',
+                        backgroundColor: incidentsDomain === 'ACCESS' ? '#3B82F6' : 'transparent',
+                        color: incidentsDomain === 'ACCESS' ? '#ffffff' : 'var(--text-secondary)',
+                        maxWidth: '100%',
                       }}
                     >
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.65rem', borderBottom: '1px solid var(--border-color)', paddingBottom: '0.5rem' }}>
-                        <span style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-primary)' }}>
-                          Visible Columns ({visibleIncidentKeys.size}/{currentIncidentColumns.length})
+                      <Shield size={14} style={{ flexShrink: 0 }} />
+                      <span>Access Controls Incidents</span>
+                      <span className="badge" style={{
+                        fontSize: '0.7rem',
+                        fontWeight: 700,
+                        backgroundColor: incidentsDomain === 'ACCESS' ? 'rgba(255,255,255,0.2)' : 'rgba(59,130,246,0.12)',
+                        color: incidentsDomain === 'ACCESS' ? '#ffffff' : '#3B82F6',
+                      }}>
+                        {(incidentsDomainKpis.access.total || 0).toLocaleString()}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => { if (incidentsDomain !== 'TRANSACTION') switchIncidentsDomain('TRANSACTION'); }}
+                      className={`btn ${incidentsDomain === 'TRANSACTION' ? 'btn-primary' : 'btn-secondary'}`}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '0.45rem',
+                        fontSize: '0.82rem',
+                        fontWeight: 700,
+                        padding: '0.45rem 0.95rem',
+                        borderRadius: '8px',
+                        border: incidentsDomain === 'TRANSACTION' ? 'none' : '1px solid transparent',
+                        backgroundColor: incidentsDomain === 'TRANSACTION' ? '#10B981' : 'transparent',
+                        color: incidentsDomain === 'TRANSACTION' ? '#ffffff' : 'var(--text-secondary)',
+                        maxWidth: '100%',
+                      }}
+                    >
+                      <Scale size={14} style={{ flexShrink: 0 }} />
+                      <span>Transaction Controls Incidents</span>
+                      <span className="badge" style={{
+                        fontSize: '0.7rem',
+                        fontWeight: 700,
+                        backgroundColor: incidentsDomain === 'TRANSACTION' ? 'rgba(255,255,255,0.2)' : 'rgba(16,185,129,0.12)',
+                        color: incidentsDomain === 'TRANSACTION' ? '#ffffff' : '#10B981',
+                      }}>
+                        {(incidentsDomainKpis.transaction.total || 0).toLocaleString()}
+                      </span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Active Domain Incident Status Card (Access OR Transaction based on selected tab) */}
+                <div style={{ marginBottom: '1.25rem', width: '100%', minWidth: 0 }}>
+                  {incidentsDomain === 'ACCESS' ? (
+                    <DomainIncidentStatusCard
+                      domain="ACCESS"
+                      stats={incidentsDomainKpis.access}
+                      activeFilter={toCardFilterKey(incidentsStatusFilter)}
+                      onFilterChange={(next) => handleDomainStatusFilter('ACCESS', next)}
+                    />
+                  ) : (
+                    <DomainIncidentStatusCard
+                      domain="TRANSACTION"
+                      stats={incidentsDomainKpis.transaction}
+                      activeFilter={toCardFilterKey(incidentsStatusFilter)}
+                      onFilterChange={(next) => handleDomainStatusFilter('TRANSACTION', next)}
+                    />
+                  )}
+                </div>
+
+                {/* Active Filter Linkage Bar */}
+                {incidentsStatusFilter !== 'ALL' && (
+                  <div style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    padding: '0.65rem 1rem',
+                    marginBottom: '1rem',
+                    borderRadius: '8px',
+                    backgroundColor: 'var(--bg-secondary)',
+                    border: '1px solid var(--border-color)',
+                    borderLeft: `4px solid ${isAssignedCardActive ? 'var(--accent-blue)' :
+                        isRemediationCardActive ? '#F59E0B' :
+                          isAcceptedCardActive ? '#8B5CF6' :
+                            'var(--accent-green)'
+                      }`
+                  }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
+                      <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>Showing in table below:</span>
+                      <strong style={{ fontSize: '0.88rem', color: 'var(--text-primary)' }}>
+                        {isAssignedCardActive ? 'Assigned Incidents' :
+                          isRemediationCardActive ? 'In Remediation Incidents' :
+                            isAcceptedCardActive ? 'Accepted Exceptions' :
+                              'Closed / Resolved Incidents'}
+                      </strong>
+                      <span className="badge badge-neutral" style={{ fontSize: '0.72rem' }}>
+                        {isIncidentsServerPaging ? `${incidentsServerTotal.toLocaleString()} records` : `${filteredIncidents.length.toLocaleString()} records`}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      onClick={() => handleDomainStatusFilter(incidentsDomain, 'ALL')}
+                      style={{ fontSize: '0.76rem', padding: '0.25rem 0.65rem', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}
+                    >
+                      <RotateCcw size={12} />
+                      <span>Show All Incidents</span>
+                    </button>
+                  </div>
+                )}
+
+                {/* Sync Progress Banner if caching or syncing */}
+                {incidentsSyncState.cacheStatus && incidentsSyncState.cacheStatus !== 'READY' && (
+                  <div style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.65rem',
+                    backgroundColor: 'rgba(59, 130, 246, 0.08)',
+                    border: '1px solid rgba(59, 130, 246, 0.25)',
+                    borderRadius: '8px',
+                    padding: '0.75rem 1rem',
+                    marginBottom: '1.25rem',
+                    fontSize: '0.82rem',
+                    color: 'var(--accent-blue)'
+                  }}>
+                    <RefreshCw size={14} className={incidentsSyncState.cacheStatus === 'SYNCING' ? 'animate-spin' : ''} />
+                    <span>
+                      {incidentsSyncState.message || (incidentsSyncState.cacheStatus === 'SYNCING' ? 'Synchronizing incidents in the background...' : 'Continuous monitoring incidents status: ' + incidentsSyncState.cacheStatus)}
+                    </span>
+                    {incidentsSyncState.fetchedCount !== undefined && incidentsSyncState.totalCount !== undefined && (
+                      <span style={{ fontWeight: 600 }}>
+                        ({incidentsSyncState.fetchedCount.toLocaleString()} / {incidentsSyncState.totalCount.toLocaleString()})
+                      </span>
+                    )}
+                  </div>
+                )}
+
+                {/* Filter Toolbar Row 1: Control, Search, Status, State */}
+                <div style={{ display: 'flex', gap: '0.65rem', flexWrap: 'wrap', alignItems: 'center', marginBottom: '0.75rem' }}>
+
+                  {/* Control Scope Selector */}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                    <span style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-secondary)' }}>Control:</span>
+                    <select
+                      className="form-select"
+                      value={selectedIncidentsControlId}
+                      onChange={(e) => {
+                        const newId = e.target.value;
+                        setSelectedIncidentsControlId(newId);
+                        if (currentPage !== 1) {
+                          incidentsPageReloadGuard.current = true;
+                          setCurrentPage(1);
+                        }
+                        loadRiskIncidents(newId, false, 1, pageSize, incidentsSearch, incidentsStatusFilter, 'ALL', incidentsDomain);
+                      }}
+                      style={{ width: '250px', fontSize: '0.82rem' }}
+                    >
+                      <option value="ALL">All {incidentsDomain === 'TRANSACTION' ? 'Transaction' : 'Access'} Controls</option>
+                      {availableIncidentControls.map(c => (
+                        <option key={c.id} value={c.id}>
+                          {c.id} - {c.name ? c.name.substring(0, 32) : 'Control'}{c.incidentCount !== undefined ? ` (${c.incidentCount.toLocaleString()})` : ''}
+                        </option>
+                      ))}
+                      {availableIncidentControls.length === 0 && (
+                        <option value="ALL" disabled>No controls available</option>
+                      )}
+                    </select>
+                  </div>
+
+                  {/* Universal Search Input */}
+                  <div style={{ position: 'relative', flex: 1, minWidth: '210px' }}>
+                    <Search size={15} style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
+                    <input
+                      type="text"
+                      className="form-input"
+                      placeholder={incidentsDomain === 'TRANSACTION' ? 'Search by ID, Control, Grouping Value, or Group...' : 'Search by ID, User, Role, or Information...'}
+                      value={incidentsSearch}
+                      onChange={(e) => { setIncidentsSearch(e.target.value); setCurrentPage(1); }}
+                      style={{ paddingLeft: '2.1rem', fontSize: '0.84rem' }}
+                    />
+                  </div>
+
+                  {/* Status Filter */}
+                  <select
+                    className="form-select"
+                    value={incidentsStatusFilter}
+                    onChange={(e) => {
+                      const newStatus = e.target.value;
+                      setIncidentsStatusFilter(newStatus);
+                      setCurrentPage(1);
+                      if (selectedIncidentsControlId === 'ALL') {
+                        loadRiskIncidents('ALL', false, 1, pageSize, incidentsSearch, newStatus, 'ALL', incidentsDomain);
+                      }
+                    }}
+                    style={{ width: '145px', fontSize: '0.84rem' }}
+                  >
+                    <option value="ALL">Status: All</option>
+                    <option value="ASSIGNED">Assigned</option>
+                    <option value="IN_REMEDIATION">In Remediation</option>
+                    <option value="ACCEPTED">Accepted</option>
+                    <option value="RESOLVED">Closed / Resolved</option>
+                  </select>
+                </div>
+
+                {/* Table Display & View Controls Bar Row 2 */}
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.65rem', marginBottom: '1rem' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flexWrap: 'wrap' }}>
+                    <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
+                      {incidentsDomain === 'TRANSACTION' ? 'Transaction Controls' : 'Access Controls'} Table &bull; {visibleIncidentKeys.size} of {currentIncidentColumns.length} columns visible
+                    </span>
+                    {hasActiveIncidentsFilters && (
+                      <button
+                        type="button"
+                        onClick={resetIncidentsFilters}
+                        className="btn btn-secondary"
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.78rem', padding: '0.32rem 0.65rem', color: 'var(--accent-red)' }}
+                        title="Reset search and status filters"
+                      >
+                        <RotateCcw size={12} />
+                        <span>Reset Filters</span>
+                      </button>
+                    )}
+                  </div>
+
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginLeft: 'auto' }}>
+                    {/* Text Wrap Toggle */}
+                    <button
+                      type="button"
+                      onClick={() => setIncidentWrapText(prev => !prev)}
+                      className={`btn ${incidentWrapText ? 'btn-primary' : 'btn-secondary'}`}
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.8rem', padding: '0.42rem 0.85rem' }}
+                      title={incidentWrapText ? 'Switch to compact single-line view' : 'Wrap cells to show full text without truncation'}
+                    >
+                      <AlignLeft size={14} />
+                      <span>{incidentWrapText ? 'Wrap: Full Text' : 'Wrap: Compact'}</span>
+                    </button>
+
+                    {/* Columns Selector Dropdown (Right-aligned so popover opens inward without clipping) */}
+                    <div style={{ position: 'relative' }} ref={incidentColumnsRef}>
+                      <button
+                        type="button"
+                        onClick={() => setIsIncidentColumnsOpen(prev => !prev)}
+                        className="btn btn-secondary"
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.8rem', padding: '0.42rem 0.85rem' }}
+                        title="Select or deselect table columns"
+                      >
+                        <Columns size={14} />
+                        <span>Columns ({visibleIncidentKeys.size}/{currentIncidentColumns.length})</span>
+                        <ChevronDown size={13} />
+                      </button>
+
+                      {isIncidentColumnsOpen && (
+                        <div
+                          style={{
+                            position: 'absolute',
+                            right: 0,
+                            top: 'calc(100% + 6px)',
+                            width: '280px',
+                            maxWidth: 'calc(100vw - 2rem)',
+                            backgroundColor: 'var(--bg-primary)',
+                            border: '1px solid var(--border-color)',
+                            borderRadius: '8px',
+                            boxShadow: '0 12px 28px -5px rgba(0, 0, 0, 0.35)',
+                            padding: '0.75rem',
+                            zIndex: 80
+                          }}
+                        >
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.65rem', borderBottom: '1px solid var(--border-color)', paddingBottom: '0.5rem' }}>
+                            <span style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+                              Visible Columns ({visibleIncidentKeys.size}/{currentIncidentColumns.length})
+                            </span>
+                            <button
+                              type="button"
+                              onClick={resetIncidentColumns}
+                              style={{ background: 'none', border: 'none', color: 'var(--accent-gold)', fontSize: '0.72rem', cursor: 'pointer', padding: 0, fontWeight: 600 }}
+                              title="Reset to default columns"
+                            >
+                              Reset
+                            </button>
+                          </div>
+
+                          <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '0.65rem' }}>
+                            <button
+                              type="button"
+                              onClick={selectAllIncidentColumns}
+                              style={{ flex: 1, background: 'var(--bg-secondary)', border: '1px solid var(--border-color)', borderRadius: '4px', fontSize: '0.72rem', padding: '0.28rem', color: 'var(--text-secondary)', cursor: 'pointer' }}
+                            >
+                              Select All
+                            </button>
+                            <button
+                              type="button"
+                              onClick={clearAllIncidentColumns}
+                              style={{ flex: 1, background: 'var(--bg-secondary)', border: '1px solid var(--border-color)', borderRadius: '4px', fontSize: '0.72rem', padding: '0.28rem', color: 'var(--text-secondary)', cursor: 'pointer' }}
+                            >
+                              Clear All
+                            </button>
+                          </div>
+
+                          <div style={{ maxHeight: '280px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
+                            {currentIncidentColumns.map(col => {
+                              const isChecked = visibleIncidentKeys.has(col.key);
+                              return (
+                                <label
+                                  key={col.key}
+                                  style={{
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    gap: '0.5rem',
+                                    fontSize: '0.8rem',
+                                    color: 'var(--text-primary)',
+                                    cursor: 'pointer',
+                                    padding: '0.25rem 0.35rem',
+                                    borderRadius: '4px',
+                                    backgroundColor: isChecked ? 'rgba(59, 130, 246, 0.08)' : 'transparent'
+                                  }}
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={isChecked}
+                                    onChange={() => toggleIncidentColumn(col.key)}
+                                    style={{ accentColor: 'var(--accent-blue)' }}
+                                  />
+                                  <span>{col.label}</span>
+                                </label>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      onClick={() => loadRiskIncidents(selectedIncidentsControlId, true, currentPage, pageSize, incidentsSearch, incidentsStatusFilter, 'ALL', incidentsDomain)}
+                      disabled={incidentsLoading}
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.82rem', padding: '0.42rem 0.85rem' }}
+                      title="Refresh incident records from database"
+                    >
+                      <RefreshCw size={13} className={incidentsLoading ? 'animate-spin' : ''} />
+                      <span>{incidentsLoading ? 'Refreshing...' : 'Refresh'}</span>
+                    </button>
+
+                    <EnterpriseExportControl
+                      filename={`${incidentsDomain.toLowerCase()}_control_${selectedIncidentsControlId}_incidents_detailed`}
+                      sheetName={incidentsDomain === 'TRANSACTION' ? 'Transaction Incidents' : 'Access Incidents'}
+                      reportTitle={`Advanced ${incidentsDomain === 'TRANSACTION' ? 'Transaction' : 'Access'} Control ${selectedIncidentsControlId} Incident Detailed Audit`}
+                      dataSource="Oracle Fusion Risk Management Cloud"
+                      entityName="Incidents"
+                      buttonText="Export Excel"
+                      currentPageData={paginatedSlice}
+                      filteredCount={isIncidentsServerPaging ? incidentsServerTotal : filteredIncidents.length}
+                      totalCount={isIncidentsServerPaging ? Math.max(incidentsServerGrandTotal, incidentsServerTotal) : incidentsData.length}
+                      appliedFilters={incidentsActiveFilters}
+                      availableColumns={currentIncidentColumns.map(col => ({
+                        key: col.key,
+                        label: col.label,
+                        defaultSelected: visibleIncidentKeys.has(col.key),
+                        getValue: (i: any) => {
+                          const val = getIncidentAttr(i, col.key, {
+                            controlName: resolveIncidentControlName(i),
+                            controlType: col.key === 'controlType' ? (i.controlType || (incidentsDomain === 'TRANSACTION' ? '174' : '173')) : undefined,
+                            isTxControl: incidentsDomain === 'TRANSACTION'
+                          });
+                          if (col.key === 'controlType') return formatControlTypeName(val);
+                          return val !== null && val !== undefined && val !== '' ? String(val) : 'None';
+                        }
+                      }))}
+                      onFetchScopeData={async (scope) => {
+                        if (scope === 'PAGE') return paginatedSlice;
+                        if (isIncidentsServerPaging) {
+                          return fetchAllIncidentsForExport(scope === 'FILTERED' ? 'FILTERED' : 'ALL');
+                        }
+                        if (scope === 'FILTERED') return filteredIncidents;
+                        return incidentsData;
+                      }}
+                    />
+                  </div>
+                </div>
+
+                {/* Active Incidents Filter Chips */}
+                {hasActiveIncidentsFilters && (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap', marginBottom: '1rem' }}>
+                    <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontWeight: 600 }}>Active Filters:</span>
+                    {incidentsSearch && (
+                      <span className="badge badge-blue" style={{ fontSize: '0.72rem', display: 'inline-flex', alignItems: 'center', gap: '0.35rem', padding: '2px 8px' }}>
+                        Search: "{incidentsSearch}"
+                        <X size={12} style={{ cursor: 'pointer' }} onClick={() => { setIncidentsSearch(''); setCurrentPage(1); }} />
+                      </span>
+                    )}
+                    {incidentsStatusFilter !== 'ALL' && (
+                      <span className="badge badge-blue" style={{ fontSize: '0.72rem', display: 'inline-flex', alignItems: 'center', gap: '0.35rem', padding: '2px 8px' }}>
+                        Status: {incidentsStatusFilter === 'IN_REMEDIATION' ? 'In Remediation' : incidentsStatusFilter === 'RESOLVED' ? 'Closed / Resolved' : incidentsStatusFilter === 'ACCEPTED' ? 'Accepted' : incidentsStatusFilter === 'ASSIGNED' ? 'Assigned' : incidentsStatusFilter}
+                        <X size={12} style={{ cursor: 'pointer' }} onClick={() => {
+                          setIncidentsStatusFilter('ALL');
+                          setCurrentPage(1);
+                          if (selectedIncidentsControlId === 'ALL') {
+                            loadRiskIncidents('ALL', false, 1, pageSize, incidentsSearch, 'ALL', 'ALL', incidentsDomain);
+                          }
+                        }} />
+                      </span>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+
+          {/* -------------------------------------------------------------
+            REPORT 3: USER ROLE MAPPING FILTERS
+            ------------------------------------------------------------- */}
+          {activeReportId === 'USER_ROLE_MAPPING' && (
+            <div style={{ display: 'flex', gap: '0.65rem', marginBottom: '1.25rem', flexWrap: 'wrap', alignItems: 'center' }}>
+              <div style={{ position: 'relative', flex: 1, minWidth: '220px' }}>
+                <Search size={15} style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
+                <input
+                  type="text"
+                  className="form-input"
+                  placeholder="Search user, email, role name, or role code..."
+                  value={urmSearch}
+                  onChange={(e) => { setUrmSearch(e.target.value); setCurrentPage(1); }}
+                  style={{ paddingLeft: '2.1rem', fontSize: '0.84rem' }}
+                />
+              </div>
+
+              <select
+                className="form-select"
+                value={urmStatusFilter}
+                onChange={(e) => { setUrmStatusFilter(e.target.value); setCurrentPage(1); }}
+                style={{ width: 'auto', minWidth: '135px', fontSize: '0.84rem' }}
+              >
+                <option value="ALL">Status: All ({userRoleData.length.toLocaleString()})</option>
+                <option value="ACTIVE">Active Users ({urmActiveCount.toLocaleString()})</option>
+                <option value="INACTIVE">Inactive Users ({urmInactiveCount.toLocaleString()})</option>
+              </select>
+
+              <button
+                type="button"
+                onClick={() => setUrmWrapText(prev => !prev)}
+                className={`btn ${urmWrapText ? 'btn-primary' : 'btn-secondary'}`}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.4rem',
+                  fontSize: '0.8rem',
+                  padding: '0.42rem 0.85rem'
+                }}
+                title={urmWrapText ? 'Switch to compact single-line view' : 'Wrap cells to show full text without truncation'}
+              >
+                <AlignLeft size={14} />
+                <span>{urmWrapText ? 'Wrap: Full Text' : 'Wrap: Compact'}</span>
+              </button>
+
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={loadUserRoleMappings}
+                disabled={userRoleLoading}
+                style={{ fontSize: '0.82rem' }}
+              >
+                <RefreshCw size={14} className={userRoleLoading ? 'animate-spin' : ''} />
+                <span>Refresh</span>
+              </button>
+            </div>
+          )}
+
+          {/* -------------------------------------------------------------
+            REPORT 4: ROLE HIERARCHY FILTERS
+            ------------------------------------------------------------- */}
+          {activeReportId === 'ROLE_HIERARCHY' && !selectedRolePrivilegeCode && (
+            <div style={{ display: 'flex', gap: '0.65rem', marginBottom: '1.25rem', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }}>
+              {/* Filter controls */}
+              <div style={{ position: 'relative', flex: 1, minWidth: '240px' }}>
+                <Search size={15} style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
+                <input
+                  type="text"
+                  className="form-input"
+                  placeholder="Search by Role Code or Role Name..."
+                  value={rhSearch}
+                  onChange={(e) => {
+                    setRhSearch(e.target.value);
+                    setCurrentPage(1);
+                  }}
+                  style={{ paddingLeft: '2.1rem', fontSize: '0.84rem' }}
+                />
+              </div>
+
+              {/* Action Buttons */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
+                  Total Roles: <strong style={{ color: 'var(--text-primary)' }}>{filteredRhSummaryData.length.toLocaleString()}</strong>
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => loadRoleHierarchy(true)}
+                  disabled={hierarchyLoading || rhSyncing}
+                  style={{ fontSize: '0.82rem', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}
+                  title="Reload role hierarchy records"
+                >
+                  <RefreshCw size={14} className={hierarchyLoading ? 'animate-spin' : ''} />
+                  <span>Refresh</span>
+                </button>
+
+              </div>
+            </div>
+          )}
+
+          {/* -------------------------------------------------------------
+            REPORT 5: AUDIT HISTORY FILTERS
+            ------------------------------------------------------------- */}
+          {activeReportId === 'AUDIT_HISTORY' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', marginBottom: '1.25rem' }}>
+              <div style={{ display: 'flex', gap: '0.65rem', flexWrap: 'wrap', alignItems: 'center' }}>
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                  <label style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-secondary)' }}>Product:</label>
+                  <select
+                    className="form-select"
+                    value={selectedAuditProduct}
+                    onChange={(e) => setSelectedAuditProduct(e.target.value)}
+                    style={{ width: '170px', fontSize: '0.84rem' }}
+                  >
+                    {auditProducts.map(p => (
+                      <option key={p.id} value={p.id}>{(p.displayName || p.productName || '').replace(/\s*\([^)]*\)$/, '').trim()}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                  <label style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-secondary)' }}>Business Object:</label>
+                  <select
+                    className="form-select"
+                    value={selectedAuditBO}
+                    onChange={(e) => setSelectedAuditBO(e.target.value)}
+                    style={{ width: '180px', fontSize: '0.84rem' }}
+                  >
+                    <option value="">All Business Objects</option>
+                    {auditProducts.find(p => p.id === selectedAuditProduct)?.businessObjects?.map((b: any) => (
+                      <option key={b.id} value={b.id}>{b.displayName}</option>
+                    )) || <option value="">All Events</option>}
+                  </select>
+                </div>
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <label style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-secondary)' }}>From Date:</label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAuditFromDate('2025-01-01');
+                        setAuditToDate(new Date().toISOString().split('T')[0]);
+                      }}
+                      style={{ background: 'none', border: 'none', padding: 0, fontSize: '0.68rem', color: 'var(--accent-blue)', cursor: 'pointer', textDecoration: 'underline' }}
+                      title="Set range from 01 Jan 2025 to now"
+                    >
+                      2025-Now
+                    </button>
+                  </div>
+                  <input
+                    type="date"
+                    className="form-input"
+                    min="2025-01-01"
+                    max={new Date().toISOString().split('T')[0]}
+                    value={auditFromDate}
+                    onChange={(e) => setAuditFromDate(e.target.value)}
+                    style={{ width: '140px', fontSize: '0.82rem', height: '36px' }}
+                  />
+                </div>
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                  <label style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-secondary)' }}>To Date:</label>
+                  <input
+                    type="date"
+                    className="form-input"
+                    min="2025-01-01"
+                    max={new Date().toISOString().split('T')[0]}
+                    value={auditToDate}
+                    onChange={(e) => setAuditToDate(e.target.value)}
+                    style={{ width: '140px', fontSize: '0.82rem', height: '36px' }}
+                  />
+                </div>
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', flex: 1, minWidth: '160px' }}>
+                  <label style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-secondary)' }}>Username:</label>
+                  <input
+                    type="text"
+                    className="form-input"
+                    placeholder="e.g. JSMITH"
+                    value={auditUserQuery}
+                    onChange={(e) => setAuditUserQuery(e.target.value)}
+                    style={{ fontSize: '0.84rem', height: '36px' }}
+                  />
+                </div>
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                  <label style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-secondary)' }}>Action:</label>
+                  <select
+                    className="form-select"
+                    value={auditActionFilter}
+                    onChange={(e) => setAuditActionFilter(e.target.value)}
+                    style={{ width: '140px', fontSize: '0.84rem' }}
+                  >
+                    <option value="ALL">All Actions</option>
+                    <option value="CREATE">CREATE</option>
+                    <option value="UPDATE">UPDATE</option>
+                    <option value="DELETE">DELETE</option>
+                    <option value="ROLE_ASSIGN">ROLE_ASSIGN</option>
+                    <option value="ROLE_REVOKE">ROLE_REVOKE</option>
+                  </select>
+                </div>
+
+                <div style={{ display: 'flex', alignItems: 'flex-end', paddingTop: '1.2rem' }}>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={loadAuditHistory}
+                    disabled={auditLoading}
+                    style={{ height: '36px', fontSize: '0.84rem' }}
+                  >
+                    <RefreshCw size={14} className={auditLoading ? 'animate-spin' : ''} />
+                    <span>Run Query</span>
+                  </button>
+                </div>
+              </div>
+
+              {auditDateWarning && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', color: '#D97706', fontSize: '0.76rem' }}>
+                  <AlertCircle size={13} />
+                  <span>{auditDateWarning}</span>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Error Banner */}
+          {(controlsError || incidentsError || userRoleError || hierarchyError || auditError) && (
+            <div style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.5rem',
+              padding: '0.75rem 1rem',
+              backgroundColor: '#FEF2F2',
+              border: '1px solid #FCA5A5',
+              borderRadius: '8px',
+              color: '#B91C1C',
+              fontSize: '0.82rem',
+              marginBottom: '1rem'
+            }}>
+              <AlertCircle size={16} />
+              <span>{controlsError || incidentsError || userRoleError || hierarchyError || auditError}</span>
+            </div>
+          )}
+
+          {/* Top Pagination Controls */}
+          {activeReportId && !(activeReportId === 'ROLE_HIERARCHY' && selectedRolePrivilegeCode) && totalRows > 0 && (
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem', fontSize: '0.8rem', color: 'var(--text-secondary)', flexWrap: 'wrap', gap: '0.75rem' }}>
+              <div>
+                Showing <strong style={{ color: 'var(--text-primary)' }}>{totalRows === 0 ? 0 : (currentPage - 1) * pageSize + 1}</strong> to <strong style={{ color: 'var(--text-primary)' }}>{Math.min(currentPage * pageSize, totalRows)}</strong> of <strong style={{ color: 'var(--text-primary)' }}>{totalRows.toLocaleString()}</strong> records
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.78rem' }}>
+                  <span style={{ color: 'var(--text-secondary)' }}>Rows per page:</span>
+                  <select
+                    className="form-select"
+                    value={pageSize}
+                    onChange={(e) => {
+                      setPageSize(parseInt(e.target.value, 10));
+                      setCurrentPage(1);
+                    }}
+                    style={{
+                      width: '78px',
+                      minWidth: '78px',
+                      height: '28px',
+                      padding: '0.15rem 1.6rem 0.15rem 0.6rem',
+                      fontSize: '0.78rem',
+                      lineHeight: 1.2,
+                      backgroundPosition: 'right 0.45rem center',
+                      backgroundSize: '0.75rem',
+                      borderRadius: '6px',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    <option value={10}>10</option>
+                    <option value={25}>25</option>
+                    <option value={50}>50</option>
+                    <option value={100}>100</option>
+                  </select>
+                </div>
+
+                {totalPages > 1 && (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
+                      disabled={currentPage === 1}
+                      style={{ padding: '0.25rem 0.55rem', height: '28px' }}
+                    >
+                      <ChevronLeft size={14} />
+                    </button>
+
+                    <span style={{ fontSize: '0.78rem', color: 'var(--text-primary)', padding: '0 0.35rem' }}>
+                      Page {currentPage} of {totalPages}
+                    </span>
+
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
+                      disabled={currentPage === totalPages || totalRows === 0}
+                      style={{ padding: '0.25rem 0.55rem', height: '28px' }}
+                    >
+                      <ChevronRight size={14} />
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* -------------------------------------------------------------
+            4. REPORT DATA TABLES
+            ------------------------------------------------------------- */}
+          <div style={{ border: '1px solid var(--border-color)', borderRadius: '8px', minHeight: '300px', overflow: 'hidden' }}>
+
+            {/* Table 1: Control Summary */}
+            {activeReportId === 'CONTROL_SUMMARY' && (
+              <div style={{ overflowX: 'auto' }}>
+                <table className="enterprise-table" style={{ minWidth: '1200px' }}>
+                  <thead>
+                    <tr>
+                      <th style={{ width: '100px' }}>Control ID</th>
+                      <th style={{ minWidth: '260px' }}>Control Name</th>
+                      <th style={{ width: '90px' }}>Status</th>
+                      <th style={{ width: '90px' }}>State</th>
+                      <th style={{ width: '110px' }}>Control Type</th>
+                      <th style={{ width: '130px', textAlign: 'right' }}>Total Incidents</th>
+                      <th style={{ width: '100px', textAlign: 'right' }}>Assigned</th>
+                      <th style={{ width: '110px', textAlign: 'right' }}>Remediation</th>
+                      <th style={{ width: '100px', textAlign: 'right' }}>Accepted</th>
+                      <th style={{ width: '120px', textAlign: 'right' }}>Closed / Resolved</th>
+                      <th style={{ width: '140px' }}>Last Run Date</th>
+                      <th style={{ width: '150px', whiteSpace: 'nowrap' }}>Last Run By</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {controlsLoading ? (
+                      <TableLoadingState
+                        title="Loading Controls Summary..."
+                        subtitle="Reading synced enterprise controls, scheduled jobs, and incident exposure"
+                        colSpan={12}
+                        skeletonRows={5}
+                        minHeight="280px"
+                      />
+                    ) : paginatedSlice.length === 0 ? (
+                      <tr>
+                        <td colSpan={12} style={{ textAlign: 'center', padding: '3.5rem 1rem' }}>
+                          <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '48px', height: '48px', borderRadius: '50%', backgroundColor: 'var(--bg-secondary)', marginBottom: '0.75rem', color: 'var(--text-muted)' }}>
+                            <Shield size={24} />
+                          </div>
+                          <h4 style={{ margin: '0 0 0.25rem 0', fontSize: '1rem', fontWeight: 600, color: 'var(--text-primary)' }}>
+                            No Advanced Controls Found
+                          </h4>
+                          <p style={{ margin: '0 0 1rem 0', color: 'var(--text-secondary)', fontSize: '0.82rem' }}>
+                            No controls match the selected filters or search query.
+                          </p>
+                          <button
+                            type="button"
+                            className="btn btn-secondary"
+                            onClick={() => {
+                              setControlsSearch('');
+                              setControlsStatusFilter('ALL');
+                              setControlsTypeFilter('ALL');
+                              setControlsIncidentFilter('ALL');
+                              setCurrentPage(1);
+                            }}
+                            style={{ fontSize: '0.8rem', padding: '0.35rem 0.85rem' }}
+                          >
+                            Clear All Filters
+                          </button>
+                        </td>
+                      </tr>
+                    ) : (
+                      paginatedSlice.map((ctrl: any) => {
+                        const hasIncidents = ctrl.totalIncidentCount !== null && ctrl.totalIncidentCount > 0;
+
+                        return (
+                          <tr key={ctrl.controlId || ctrl.id}>
+                            {/* 1. Control ID */}
+                            <td>
+                              <span style={{ fontWeight: 700, color: 'var(--accent-blue)', fontSize: '0.84rem' }}>
+                                {ctrl.controlId || ctrl.id}
+                              </span>
+                            </td>
+
+                            {/* 2. Control Name */}
+                            <td>
+                              <div style={{ fontWeight: 600, color: 'var(--text-primary)', fontSize: '0.84rem' }}>
+                                {ctrl.controlName || ctrl.name}
+                              </div>
+                              {ctrl.description && (
+                                <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.15rem', maxWidth: '340px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={ctrl.description}>
+                                  {ctrl.description}
+                                </div>
+                              )}
+                            </td>
+
+                            {/* 3. Status */}
+                            <td>
+                              <span className={`badge ${(ctrl.status || '').toUpperCase() === 'ACTIVE' ? 'badge-active' : 'badge-inactive'}`} style={{ fontSize: '0.68rem' }}>
+                                {(ctrl.status || 'ACTIVE').toUpperCase()}
+                              </span>
+                            </td>
+
+                            {/* 4. State */}
+                            <td>
+                              <span className="badge badge-gold" style={{ fontSize: '0.68rem' }}>
+                                {(ctrl.state || 'APPROVED').toUpperCase()}
+                              </span>
+                            </td>
+
+                            {/* 5. Control Type (verified Oracle Type value: 173 = Access, 174 = Transaction) */}
+                            <td>
+                              {(() => {
+                                const code = ctrl.controlTypeCode;
+                                const hasCode = code !== null && code !== undefined && String(code).trim() !== '';
+                                const label = hasCode ? formatControlTypeName(code) : (ctrl.controlTypeName || 'Other');
+                                const access = isAccessControl(code);
+                                const transaction = !access && (isTransactionControl(code) || label === 'Transaction Control');
+                                return (
+                                  <span
+                                    className="badge"
+                                    style={{
+                                      fontSize: '0.7rem',
+                                      fontWeight: 600,
+                                      backgroundColor: access ? 'rgba(37, 99, 235, 0.1)' : transaction ? 'rgba(99, 102, 241, 0.12)' : 'var(--bg-tertiary)',
+                                      color: access ? '#1D4ED8' : transaction ? '#4F46E5' : 'var(--text-secondary)',
+                                      border: access ? '1px solid rgba(37, 99, 235, 0.25)' : transaction ? '1px solid rgba(99, 102, 241, 0.3)' : '1px solid var(--border-color)'
+                                    }}
+                                    title={hasCode ? `Oracle Type: ${code}` : 'Oracle type code not provided'}
+                                  >
+                                    {label}
+                                  </span>
+                                );
+                              })()}
+                            </td>
+
+                            {/* 6. Total Incidents */}
+                            <td style={{ textAlign: 'right' }}>
+                              {ctrl.countsStatus === 'READY' ? (
+                                <span style={{ fontWeight: 700, fontSize: '0.86rem', color: hasIncidents ? 'var(--accent-red)' : 'var(--accent-green)' }}>
+                                  {ctrl.totalIncidentCount?.toLocaleString()}
+                                </span>
+                              ) : ctrl.countsStatus === 'PARTIAL' ? (
+                                <span
+                                  style={{ fontWeight: 700, fontSize: '0.84rem', color: hasIncidents ? 'var(--accent-red)' : 'var(--text-primary)' }}
+                                  title="Total incident count is verified from Oracle Fusion. Status-level breakdown has not yet been calculated."
+                                >
+                                  {ctrl.totalIncidentCount !== null && ctrl.totalIncidentCount !== undefined ? ctrl.totalIncidentCount.toLocaleString() : '—'}
+                                </span>
+                              ) : ctrl.countsStatus === 'CALCULATING' ? (
+                                <span style={{ fontSize: '0.74rem', color: 'var(--accent-blue)', display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}>
+                                  <RefreshCw size={11} className="animate-spin" /> Calculating...
+                                </span>
+                              ) : ctrl.countsStatus === 'ERROR' ? (
+                                <span className="badge badge-danger" style={{ fontSize: '0.65rem' }}>Error</span>
+                              ) : (
+                                <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>Not scanned</span>
+                              )}
+                            </td>
+
+                            {/* 7. Assigned */}
+                            <td style={{ textAlign: 'right', fontSize: '0.82rem' }}>
+                              {ctrl.assignedCount !== null && ctrl.assignedCount !== undefined ? (
+                                <span style={{ color: ctrl.assignedCount > 0 ? 'var(--accent-red)' : 'var(--text-secondary)' }}>
+                                  {ctrl.assignedCount.toLocaleString()}
+                                </span>
+                              ) : (
+                                <span style={{ color: 'var(--text-muted)' }}>—</span>
+                              )}
+                            </td>
+
+                            {/* 7b. Remediation */}
+                            <td style={{ textAlign: 'right', fontSize: '0.82rem' }}>
+                              {ctrl.remediateCount !== null && ctrl.remediateCount !== undefined ? (
+                                <span style={{ color: ctrl.remediateCount > 0 ? '#F59E0B' : 'var(--text-secondary)' }}>
+                                  {ctrl.remediateCount.toLocaleString()}
+                                </span>
+                              ) : (
+                                <span style={{ color: 'var(--text-muted)' }}>—</span>
+                              )}
+                            </td>
+
+                            {/* 8. Accepted */}
+                            <td style={{ textAlign: 'right', fontSize: '0.82rem' }}>
+                              {ctrl.acceptedCount !== null && ctrl.acceptedCount !== undefined ? (
+                                <span>{ctrl.acceptedCount.toLocaleString()}</span>
+                              ) : (
+                                <span style={{ color: 'var(--text-muted)' }}>—</span>
+                              )}
+                            </td>
+
+                            {/* 9. Closed / Resolved */}
+                            <td style={{ textAlign: 'right', fontSize: '0.82rem' }}>
+                              {ctrl.closedOrResolvedCount !== null && ctrl.closedOrResolvedCount !== undefined ? (
+                                <span style={{ color: ctrl.closedOrResolvedCount > 0 ? 'var(--accent-green)' : 'var(--text-secondary)' }}>
+                                  {ctrl.closedOrResolvedCount.toLocaleString()}
+                                </span>
+                              ) : (
+                                <span style={{ color: 'var(--text-muted)' }}>—</span>
+                              )}
+                            </td>
+
+                            {/* 10. Last Run Date */}
+                            <td style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
+                              {formatOracleDate(ctrl.lastRunDate)}
+                            </td>
+
+                            {/* 11. Scheduled By */}
+                            <td style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
+                              {ctrl.scheduledBy || <span style={{ color: 'var(--text-muted)' }}>—</span>}
+                            </td>
+
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {/* Table 2: Incidents Detailed (Unified Schema with Advanced Controls) */}
+            {activeReportId === 'INCIDENTS_DETAILED' && (
+              <div>
+                <div style={{ overflowX: 'auto' }}>
+                  <table className="enterprise-table" style={{ width: '100%', minWidth: visibleIncidentKeys.size > 10 ? '2400px' : '1100px' }}>
+                    <thead>
+                      <tr>
+                        {currentIncidentColumns.filter(c => visibleIncidentKeys.has(c.key)).map(c => (
+                          <th
+                            key={c.key}
+                            style={c.stickyLeft
+                              ? { position: 'sticky', left: 0, zIndex: 3, backgroundColor: 'var(--bg-secondary)', minWidth: c.minWidth || '140px', whiteSpace: 'nowrap', boxShadow: '2px 0 5px rgba(0,0,0,0.08)' }
+                              : { minWidth: c.minWidth || '140px', whiteSpace: 'nowrap', ...((c.key === 'priority') ? { textAlign: 'center' as const } : {}) }}
+                          >
+                            {c.label.toUpperCase()}
+                          </th>
+                        ))}
+                        <th style={{ position: 'sticky', right: 0, zIndex: 3, backgroundColor: 'var(--bg-secondary)', minWidth: '100px', textAlign: 'center', whiteSpace: 'nowrap', boxShadow: '-2px 0 5px rgba(0,0,0,0.08)' }}>ACTION</th>
+                      </tr>
+                    </thead>
+                    {!incidentsLoading && paginatedSlice.length > 0 && (
+                      <tbody>
+                        {paginatedSlice.map((inc: any, idx: number) => (
+                          <tr key={inc.id || idx}>
+                            {currentIncidentColumns
+                              .filter(c => visibleIncidentKeys.has(c.key))
+                              .map(col => renderSharedIncidentCell(inc, col.key, {
+                                columns: currentIncidentColumns,
+                                wrapText: incidentWrapText,
+                                context: {
+                                  controlName: resolveIncidentControlName(inc),
+                                  isTxControl: incidentsDomain === 'TRANSACTION'
+                                }
+                              }))}
+
+                            <td style={{ position: 'sticky', right: 0, zIndex: 2, backgroundColor: 'var(--bg-primary)', textAlign: 'center', whiteSpace: 'nowrap', boxShadow: '-2px 0 5px rgba(0,0,0,0.08)' }}>
+                              <button
+                                type="button"
+                                className="btn btn-secondary"
+                                onClick={() => setSelectedIncidentDetail(inc)}
+                                style={{ padding: '0.25rem 0.55rem', fontSize: '0.72rem', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}
+                              >
+                                <Eye size={12} />
+                                <span>Details</span>
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    )}
+                  </table>
+                </div>
+
+                {incidentsLoading ? (
+                  <div style={{ padding: '2rem 1rem', borderTop: '1px solid var(--border-color)' }}>
+                    <ContentLoadingState
+                      title="Loading incidents..."
+                      subtitle="Retrieving continuous monitoring incidents and compliance records"
+                      minHeight="280px"
+                      showSkeleton={true}
+                      skeletonRows={5}
+                    />
+                  </div>
+                ) : paginatedSlice.length === 0 ? (
+                  <div style={{ textAlign: 'center', padding: '3.5rem 1rem', borderTop: '1px solid var(--border-color)' }}>
+                    <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '48px', height: '48px', borderRadius: '50%', backgroundColor: 'var(--bg-secondary)', marginBottom: '0.75rem', color: 'var(--text-muted)' }}>
+                      <ShieldAlert size={24} />
+                    </div>
+                    <h4 style={{ margin: '0 0 0.25rem 0', fontSize: '1rem', fontWeight: 600, color: 'var(--text-primary)' }}>
+                      {selectedIncidentsControlId === '113308' ? 'Zero Incidents Confirmed' : 'No Incidents Found'}
+                    </h4>
+                    <p style={{ margin: '0 0 1rem 0', color: 'var(--text-secondary)', fontSize: '0.82rem' }}>
+                      {selectedIncidentsControlId === '113308'
+                        ? 'Control #113308 has 0 active continuous monitoring violations.'
+                        : 'No incident records match the current domain, filter selection, or search criteria.'}
+                    </p>
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      onClick={() => {
+                        setIncidentsSearch('');
+                        setIncidentsStatusFilter('ALL');
+                        setCurrentPage(1);
+                        if (selectedIncidentsControlId === 'ALL') {
+                          loadRiskIncidents('ALL', false, 1, pageSize, '', 'ALL', 'ALL', incidentsDomain);
+                        }
+                      }}
+                      style={{ fontSize: '0.8rem', padding: '0.35rem 0.85rem' }}
+                    >
+                      Clear Filters
+                    </button>
+                  </div>
+                ) : null}
+              </div>
+            )}
+
+            {/* Table 3: User Role Mapping */}
+            {activeReportId === 'USER_ROLE_MAPPING' && (
+              <div style={{ overflowX: 'auto' }}>
+                <table className="enterprise-table">
+                  <thead>
+                    <tr>
+                      <th style={{ minWidth: urmWrapText ? '150px' : undefined, whiteSpace: urmWrapText ? 'normal' : 'nowrap' }}>Username</th>
+                      <th style={{ minWidth: urmWrapText ? '140px' : undefined, whiteSpace: urmWrapText ? 'normal' : 'nowrap' }}>Display Name</th>
+                      <th style={{ minWidth: urmWrapText ? '190px' : undefined, whiteSpace: urmWrapText ? 'normal' : 'nowrap' }}>Email</th>
+                      <th style={{ whiteSpace: 'nowrap' }}>Status</th>
+                      <th style={{ minWidth: urmWrapText ? '190px' : undefined, whiteSpace: urmWrapText ? 'normal' : 'nowrap' }}>Role Name</th>
+                      <th style={{ minWidth: urmWrapText ? '200px' : undefined, whiteSpace: urmWrapText ? 'normal' : 'nowrap' }}>Role Code</th>
+                      <th style={{ whiteSpace: 'nowrap' }}>Role Category</th>
+                      <th style={{ whiteSpace: 'nowrap' }}>Functional Privileges</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {userRoleLoading ? (
+                      Array.from({ length: 8 }).map((_, idx) => (
+                        <tr key={`urm-skel-${idx}`} className="animate-pulse">
+                          <td><div style={{ height: '14px', width: '80px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '4px' }}></div></td>
+                          <td><div style={{ height: '14px', width: '130px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '4px' }}></div></td>
+                          <td><div style={{ height: '14px', width: '140px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '4px' }}></div></td>
+                          <td><div style={{ height: '18px', width: '50px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '10px' }}></div></td>
+                          <td><div style={{ height: '14px', width: '180px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '4px' }}></div></td>
+                          <td><div style={{ height: '14px', width: '90px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '4px' }}></div></td>
+                          <td><div style={{ height: '18px', width: '60px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '10px' }}></div></td>
+                          <td><div style={{ height: '18px', width: '90px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '10px' }}></div></td>
+                        </tr>
+                      ))
+                    ) : paginatedSlice.length === 0 ? (
+                      <tr>
+                        <td colSpan={8} style={{ textAlign: 'center', padding: '3rem 1rem', color: 'var(--text-secondary)' }}>
+                          {urmServerSearching ? 'Searching directory...' : 'No user role assignments match the selected filters.'}
+                        </td>
+                      </tr>
+                    ) : (
+                      paginatedSlice.map((row: any) => {
+                        const cellWrapStyle: React.CSSProperties = urmWrapText
+                          ? { whiteSpace: 'normal', wordBreak: 'break-word', overflowWrap: 'anywhere' }
+                          : { whiteSpace: 'nowrap', wordBreak: 'normal', overflowWrap: 'normal' };
+                        return (
+                          <tr key={row.id}>
+                            <td style={{ fontWeight: 600, color: 'var(--accent-blue)', ...cellWrapStyle }}>{row.username}</td>
+                            <td style={cellWrapStyle}>{row.displayName}</td>
+                            <td style={{ color: 'var(--text-secondary)', fontSize: '0.8rem', ...cellWrapStyle }}>{row.email}</td>
+                            <td style={{ whiteSpace: 'nowrap' }}>
+                              <span className={`badge ${row.status === 'Active' ? 'badge-active' : 'badge-inactive'}`} style={{ fontSize: '0.68rem' }}>
+                                {row.status}
+                              </span>
+                            </td>
+                            <td style={{ fontWeight: 500, ...cellWrapStyle }}>
+                              {row.roleCode && row.roleCode !== '—' ? (
+                                <span
+                                  style={{ color: 'var(--accent-blue)', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}
+                                  onClick={() => handleOpenTreeModal(row.roleName || row.roleCode)}
+                                  title="Click to view role hierarchy tree"
+                                >
+                                  <Shield size={13} style={{ flexShrink: 0 }} />
+                                  <span>{row.roleName}</span>
+                                </span>
+                              ) : (
+                                row.roleName
+                              )}
+                            </td>
+                            <td style={cellWrapStyle}><code style={{ fontSize: '0.78rem' }}>{row.roleCode}</code></td>
+                            <td style={{ whiteSpace: 'nowrap' }}>
+                              <span className="badge badge-gold" style={{ fontSize: '0.68rem' }}>
+                                {row.category}
+                              </span>
+                            </td>
+                            <td style={{ whiteSpace: 'nowrap' }}>
+                              {(row.privilegeCount > 0 || (row.privileges && row.privileges.length > 0)) ? (
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    setRhSelectedPrivItem({
+                                      roleName: row.roleName,
+                                      roleCode: row.roleCode,
+                                      category: row.category,
+                                      parentRole: `User: ${row.displayName || row.username}`,
+                                      relationshipType: `User Role Assignment (${row.status})`,
+                                      privileges: row.privileges || []
+                                    });
+                                    setRhPrivSearch('');
+                                    setRhPrivTab('all');
+                                    setRhPrivModalOpen(true);
+
+                                    const lookupKey = (row.roleCode && row.roleCode !== '—') ? row.roleCode : row.roleName;
+                                    if (lookupKey) {
+                                      try {
+                                        const detailRes = await api.getCompletePrivilegeCount(lookupKey);
+                                        if (detailRes?.success && Array.isArray(detailRes.details) && detailRes.details.length > 0) {
+                                          const mapped = detailRes.details.map((d: any) => ({
+                                            type: String(d.type || 'DIRECT').toUpperCase(),
+                                            code: d.privilegeCode || d.code || '',
+                                            name: d.privilegeName || d.name || d.privilegeCode || '',
+                                            description: d.sourceRoles
+                                              ? `${d.type || 'INDIRECT'} • Via: ${d.sourceRoles}`
+                                              : (d.type || 'DIRECT')
+                                          }));
+                                          setRhSelectedPrivItem((prev: any) =>
+                                            prev && prev.roleCode === row.roleCode
+                                              ? { ...prev, privileges: mapped }
+                                              : prev
+                                          );
+                                        }
+                                      } catch (_) { }
+                                    }
+                                  }}
+                                  className="badge badge-blue"
+                                  style={{
+                                    fontSize: '0.7rem',
+                                    cursor: 'pointer',
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '0.3rem',
+                                    border: '1px solid rgba(37, 99, 235, 0.25)',
+                                    backgroundColor: 'rgba(37, 99, 235, 0.08)',
+                                    color: 'var(--accent-blue)',
+                                    padding: '3px 8px',
+                                    borderRadius: '6px'
+                                  }}
+                                  title="Click to view all privileges, codes, and descriptions"
+                                >
+                                  <Key size={11} style={{ flexShrink: 0 }} />
+                                  <span>{row.privilegeCount || row.privileges?.length || 0} Privileges</span>
+                                </button>
+                              ) : (
+                                <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>—</span>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {/* Table 4: Role Hierarchy & Role Privilege Detail */}
+            {activeReportId === 'ROLE_HIERARCHY' && (
+              selectedRolePrivilegeCode ? (
+                <div className="role-privilege-detail-page" style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+                  {/* Top Action / Navigation Bar */}
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.75rem', paddingBottom: '0.75rem', borderBottom: '1px solid var(--border-color)' }}>
+                    <button
+                      type="button"
+                      onClick={handleBackToSummary}
+                      className="btn btn-secondary"
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.84rem', fontWeight: 600, padding: '0.4rem 0.9rem' }}
+                    >
+                      <ArrowLeft size={16} />
+                      <span>Back to Role Hierarchy Summary</span>
+                    </button>
+
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
+                      <EnterpriseExportControl
+                        filename={`role_privileges_${(selectedRolePrivilegeCode || 'role').replace(/[^a-zA-Z0-9_]/g, '_')}`}
+                        sheetName="Role Privileges"
+                        reportTitle={`Role Privilege Detail — ${selectedRolePrivilegeName || selectedRolePrivilegeCode}`}
+                        dataSource="Oracle Fusion Security Cloud (BIP: /Custom/privilege Count check Report.xdo)"
+                        entityName="Privileges"
+                        buttonText="Export Report"
+                        disabled={rhPrivilegeDetailLoading || !(rhPrivilegeDetailData?.details?.length)}
+                        currentPageData={paginatedDetailsSlice}
+                        filteredCount={activeDetails.length}
+                        totalCount={rhPrivilegeDetailData?.details?.length || 0}
+                        appliedFilters={[
+                          { label: 'Role', value: `${selectedRolePrivilegeName || selectedRolePrivilegeCode} (${selectedRolePrivilegeCode})` },
+                          {
+                            label: 'Summary',
+                            value: `Direct: ${rhPrivilegeDetailData?.directCount ?? 0} | Indirect: ${rhPrivilegeDetailData?.indirectCount ?? 0} | Total: ${rhPrivilegeDetailData?.totalCount ?? (rhPrivilegeDetailData?.details?.length || 0)}`
+                          },
+                          ...(rhPrivilegeDetailTab !== 'all' ? [{ label: 'Type Filter', value: rhPrivilegeDetailTab.toUpperCase() }] : []),
+                          ...(rolePrivilegeDetailSearch.trim() ? [{ label: 'Search', value: rolePrivilegeDetailSearch.trim() }] : [])
+                        ]}
+                        availableColumns={[
+                          { key: 'roleName', label: 'Role Name', defaultSelected: true, getValue: () => selectedRolePrivilegeName || selectedRolePrivilegeCode || '' },
+                          { key: 'roleCode', label: 'Role Code', defaultSelected: true, getValue: () => selectedRolePrivilegeCode || '' },
+                          { key: 'type', label: 'Type', defaultSelected: true, getValue: (d: any) => d.type || '' },
+                          { key: 'sourceRoles', label: 'Inherited From Role Code', defaultSelected: true, getValue: (d: any) => d.sourceRoles || selectedRolePrivilegeCode || '' },
+                          { key: 'privilegeName', label: 'Privilege Name', defaultSelected: true, getValue: (d: any) => d.privilegeName || '' },
+                          { key: 'privilegeCode', label: 'Privilege Code', defaultSelected: true, getValue: (d: any) => d.privilegeCode || '' }
+                        ]}
+                        onFetchScopeData={async (scope) => {
+                          if (scope === 'PAGE') return paginatedDetailsSlice;
+                          if (scope === 'FILTERED') return activeDetails;
+                          return rhPrivilegeDetailData?.details || [];
+                        }}
+                      />
+
+                      <button
+                        type="button"
+                        onClick={() => handleOpenTreeModal(selectedRolePrivilegeCode || selectedRolePrivilegeName)}
+                        className="btn btn-primary"
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.84rem', fontWeight: 600, padding: '0.4rem 0.9rem' }}
+                        title="Open Role Hierarchy Explorer for this role"
+                      >
+                        <FolderTree size={16} />
+                        <span>View Hierarchy Tree</span>
+                      </button>
+                    </div>
+
+                  </div>
+
+                  {/* Role Privilege Detail Card & Metadata */}
+                  <div style={{ backgroundColor: 'var(--bg-secondary)', borderRadius: '12px', border: '1px solid var(--border-color)', padding: '1.25rem 1.5rem' }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+                      <div style={{ fontSize: '0.75rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--accent-blue)' }}>
+                        Role Privilege Detail
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+                        <span style={{ fontSize: '0.88rem', color: 'var(--text-secondary)' }}>Role Code:</span>
+                        <code style={{ fontSize: '0.9rem', color: 'var(--accent-blue)', backgroundColor: 'var(--bg-tertiary)', padding: '2px 8px', borderRadius: '4px', fontWeight: 700 }}>
+                          {selectedRolePrivilegeCode}
+                        </code>
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+                        <span style={{ fontSize: '0.88rem', color: 'var(--text-secondary)' }}>Role Name:</span>
+                        <span style={{ fontSize: '1.05rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+                          {selectedRolePrivilegeName || selectedRolePrivilegeCode}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Summary Counts Banner */}
+                    <div style={{
+                      marginTop: '1.25rem',
+                      padding: '0.85rem 1.25rem',
+                      borderRadius: '8px',
+                      border: '1px solid var(--border-color)',
+                      backgroundColor: 'var(--bg-primary)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-around',
+                      flexWrap: 'wrap',
+                      gap: '1.5rem',
+                      fontSize: '0.95rem',
+                      fontWeight: 600
+                    }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                        <span style={{ color: 'var(--text-secondary)' }}>Direct:</span>
+                        <span className="badge badge-primary" style={{ fontSize: '0.85rem', padding: '3px 10px' }}>
+                          {rhPrivilegeDetailLoading ? '…' : (rhPrivilegeDetailData?.directCount ?? 0)}
+                        </span>
+                      </div>
+                      <div style={{ width: '1px', height: '24px', backgroundColor: 'var(--border-color)' }}></div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                        <span style={{ color: 'var(--text-secondary)' }}>Indirect:</span>
+                        <span className="badge badge-purple" style={{ fontSize: '0.85rem', padding: '3px 10px' }}>
+                          {rhPrivilegeDetailLoading ? '…' : (rhPrivilegeDetailData?.indirectCount ?? 0)}
+                        </span>
+                      </div>
+                      <div style={{ width: '1px', height: '24px', backgroundColor: 'var(--border-color)' }}></div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                        <span style={{ color: 'var(--text-secondary)' }}>Total:</span>
+                        <span className="badge badge-neutral" style={{ fontSize: '0.85rem', padding: '3px 10px' }}>
+                          {rhPrivilegeDetailLoading ? '…' : (rhPrivilegeDetailData?.totalCount ?? 0)}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Tab Switchers & Search Bar */}
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
+                    <div style={{ display: 'flex', gap: '0.4rem', backgroundColor: 'var(--bg-tertiary)', borderRadius: '8px', padding: '4px', border: '1px solid var(--border-color)' }}>
+                      <button
+                        type="button"
+                        onClick={() => { setRhPrivilegeDetailTab('all'); setRolePrivilegeDetailPage(1); }}
+                        className={rhPrivilegeDetailTab === 'all' ? 'btn btn-primary' : 'btn btn-secondary'}
+                        style={{
+                          padding: '0.35rem 0.95rem',
+                          fontSize: '0.82rem',
+                          fontWeight: 600,
+                          borderRadius: '6px',
+                          border: 'none',
+                          cursor: 'pointer',
+                          backgroundColor: rhPrivilegeDetailTab === 'all' ? 'var(--accent-blue)' : 'transparent',
+                          color: rhPrivilegeDetailTab === 'all' ? '#ffffff' : 'var(--text-secondary)'
+                        }}
+                      >
+                        All ({rhPrivilegeDetailData?.totalCount ?? (rhPrivilegeDetailData?.details?.length ?? 0)})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => { setRhPrivilegeDetailTab('direct'); setRolePrivilegeDetailPage(1); }}
+                        className={rhPrivilegeDetailTab === 'direct' ? 'btn btn-primary' : 'btn btn-secondary'}
+                        style={{
+                          padding: '0.35rem 0.95rem',
+                          fontSize: '0.82rem',
+                          fontWeight: 600,
+                          borderRadius: '6px',
+                          border: 'none',
+                          cursor: 'pointer',
+                          backgroundColor: rhPrivilegeDetailTab === 'direct' ? 'var(--accent-blue)' : 'transparent',
+                          color: rhPrivilegeDetailTab === 'direct' ? '#ffffff' : 'var(--text-secondary)'
+                        }}
+                      >
+                        Direct ({rhPrivilegeDetailData?.directCount ?? 0})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => { setRhPrivilegeDetailTab('indirect'); setRolePrivilegeDetailPage(1); }}
+                        className={rhPrivilegeDetailTab === 'indirect' ? 'btn btn-primary' : 'btn btn-secondary'}
+                        style={{
+                          padding: '0.35rem 0.95rem',
+                          fontSize: '0.82rem',
+                          fontWeight: 600,
+                          borderRadius: '6px',
+                          border: 'none',
+                          cursor: 'pointer',
+                          backgroundColor: rhPrivilegeDetailTab === 'indirect' ? 'var(--accent-blue)' : 'transparent',
+                          color: rhPrivilegeDetailTab === 'indirect' ? '#ffffff' : 'var(--text-secondary)'
+                        }}
+                      >
+                        Indirect ({rhPrivilegeDetailData?.indirectCount ?? 0})
+                      </button>
+                    </div>
+
+                    <div style={{ position: 'relative', width: '320px' }}>
+                      <Search size={14} style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
+                      <input
+                        type="text"
+                        className="form-input"
+                        placeholder="Search by privilege code, name, source..."
+                        value={rolePrivilegeDetailSearch}
+                        onChange={(e) => {
+                          setRolePrivilegeDetailSearch(e.target.value);
+                          setRolePrivilegeDetailPage(1);
+                        }}
+                        style={{ paddingLeft: '2rem', fontSize: '0.82rem', height: '34px' }}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Detail Table */}
+                  <div style={{ overflowX: 'auto', border: '1px solid var(--border-color)', borderRadius: '8px' }}>
+                    <table className="enterprise-table" style={{ width: '100%', margin: 0 }}>
+                      <thead>
+                        <tr>
+                          <th style={{ width: '18%' }}>Role Name</th>
+                          <th style={{ width: '18%' }}>Role Code</th>
+                          <th style={{ width: '10%' }}>Type</th>
+                          <th style={{ width: '18%' }}>Inherited from role code</th>
+                          <th style={{ width: '18%' }}>Privilege Name</th>
+                          <th style={{ width: '18%' }}>Privilege Code</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {rhPrivilegeDetailLoading ? (
+                          Array.from({ length: 6 }).map((_, idx) => (
+                            <tr key={`p-skel-${idx}`} className="animate-pulse">
+                              <td><div style={{ height: '14px', width: '140px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '4px' }}></div></td>
+                              <td><div style={{ height: '14px', width: '120px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '4px' }}></div></td>
+                              <td><div style={{ height: '18px', width: '60px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '10px' }}></div></td>
+                              <td><div style={{ height: '14px', width: '140px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '4px' }}></div></td>
+                              <td><div style={{ height: '14px', width: '160px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '4px' }}></div></td>
+                              <td><div style={{ height: '14px', width: '120px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '4px' }}></div></td>
+                            </tr>
+                          ))
+                        ) : rhPrivilegeDetailError ? (
+                          <tr>
+                            <td colSpan={6} style={{ textAlign: 'center', padding: '3rem 1rem' }}>
+                              <AlertCircle size={28} style={{ color: 'var(--accent-red)', marginBottom: '0.5rem' }} />
+                              <div style={{ fontWeight: 600, fontSize: '0.92rem', color: 'var(--accent-red)' }}>{rhPrivilegeDetailError}</div>
+                              <button
+                                type="button"
+                                onClick={() => loadPrivilegeDetail(selectedRolePrivilegeCode, selectedRolePrivilegeName, true)}
+                                className="btn btn-secondary"
+                                style={{ marginTop: '0.75rem', fontSize: '0.78rem' }}
+                              >
+                                Retry Fetching from Oracle
+                              </button>
+                            </td>
+                          </tr>
+                        ) : activeDetails.length === 0 ? (
+                          <tr>
+                            <td colSpan={6} style={{ textAlign: 'center', padding: '2.5rem 1rem', color: 'var(--text-secondary)' }}>
+                              No {rhPrivilegeDetailTab === 'all' ? '' : `${rhPrivilegeDetailTab} `}privileges found for this role.
+                            </td>
+                          </tr>
+                        ) : (
+                          paginatedDetailsSlice.map((d: any, idx: number) => (
+                            <tr key={`${d.privilegeCode}-${idx}`}>
+                              <td style={{ fontWeight: 600, color: 'var(--text-primary)' }}>
+                                {selectedRolePrivilegeName || selectedRolePrivilegeCode}
+                              </td>
+                              <td>
+                                <code style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>{selectedRolePrivilegeCode}</code>
+                              </td>
+                              <td>
+                                <span className={`badge ${d.type === 'DIRECT' ? 'badge-primary' : 'badge-purple'}`} style={{ fontSize: '0.68rem', fontWeight: 700 }}>
+                                  {d.type}
+                                </span>
+                              </td>
+                              <td style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', maxWidth: '280px', wordBreak: 'break-word', lineHeight: 1.4 }}>
+                                {d.sourceRoles || selectedRolePrivilegeCode}
+                              </td>
+                              <td style={{ fontWeight: 600, color: 'var(--text-primary)' }}>
+                                {d.privilegeName}
+                              </td>
+                              <td>
+                                <code style={{ fontSize: '0.78rem', color: 'var(--accent-blue)' }}>{d.privilegeCode}</code>
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {/* Detail View Pagination */}
+                  {activeDetails.length > 0 && (
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem', padding: '0.5rem 0' }}>
+                      <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
+                        Showing {(rolePrivilegeDetailPage - 1) * rolePrivilegeDetailPageSize + 1} to {Math.min(rolePrivilegeDetailPage * rolePrivilegeDetailPageSize, activeDetails.length)} of <strong>{activeDetails.length.toLocaleString()}</strong> {rhPrivilegeDetailTab === 'all' ? '' : `${rhPrivilegeDetailTab} `}privileges
+                      </div>
+
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                        <button
+                          type="button"
+                          className="btn btn-secondary"
+                          onClick={() => setRolePrivilegeDetailPage(prev => Math.max(1, prev - 1))}
+                          disabled={rolePrivilegeDetailPage === 1}
+                          style={{ padding: '0.2rem 0.6rem', height: '28px' }}
+                        >
+                          <ChevronLeft size={14} />
+                        </button>
+                        <span style={{ fontSize: '0.8rem', color: 'var(--text-primary)', padding: '0 0.35rem' }}>
+                          Page {rolePrivilegeDetailPage} of {Math.max(1, Math.ceil(activeDetails.length / rolePrivilegeDetailPageSize))}
                         </span>
                         <button
                           type="button"
-                          onClick={resetIncidentColumns}
-                          style={{ background: 'none', border: 'none', color: 'var(--accent-gold)', fontSize: '0.72rem', cursor: 'pointer', padding: 0, fontWeight: 600 }}
-                          title="Reset to default columns"
+                          className="btn btn-secondary"
+                          onClick={() => setRolePrivilegeDetailPage(prev => Math.min(Math.ceil(activeDetails.length / rolePrivilegeDetailPageSize), prev + 1))}
+                          disabled={rolePrivilegeDetailPage >= Math.ceil(activeDetails.length / rolePrivilegeDetailPageSize)}
+                          style={{ padding: '0.2rem 0.6rem', height: '28px' }}
                         >
-                          Reset
+                          <ChevronRight size={14} />
                         </button>
-                      </div>
-
-                      <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '0.65rem' }}>
-                        <button
-                          type="button"
-                          onClick={selectAllIncidentColumns}
-                          style={{ flex: 1, background: 'var(--bg-secondary)', border: '1px solid var(--border-color)', borderRadius: '4px', fontSize: '0.72rem', padding: '0.28rem', color: 'var(--text-secondary)', cursor: 'pointer' }}
-                        >
-                          Select All
-                        </button>
-                        <button
-                          type="button"
-                          onClick={clearAllIncidentColumns}
-                          style={{ flex: 1, background: 'var(--bg-secondary)', border: '1px solid var(--border-color)', borderRadius: '4px', fontSize: '0.72rem', padding: '0.28rem', color: 'var(--text-secondary)', cursor: 'pointer' }}
-                        >
-                          Clear All
-                        </button>
-                      </div>
-
-                      <div style={{ maxHeight: '280px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
-                        {currentIncidentColumns.map(col => {
-                          const isChecked = visibleIncidentKeys.has(col.key);
-                          return (
-                            <label
-                              key={col.key}
-                              style={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: '0.5rem',
-                                fontSize: '0.8rem',
-                                color: 'var(--text-primary)',
-                                cursor: 'pointer',
-                                padding: '0.25rem 0.35rem',
-                                borderRadius: '4px',
-                                backgroundColor: isChecked ? 'rgba(59, 130, 246, 0.08)' : 'transparent'
-                              }}
-                            >
-                              <input
-                                type="checkbox"
-                                checked={isChecked}
-                                onChange={() => toggleIncidentColumn(col.key)}
-                                style={{ accentColor: 'var(--accent-blue)' }}
-                              />
-                              <span>{col.label}</span>
-                            </label>
-                          );
-                        })}
                       </div>
                     </div>
                   )}
                 </div>
-
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  onClick={() => loadRiskIncidents(selectedIncidentsControlId, true, currentPage, pageSize, incidentsSearch, incidentsStatusFilter, 'ALL', incidentsDomain)}
-                  disabled={incidentsLoading}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.82rem', padding: '0.42rem 0.85rem' }}
-                  title="Refresh incident records from database"
-                >
-                  <RefreshCw size={13} className={incidentsLoading ? 'animate-spin' : ''} />
-                  <span>{incidentsLoading ? 'Refreshing...' : 'Refresh'}</span>
-                </button>
-
-                <EnterpriseExportControl
-                  filename={`${incidentsDomain.toLowerCase()}_control_${selectedIncidentsControlId}_incidents_detailed`}
-                  sheetName={incidentsDomain === 'TRANSACTION' ? 'Transaction Incidents' : 'Access Incidents'}
-                  reportTitle={`Advanced ${incidentsDomain === 'TRANSACTION' ? 'Transaction' : 'Access'} Control ${selectedIncidentsControlId} Incident Detailed Audit`}
-                  dataSource="Oracle Fusion Risk Management Cloud"
-                  entityName="Incidents"
-                  buttonText="Export Excel"
-                  currentPageData={paginatedSlice}
-                  filteredCount={isIncidentsServerPaging ? incidentsServerTotal : filteredIncidents.length}
-                  totalCount={isIncidentsServerPaging ? Math.max(incidentsServerGrandTotal, incidentsServerTotal) : incidentsData.length}
-                  appliedFilters={incidentsActiveFilters}
-                  availableColumns={currentIncidentColumns.map(col => ({
-                    key: col.key,
-                    label: col.label,
-                    defaultSelected: visibleIncidentKeys.has(col.key),
-                    getValue: (i: any) => {
-                      const val = getIncidentAttr(i, col.key, {
-                        controlName: resolveIncidentControlName(i),
-                        controlType: col.key === 'controlType' ? (i.controlType || (incidentsDomain === 'TRANSACTION' ? '174' : '173')) : undefined,
-                        isTxControl: incidentsDomain === 'TRANSACTION'
-                      });
-                      if (col.key === 'controlType') return formatControlTypeName(val);
-                      return val !== null && val !== undefined && val !== '' ? String(val) : 'None';
-                    }
-                  }))}
-                  onFetchScopeData={async (scope) => {
-                    if (scope === 'PAGE') return paginatedSlice;
-                    if (isIncidentsServerPaging) {
-                      return fetchAllIncidentsForExport(scope === 'FILTERED' ? 'FILTERED' : 'ALL');
-                    }
-                    if (scope === 'FILTERED') return filteredIncidents;
-                    return incidentsData;
-                  }}
-                />
-              </div>
-            </div>
-
-            {/* Active Incidents Filter Chips */}
-            {hasActiveIncidentsFilters && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap', marginBottom: '1rem' }}>
-                <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontWeight: 600 }}>Active Filters:</span>
-                {incidentsSearch && (
-                  <span className="badge badge-blue" style={{ fontSize: '0.72rem', display: 'inline-flex', alignItems: 'center', gap: '0.35rem', padding: '2px 8px' }}>
-                    Search: "{incidentsSearch}"
-                    <X size={12} style={{ cursor: 'pointer' }} onClick={() => { setIncidentsSearch(''); setCurrentPage(1); }} />
-                  </span>
-                )}
-                {incidentsStatusFilter !== 'ALL' && (
-                  <span className="badge badge-blue" style={{ fontSize: '0.72rem', display: 'inline-flex', alignItems: 'center', gap: '0.35rem', padding: '2px 8px' }}>
-                    Status: {incidentsStatusFilter === 'IN_REMEDIATION' ? 'In Remediation' : incidentsStatusFilter === 'RESOLVED' ? 'Closed / Resolved' : incidentsStatusFilter === 'ACCEPTED' ? 'Accepted' : incidentsStatusFilter === 'ASSIGNED' ? 'Assigned' : incidentsStatusFilter}
-                    <X size={12} style={{ cursor: 'pointer' }} onClick={() => {
-                      setIncidentsStatusFilter('ALL');
-                      setCurrentPage(1);
-                      if (selectedIncidentsControlId === 'ALL') {
-                        loadRiskIncidents('ALL', false, 1, pageSize, incidentsSearch, 'ALL', 'ALL', incidentsDomain);
-                      }
-                    }} />
-                  </span>
-                )}
-              </div>
-            )}
-          </div>
-        );
-      })()}
-
-        {/* -------------------------------------------------------------
-            REPORT 3: USER ROLE MAPPING FILTERS
-            ------------------------------------------------------------- */}
-        {activeReportId === 'USER_ROLE_MAPPING' && (
-          <div style={{ display: 'flex', gap: '0.65rem', marginBottom: '1.25rem', flexWrap: 'wrap', alignItems: 'center' }}>
-            <div style={{ position: 'relative', flex: 1, minWidth: '220px' }}>
-              <Search size={15} style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
-              <input
-                type="text"
-                className="form-input"
-                placeholder="Search user, email, role name, or role code..."
-                value={urmSearch}
-                onChange={(e) => { setUrmSearch(e.target.value); setCurrentPage(1); }}
-                style={{ paddingLeft: '2.1rem', fontSize: '0.84rem' }}
-              />
-            </div>
-
-            <select
-              className="form-select"
-              value={urmStatusFilter}
-              onChange={(e) => { setUrmStatusFilter(e.target.value); setCurrentPage(1); }}
-              style={{ width: 'auto', minWidth: '135px', fontSize: '0.84rem' }}
-            >
-              <option value="ALL">Status: All ({userRoleData.length.toLocaleString()})</option>
-              <option value="ACTIVE">Active Users ({urmActiveCount.toLocaleString()})</option>
-              <option value="INACTIVE">Inactive Users ({urmInactiveCount.toLocaleString()})</option>
-            </select>
-
-            <button
-              type="button"
-              onClick={() => setUrmWrapText(prev => !prev)}
-              className={`btn ${urmWrapText ? 'btn-primary' : 'btn-secondary'}`}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.4rem',
-                fontSize: '0.8rem',
-                padding: '0.42rem 0.85rem'
-              }}
-              title={urmWrapText ? 'Switch to compact single-line view' : 'Wrap cells to show full text without truncation'}
-            >
-              <AlignLeft size={14} />
-              <span>{urmWrapText ? 'Wrap: Full Text' : 'Wrap: Compact'}</span>
-            </button>
-
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={loadUserRoleMappings}
-              disabled={userRoleLoading}
-              style={{ fontSize: '0.82rem' }}
-            >
-              <RefreshCw size={14} className={userRoleLoading ? 'animate-spin' : ''} />
-              <span>Refresh</span>
-            </button>
-          </div>
-        )}
-
-        {/* -------------------------------------------------------------
-            REPORT 4: ROLE HIERARCHY FILTERS
-            ------------------------------------------------------------- */}
-        {activeReportId === 'ROLE_HIERARCHY' && !selectedRolePrivilegeCode && (
-          <div style={{ display: 'flex', gap: '0.65rem', marginBottom: '1.25rem', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }}>
-            {/* Filter controls */}
-            <div style={{ position: 'relative', flex: 1, minWidth: '240px' }}>
-              <Search size={15} style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
-              <input
-                type="text"
-                className="form-input"
-                placeholder="Search by Role Code or Role Name..."
-                value={rhSearch}
-                onChange={(e) => {
-                  setRhSearch(e.target.value);
-                  setCurrentPage(1);
-                }}
-                style={{ paddingLeft: '2.1rem', fontSize: '0.84rem' }}
-              />
-            </div>
-
-            {/* Action Buttons */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-              <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
-                Total Roles: <strong style={{ color: 'var(--text-primary)' }}>{filteredRhSummaryData.length.toLocaleString()}</strong>
-              </span>
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={() => loadRoleHierarchy(true)}
-                disabled={hierarchyLoading || rhSyncing}
-                style={{ fontSize: '0.82rem', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}
-                title="Reload role hierarchy records"
-              >
-                <RefreshCw size={14} className={hierarchyLoading ? 'animate-spin' : ''} />
-                <span>Refresh</span>
-              </button>
-
-            </div>
-          </div>
-        )}
-
-        {/* -------------------------------------------------------------
-            REPORT 5: AUDIT HISTORY FILTERS
-            ------------------------------------------------------------- */}
-        {activeReportId === 'AUDIT_HISTORY' && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', marginBottom: '1.25rem' }}>
-            <div style={{ display: 'flex', gap: '0.65rem', flexWrap: 'wrap', alignItems: 'center' }}>
-              
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-                <label style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-secondary)' }}>Product:</label>
-                <select
-                  className="form-select"
-                  value={selectedAuditProduct}
-                  onChange={(e) => setSelectedAuditProduct(e.target.value)}
-                  style={{ width: '170px', fontSize: '0.84rem' }}
-                >
-                  {auditProducts.map(p => (
-                    <option key={p.id} value={p.id}>{(p.displayName || p.productName || '').replace(/\s*\([^)]*\)$/, '').trim()}</option>
-                  ))}
-                </select>
-              </div>
-
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-                <label style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-secondary)' }}>Business Object:</label>
-                <select
-                  className="form-select"
-                  value={selectedAuditBO}
-                  onChange={(e) => setSelectedAuditBO(e.target.value)}
-                  style={{ width: '180px', fontSize: '0.84rem' }}
-                >
-                  <option value="">All Business Objects</option>
-                  {auditProducts.find(p => p.id === selectedAuditProduct)?.businessObjects?.map((b: any) => (
-                    <option key={b.id} value={b.id}>{b.displayName}</option>
-                  )) || <option value="">All Events</option>}
-                </select>
-              </div>
-
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <label style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-secondary)' }}>From Date:</label>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAuditFromDate('2025-01-01');
-                      setAuditToDate(new Date().toISOString().split('T')[0]);
-                    }}
-                    style={{ background: 'none', border: 'none', padding: 0, fontSize: '0.68rem', color: 'var(--accent-blue)', cursor: 'pointer', textDecoration: 'underline' }}
-                    title="Set range from 01 Jan 2025 to now"
-                  >
-                    2025-Now
-                  </button>
+              ) : (
+                <div style={{ overflowX: 'auto' }}>
+                  <table className="enterprise-table">
+                    <thead>
+                      <tr>
+                        <th>Role Name</th>
+                        <th>Role Code</th>
+                        <th style={{ textAlign: 'center', width: '120px' }}>Direct Privileges</th>
+                        <th style={{ textAlign: 'center', width: '120px' }}>Indirect Privileges</th>
+                        <th style={{ textAlign: 'center', width: '120px' }}>Total</th>
+                        <th style={{ textAlign: 'center', width: '140px' }}>Hierarchy Tree</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {hierarchyLoading ? (
+                        Array.from({ length: 8 }).map((_, idx) => (
+                          <tr key={`rh-skel-${idx}`} className="animate-pulse">
+                            <td><div style={{ height: '14px', width: '220px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '4px' }}></div></td>
+                            <td><div style={{ height: '14px', width: '160px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '4px' }}></div></td>
+                            <td style={{ textAlign: 'center' }}><div style={{ height: '18px', width: '40px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '10px', margin: '0 auto' }}></div></td>
+                            <td style={{ textAlign: 'center' }}><div style={{ height: '18px', width: '40px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '10px', margin: '0 auto' }}></div></td>
+                            <td style={{ textAlign: 'center' }}><div style={{ height: '18px', width: '40px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '10px', margin: '0 auto' }}></div></td>
+                            <td style={{ textAlign: 'center' }}><div style={{ height: '24px', width: '80px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '6px', margin: '0 auto' }}></div></td>
+                          </tr>
+                        ))
+                      ) : hierarchyIntegrationNotice ? (
+                        <tr>
+                          <td colSpan={6} style={{ textAlign: 'center', padding: '3rem 1rem' }}>
+                            <div style={{ maxWidth: '500px', margin: '0 auto' }}>
+                              <AlertCircle size={28} style={{ color: 'var(--accent-gold)', marginBottom: '0.5rem' }} />
+                              <div style={{ fontWeight: 600, fontSize: '0.92rem', marginBottom: '0.25rem' }}>Hierarchy Tree Information</div>
+                              <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>{hierarchyIntegrationNotice}</div>
+                            </div>
+                          </td>
+                        </tr>
+                      ) : paginatedSlice.length === 0 ? (
+                        <tr>
+                          <td colSpan={6} style={{ textAlign: 'center', padding: '3rem 1rem', color: 'var(--text-secondary)' }}>
+                            No roles found matching the search criteria.
+                          </td>
+                        </tr>
+                      ) : (
+                        paginatedSlice.map((item: any) => (
+                          <tr
+                            key={item.roleCode}
+                            onClick={() => loadPrivilegeDetail(item.roleCode, item.roleName)}
+                            style={{ cursor: 'pointer' }}
+                            title="Click to view Role Privilege Detail"
+                          >
+                            <td style={{ fontWeight: 600, color: 'var(--text-primary)' }}>
+                              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+                                <Shield size={13} style={{ flexShrink: 0, color: 'var(--accent-blue)' }} />
+                                {item.roleName}
+                              </span>
+                            </td>
+                            <td>
+                              <code style={{ fontSize: '0.8rem', color: 'var(--accent-blue)', fontWeight: 600 }}>
+                                {item.roleCode}
+                              </code>
+                            </td>
+                            <td style={{ textAlign: 'center' }}>
+                              <span className="badge badge-primary" style={{ fontSize: '0.74rem', fontWeight: 600, minWidth: '32px', display: 'inline-block' }}>
+                                {item.directCount}
+                              </span>
+                            </td>
+                            <td style={{ textAlign: 'center' }}>
+                              <span className="badge badge-purple" style={{ fontSize: '0.74rem', fontWeight: 600, minWidth: '32px', display: 'inline-block' }}>
+                                {item.indirectCount}
+                              </span>
+                            </td>
+                            <td style={{ textAlign: 'center' }}>
+                              <span className="badge badge-neutral" style={{ fontSize: '0.74rem', fontWeight: 700, minWidth: '32px', display: 'inline-block' }}>
+                                {item.totalCount}
+                              </span>
+                            </td>
+                            <td style={{ textAlign: 'center' }}>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleOpenTreeModal(item.roleCode || item.roleName);
+                                }}
+                                className="btn btn-secondary"
+                                style={{ padding: '0.25rem 0.65rem', fontSize: '0.74rem', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}
+                                title="View Role Hierarchy Explorer tree"
+                              >
+                                <FolderTree size={13} />
+                                <span>View Tree</span>
+                              </button>
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
                 </div>
-                <input
-                  type="date"
-                  className="form-input"
-                  min="2025-01-01"
-                  max={new Date().toISOString().split('T')[0]}
-                  value={auditFromDate}
-                  onChange={(e) => setAuditFromDate(e.target.value)}
-                  style={{ width: '140px', fontSize: '0.82rem', height: '36px' }}
-                />
-              </div>
+              )
+            )}
 
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-                <label style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-secondary)' }}>To Date:</label>
-                <input
-                  type="date"
-                  className="form-input"
-                  min="2025-01-01"
-                  max={new Date().toISOString().split('T')[0]}
-                  value={auditToDate}
-                  onChange={(e) => setAuditToDate(e.target.value)}
-                  style={{ width: '140px', fontSize: '0.82rem', height: '36px' }}
-                />
-              </div>
-
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', flex: 1, minWidth: '160px' }}>
-                <label style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-secondary)' }}>Username:</label>
-                <input
-                  type="text"
-                  className="form-input"
-                  placeholder="e.g. JSMITH"
-                  value={auditUserQuery}
-                  onChange={(e) => setAuditUserQuery(e.target.value)}
-                  style={{ fontSize: '0.84rem', height: '36px' }}
-                />
-              </div>
-
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-                <label style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-secondary)' }}>Action:</label>
-                <select
-                  className="form-select"
-                  value={auditActionFilter}
-                  onChange={(e) => setAuditActionFilter(e.target.value)}
-                  style={{ width: '140px', fontSize: '0.84rem' }}
-                >
-                  <option value="ALL">All Actions</option>
-                  <option value="CREATE">CREATE</option>
-                  <option value="UPDATE">UPDATE</option>
-                  <option value="DELETE">DELETE</option>
-                  <option value="ROLE_ASSIGN">ROLE_ASSIGN</option>
-                  <option value="ROLE_REVOKE">ROLE_REVOKE</option>
-                </select>
-              </div>
-
-              <div style={{ display: 'flex', alignItems: 'flex-end', paddingTop: '1.2rem' }}>
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  onClick={loadAuditHistory}
-                  disabled={auditLoading}
-                  style={{ height: '36px', fontSize: '0.84rem' }}
-                >
-                  <RefreshCw size={14} className={auditLoading ? 'animate-spin' : ''} />
-                  <span>Run Query</span>
-                </button>
-              </div>
-            </div>
-
-            {auditDateWarning && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', color: '#D97706', fontSize: '0.76rem' }}>
-                <AlertCircle size={13} />
-                <span>{auditDateWarning}</span>
+            {/* Table 5: Audit History */}
+            {activeReportId === 'AUDIT_HISTORY' && (
+              <div style={{ overflowX: 'auto' }}>
+                <table className="enterprise-table" style={{ minWidth: '1500px' }}>
+                  <thead>
+                    <tr>
+                      <th style={{ minWidth: '120px' }}>Date</th>
+                      <th style={{ minWidth: '130px' }}>User</th>
+                      <th style={{ minWidth: '140px' }}>User ID</th>
+                      <th style={{ minWidth: '130px' }}>Event Type</th>
+                      <th style={{ minWidth: '160px' }}>Business Object Type</th>
+                      <th style={{ minWidth: '220px' }}>Description</th>
+                      <th style={{ minWidth: '140px' }}>Attribute</th>
+                      <th style={{ minWidth: '240px' }}>Old Value</th>
+                      <th style={{ minWidth: '240px' }}>New Value</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {auditLoading ? (
+                      Array.from({ length: 8 }).map((_, idx) => (
+                        <tr key={`aud-skel-${idx}`} className="animate-pulse">
+                          <td><div style={{ height: '14px', width: '100px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '4px' }}></div></td>
+                          <td><div style={{ height: '14px', width: '90px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '4px' }}></div></td>
+                          <td><div style={{ height: '14px', width: '100px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '4px' }}></div></td>
+                          <td><div style={{ height: '18px', width: '70px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '10px' }}></div></td>
+                          <td><div style={{ height: '14px', width: '110px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '4px' }}></div></td>
+                          <td><div style={{ height: '14px', width: '180px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '4px' }}></div></td>
+                          <td><div style={{ height: '14px', width: '90px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '4px' }}></div></td>
+                          <td><div style={{ height: '14px', width: '180px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '4px' }}></div></td>
+                          <td><div style={{ height: '14px', width: '180px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '4px' }}></div></td>
+                        </tr>
+                      ))
+                    ) : paginatedSlice.length === 0 ? (
+                      <tr>
+                        <td colSpan={9} style={{ textAlign: 'center', padding: '3rem 1rem', color: 'var(--text-secondary)' }}>
+                          No audit history records found for the selected criteria.
+                        </td>
+                      </tr>
+                    ) : (
+                      paginatedSlice.map((log: any, idx: number) => (
+                        <tr key={log.id || `aud-${idx}`}>
+                          <td style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
+                            {log.date || formatOracleDate(log.timestamp)}
+                          </td>
+                          <td style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{log.user || log.username || '—'}</td>
+                          <td style={{ fontSize: '0.8rem', color: 'var(--accent-blue)' }}>
+                            <code>{log.userId || log.userInternalName || '—'}</code>
+                          </td>
+                          <td>
+                            <span className={`badge ${getEventBadgeClass(log.eventType || log.action)}`} style={{ fontSize: '0.68rem' }}>
+                              {log.eventType || log.action || '—'}
+                            </span>
+                          </td>
+                          <td style={{ fontWeight: 500 }}>{log.businessObjectType || log.businessObject || '—'}</td>
+                          <td style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', minWidth: '200px', maxWidth: '320px', whiteSpace: 'normal', wordBreak: 'break-word', lineHeight: 1.4 }} title={log.description || log.identifier}>
+                            {log.description || log.identifier || '—'}
+                          </td>
+                          <td style={{ fontWeight: 600, color: 'var(--text-primary)', whiteSpace: 'nowrap' }}>
+                            {log.attribute !== null && log.attribute !== undefined ? log.attribute : '—'}
+                          </td>
+                          <td style={{ fontSize: '0.78rem', color: log.oldValue ? 'var(--accent-red)' : 'var(--text-muted)', fontFamily: log.oldValue ? 'monospace' : 'inherit', minWidth: '220px', maxWidth: '380px', whiteSpace: 'normal', wordBreak: 'break-word', lineHeight: 1.4 }} title={log.oldValue ?? ''}>
+                            {log.oldValue !== null && log.oldValue !== undefined ? log.oldValue : 'null'}
+                          </td>
+                          <td style={{ fontSize: '0.78rem', color: log.newValue ? 'var(--accent-green, #10B981)' : 'var(--text-muted)', fontFamily: log.newValue ? 'monospace' : 'inherit', minWidth: '220px', maxWidth: '380px', whiteSpace: 'normal', wordBreak: 'break-word', lineHeight: 1.4 }} title={log.newValue ?? ''}>
+                            {log.newValue !== null && log.newValue !== undefined ? log.newValue : 'null'}
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
               </div>
             )}
+
+
+
           </div>
-        )}
 
-        {/* Error Banner */}
-        {(controlsError || incidentsError || userRoleError || hierarchyError || auditError) && (
-          <div style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '0.5rem',
-            padding: '0.75rem 1rem',
-            backgroundColor: '#FEF2F2',
-            border: '1px solid #FCA5A5',
-            borderRadius: '8px',
-            color: '#B91C1C',
-            fontSize: '0.82rem',
-            marginBottom: '1rem'
-          }}>
-            <AlertCircle size={16} />
-            <span>{controlsError || incidentsError || userRoleError || hierarchyError || auditError}</span>
-          </div>
-        )}
-
-        {/* Top Pagination Controls */}
-        {activeReportId && !(activeReportId === 'ROLE_HIERARCHY' && selectedRolePrivilegeCode) && totalRows > 0 && (
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem', fontSize: '0.8rem', color: 'var(--text-secondary)', flexWrap: 'wrap', gap: '0.75rem' }}>
-            <div>
-              Showing <strong style={{ color: 'var(--text-primary)' }}>{totalRows === 0 ? 0 : (currentPage - 1) * pageSize + 1}</strong> to <strong style={{ color: 'var(--text-primary)' }}>{Math.min(currentPage * pageSize, totalRows)}</strong> of <strong style={{ color: 'var(--text-primary)' }}>{totalRows.toLocaleString()}</strong> records
-            </div>
-
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.78rem' }}>
-                <span style={{ color: 'var(--text-secondary)' }}>Rows per page:</span>
-                <select
-                  className="form-select"
-                  value={pageSize}
-                  onChange={(e) => {
-                    setPageSize(parseInt(e.target.value, 10));
-                    setCurrentPage(1);
-                  }}
-                  style={{
-                    width: '78px',
-                    minWidth: '78px',
-                    height: '28px',
-                    padding: '0.15rem 1.6rem 0.15rem 0.6rem',
-                    fontSize: '0.78rem',
-                    lineHeight: 1.2,
-                    backgroundPosition: 'right 0.45rem center',
-                    backgroundSize: '0.75rem',
-                    borderRadius: '6px',
-                    cursor: 'pointer'
-                  }}
-                >
-                  <option value={10}>10</option>
-                  <option value={25}>25</option>
-                  <option value={50}>50</option>
-                  <option value={100}>100</option>
-                </select>
+          {/* -------------------------------------------------------------
+            5. PAGINATION & DATASET FOOTER
+            ------------------------------------------------------------- */}
+          {activeReportId === 'ROLE_HIERARCHY' && selectedRolePrivilegeCode ? null : (
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '1.25rem', flexWrap: 'wrap', gap: '0.75rem' }}>
+              <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
+                Showing {totalRows === 0 ? 0 : (currentPage - 1) * pageSize + 1} to {Math.min(currentPage * pageSize, totalRows)} of <strong>{totalRows.toLocaleString()}</strong> applicable records
               </div>
 
-              {totalPages > 1 && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.78rem' }}>
+                  <span style={{ color: 'var(--text-secondary)' }}>Rows per page:</span>
+                  <select
+                    className="form-select"
+                    value={pageSize}
+                    onChange={(e) => {
+                      setPageSize(parseInt(e.target.value, 10));
+                      setCurrentPage(1);
+                    }}
+                    style={{
+                      width: '78px',
+                      minWidth: '78px',
+                      height: '28px',
+                      padding: '0.15rem 1.6rem 0.15rem 0.6rem',
+                      fontSize: '0.78rem',
+                      lineHeight: 1.2,
+                      backgroundPosition: 'right 0.45rem center',
+                      backgroundSize: '0.75rem',
+                      borderRadius: '6px',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    <option value={10}>10</option>
+                    <option value={25}>25</option>
+                    <option value={50}>50</option>
+                    <option value={100}>100</option>
+                  </select>
+                </div>
+
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
                   <button
                     type="button"
@@ -3116,1011 +4115,11 @@ export default function Reports({
                     <ChevronRight size={14} />
                   </button>
                 </div>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* -------------------------------------------------------------
-            4. REPORT DATA TABLES
-            ------------------------------------------------------------- */}
-        <div style={{ border: '1px solid var(--border-color)', borderRadius: '8px', minHeight: '300px', overflow: 'hidden' }}>
-          
-          {/* Table 1: Control Summary */}
-          {activeReportId === 'CONTROL_SUMMARY' && (
-            <div style={{ overflowX: 'auto' }}>
-              <table className="enterprise-table" style={{ minWidth: '1200px' }}>
-                <thead>
-                  <tr>
-                    <th style={{ width: '100px' }}>Control ID</th>
-                    <th style={{ minWidth: '260px' }}>Control Name</th>
-                    <th style={{ width: '90px' }}>Status</th>
-                    <th style={{ width: '90px' }}>State</th>
-                    <th style={{ width: '110px' }}>Control Type</th>
-                    <th style={{ width: '130px', textAlign: 'right' }}>Total Incidents</th>
-                    <th style={{ width: '100px', textAlign: 'right' }}>Assigned</th>
-                    <th style={{ width: '110px', textAlign: 'right' }}>Remediation</th>
-                    <th style={{ width: '100px', textAlign: 'right' }}>Accepted</th>
-                    <th style={{ width: '120px', textAlign: 'right' }}>Closed / Resolved</th>
-                    <th style={{ width: '140px' }}>Last Run Date</th>
-                    <th style={{ width: '150px', whiteSpace: 'nowrap' }}>Last Run By</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {controlsLoading ? (
-                    <TableLoadingState
-                      title="Loading Controls Summary..."
-                      subtitle="Reading synced enterprise controls, scheduled jobs, and incident exposure"
-                      colSpan={12}
-                      skeletonRows={5}
-                      minHeight="280px"
-                    />
-                  ) : paginatedSlice.length === 0 ? (
-                    <tr>
-                      <td colSpan={12} style={{ textAlign: 'center', padding: '3.5rem 1rem' }}>
-                        <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '48px', height: '48px', borderRadius: '50%', backgroundColor: 'var(--bg-secondary)', marginBottom: '0.75rem', color: 'var(--text-muted)' }}>
-                          <Shield size={24} />
-                        </div>
-                        <h4 style={{ margin: '0 0 0.25rem 0', fontSize: '1rem', fontWeight: 600, color: 'var(--text-primary)' }}>
-                          No Advanced Controls Found
-                        </h4>
-                        <p style={{ margin: '0 0 1rem 0', color: 'var(--text-secondary)', fontSize: '0.82rem' }}>
-                          No controls match the selected filters or search query.
-                        </p>
-                        <button
-                          type="button"
-                          className="btn btn-secondary"
-                          onClick={() => {
-                            setControlsSearch('');
-                            setControlsStatusFilter('ALL');
-                            setControlsTypeFilter('ALL');
-                            setControlsIncidentFilter('ALL');
-                            setCurrentPage(1);
-                          }}
-                          style={{ fontSize: '0.8rem', padding: '0.35rem 0.85rem' }}
-                        >
-                          Clear All Filters
-                        </button>
-                      </td>
-                    </tr>
-                  ) : (
-                    paginatedSlice.map((ctrl: any) => {
-                      const hasIncidents = ctrl.totalIncidentCount !== null && ctrl.totalIncidentCount > 0;
-
-                      return (
-                        <tr key={ctrl.controlId || ctrl.id}>
-                          {/* 1. Control ID */}
-                          <td>
-                            <span style={{ fontWeight: 700, color: 'var(--accent-blue)', fontSize: '0.84rem' }}>
-                              {ctrl.controlId || ctrl.id}
-                            </span>
-                          </td>
-
-                          {/* 2. Control Name */}
-                          <td>
-                            <div style={{ fontWeight: 600, color: 'var(--text-primary)', fontSize: '0.84rem' }}>
-                              {ctrl.controlName || ctrl.name}
-                            </div>
-                            {ctrl.description && (
-                              <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.15rem', maxWidth: '340px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={ctrl.description}>
-                                {ctrl.description}
-                              </div>
-                            )}
-                          </td>
-
-                          {/* 3. Status */}
-                          <td>
-                            <span className={`badge ${(ctrl.status || '').toUpperCase() === 'ACTIVE' ? 'badge-active' : 'badge-inactive'}`} style={{ fontSize: '0.68rem' }}>
-                              {(ctrl.status || 'ACTIVE').toUpperCase()}
-                            </span>
-                          </td>
-
-                          {/* 4. State */}
-                          <td>
-                            <span className="badge badge-gold" style={{ fontSize: '0.68rem' }}>
-                              {(ctrl.state || 'APPROVED').toUpperCase()}
-                            </span>
-                          </td>
-
-                          {/* 5. Control Type (verified Oracle Type value: 173 = Access, 174 = Transaction) */}
-                          <td>
-                            {(() => {
-                              const code = ctrl.controlTypeCode;
-                              const hasCode = code !== null && code !== undefined && String(code).trim() !== '';
-                              const label = hasCode ? formatControlTypeName(code) : (ctrl.controlTypeName || 'Other');
-                              const access = isAccessControl(code);
-                              const transaction = !access && (isTransactionControl(code) || label === 'Transaction Control');
-                              return (
-                                <span
-                                  className="badge"
-                                  style={{
-                                    fontSize: '0.7rem',
-                                    fontWeight: 600,
-                                    backgroundColor: access ? 'rgba(37, 99, 235, 0.1)' : transaction ? 'rgba(99, 102, 241, 0.12)' : 'var(--bg-tertiary)',
-                                    color: access ? '#1D4ED8' : transaction ? '#4F46E5' : 'var(--text-secondary)',
-                                    border: access ? '1px solid rgba(37, 99, 235, 0.25)' : transaction ? '1px solid rgba(99, 102, 241, 0.3)' : '1px solid var(--border-color)'
-                                  }}
-                                  title={hasCode ? `Oracle Type: ${code}` : 'Oracle type code not provided'}
-                                >
-                                  {label}
-                                </span>
-                              );
-                            })()}
-                          </td>
-
-                          {/* 6. Total Incidents */}
-                          <td style={{ textAlign: 'right' }}>
-                            {ctrl.countsStatus === 'READY' ? (
-                              <span style={{ fontWeight: 700, fontSize: '0.86rem', color: hasIncidents ? 'var(--accent-red)' : 'var(--accent-green)' }}>
-                                {ctrl.totalIncidentCount?.toLocaleString()}
-                              </span>
-                            ) : ctrl.countsStatus === 'PARTIAL' ? (
-                              <span
-                                style={{ fontWeight: 700, fontSize: '0.84rem', color: hasIncidents ? 'var(--accent-red)' : 'var(--text-primary)' }}
-                                title="Total incident count is verified from Oracle Fusion. Status-level breakdown has not yet been calculated."
-                              >
-                                {ctrl.totalIncidentCount !== null && ctrl.totalIncidentCount !== undefined ? ctrl.totalIncidentCount.toLocaleString() : '—'}
-                              </span>
-                            ) : ctrl.countsStatus === 'CALCULATING' ? (
-                              <span style={{ fontSize: '0.74rem', color: 'var(--accent-blue)', display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}>
-                                <RefreshCw size={11} className="animate-spin" /> Calculating...
-                              </span>
-                            ) : ctrl.countsStatus === 'ERROR' ? (
-                              <span className="badge badge-danger" style={{ fontSize: '0.65rem' }}>Error</span>
-                            ) : (
-                              <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>Not scanned</span>
-                            )}
-                          </td>
-
-                          {/* 7. Assigned */}
-                          <td style={{ textAlign: 'right', fontSize: '0.82rem' }}>
-                            {ctrl.assignedCount !== null && ctrl.assignedCount !== undefined ? (
-                              <span style={{ color: ctrl.assignedCount > 0 ? 'var(--accent-red)' : 'var(--text-secondary)' }}>
-                                {ctrl.assignedCount.toLocaleString()}
-                              </span>
-                            ) : (
-                              <span style={{ color: 'var(--text-muted)' }}>—</span>
-                            )}
-                          </td>
-
-                          {/* 7b. Remediation */}
-                          <td style={{ textAlign: 'right', fontSize: '0.82rem' }}>
-                            {ctrl.remediateCount !== null && ctrl.remediateCount !== undefined ? (
-                              <span style={{ color: ctrl.remediateCount > 0 ? '#F59E0B' : 'var(--text-secondary)' }}>
-                                {ctrl.remediateCount.toLocaleString()}
-                              </span>
-                            ) : (
-                              <span style={{ color: 'var(--text-muted)' }}>—</span>
-                            )}
-                          </td>
-
-                          {/* 8. Accepted */}
-                          <td style={{ textAlign: 'right', fontSize: '0.82rem' }}>
-                            {ctrl.acceptedCount !== null && ctrl.acceptedCount !== undefined ? (
-                              <span>{ctrl.acceptedCount.toLocaleString()}</span>
-                            ) : (
-                              <span style={{ color: 'var(--text-muted)' }}>—</span>
-                            )}
-                          </td>
-
-                          {/* 9. Closed / Resolved */}
-                          <td style={{ textAlign: 'right', fontSize: '0.82rem' }}>
-                            {ctrl.closedOrResolvedCount !== null && ctrl.closedOrResolvedCount !== undefined ? (
-                              <span style={{ color: ctrl.closedOrResolvedCount > 0 ? 'var(--accent-green)' : 'var(--text-secondary)' }}>
-                                {ctrl.closedOrResolvedCount.toLocaleString()}
-                              </span>
-                            ) : (
-                              <span style={{ color: 'var(--text-muted)' }}>—</span>
-                            )}
-                          </td>
-
-                          {/* 10. Last Run Date */}
-                          <td style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
-                            {formatOracleDate(ctrl.lastRunDate)}
-                          </td>
-
-                          {/* 11. Scheduled By */}
-                          <td style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
-                            {ctrl.scheduledBy || <span style={{ color: 'var(--text-muted)' }}>—</span>}
-                          </td>
-
-                        </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
-          )}
-
-          {/* Table 2: Incidents Detailed (Unified Schema with Advanced Controls) */}
-          {activeReportId === 'INCIDENTS_DETAILED' && (
-            <div>
-              <div style={{ overflowX: 'auto' }}>
-                <table className="enterprise-table" style={{ width: '100%', minWidth: visibleIncidentKeys.size > 10 ? '2400px' : '1100px' }}>
-                  <thead>
-                    <tr>
-                      {currentIncidentColumns.filter(c => visibleIncidentKeys.has(c.key)).map(c => (
-                        <th
-                          key={c.key}
-                          style={c.stickyLeft
-                            ? { position: 'sticky', left: 0, zIndex: 3, backgroundColor: 'var(--bg-secondary)', minWidth: c.minWidth || '140px', whiteSpace: 'nowrap', boxShadow: '2px 0 5px rgba(0,0,0,0.08)' }
-                            : { minWidth: c.minWidth || '140px', whiteSpace: 'nowrap', ...((c.key === 'priority') ? { textAlign: 'center' as const } : {}) }}
-                        >
-                          {c.label.toUpperCase()}
-                        </th>
-                      ))}
-                      <th style={{ position: 'sticky', right: 0, zIndex: 3, backgroundColor: 'var(--bg-secondary)', minWidth: '100px', textAlign: 'center', whiteSpace: 'nowrap', boxShadow: '-2px 0 5px rgba(0,0,0,0.08)' }}>ACTION</th>
-                    </tr>
-                  </thead>
-                  {!incidentsLoading && paginatedSlice.length > 0 && (
-                    <tbody>
-                      {paginatedSlice.map((inc: any, idx: number) => (
-                        <tr key={inc.id || idx}>
-                          {currentIncidentColumns
-                            .filter(c => visibleIncidentKeys.has(c.key))
-                            .map(col => renderSharedIncidentCell(inc, col.key, {
-                              columns: currentIncidentColumns,
-                              wrapText: incidentWrapText,
-                              context: {
-                                controlName: resolveIncidentControlName(inc),
-                                isTxControl: incidentsDomain === 'TRANSACTION'
-                              }
-                            }))}
-
-                          <td style={{ position: 'sticky', right: 0, zIndex: 2, backgroundColor: 'var(--bg-primary)', textAlign: 'center', whiteSpace: 'nowrap', boxShadow: '-2px 0 5px rgba(0,0,0,0.08)' }}>
-                            <button
-                              type="button"
-                              className="btn btn-secondary"
-                              onClick={() => setSelectedIncidentDetail(inc)}
-                              style={{ padding: '0.25rem 0.55rem', fontSize: '0.72rem', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}
-                            >
-                              <Eye size={12} />
-                              <span>Details</span>
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  )}
-                </table>
               </div>
-
-              {incidentsLoading ? (
-                <div style={{ padding: '2rem 1rem', borderTop: '1px solid var(--border-color)' }}>
-                  <ContentLoadingState
-                    title="Loading incidents..."
-                    subtitle="Retrieving continuous monitoring incidents and compliance records"
-                    minHeight="280px"
-                    showSkeleton={true}
-                    skeletonRows={5}
-                  />
-                </div>
-              ) : paginatedSlice.length === 0 ? (
-                <div style={{ textAlign: 'center', padding: '3.5rem 1rem', borderTop: '1px solid var(--border-color)' }}>
-                  <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '48px', height: '48px', borderRadius: '50%', backgroundColor: 'var(--bg-secondary)', marginBottom: '0.75rem', color: 'var(--text-muted)' }}>
-                    <ShieldAlert size={24} />
-                  </div>
-                  <h4 style={{ margin: '0 0 0.25rem 0', fontSize: '1rem', fontWeight: 600, color: 'var(--text-primary)' }}>
-                    {selectedIncidentsControlId === '113308' ? 'Zero Incidents Confirmed' : 'No Incidents Found'}
-                  </h4>
-                  <p style={{ margin: '0 0 1rem 0', color: 'var(--text-secondary)', fontSize: '0.82rem' }}>
-                    {selectedIncidentsControlId === '113308' 
-                      ? 'Control #113308 has 0 active continuous monitoring violations.' 
-                      : 'No incident records match the current domain, filter selection, or search criteria.'}
-                  </p>
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    onClick={() => {
-                      setIncidentsSearch('');
-                      setIncidentsStatusFilter('ALL');
-                      setCurrentPage(1);
-                      if (selectedIncidentsControlId === 'ALL') {
-                        loadRiskIncidents('ALL', false, 1, pageSize, '', 'ALL', 'ALL', incidentsDomain);
-                      }
-                    }}
-                    style={{ fontSize: '0.8rem', padding: '0.35rem 0.85rem' }}
-                  >
-                    Clear Filters
-                  </button>
-                </div>
-              ) : null}
             </div>
           )}
-
-          {/* Table 3: User Role Mapping */}
-          {activeReportId === 'USER_ROLE_MAPPING' && (
-            <div style={{ overflowX: 'auto' }}>
-              <table className="enterprise-table">
-                <thead>
-                  <tr>
-                    <th style={{ minWidth: urmWrapText ? '150px' : undefined, whiteSpace: urmWrapText ? 'normal' : 'nowrap' }}>Username</th>
-                    <th style={{ minWidth: urmWrapText ? '140px' : undefined, whiteSpace: urmWrapText ? 'normal' : 'nowrap' }}>Display Name</th>
-                    <th style={{ minWidth: urmWrapText ? '190px' : undefined, whiteSpace: urmWrapText ? 'normal' : 'nowrap' }}>Email</th>
-                    <th style={{ whiteSpace: 'nowrap' }}>Status</th>
-                    <th style={{ minWidth: urmWrapText ? '190px' : undefined, whiteSpace: urmWrapText ? 'normal' : 'nowrap' }}>Role Name</th>
-                    <th style={{ minWidth: urmWrapText ? '200px' : undefined, whiteSpace: urmWrapText ? 'normal' : 'nowrap' }}>Role Code</th>
-                    <th style={{ whiteSpace: 'nowrap' }}>Role Category</th>
-                    <th style={{ whiteSpace: 'nowrap' }}>Functional Privileges</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {userRoleLoading ? (
-                    Array.from({ length: 8 }).map((_, idx) => (
-                      <tr key={`urm-skel-${idx}`} className="animate-pulse">
-                        <td><div style={{ height: '14px', width: '80px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '4px' }}></div></td>
-                        <td><div style={{ height: '14px', width: '130px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '4px' }}></div></td>
-                        <td><div style={{ height: '14px', width: '140px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '4px' }}></div></td>
-                        <td><div style={{ height: '18px', width: '50px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '10px' }}></div></td>
-                        <td><div style={{ height: '14px', width: '180px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '4px' }}></div></td>
-                        <td><div style={{ height: '14px', width: '90px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '4px' }}></div></td>
-                        <td><div style={{ height: '18px', width: '60px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '10px' }}></div></td>
-                        <td><div style={{ height: '18px', width: '90px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '10px' }}></div></td>
-                      </tr>
-                    ))
-                  ) : paginatedSlice.length === 0 ? (
-                    <tr>
-                      <td colSpan={8} style={{ textAlign: 'center', padding: '3rem 1rem', color: 'var(--text-secondary)' }}>
-                        {urmServerSearching ? 'Searching directory...' : 'No user role assignments match the selected filters.'}
-                      </td>
-                    </tr>
-                  ) : (
-                    paginatedSlice.map((row: any) => {
-                      const cellWrapStyle: React.CSSProperties = urmWrapText
-                        ? { whiteSpace: 'normal', wordBreak: 'break-word', overflowWrap: 'anywhere' }
-                        : { whiteSpace: 'nowrap', wordBreak: 'normal', overflowWrap: 'normal' };
-                      return (
-                      <tr key={row.id}>
-                        <td style={{ fontWeight: 600, color: 'var(--accent-blue)', ...cellWrapStyle }}>{row.username}</td>
-                        <td style={cellWrapStyle}>{row.displayName}</td>
-                        <td style={{ color: 'var(--text-secondary)', fontSize: '0.8rem', ...cellWrapStyle }}>{row.email}</td>
-                        <td style={{ whiteSpace: 'nowrap' }}>
-                          <span className={`badge ${row.status === 'Active' ? 'badge-active' : 'badge-inactive'}`} style={{ fontSize: '0.68rem' }}>
-                            {row.status}
-                          </span>
-                        </td>
-                        <td style={{ fontWeight: 500, ...cellWrapStyle }}>
-                          {row.roleCode && row.roleCode !== '—' ? (
-                            <span
-                              style={{ color: 'var(--accent-blue)', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}
-                              onClick={() => handleOpenTreeModal(row.roleName || row.roleCode)}
-                              title="Click to view role hierarchy tree"
-                            >
-                              <Shield size={13} style={{ flexShrink: 0 }} />
-                              <span>{row.roleName}</span>
-                            </span>
-                          ) : (
-                            row.roleName
-                          )}
-                        </td>
-                        <td style={cellWrapStyle}><code style={{ fontSize: '0.78rem' }}>{row.roleCode}</code></td>
-                        <td style={{ whiteSpace: 'nowrap' }}>
-                          <span className="badge badge-gold" style={{ fontSize: '0.68rem' }}>
-                            {row.category}
-                          </span>
-                        </td>
-                        <td style={{ whiteSpace: 'nowrap' }}>
-                          {(row.privilegeCount > 0 || (row.privileges && row.privileges.length > 0)) ? (
-                            <button
-                              type="button"
-                              onClick={async () => {
-                                setRhSelectedPrivItem({
-                                  roleName: row.roleName,
-                                  roleCode: row.roleCode,
-                                  category: row.category,
-                                  parentRole: `User: ${row.displayName || row.username}`,
-                                  relationshipType: `User Role Assignment (${row.status})`,
-                                  privileges: row.privileges || []
-                                });
-                                setRhPrivSearch('');
-                                setRhPrivTab('all');
-                                setRhPrivModalOpen(true);
-
-                                const lookupKey = (row.roleCode && row.roleCode !== '—') ? row.roleCode : row.roleName;
-                                if (lookupKey) {
-                                  try {
-                                    const detailRes = await api.getCompletePrivilegeCount(lookupKey);
-                                    if (detailRes?.success && Array.isArray(detailRes.details) && detailRes.details.length > 0) {
-                                      const mapped = detailRes.details.map((d: any) => ({
-                                        type: String(d.type || 'DIRECT').toUpperCase(),
-                                        code: d.privilegeCode || d.code || '',
-                                        name: d.privilegeName || d.name || d.privilegeCode || '',
-                                        description: d.sourceRoles
-                                          ? `${d.type || 'INDIRECT'} • Via: ${d.sourceRoles}`
-                                          : (d.type || 'DIRECT')
-                                      }));
-                                      setRhSelectedPrivItem((prev: any) =>
-                                        prev && prev.roleCode === row.roleCode
-                                          ? { ...prev, privileges: mapped }
-                                          : prev
-                                      );
-                                    }
-                                  } catch (_) {}
-                                }
-                              }}
-                              className="badge badge-blue"
-                              style={{
-                                fontSize: '0.7rem',
-                                cursor: 'pointer',
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: '0.3rem',
-                                border: '1px solid rgba(37, 99, 235, 0.25)',
-                                backgroundColor: 'rgba(37, 99, 235, 0.08)',
-                                color: 'var(--accent-blue)',
-                                padding: '3px 8px',
-                                borderRadius: '6px'
-                              }}
-                              title="Click to view all privileges, codes, and descriptions"
-                            >
-                              <Key size={11} style={{ flexShrink: 0 }} />
-                              <span>{row.privilegeCount || row.privileges?.length || 0} Privileges</span>
-                            </button>
-                          ) : (
-                            <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>—</span>
-                          )}
-                        </td>
-                      </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
-          )}
-
-          {/* Table 4: Role Hierarchy & Role Privilege Detail */}
-          {activeReportId === 'ROLE_HIERARCHY' && (
-            selectedRolePrivilegeCode ? (
-              <div className="role-privilege-detail-page" style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
-                {/* Top Action / Navigation Bar */}
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.75rem', paddingBottom: '0.75rem', borderBottom: '1px solid var(--border-color)' }}>
-                  <button
-                    type="button"
-                    onClick={handleBackToSummary}
-                    className="btn btn-secondary"
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.84rem', fontWeight: 600, padding: '0.4rem 0.9rem' }}
-                  >
-                    <ArrowLeft size={16} />
-                    <span>Back to Role Hierarchy Summary</span>
-                  </button>
-
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
-                    <EnterpriseExportControl
-                      filename={`role_privileges_${(selectedRolePrivilegeCode || 'role').replace(/[^a-zA-Z0-9_]/g, '_')}`}
-                      sheetName="Role Privileges"
-                      reportTitle={`Role Privilege Detail — ${selectedRolePrivilegeName || selectedRolePrivilegeCode}`}
-                      dataSource="Oracle Fusion Security Cloud (BIP: /Custom/privilege Count check Report.xdo)"
-                      entityName="Privileges"
-                      buttonText="Export Report"
-                      disabled={rhPrivilegeDetailLoading || !(rhPrivilegeDetailData?.details?.length)}
-                      currentPageData={paginatedDetailsSlice}
-                      filteredCount={activeDetails.length}
-                      totalCount={rhPrivilegeDetailData?.details?.length || 0}
-                      appliedFilters={[
-                        { label: 'Role', value: `${selectedRolePrivilegeName || selectedRolePrivilegeCode} (${selectedRolePrivilegeCode})` },
-                        {
-                          label: 'Summary',
-                          value: `Direct: ${rhPrivilegeDetailData?.directCount ?? 0} | Indirect: ${rhPrivilegeDetailData?.indirectCount ?? 0} | Total: ${rhPrivilegeDetailData?.totalCount ?? (rhPrivilegeDetailData?.details?.length || 0)}`
-                        },
-                        ...(rhPrivilegeDetailTab !== 'all' ? [{ label: 'Type Filter', value: rhPrivilegeDetailTab.toUpperCase() }] : []),
-                        ...(rolePrivilegeDetailSearch.trim() ? [{ label: 'Search', value: rolePrivilegeDetailSearch.trim() }] : [])
-                      ]}
-                      availableColumns={[
-                        { key: 'roleName', label: 'Role Name', defaultSelected: true, getValue: () => selectedRolePrivilegeName || selectedRolePrivilegeCode || '' },
-                        { key: 'roleCode', label: 'Role Code', defaultSelected: true, getValue: () => selectedRolePrivilegeCode || '' },
-                        { key: 'type', label: 'Type', defaultSelected: true, getValue: (d: any) => d.type || '' },
-                        { key: 'sourceRoles', label: 'Inherited From Role Code', defaultSelected: true, getValue: (d: any) => d.sourceRoles || selectedRolePrivilegeCode || '' },
-                        { key: 'privilegeName', label: 'Privilege Name', defaultSelected: true, getValue: (d: any) => d.privilegeName || '' },
-                        { key: 'privilegeCode', label: 'Privilege Code', defaultSelected: true, getValue: (d: any) => d.privilegeCode || '' }
-                      ]}
-                      onFetchScopeData={async (scope) => {
-                        if (scope === 'PAGE') return paginatedDetailsSlice;
-                        if (scope === 'FILTERED') return activeDetails;
-                        return rhPrivilegeDetailData?.details || [];
-                      }}
-                    />
-
-                    <button
-                      type="button"
-                      onClick={() => handleOpenTreeModal(selectedRolePrivilegeCode || selectedRolePrivilegeName)}
-                      className="btn btn-primary"
-                      style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.84rem', fontWeight: 600, padding: '0.4rem 0.9rem' }}
-                      title="Open Role Hierarchy Explorer for this role"
-                    >
-                      <FolderTree size={16} />
-                      <span>View Hierarchy Tree</span>
-                    </button>
-                  </div>
-
-                </div>
-
-                {/* Role Privilege Detail Card & Metadata */}
-                <div style={{ backgroundColor: 'var(--bg-secondary)', borderRadius: '12px', border: '1px solid var(--border-color)', padding: '1.25rem 1.5rem' }}>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
-                    <div style={{ fontSize: '0.75rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--accent-blue)' }}>
-                      Role Privilege Detail
-                    </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
-                      <span style={{ fontSize: '0.88rem', color: 'var(--text-secondary)' }}>Role Code:</span>
-                      <code style={{ fontSize: '0.9rem', color: 'var(--accent-blue)', backgroundColor: 'var(--bg-tertiary)', padding: '2px 8px', borderRadius: '4px', fontWeight: 700 }}>
-                        {selectedRolePrivilegeCode}
-                      </code>
-                    </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
-                      <span style={{ fontSize: '0.88rem', color: 'var(--text-secondary)' }}>Role Name:</span>
-                      <span style={{ fontSize: '1.05rem', fontWeight: 700, color: 'var(--text-primary)' }}>
-                        {selectedRolePrivilegeName || selectedRolePrivilegeCode}
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Summary Counts Banner */}
-                  <div style={{
-                    marginTop: '1.25rem',
-                    padding: '0.85rem 1.25rem',
-                    borderRadius: '8px',
-                    border: '1px solid var(--border-color)',
-                    backgroundColor: 'var(--bg-primary)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-around',
-                    flexWrap: 'wrap',
-                    gap: '1.5rem',
-                    fontSize: '0.95rem',
-                    fontWeight: 600
-                  }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                      <span style={{ color: 'var(--text-secondary)' }}>Direct:</span>
-                      <span className="badge badge-primary" style={{ fontSize: '0.85rem', padding: '3px 10px' }}>
-                        {rhPrivilegeDetailLoading ? '…' : (rhPrivilegeDetailData?.directCount ?? 0)}
-                      </span>
-                    </div>
-                    <div style={{ width: '1px', height: '24px', backgroundColor: 'var(--border-color)' }}></div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                      <span style={{ color: 'var(--text-secondary)' }}>Indirect:</span>
-                      <span className="badge badge-purple" style={{ fontSize: '0.85rem', padding: '3px 10px' }}>
-                        {rhPrivilegeDetailLoading ? '…' : (rhPrivilegeDetailData?.indirectCount ?? 0)}
-                      </span>
-                    </div>
-                    <div style={{ width: '1px', height: '24px', backgroundColor: 'var(--border-color)' }}></div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                      <span style={{ color: 'var(--text-secondary)' }}>Total:</span>
-                      <span className="badge badge-neutral" style={{ fontSize: '0.85rem', padding: '3px 10px' }}>
-                        {rhPrivilegeDetailLoading ? '…' : (rhPrivilegeDetailData?.totalCount ?? 0)}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Tab Switchers & Search Bar */}
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
-                  <div style={{ display: 'flex', gap: '0.4rem', backgroundColor: 'var(--bg-tertiary)', borderRadius: '8px', padding: '4px', border: '1px solid var(--border-color)' }}>
-                    <button
-                      type="button"
-                      onClick={() => { setRhPrivilegeDetailTab('all'); setRolePrivilegeDetailPage(1); }}
-                      className={rhPrivilegeDetailTab === 'all' ? 'btn btn-primary' : 'btn btn-secondary'}
-                      style={{
-                        padding: '0.35rem 0.95rem',
-                        fontSize: '0.82rem',
-                        fontWeight: 600,
-                        borderRadius: '6px',
-                        border: 'none',
-                        cursor: 'pointer',
-                        backgroundColor: rhPrivilegeDetailTab === 'all' ? 'var(--accent-blue)' : 'transparent',
-                        color: rhPrivilegeDetailTab === 'all' ? '#ffffff' : 'var(--text-secondary)'
-                      }}
-                    >
-                      All ({rhPrivilegeDetailData?.totalCount ?? (rhPrivilegeDetailData?.details?.length ?? 0)})
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => { setRhPrivilegeDetailTab('direct'); setRolePrivilegeDetailPage(1); }}
-                      className={rhPrivilegeDetailTab === 'direct' ? 'btn btn-primary' : 'btn btn-secondary'}
-                      style={{
-                        padding: '0.35rem 0.95rem',
-                        fontSize: '0.82rem',
-                        fontWeight: 600,
-                        borderRadius: '6px',
-                        border: 'none',
-                        cursor: 'pointer',
-                        backgroundColor: rhPrivilegeDetailTab === 'direct' ? 'var(--accent-blue)' : 'transparent',
-                        color: rhPrivilegeDetailTab === 'direct' ? '#ffffff' : 'var(--text-secondary)'
-                      }}
-                    >
-                      Direct ({rhPrivilegeDetailData?.directCount ?? 0})
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => { setRhPrivilegeDetailTab('indirect'); setRolePrivilegeDetailPage(1); }}
-                      className={rhPrivilegeDetailTab === 'indirect' ? 'btn btn-primary' : 'btn btn-secondary'}
-                      style={{
-                        padding: '0.35rem 0.95rem',
-                        fontSize: '0.82rem',
-                        fontWeight: 600,
-                        borderRadius: '6px',
-                        border: 'none',
-                        cursor: 'pointer',
-                        backgroundColor: rhPrivilegeDetailTab === 'indirect' ? 'var(--accent-blue)' : 'transparent',
-                        color: rhPrivilegeDetailTab === 'indirect' ? '#ffffff' : 'var(--text-secondary)'
-                      }}
-                    >
-                      Indirect ({rhPrivilegeDetailData?.indirectCount ?? 0})
-                    </button>
-                  </div>
-
-                  <div style={{ position: 'relative', width: '320px' }}>
-                    <Search size={14} style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
-                    <input
-                      type="text"
-                      className="form-input"
-                      placeholder="Search by privilege code, name, source..."
-                      value={rolePrivilegeDetailSearch}
-                      onChange={(e) => {
-                        setRolePrivilegeDetailSearch(e.target.value);
-                        setRolePrivilegeDetailPage(1);
-                      }}
-                      style={{ paddingLeft: '2rem', fontSize: '0.82rem', height: '34px' }}
-                    />
-                  </div>
-                </div>
-
-                {/* Detail Table */}
-                <div style={{ overflowX: 'auto', border: '1px solid var(--border-color)', borderRadius: '8px' }}>
-                  <table className="enterprise-table" style={{ width: '100%', margin: 0 }}>
-                    <thead>
-                      <tr>
-                        <th style={{ width: '18%' }}>Role Name</th>
-                        <th style={{ width: '18%' }}>Role Code</th>
-                        <th style={{ width: '10%' }}>Type</th>
-                        <th style={{ width: '18%' }}>Inherited from role code</th>
-                        <th style={{ width: '18%' }}>Privilege Name</th>
-                        <th style={{ width: '18%' }}>Privilege Code</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {rhPrivilegeDetailLoading ? (
-                        Array.from({ length: 6 }).map((_, idx) => (
-                          <tr key={`p-skel-${idx}`} className="animate-pulse">
-                            <td><div style={{ height: '14px', width: '140px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '4px' }}></div></td>
-                            <td><div style={{ height: '14px', width: '120px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '4px' }}></div></td>
-                            <td><div style={{ height: '18px', width: '60px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '10px' }}></div></td>
-                            <td><div style={{ height: '14px', width: '140px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '4px' }}></div></td>
-                            <td><div style={{ height: '14px', width: '160px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '4px' }}></div></td>
-                            <td><div style={{ height: '14px', width: '120px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '4px' }}></div></td>
-                          </tr>
-                        ))
-                      ) : rhPrivilegeDetailError ? (
-                        <tr>
-                          <td colSpan={6} style={{ textAlign: 'center', padding: '3rem 1rem' }}>
-                            <AlertCircle size={28} style={{ color: 'var(--accent-red)', marginBottom: '0.5rem' }} />
-                            <div style={{ fontWeight: 600, fontSize: '0.92rem', color: 'var(--accent-red)' }}>{rhPrivilegeDetailError}</div>
-                            <button
-                              type="button"
-                              onClick={() => loadPrivilegeDetail(selectedRolePrivilegeCode, selectedRolePrivilegeName, true)}
-                              className="btn btn-secondary"
-                              style={{ marginTop: '0.75rem', fontSize: '0.78rem' }}
-                            >
-                              Retry Fetching from Oracle
-                            </button>
-                          </td>
-                        </tr>
-                      ) : activeDetails.length === 0 ? (
-                        <tr>
-                          <td colSpan={6} style={{ textAlign: 'center', padding: '2.5rem 1rem', color: 'var(--text-secondary)' }}>
-                            No {rhPrivilegeDetailTab === 'all' ? '' : `${rhPrivilegeDetailTab} `}privileges found for this role.
-                          </td>
-                        </tr>
-                      ) : (
-                        paginatedDetailsSlice.map((d: any, idx: number) => (
-                          <tr key={`${d.privilegeCode}-${idx}`}>
-                            <td style={{ fontWeight: 600, color: 'var(--text-primary)' }}>
-                              {selectedRolePrivilegeName || selectedRolePrivilegeCode}
-                            </td>
-                            <td>
-                              <code style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>{selectedRolePrivilegeCode}</code>
-                            </td>
-                            <td>
-                              <span className={`badge ${d.type === 'DIRECT' ? 'badge-primary' : 'badge-purple'}`} style={{ fontSize: '0.68rem', fontWeight: 700 }}>
-                                {d.type}
-                              </span>
-                            </td>
-                            <td style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', maxWidth: '280px', wordBreak: 'break-word', lineHeight: 1.4 }}>
-                              {d.sourceRoles || selectedRolePrivilegeCode}
-                            </td>
-                            <td style={{ fontWeight: 600, color: 'var(--text-primary)' }}>
-                              {d.privilegeName}
-                            </td>
-                            <td>
-                              <code style={{ fontSize: '0.78rem', color: 'var(--accent-blue)' }}>{d.privilegeCode}</code>
-                            </td>
-                          </tr>
-                        ))
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-
-                {/* Detail View Pagination */}
-                {activeDetails.length > 0 && (
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem', padding: '0.5rem 0' }}>
-                    <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
-                      Showing {(rolePrivilegeDetailPage - 1) * rolePrivilegeDetailPageSize + 1} to {Math.min(rolePrivilegeDetailPage * rolePrivilegeDetailPageSize, activeDetails.length)} of <strong>{activeDetails.length.toLocaleString()}</strong> {rhPrivilegeDetailTab === 'all' ? '' : `${rhPrivilegeDetailTab} `}privileges
-                    </div>
-
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                      <button
-                        type="button"
-                        className="btn btn-secondary"
-                        onClick={() => setRolePrivilegeDetailPage(prev => Math.max(1, prev - 1))}
-                        disabled={rolePrivilegeDetailPage === 1}
-                        style={{ padding: '0.2rem 0.6rem', height: '28px' }}
-                      >
-                        <ChevronLeft size={14} />
-                      </button>
-                      <span style={{ fontSize: '0.8rem', color: 'var(--text-primary)', padding: '0 0.35rem' }}>
-                        Page {rolePrivilegeDetailPage} of {Math.max(1, Math.ceil(activeDetails.length / rolePrivilegeDetailPageSize))}
-                      </span>
-                      <button
-                        type="button"
-                        className="btn btn-secondary"
-                        onClick={() => setRolePrivilegeDetailPage(prev => Math.min(Math.ceil(activeDetails.length / rolePrivilegeDetailPageSize), prev + 1))}
-                        disabled={rolePrivilegeDetailPage >= Math.ceil(activeDetails.length / rolePrivilegeDetailPageSize)}
-                        style={{ padding: '0.2rem 0.6rem', height: '28px' }}
-                      >
-                        <ChevronRight size={14} />
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            ) : (
-              <div style={{ overflowX: 'auto' }}>
-                <table className="enterprise-table">
-                  <thead>
-                    <tr>
-                      <th>Role Name</th>
-                      <th>Role Code</th>
-                      <th style={{ textAlign: 'center', width: '120px' }}>Direct Privileges</th>
-                      <th style={{ textAlign: 'center', width: '120px' }}>Indirect Privileges</th>
-                      <th style={{ textAlign: 'center', width: '120px' }}>Total</th>
-                      <th style={{ textAlign: 'center', width: '140px' }}>Hierarchy Tree</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {hierarchyLoading ? (
-                      Array.from({ length: 8 }).map((_, idx) => (
-                        <tr key={`rh-skel-${idx}`} className="animate-pulse">
-                          <td><div style={{ height: '14px', width: '220px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '4px' }}></div></td>
-                          <td><div style={{ height: '14px', width: '160px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '4px' }}></div></td>
-                          <td style={{ textAlign: 'center' }}><div style={{ height: '18px', width: '40px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '10px', margin: '0 auto' }}></div></td>
-                          <td style={{ textAlign: 'center' }}><div style={{ height: '18px', width: '40px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '10px', margin: '0 auto' }}></div></td>
-                          <td style={{ textAlign: 'center' }}><div style={{ height: '18px', width: '40px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '10px', margin: '0 auto' }}></div></td>
-                          <td style={{ textAlign: 'center' }}><div style={{ height: '24px', width: '80px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '6px', margin: '0 auto' }}></div></td>
-                        </tr>
-                      ))
-                    ) : hierarchyIntegrationNotice ? (
-                      <tr>
-                        <td colSpan={6} style={{ textAlign: 'center', padding: '3rem 1rem' }}>
-                          <div style={{ maxWidth: '500px', margin: '0 auto' }}>
-                            <AlertCircle size={28} style={{ color: 'var(--accent-gold)', marginBottom: '0.5rem' }} />
-                            <div style={{ fontWeight: 600, fontSize: '0.92rem', marginBottom: '0.25rem' }}>Hierarchy Tree Information</div>
-                            <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>{hierarchyIntegrationNotice}</div>
-                          </div>
-                        </td>
-                      </tr>
-                    ) : paginatedSlice.length === 0 ? (
-                      <tr>
-                        <td colSpan={6} style={{ textAlign: 'center', padding: '3rem 1rem', color: 'var(--text-secondary)' }}>
-                          No roles found matching the search criteria.
-                        </td>
-                      </tr>
-                    ) : (
-                      paginatedSlice.map((item: any) => (
-                        <tr
-                          key={item.roleCode}
-                          onClick={() => loadPrivilegeDetail(item.roleCode, item.roleName)}
-                          style={{ cursor: 'pointer' }}
-                          title="Click to view Role Privilege Detail"
-                        >
-                          <td style={{ fontWeight: 600, color: 'var(--text-primary)' }}>
-                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
-                              <Shield size={13} style={{ flexShrink: 0, color: 'var(--accent-blue)' }} />
-                              {item.roleName}
-                            </span>
-                          </td>
-                          <td>
-                            <code style={{ fontSize: '0.8rem', color: 'var(--accent-blue)', fontWeight: 600 }}>
-                              {item.roleCode}
-                            </code>
-                          </td>
-                          <td style={{ textAlign: 'center' }}>
-                            <span className="badge badge-primary" style={{ fontSize: '0.74rem', fontWeight: 600, minWidth: '32px', display: 'inline-block' }}>
-                              {item.directCount}
-                            </span>
-                          </td>
-                          <td style={{ textAlign: 'center' }}>
-                            <span className="badge badge-purple" style={{ fontSize: '0.74rem', fontWeight: 600, minWidth: '32px', display: 'inline-block' }}>
-                              {item.indirectCount}
-                            </span>
-                          </td>
-                          <td style={{ textAlign: 'center' }}>
-                            <span className="badge badge-neutral" style={{ fontSize: '0.74rem', fontWeight: 700, minWidth: '32px', display: 'inline-block' }}>
-                              {item.totalCount}
-                            </span>
-                          </td>
-                          <td style={{ textAlign: 'center' }}>
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleOpenTreeModal(item.roleCode || item.roleName);
-                              }}
-                              className="btn btn-secondary"
-                              style={{ padding: '0.25rem 0.65rem', fontSize: '0.74rem', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}
-                              title="View Role Hierarchy Explorer tree"
-                            >
-                              <FolderTree size={13} />
-                              <span>View Tree</span>
-                            </button>
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            )
-          )}
-
-          {/* Table 5: Audit History */}
-          {activeReportId === 'AUDIT_HISTORY' && (
-            <div style={{ overflowX: 'auto' }}>
-              <table className="enterprise-table" style={{ minWidth: '1500px' }}>
-                <thead>
-                  <tr>
-                    <th style={{ minWidth: '120px' }}>Date</th>
-                    <th style={{ minWidth: '130px' }}>User</th>
-                    <th style={{ minWidth: '140px' }}>User ID</th>
-                    <th style={{ minWidth: '130px' }}>Event Type</th>
-                    <th style={{ minWidth: '160px' }}>Business Object Type</th>
-                    <th style={{ minWidth: '220px' }}>Description</th>
-                    <th style={{ minWidth: '140px' }}>Attribute</th>
-                    <th style={{ minWidth: '240px' }}>Old Value</th>
-                    <th style={{ minWidth: '240px' }}>New Value</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {auditLoading ? (
-                    Array.from({ length: 8 }).map((_, idx) => (
-                      <tr key={`aud-skel-${idx}`} className="animate-pulse">
-                        <td><div style={{ height: '14px', width: '100px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '4px' }}></div></td>
-                        <td><div style={{ height: '14px', width: '90px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '4px' }}></div></td>
-                        <td><div style={{ height: '14px', width: '100px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '4px' }}></div></td>
-                        <td><div style={{ height: '18px', width: '70px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '10px' }}></div></td>
-                        <td><div style={{ height: '14px', width: '110px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '4px' }}></div></td>
-                        <td><div style={{ height: '14px', width: '180px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '4px' }}></div></td>
-                        <td><div style={{ height: '14px', width: '90px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '4px' }}></div></td>
-                        <td><div style={{ height: '14px', width: '180px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '4px' }}></div></td>
-                        <td><div style={{ height: '14px', width: '180px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '4px' }}></div></td>
-                      </tr>
-                    ))
-                  ) : paginatedSlice.length === 0 ? (
-                    <tr>
-                      <td colSpan={9} style={{ textAlign: 'center', padding: '3rem 1rem', color: 'var(--text-secondary)' }}>
-                        No audit history records found for the selected criteria.
-                      </td>
-                    </tr>
-                  ) : (
-                    paginatedSlice.map((log: any, idx: number) => (
-                      <tr key={log.id || `aud-${idx}`}>
-                        <td style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
-                          {log.date || formatOracleDate(log.timestamp)}
-                        </td>
-                        <td style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{log.user || log.username || '—'}</td>
-                        <td style={{ fontSize: '0.8rem', color: 'var(--accent-blue)' }}>
-                          <code>{log.userId || log.userInternalName || '—'}</code>
-                        </td>
-                        <td>
-                          <span className={`badge ${getEventBadgeClass(log.eventType || log.action)}`} style={{ fontSize: '0.68rem' }}>
-                            {log.eventType || log.action || '—'}
-                          </span>
-                        </td>
-                        <td style={{ fontWeight: 500 }}>{log.businessObjectType || log.businessObject || '—'}</td>
-                        <td style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', minWidth: '200px', maxWidth: '320px', whiteSpace: 'normal', wordBreak: 'break-word', lineHeight: 1.4 }} title={log.description || log.identifier}>
-                          {log.description || log.identifier || '—'}
-                        </td>
-                        <td style={{ fontWeight: 600, color: 'var(--text-primary)', whiteSpace: 'nowrap' }}>
-                          {log.attribute !== null && log.attribute !== undefined ? log.attribute : '—'}
-                        </td>
-                        <td style={{ fontSize: '0.78rem', color: log.oldValue ? 'var(--accent-red)' : 'var(--text-muted)', fontFamily: log.oldValue ? 'monospace' : 'inherit', minWidth: '220px', maxWidth: '380px', whiteSpace: 'normal', wordBreak: 'break-word', lineHeight: 1.4 }} title={log.oldValue ?? ''}>
-                          {log.oldValue !== null && log.oldValue !== undefined ? log.oldValue : 'null'}
-                        </td>
-                        <td style={{ fontSize: '0.78rem', color: log.newValue ? 'var(--accent-green, #10B981)' : 'var(--text-muted)', fontFamily: log.newValue ? 'monospace' : 'inherit', minWidth: '220px', maxWidth: '380px', whiteSpace: 'normal', wordBreak: 'break-word', lineHeight: 1.4 }} title={log.newValue ?? ''}>
-                          {log.newValue !== null && log.newValue !== undefined ? log.newValue : 'null'}
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-          )}
-
-
 
         </div>
-
-        {/* -------------------------------------------------------------
-            5. PAGINATION & DATASET FOOTER
-            ------------------------------------------------------------- */}
-        {activeReportId === 'ROLE_HIERARCHY' && selectedRolePrivilegeCode ? null : (
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '1.25rem', flexWrap: 'wrap', gap: '0.75rem' }}>
-            <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
-              Showing {totalRows === 0 ? 0 : (currentPage - 1) * pageSize + 1} to {Math.min(currentPage * pageSize, totalRows)} of <strong>{totalRows.toLocaleString()}</strong> applicable records
-            </div>
-
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.78rem' }}>
-                <span style={{ color: 'var(--text-secondary)' }}>Rows per page:</span>
-                <select
-                  className="form-select"
-                  value={pageSize}
-                  onChange={(e) => {
-                    setPageSize(parseInt(e.target.value, 10));
-                    setCurrentPage(1);
-                  }}
-                  style={{
-                    width: '78px',
-                    minWidth: '78px',
-                    height: '28px',
-                    padding: '0.15rem 1.6rem 0.15rem 0.6rem',
-                    fontSize: '0.78rem',
-                    lineHeight: 1.2,
-                    backgroundPosition: 'right 0.45rem center',
-                    backgroundSize: '0.75rem',
-                    borderRadius: '6px',
-                    cursor: 'pointer'
-                  }}
-                >
-                  <option value={10}>10</option>
-                  <option value={25}>25</option>
-                  <option value={50}>50</option>
-                  <option value={100}>100</option>
-                </select>
-              </div>
-
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
-                  disabled={currentPage === 1}
-                  style={{ padding: '0.25rem 0.55rem', height: '28px' }}
-                >
-                  <ChevronLeft size={14} />
-                </button>
-
-                <span style={{ fontSize: '0.78rem', color: 'var(--text-primary)', padding: '0 0.35rem' }}>
-                  Page {currentPage} of {totalPages}
-                </span>
-
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
-                  disabled={currentPage === totalPages || totalRows === 0}
-                  style={{ padding: '0.25rem 0.55rem', height: '28px' }}
-                >
-                  <ChevronRight size={14} />
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-
-      </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}>
           <div style={{ textAlign: 'left', marginBottom: '0.25rem' }}>
@@ -4242,7 +4241,7 @@ export default function Reports({
             animation: 'slideInRight 0.25s ease-out',
             overflowY: 'auto'
           }}>
-            
+
             {/* Drawer Header */}
             <div style={{
               padding: '1.25rem 1.5rem',
@@ -4278,7 +4277,7 @@ export default function Reports({
 
             {/* Drawer Content */}
             <div style={{ padding: '1.5rem', display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
-              
+
               {/* Card 1: Control Identification */}
               <div className="glass-panel" style={{ padding: '1.15rem', borderRadius: '8px' }}>
                 <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--accent-blue)', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: '0.75rem', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>

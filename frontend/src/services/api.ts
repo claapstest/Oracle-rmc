@@ -295,6 +295,17 @@ export const api = {
     return apiRequest(`/dashboard/product-activity${query}`);
   },
 
+  async syncProductActivityCounts(productId?: string) {
+    return apiRequest('/dashboard/product-activity/sync', {
+      method: 'POST',
+      body: JSON.stringify(productId ? { productId } : {})
+    });
+  },
+
+  async getProductActivitySyncStatus() {
+    return apiRequest('/dashboard/product-activity/sync-status');
+  },
+
   // On-demand Product-Level Audit Sync
   async syncProductActivity(product: string, options?: { businessObject?: string; fromDate?: string; toDate?: string }) {
     return apiRequest('/audit/sync/product', {
