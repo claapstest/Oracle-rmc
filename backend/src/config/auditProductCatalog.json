@@ -2495,26 +2495,10 @@
         "restBusinessObjectType": "oracle.apps.financials.assets.additions.model.view.AdditionDistributionInterfaceVO"
       },
       {
-        "id": "assignments__2",
-        "displayName": "Assignments",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restProduct": "Payables",
-        "restBusinessObjectType": "oracle.apps.financials.assets.additions.model.view.AdditionDistributionInterfaceVO"
-      },
-      {
         "id": "asset_source_lines",
         "displayName": "Asset Source Lines",
         "isSupported": true,
         "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.financials.assets.additions.model.view.AdditionInterfaceVO"
-      },
-      {
-        "id": "asset_source_lines__2",
-        "displayName": "Asset Source Lines",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restProduct": "Payables",
         "restBusinessObjectType": "oracle.apps.financials.assets.additions.model.view.AdditionInterfaceVO"
       },
       {
@@ -2663,6 +2647,22 @@
         "isSupported": true,
         "status": "SUPPORTED",
         "restBusinessObjectType": "oracle.apps.financials.assets.depreciationSetup.prorateConventions.uiModel.view.ProrateConventionUIVO"
+      },
+      {
+        "id": "assignments__2",
+        "displayName": "Assignments",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restProduct": "Payables",
+        "restBusinessObjectType": "oracle.apps.financials.assets.additions.model.view.AdditionDistributionInterfaceVO"
+      },
+      {
+        "id": "asset_source_lines__2",
+        "displayName": "Asset Source Lines",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restProduct": "Payables",
+        "restBusinessObjectType": "oracle.apps.financials.assets.additions.model.view.AdditionInterfaceVO"
       },
       {
         "id": "fixed_asset_book",
@@ -2914,14 +2914,6 @@
         "restBusinessObjectType": "oracle.apps.hcm.employment.core.protectedUiModel.view.BaseWorkerWorkTermsVO"
       },
       {
-        "id": "worker_work_term__2",
-        "displayName": "Worker Work Term",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restProduct": "hcmCore",
-        "restBusinessObjectType": "oracle.apps.hcm.employment.core.protectedUiModel.view.BaseWorkerWorkTermsVO"
-      },
-      {
         "id": "worker_assignment_weekly_working_hours",
         "displayName": "Worker Assignment Weekly Working Hours",
         "isSupported": true,
@@ -2957,13 +2949,6 @@
         "restBusinessObjectType": "oracle.apps.hcm.employment.core.protectedUiModel.view.AssignmentEligibleJobsVO"
       },
       {
-        "id": "worker_assignment_30",
-        "displayName": "Worker Assignment",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.hcm.employment.core.protectedUiModel.view.BaseWorkerAssignmentVO"
-      },
-      {
         "id": "worker_assignment_supervisor_31",
         "displayName": "Worker Assignment Supervisor",
         "isSupported": true,
@@ -2976,6 +2961,21 @@
         "isSupported": true,
         "status": "SUPPORTED",
         "restBusinessObjectType": "oracle.apps.hcm.employment.core.protectedUiModel.view.AssignmentWorkMeasureVO"
+      },
+      {
+        "id": "worker_assignment_30",
+        "displayName": "Worker Assignment",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.hcm.employment.core.protectedUiModel.view.BaseWorkerAssignmentVO"
+      },
+      {
+        "id": "worker_work_term__2",
+        "displayName": "Worker Work Term",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restProduct": "hcmCore",
+        "restBusinessObjectType": "oracle.apps.hcm.employment.core.protectedUiModel.view.BaseWorkerWorkTermsVO"
       },
       {
         "id": "worker_employment_contract_33",
@@ -3411,14 +3411,6 @@
         "restBusinessObjectType": "oracle.apps.hcm.security.uiModel.view.PositionSecurityProfileAorScopeVO"
       },
       {
-        "id": "area_of_responsibility__2",
-        "displayName": "Area of Responsibility",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restProduct": "hcmcore",
-        "restBusinessObjectType": "oracle.apps.hcm.security.uiModel.view.PositionSecurityProfileAorScopeVO"
-      },
-      {
         "id": "exclusions",
         "displayName": "Exclusions",
         "isSupported": true,
@@ -3445,6 +3437,14 @@
         "isSupported": true,
         "status": "SUPPORTED",
         "restBusinessObjectType": "oracle.apps.hcm.security.uiModel.view.PersonSecurityProfileVO"
+      },
+      {
+        "id": "area_of_responsibility__2",
+        "displayName": "Area of Responsibility",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restProduct": "hcmcore",
+        "restBusinessObjectType": "oracle.apps.hcm.security.uiModel.view.PositionSecurityProfileAorScopeVO"
       },
       {
         "id": "positions",
@@ -9297,14 +9297,6 @@
         "restBusinessObjectType": "oracle.apps.financials.federal.reportConfig.setup.reportAttributes.restModel.view.FederalAccountAttrHeadersVO"
       },
       {
-        "id": "federal_account_attributes_setup__2",
-        "displayName": "Federal Account Attributes Setup",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restProduct": "usFederal",
-        "restBusinessObjectType": "oracle.apps.financials.federal.reportConfig.setup.reportAttributes.restModel.view.FederalAccountAttrHeadersVO"
-      },
-      {
         "id": "federal_account_attribute_lines_setup",
         "displayName": "Federal Account Attribute Lines Setup",
         "isSupported": true,
@@ -9317,6 +9309,14 @@
         "isSupported": true,
         "status": "SUPPORTED",
         "restBusinessObjectType": "oracle.apps.financials.federal.reportConfig.setup.reportAttributes.restModel.view.FederalAttributesVO"
+      },
+      {
+        "id": "federal_account_attributes_setup__2",
+        "displayName": "Federal Account Attributes Setup",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restProduct": "usFederal",
+        "restBusinessObjectType": "oracle.apps.financials.federal.reportConfig.setup.reportAttributes.restModel.view.FederalAccountAttrHeadersVO"
       },
       {
         "id": "federal_account_attribute_lines_setup_14",
