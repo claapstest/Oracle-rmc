@@ -1,229 +1,5 @@
 [
   {
-    "sno": 1,
-    "id": "pages_and_business_objects_extensibility_adf",
-    "displayName": "Pages and Business Objects Extensibility",
-    "productName": "Pages and Business Objects Extensibility",
-    "shortCodes": [
-      "ADF"
-    ],
-    "aliases": [
-      "Pages and Business Objects Extensibility (ADF)",
-      "ADF",
-      "pages_and_business_objects_extensibility_adf",
-      "Pages and Business Objects Extensibility"
-    ],
-    "instanceProductName": "ADF",
-    "restProduct": "ADF",
-    "productId": null,
-    "mappingStatus": "CONFIRMED",
-    "requiresBusinessObjectType": false,
-    "businessObjects": [],
-    "defaultPayloadTemplate": {
-      "product": "ADF",
-      "businessObjectType": "oracle.apps.fnd.applcore.flex.model.view.FlexFieldUsageVO",
-      "eventType": "ALL",
-      "timeZone": "UTC",
-      "includeChildObjects": "false",
-      "includeImpersonator": "false",
-      "includeAttributes": "false",
-      "attributeDetailMode": "false",
-      "includeExtendedObjectIdentiferColumns": "false"
-    }
-  },
-  {
-    "sno": 2,
-    "id": "oracle_enterprise_scheduler_service",
-    "displayName": "Oracle Enterprise Scheduler Service",
-    "productName": "Oracle Enterprise Scheduler Service",
-    "shortCodes": [
-      "ESS"
-    ],
-    "aliases": [
-      "Oracle Enterprise Scheduler Service",
-      "ESS",
-      "oracle_enterprise_scheduler_service",
-      "Oracle Enterprise Scheduler Service (ESS)"
-    ],
-    "instanceProductName": "ESS",
-    "restProduct": "ESS",
-    "productId": null,
-    "mappingStatus": "CONFIRMED",
-    "requiresBusinessObjectType": false,
-    "businessObjects": [],
-    "defaultPayloadTemplate": {
-      "product": "ESS",
-      "businessObjectType": "oracle.apps.fnd.applcore.flex.model.view.FlexFieldUsageVO",
-      "eventType": "ALL",
-      "timeZone": "UTC",
-      "includeChildObjects": "false",
-      "includeImpersonator": "false",
-      "includeAttributes": "false",
-      "attributeDetailMode": "false",
-      "includeExtendedObjectIdentiferColumns": "false"
-    }
-  },
-  {
-    "sno": 3,
-    "id": "opss",
-    "displayName": "Oracle Platform Security Services",
-    "productName": "Oracle Platform Security Services",
-    "shortCodes": [
-      "OPSS"
-    ],
-    "aliases": [
-      "Oracle Platform Security Services",
-      "OPSS",
-      "opss",
-      "Oracle Platform Security Services (OPSS)"
-    ],
-    "instanceProductName": "OPSS",
-    "restProduct": "OPSS",
-    "productId": null,
-    "mappingStatus": "CONFIRMED",
-    "requiresBusinessObjectType": false,
-    "businessObjects": [],
-    "defaultPayloadTemplate": {
-      "product": "OPSS",
-      "businessObjectType": "oracle.apps.fnd.applcore.flex.model.view.FlexFieldUsageVO",
-      "eventType": "ALL",
-      "timeZone": "UTC",
-      "includeChildObjects": "false",
-      "includeImpersonator": "false",
-      "includeAttributes": "false",
-      "attributeDetailMode": "false",
-      "includeExtendedObjectIdentiferColumns": "false"
-    }
-  },
-  {
-    "sno": 4,
-    "id": "oracle_soa_suite_soa",
-    "displayName": "Oracle SOA Suite",
-    "productName": "Oracle SOA Suite",
-    "shortCodes": [
-      "SOA"
-    ],
-    "aliases": [
-      "Oracle SOA Suite (SOA)",
-      "SOA",
-      "oracle_soa_suite_soa",
-      "Oracle SOA Suite"
-    ],
-    "instanceProductName": "SOA",
-    "restProduct": "SOA",
-    "productId": null,
-    "mappingStatus": "CONFIRMED",
-    "requiresBusinessObjectType": false,
-    "businessObjects": [],
-    "defaultPayloadTemplate": {
-      "product": "SOA",
-      "businessObjectType": "oracle.apps.fnd.applcore.flex.model.view.FlexFieldUsageVO",
-      "eventType": "ALL",
-      "timeZone": "UTC",
-      "includeChildObjects": "false",
-      "includeImpersonator": "false",
-      "includeAttributes": "false",
-      "attributeDetailMode": "false",
-      "includeExtendedObjectIdentiferColumns": "false"
-    }
-  },
-  {
-    "sno": 5,
-    "id": "oracle_data_integrator_odi",
-    "displayName": "Oracle Data Integrator",
-    "productName": "Oracle Data Integrator",
-    "shortCodes": [
-      "ODI"
-    ],
-    "aliases": [
-      "Oracle Data Integrator (ODI)",
-      "ODI",
-      "oracle_data_integrator_odi",
-      "Oracle Data Integrator"
-    ],
-    "instanceProductName": "ODI",
-    "restProduct": "ODI",
-    "productId": null,
-    "mappingStatus": "CONFIRMED",
-    "requiresBusinessObjectType": false,
-    "businessObjects": [],
-    "defaultPayloadTemplate": {
-      "product": "ODI",
-      "businessObjectType": "oracle.apps.fnd.applcore.flex.model.view.FlexFieldUsageVO",
-      "eventType": "ALL",
-      "timeZone": "UTC",
-      "includeChildObjects": "false",
-      "includeImpersonator": "false",
-      "includeAttributes": "false",
-      "attributeDetailMode": "false",
-      "includeExtendedObjectIdentiferColumns": "false"
-    }
-  },
-  {
-    "sno": 6,
-    "id": "oracle_metadata_services_mds",
-    "displayName": "Oracle Metadata Services",
-    "productName": "Oracle Metadata Services",
-    "shortCodes": [
-      "MDS"
-    ],
-    "aliases": [
-      "Oracle Metadata Services (MDS)",
-      "MDS",
-      "oracle_metadata_services_mds",
-      "Oracle Metadata Services"
-    ],
-    "instanceProductName": "MDS",
-    "restProduct": "MDS",
-    "productId": null,
-    "mappingStatus": "CONFIRMED",
-    "requiresBusinessObjectType": false,
-    "businessObjects": [],
-    "defaultPayloadTemplate": {
-      "product": "MDS",
-      "businessObjectType": "oracle.apps.fnd.applcore.flex.model.view.FlexFieldUsageVO",
-      "eventType": "ALL",
-      "timeZone": "UTC",
-      "includeChildObjects": "false",
-      "includeImpersonator": "false",
-      "includeAttributes": "false",
-      "attributeDetailMode": "false",
-      "includeExtendedObjectIdentiferColumns": "false"
-    }
-  },
-  {
-    "sno": 7,
-    "id": "oracle_business_intelligence_enterprise_edition",
-    "displayName": "Oracle Business Intelligence Enterprise Edition",
-    "productName": "Oracle Business Intelligence Enterprise Edition",
-    "shortCodes": [
-      "OBIEE"
-    ],
-    "aliases": [
-      "Oracle Business Intelligence Enterprise Edition",
-      "OBIEE",
-      "oracle_business_intelligence_enterprise_edition",
-      "Oracle Business Intelligence Enterprise Edition (OBIEE)"
-    ],
-    "instanceProductName": "OBIEE",
-    "restProduct": "OBIEE",
-    "productId": null,
-    "mappingStatus": "CONFIRMED",
-    "requiresBusinessObjectType": false,
-    "businessObjects": [],
-    "defaultPayloadTemplate": {
-      "product": "OBIEE",
-      "businessObjectType": "",
-      "eventType": "ALL",
-      "timeZone": "UTC",
-      "includeChildObjects": "false",
-      "includeImpersonator": "false",
-      "includeAttributes": "false",
-      "attributeDetailMode": "false",
-      "includeExtendedObjectIdentiferColumns": "false"
-    }
-  },
-  {
     "sno": 8,
     "id": "audit_policies",
     "displayName": "Audit Policies",
@@ -338,6 +114,434 @@
         "isSupported": true,
         "status": "SUPPORTED",
         "restBusinessObjectType": "oracle.apps.hcm.centralComponents.model.view.AIStudioWorkflowVO"
+      }
+    ]
+  },
+  {
+    "sno": 36,
+    "id": "hcm_common_architecture",
+    "displayName": "HCM Common Architecture",
+    "productName": "HCM Common Architecture",
+    "shortCodes": [
+      "HCM"
+    ],
+    "aliases": [
+      "HCM Common Architecture",
+      "HCM",
+      "hcm_common_architecture",
+      "HCM Common Architecture (HCM)"
+    ],
+    "instanceProductName": "HCM",
+    "restProduct": "HCMCOMMONDATALOADER",
+    "productId": null,
+    "mappingStatus": "CONFIRMED",
+    "requiresBusinessObjectType": true,
+    "businessObjects": [
+      {
+        "id": "hcm_data_loader_business_objects_access",
+        "displayName": "HCM Data Loader Business Objects Access",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.hcm.common.dataLoader.audit.model.view.BusObjRoleAccessMapAuditVO"
+      },
+      {
+        "id": "configure_hcm_data_loader_parameters",
+        "displayName": "Configure HCM Data Loader Parameters",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.hcm.common.dataLoader.audit.model.view.ParameterAuditVO"
+      },
+      {
+        "id": "template_roles",
+        "displayName": "Template roles",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.hcm.common.dataLoader.externalInterface.audit.view.LayoutRoleMapAuditVO"
+      }
+    ]
+  },
+  {
+    "sno": 38,
+    "id": "inventory_management",
+    "displayName": "Inventory Management",
+    "productName": "Inventory Management",
+    "shortCodes": [
+      "INV"
+    ],
+    "aliases": [
+      "Inventory Management",
+      "INV",
+      "inventory_management",
+      "Inventory Management (INV)"
+    ],
+    "instanceProductName": "invLotsAndSerials",
+    "restProduct": "invInterOrgParameters",
+    "productId": "47110F64AC8A08E2E040449823C60DB6",
+    "mappingStatus": "CONFIRMED",
+    "requiresBusinessObjectType": true,
+    "businessObjects": [
+      {
+        "id": "interorganization_parameter",
+        "displayName": "Interorganization Parameter",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.scm.inventory.coreSetup.interOrganizationParameters.uiModel.view.InterOrganizationParametersAuditVO"
+      },
+      {
+        "id": "intersubinventory_parameter",
+        "displayName": "Intersubinventory Parameter",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.scm.inventory.coreSetup.interSubinventoryParameters.uiModel.view.InterSubinventoryParametersAuditVO"
+      },
+      {
+        "id": "locator",
+        "displayName": "Locator",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restProduct": "invStockLocators",
+        "restBusinessObjectType": "oracle.apps.scm.inventory.coreSetup.stockLocators.protectedModel.view.InventoryLocatorAuditVO"
+      },
+      {
+        "id": "subinventory",
+        "displayName": "Subinventory",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restProduct": "invSubinventories",
+        "restBusinessObjectType": "oracle.apps.scm.inventory.coreSetup.subinventories.uiModel.view.InventorySubinventoryAuditVO"
+      },
+      {
+        "id": "lot",
+        "displayName": "Lot",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restProduct": "invLotsAndSerials",
+        "restBusinessObjectType": "oracle.apps.scm.inventory.lotsAndSerials.maintenance.uiModel.view.LotAuditVO"
+      },
+      {
+        "id": "serial_number",
+        "displayName": "Serial Number",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restProduct": "invLotsAndSerials",
+        "restBusinessObjectType": "oracle.apps.scm.inventory.lotsAndSerials.maintenance.uiModel.view.SerialAuditVO"
+      }
+    ]
+  },
+  {
+    "sno": 46,
+    "id": "payables",
+    "displayName": "Payables",
+    "productName": "Payables",
+    "shortCodes": [
+      "AP",
+      "SQLAP"
+    ],
+    "aliases": [
+      "Payables",
+      "AP",
+      "SQLAP",
+      "payables",
+      "Payables (AP / SQLAP)"
+    ],
+    "instanceProductName": "Payables",
+    "restProduct": "Payables",
+    "productId": "47110F64AC0308E2E040449823C60DB6",
+    "mappingStatus": "CONFIRMED",
+    "requiresBusinessObjectType": true,
+    "businessObjects": [
+      {
+        "id": "invoice",
+        "displayName": "Invoice",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.payables.invoices.transactions.uiModel.view.InvoiceHeaderVO"
+      },
+      {
+        "id": "correct_import_errors_invoice_lines",
+        "displayName": "Correct Import Errors Invoice Lines",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.payables.invoices.quickInvoices.uiModel.view.DesktopCorrectionsLineVO"
+      },
+      {
+        "id": "correct_import_errors_invoice_headers",
+        "displayName": "Correct Import Errors Invoice Headers",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.payables.invoices.quickInvoices.uiModel.view.DesktopCorrectionsInvoiceVO"
+      },
+      {
+        "id": "invoice_installments",
+        "displayName": "Invoice Installments",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.payables.invoices.transactions.uiModel.view.InvoiceInstallmentVO"
+      },
+      {
+        "id": "invoice_lines",
+        "displayName": "Invoice Lines",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.payables.invoices.transactions.uiModel.view.InvoiceLineVO"
+      },
+      {
+        "id": "invoice_distributions",
+        "displayName": "Invoice Distributions",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.payables.invoices.transactions.uiModel.view.InvoiceDistributionVO"
+      },
+      {
+        "id": "aging_periods",
+        "displayName": "Aging Periods",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.payables.invoicesSetup.agingPeriods.uiModel.view.AgingPeriodHeaderVO"
+      },
+      {
+        "id": "aging_period_details",
+        "displayName": "Aging Period Details",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.payables.invoicesSetup.agingPeriods.uiModel.view.AgingPeriodLineVO"
+      },
+      {
+        "id": "distribution_sets",
+        "displayName": "Distribution Sets",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.payables.invoicesSetup.distributionSets.uiModel.view.DistributionSetHeaderVO"
+      },
+      {
+        "id": "distribution_set_details",
+        "displayName": "Distribution Set Details",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.payables.invoicesSetup.distributionSets.uiModel.view.DistributionSetLineVO"
+      },
+      {
+        "id": "income_tax_regions",
+        "displayName": "Income Tax Regions",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.payables.invoicesSetup.incomeTaxes.uiModel.view.TenNinetyNineTaxRegionVO"
+      },
+      {
+        "id": "invoice_holds_and_releases",
+        "displayName": "Invoice Holds and Releases",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.payables.invoicesSetup.invoiceHolds.uiModel.view.ApprovalCodeVO"
+      },
+      {
+        "id": "invoice_tolerances",
+        "displayName": "Invoice Tolerances",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.payables.invoicesSetup.invoiceToleranceSets.uiModel.view.InvoiceToleranceSetVO"
+      },
+      {
+        "id": "set_assignments",
+        "displayName": "Set Assignments",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.payables.invoicesSetup.paymentTerms.uiModel.view.PaymentTermHeaderSTVO"
+      },
+      {
+        "id": "payment_terms",
+        "displayName": "Payment Terms",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.payables.invoicesSetup.paymentTerms.uiModel.view.PaymentTermHeaderVO"
+      },
+      {
+        "id": "installments",
+        "displayName": "Installments",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.payables.invoicesSetup.paymentTerms.uiModel.view.PaymentTermLineVO"
+      },
+      {
+        "id": "reporting_entities",
+        "displayName": "Reporting Entities",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.payables.invoicesSetup.reportingEntities.uiModel.view.ReportingEntityHeaderVO"
+      },
+      {
+        "id": "balancing_segment_values",
+        "displayName": "Balancing Segment Values",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.payables.invoicesSetup.reportingEntities.uiModel.view.ReportingEntityLineVO"
+      },
+      {
+        "id": "bank_charge_details",
+        "displayName": "Bank Charge Details",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.payables.paymentsSetup.bankCharges.uiModel.view.BankChargeLineVO",
+        "payloadTemplate": {
+          "productId": "47110F64AC0308E2E040449823C60DB6",
+          "businessObjectType": "oracle.apps.financials.payables.paymentsSetup.bankCharges.uiModel.view.BankChargeLineVO"
+        }
+      },
+      {
+        "id": "early_payment_offers",
+        "displayName": "Early Payment Offers",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.payables.paymentsSetup.dynamicDiscount.restModel.view.DiscountOffersVO"
+      },
+      {
+        "id": "interest_rates",
+        "displayName": "Interest Rates",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.payables.paymentsSetup.interestRates.uiModel.view.InterestPeriodVO"
+      },
+      {
+        "id": "payment_process_request_templates",
+        "displayName": "Payment Process Request Templates",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.payables.paymentsSetup.paymentProcessRequestTemplates.uiModel.view.PaymentProcessRequestTemplateVO"
+      },
+      {
+        "id": "intelligent_document_recognition_options",
+        "displayName": "Intelligent Document Recognition Options",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.payables.shared.uiModel.view.IdrSetupOptionVO"
+      },
+      {
+        "id": "common_options_for_payables_and_procurement",
+        "displayName": "Common Options for Payables and Procurement",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.payables.sharedSetup.financialsOptions.uiModel.view.FinancialsOptionVO"
+      },
+      {
+        "id": "general_payables_options",
+        "displayName": "General Payables Options",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.payables.sharedSetup.payablesSystemOptions.uiModel.view.SystemOptionVO"
+      },
+      {
+        "id": "period_information",
+        "displayName": "Period Information",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.payables.sharedSetup.specialCalendar.uiModel.view.SpecialCalendarPeriodVO"
+      },
+      {
+        "id": "payables_calendars",
+        "displayName": "Payables Calendars",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.payables.sharedSetup.specialCalendar.uiModel.view.SpecialCalendarTypeVO"
+      }
+    ]
+  },
+  {
+    "sno": 53,
+    "id": "quality_issue_and_action_management",
+    "displayName": "Quality Issue and Action Management",
+    "productName": "Quality Issue and Action Management",
+    "shortCodes": [
+      "QIM"
+    ],
+    "aliases": [
+      "Quality Issue and Action Management",
+      "QIM",
+      "quality_issue_and_action_management",
+      "Quality Issue and Action Management (QIM)"
+    ],
+    "instanceProductName": "enqActions",
+    "restProduct": "enqActions",
+    "productId": "13BFA4ABD1ACDBA4E050F00A17206E1D",
+    "mappingStatus": "CONFIRMED",
+    "requiresBusinessObjectType": true,
+    "businessObjects": [
+      {
+        "id": "quality_action_affected_object",
+        "displayName": "Quality Action Affected Object",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.scm.enterpriseQualityManagement.actions.publicUiModel.view.ActionAffectedObjectsAuditVO"
+      },
+      {
+        "id": "quality_action_attachment",
+        "displayName": "Quality Action Attachment",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.scm.enterpriseQualityManagement.actions.publicUiModel.view.ActionAttachmentAuditVO"
+      },
+      {
+        "id": "destination_quality_action",
+        "displayName": "Destination Quality Action",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.scm.enterpriseQualityManagement.actions.publicUiModel.view.ActionDestReferencesAuditVO"
+      },
+      {
+        "id": "source_quality_action",
+        "displayName": "Source Quality Action",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.scm.enterpriseQualityManagement.actions.publicUiModel.view.ActionSrcReferencesAuditVO"
+      },
+      {
+        "id": "quality_action",
+        "displayName": "Quality Action",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.scm.enterpriseQualityManagement.actions.publicUiModel.view.ActionVO"
+      },
+      {
+        "id": "quality_issue_affected_object",
+        "displayName": "Quality Issue Affected Object",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restProduct": "enqIssues",
+        "restBusinessObjectType": "oracle.apps.scm.enterpriseQualityManagement.issues.publicUiModel.view.IssueAffectedObjectsAuditVO",
+        "payloadOverrides": {
+          "includeChildObjects": "false"
+        }
+      },
+      {
+        "id": "quality_issue_attachment",
+        "displayName": "Quality Issue Attachment",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restProduct": "enqIssues",
+        "restBusinessObjectType": "oracle.apps.scm.enterpriseQualityManagement.issues.publicUiModel.view.IssueAttachmentAuditVO"
+      },
+      {
+        "id": "destination_quality_issue",
+        "displayName": "Destination Quality Issue",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restProduct": "enqIssues",
+        "restBusinessObjectType": "oracle.apps.scm.enterpriseQualityManagement.issues.publicUiModel.view.IssueDestReferencesAuditVO"
+      },
+      {
+        "id": "source_quality_issue",
+        "displayName": "Source Quality Issue",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restProduct": "enqIssues",
+        "restBusinessObjectType": "oracle.apps.scm.enterpriseQualityManagement.issues.publicUiModel.view.IssueSrcReferencesAuditVO"
+      },
+      {
+        "id": "quality_issue",
+        "displayName": "Quality Issue",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restProduct": "enqIssues",
+        "restBusinessObjectType": "oracle.apps.scm.enterpriseQualityManagement.issues.publicUiModel.view.IssueVO"
       }
     ]
   },
@@ -532,112 +736,6 @@
     ]
   },
   {
-    "sno": 11,
-    "id": "advanced_collections",
-    "displayName": "Advanced Collections",
-    "productName": "Advanced Collections",
-    "shortCodes": [
-      "IEX"
-    ],
-    "aliases": [
-      "Advanced Collections",
-      "IEX",
-      "advanced_collections",
-      "Advanced Collections (IEX)"
-    ],
-    "instanceProductName": "IEX",
-    "restProduct": "Collections",
-    "productId": null,
-    "mappingStatus": "CONFIRMED",
-    "requiresBusinessObjectType": true,
-    "businessObjects": [
-      {
-        "id": "aging_method_bucket_details",
-        "displayName": "Aging Method Bucket Details",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.financials.collections.aging.uiModel.view.AgingBucketLinesAuditVO"
-      },
-      {
-        "id": "aging_method_buckets",
-        "displayName": "Aging Method Buckets",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.financials.collections.aging.uiModel.view.AgingBucketsAuditVO"
-      },
-      {
-        "id": "collectors",
-        "displayName": "Collectors",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.financials.collections.collector.uiModel.view.CollectorAuditVO"
-      },
-      {
-        "id": "dunning_configuration_details",
-        "displayName": "Dunning Configuration Details",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.financials.collections.correspondence.uiModel.view.DunConfDetailAuditVO"
-      },
-      {
-        "id": "dunning_configurations",
-        "displayName": "Dunning Configurations",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.financials.collections.correspondence.uiModel.view.DunningPlanAuditVO"
-      },
-      {
-        "id": "backup_collectors",
-        "displayName": "Backup Collectors",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.financials.collections.metrics.uiModel.view.CollectorAssignmentAuditVO"
-      },
-      {
-        "id": "collections_scoring_formula",
-        "displayName": "Collections Scoring Formula",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.financials.collections.score.uiModel.view.IEXScoreAuditVO"
-      },
-      {
-        "id": "collections_scoring_data_point_details",
-        "displayName": "Collections Scoring Data Point Details",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.financials.collections.score.uiModel.view.IEXScoreCompDetAuditVO"
-      },
-      {
-        "id": "collections_scoring_data_point_details_9",
-        "displayName": "Collections Scoring Data Point Details",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.financials.collections.score.uiModel.view.IEXScoreCompTypesAuditVO"
-      },
-      {
-        "id": "collections_scoring_data_points",
-        "displayName": "Collections Scoring Data Points",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.financials.collections.score.uiModel.view.IEXScoreComponentsAuditVO"
-      },
-      {
-        "id": "collection_preferences",
-        "displayName": "Collection Preferences",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.financials.collections.setupQuestionnaire.uiModel.view.IexQuestionnaireItemAuditVO"
-      },
-      {
-        "id": "collections_scoring_and_strategy_assignments",
-        "displayName": "Collections Scoring and Strategy Assignments",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.financials.collections.setupQuestionnaire.uiModel.view.StrategyAssignmentMatrixAuditVO"
-      }
-    ]
-  },
-  {
     "sno": 12,
     "id": "applications_common_components",
     "displayName": "Applications Common Components",
@@ -705,263 +803,6 @@
         "isSupported": true,
         "status": "SUPPORTED",
         "restBusinessObjectType": "oracle.apps.crmCommon.activities.activityManagementService.view.ActivityVO"
-      }
-    ]
-  },
-  {
-    "sno": 13,
-    "id": "assets",
-    "displayName": "Assets",
-    "productName": "Assets",
-    "shortCodes": [
-      "OFA",
-      "FA"
-    ],
-    "aliases": [
-      "Assets",
-      "OFA",
-      "FA",
-      "assets",
-      "Assets (OFA / FA)"
-    ],
-    "instanceProductName": "OFA",
-    "restProduct": "Payables",
-    "productId": null,
-    "mappingStatus": "CONFIRMED",
-    "requiresBusinessObjectType": true,
-    "businessObjects": [
-      {
-        "id": "assignments",
-        "displayName": "Assignments",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.financials.assets.additions.model.view.AdditionDistributionInterfaceVO"
-      },
-      {
-        "id": "assignments__2",
-        "displayName": "Assignments",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restProduct": "Payables",
-        "restBusinessObjectType": "oracle.apps.financials.assets.additions.model.view.AdditionDistributionInterfaceVO"
-      },
-      {
-        "id": "asset_source_lines",
-        "displayName": "Asset Source Lines",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.financials.assets.additions.model.view.AdditionInterfaceVO"
-      },
-      {
-        "id": "asset_source_lines__2",
-        "displayName": "Asset Source Lines",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restProduct": "Payables",
-        "restBusinessObjectType": "oracle.apps.financials.assets.additions.model.view.AdditionInterfaceVO"
-      },
-      {
-        "id": "fixed_asset_key_alias",
-        "displayName": "Fixed Asset Key Alias",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.financials.assets.assetsSetup.assetKeys.uiModel.view.AssetKeyAliasVO"
-      },
-      {
-        "id": "fixed_asset_key",
-        "displayName": "Fixed Asset Key",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.financials.assets.assetsSetup.assetKeys.uiModel.view.AssetKeyUIVO"
-      },
-      {
-        "id": "fixed_asset_cash_generating_unit",
-        "displayName": "Fixed Asset Cash Generating Unit",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.financials.assets.assetsSetup.cashGenUnits.uiModel.view.CashGenUnitUIVO"
-      },
-      {
-        "id": "distribution_details",
-        "displayName": "Distribution Details",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.financials.assets.assetsSetup.distributionSets.uiModel.view.DistributionSetDefaultUIVO"
-      },
-      {
-        "id": "fixed_asset_distribution_set",
-        "displayName": "Fixed Asset Distribution Set",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.financials.assets.assetsSetup.distributionSets.uiModel.view.DistributionSetUIVO"
-      },
-      {
-        "id": "fixed_asset_location_alias",
-        "displayName": "Fixed Asset Location Alias",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.financials.assets.assetsSetup.locations.uiModel.view.LocationAliasUIVO"
-      },
-      {
-        "id": "fixed_asset_location",
-        "displayName": "Fixed Asset Location",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.financials.assets.assetsSetup.locations.uiModel.view.LocationUIVO"
-      },
-      {
-        "id": "fixed_asset_price_index",
-        "displayName": "Fixed Asset Price Index",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.financials.assets.assetsSetup.priceIndexes.uiModel.view.PriceIndexUIVO"
-      },
-      {
-        "id": "price_index_value",
-        "displayName": "Price Index Value",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.financials.assets.assetsSetup.priceIndexes.uiModel.view.PriceIndexUIVO"
-      },
-      {
-        "id": "depreciation",
-        "displayName": "Depreciation",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.financials.assets.depreciation.depreciation.protectedModel.view.DepreciationSummaryVO"
-      },
-      {
-        "id": "fixed_asset_bonus_rule",
-        "displayName": "Fixed Asset Bonus Rule",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.financials.assets.depreciationSetup.bonusRules.uiModel.view.BonusRuleUIVO"
-      },
-      {
-        "id": "default_rules",
-        "displayName": "Default Rules",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.financials.assets.depreciationSetup.categories.uiModel.view.CategoryBookDefaultUIVO"
-      },
-      {
-        "id": "category_books",
-        "displayName": "Category Books",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.financials.assets.depreciationSetup.categories.uiModel.view.CategoryBookUIVO"
-      },
-      {
-        "id": "ceiling_type",
-        "displayName": "Ceiling Type",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.financials.assets.depreciationSetup.ceilings.uiModel.view.CeilingTypeUIVO"
-      },
-      {
-        "id": "fixed_asset_ceiling",
-        "displayName": "Fixed Asset Ceiling",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.financials.assets.depreciationSetup.ceilings.uiModel.view.CeilingUIVO"
-      },
-      {
-        "id": "depreciation_flat_rates",
-        "displayName": "Depreciation Flat Rates",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.financials.assets.depreciationSetup.methods.uiModel.view.DepreciationFlatRateUIVO"
-      },
-      {
-        "id": "depreciation_formula",
-        "displayName": "Depreciation Formula",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.financials.assets.depreciationSetup.methods.uiModel.view.DepreciationFormulaUIVO"
-      },
-      {
-        "id": "fixed_asset_depreciation_method",
-        "displayName": "Fixed Asset Depreciation Method",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.financials.assets.depreciationSetup.methods.uiModel.view.DepreciationMethodUIVO"
-      },
-      {
-        "id": "depreciation_rates",
-        "displayName": "Depreciation Rates",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.financials.assets.depreciationSetup.methods.uiModel.view.DepreciationRateUIVO"
-      },
-      {
-        "id": "convention_type",
-        "displayName": "Convention Type",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.financials.assets.depreciationSetup.prorateConventions.uiModel.view.ProrateConventionTypeUIVO"
-      },
-      {
-        "id": "fixed_asset_prorate_convention",
-        "displayName": "Fixed Asset Prorate Convention",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.financials.assets.depreciationSetup.prorateConventions.uiModel.view.ProrateConventionUIVO"
-      },
-      {
-        "id": "fixed_asset_book",
-        "displayName": "Fixed Asset Book",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.financials.assets.sharedSetup.bookControls.uiModel.view.BookControlUIVO"
-      },
-      {
-        "id": "tax_authority_name",
-        "displayName": "Tax Authority Name",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.financials.assets.sharedSetup.bookControls.uiModel.view.TaxAuthorityUIVO"
-      },
-      {
-        "id": "period_details",
-        "displayName": "Period Details",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.financials.assets.sharedSetup.calendars.uiModel.view.CalendarPeriodUIVO"
-      },
-      {
-        "id": "fixed_asset_calendar",
-        "displayName": "Fixed Asset Calendar",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.financials.assets.sharedSetup.calendars.uiModel.view.CalendarTypeUIVO"
-      },
-      {
-        "id": "fixed_asset_fiscal_year",
-        "displayName": "Fixed Asset Fiscal Year",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.financials.assets.sharedSetup.calendars.uiModel.view.CalendarTypeUIVO"
-      },
-      {
-        "id": "fiscal_year",
-        "displayName": "Fiscal Year",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.financials.assets.sharedSetup.fiscalYears.uiModel.view.FiscalYearUIVO"
-      },
-      {
-        "id": "fixed_asset_system_control",
-        "displayName": "Fixed Asset System Control",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.financials.assets.sharedSetup.systemControls.uiModel.view.SystemControlUIVO"
-      },
-      {
-        "id": "descriptive_details",
-        "displayName": "Descriptive Details",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.financials.assets.tracking.descriptiveDetails.model.view.AdditionVO"
       }
     ]
   },
@@ -1091,23 +932,6 @@
         "restBusinessObjectType": "oracle.apps.hcm.eligibility.publicModel.view.EligibilityResultVO"
       }
     ]
-  },
-  {
-    "sno": 15,
-    "id": "bill_management",
-    "displayName": "Bill Management",
-    "productName": "Bill Management",
-    "shortCodes": [],
-    "aliases": [
-      "Bill Management",
-      "bill_management"
-    ],
-    "instanceProductName": "BillManagement",
-    "restProduct": "BillManagement",
-    "productId": null,
-    "mappingStatus": "UNRESOLVED",
-    "requiresBusinessObjectType": false,
-    "businessObjects": []
   },
   {
     "sno": 16,
@@ -1270,27 +1094,6 @@
         "restBusinessObjectType": "oracle.apps.financials.commitmentControl.setup.enablement.uiModel.view.SystemOptionsAuditVO"
       }
     ]
-  },
-  {
-    "sno": 17,
-    "id": "crm_application_composer",
-    "displayName": "CRM Application Composer",
-    "productName": "CRM Application Composer",
-    "shortCodes": [
-      "CRM"
-    ],
-    "aliases": [
-      "CRM Application Composer",
-      "CRM",
-      "crm_application_composer",
-      "CRM Application Composer (CRM)"
-    ],
-    "instanceProductName": "CRM",
-    "restProduct": "CRM",
-    "productId": null,
-    "mappingStatus": "UNRESOLVED",
-    "requiresBusinessObjectType": false,
-    "businessObjects": []
   },
   {
     "sno": 18,
@@ -1754,31 +1557,6 @@
     ]
   },
   {
-    "sno": 21,
-    "id": "common_work_execution",
-    "displayName": "Common Work Execution",
-    "productName": "Common Work Execution",
-    "shortCodes": [],
-    "aliases": [
-      "Common Work Execution",
-      "common_work_execution"
-    ],
-    "instanceProductName": "ORA_MANUFACTURING",
-    "restProduct": "ORA_MANUFACTURING",
-    "productId": null,
-    "mappingStatus": "CONFIRMED",
-    "requiresBusinessObjectType": true,
-    "businessObjects": [
-      {
-        "id": "work_order",
-        "displayName": "Work Order",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.scm.commonWorkExecution.workOrders.uiModel.view.WorkOrderAuditVO"
-      }
-    ]
-  },
-  {
     "sno": 22,
     "id": "common_work_setup",
     "displayName": "Common Work Setup",
@@ -1813,7 +1591,11 @@
         "displayName": "Work Definition",
         "isSupported": true,
         "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.scm.commonWorkSetup.workDefinitions.uiModel.view.WorkDefinitionAuditVO"
+        "restBusinessObjectType": "oracle.apps.scm.commonWorkSetup.workDefinitions.uiModel.view.WorkDefinitionAuditVO",
+        "payloadTemplate": {
+          "productId": "DA762DC6DD2955F0E040F00A172071A3",
+          "businessObjectType": "oracle.apps.scm.commonWorkSetup.workDefinitions.uiModel.view.WorkDefinitionAuditVO"
+        }
       }
     ]
   },
@@ -1864,56 +1646,6 @@
         "isSupported": true,
         "status": "SUPPORTED",
         "restBusinessObjectType": "oracle.apps.hcm.compensation.salary.core.protectedUiModel.view.SalarySimpleComponentAuditVO"
-      }
-    ]
-  },
-  {
-    "sno": 24,
-    "id": "e_signatures_and_e_records",
-    "displayName": "E-Signatures and E-Records",
-    "productName": "E-Signatures and E-Records",
-    "shortCodes": [],
-    "aliases": [
-      "E-Signatures and E-Records",
-      "e_signatures_and_e_records"
-    ],
-    "instanceProductName": "ORA_FSCM_UI",
-    "restProduct": "ORA_FSCM_UI",
-    "productId": null,
-    "mappingStatus": "CONFIRMED",
-    "requiresBusinessObjectType": true,
-    "businessObjects": [
-      {
-        "id": "electronic_signature_preferences",
-        "displayName": "Electronic Signature Preferences",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.scm.esignatures.core.uiModel.setup.view.SignatureDefinitionAuditVO"
-      }
-    ]
-  },
-  {
-    "sno": 25,
-    "id": "employee_wellness",
-    "displayName": "Employee Wellness",
-    "productName": "Employee Wellness",
-    "shortCodes": [],
-    "aliases": [
-      "Employee Wellness",
-      "employee_wellness"
-    ],
-    "instanceProductName": "HCMEmployeeWellness",
-    "restProduct": "HCMEmployeeWellness",
-    "productId": null,
-    "mappingStatus": "CONFIRMED",
-    "requiresBusinessObjectType": true,
-    "businessObjects": [
-      {
-        "id": "wellness_user_profile_information",
-        "displayName": "Wellness User Profile Information",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.hcm.cardea.dataaccess.model.view.WellnessUserVO"
       }
     ]
   },
@@ -2148,35 +1880,6 @@
         "isSupported": true,
         "status": "SUPPORTED",
         "restBusinessObjectType": "oracle.apps.fnd.applcore.dataSecurity.dataSecurityService.view.FndObjectInstanceSetsVO"
-      }
-    ]
-  },
-  {
-    "sno": 29,
-    "id": "financials_for_regional_localizations",
-    "displayName": "Financials for Regional Localizations",
-    "productName": "Financials for Regional Localizations",
-    "shortCodes": [
-      "JG"
-    ],
-    "aliases": [
-      "Financials for Regional Localizations",
-      "JG",
-      "financials_for_regional_localizations",
-      "Financials for Regional Localizations (JG)"
-    ],
-    "instanceProductName": "FinancialCommon",
-    "restProduct": "FinancialCommon",
-    "productId": null,
-    "mappingStatus": "CONFIRMED",
-    "requiresBusinessObjectType": true,
-    "businessObjects": [
-      {
-        "id": "fiscal_system_options",
-        "displayName": "Fiscal System Options",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.financials.genericLocalizations.configuration.fiscal.uiModel.view.FiscalSystemOptionUiVO"
       }
     ]
   },
@@ -2653,6 +2356,369 @@
         "isSupported": true,
         "status": "SUPPORTED",
         "restBusinessObjectType": "oracle.apps.fnd.applcore.dataSecurity.dataSecurityService.view.FndMenusVO"
+      }
+    ]
+  },
+  {
+    "sno": 11,
+    "id": "advanced_collections",
+    "displayName": "Advanced Collections",
+    "productName": "Advanced Collections",
+    "shortCodes": [
+      "IEX"
+    ],
+    "aliases": [
+      "Advanced Collections",
+      "IEX",
+      "advanced_collections",
+      "Advanced Collections (IEX)"
+    ],
+    "instanceProductName": "IEX",
+    "restProduct": "Collections",
+    "productId": null,
+    "mappingStatus": "CONFIRMED",
+    "requiresBusinessObjectType": true,
+    "businessObjects": [
+      {
+        "id": "aging_method_bucket_details",
+        "displayName": "Aging Method Bucket Details",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.collections.aging.uiModel.view.AgingBucketLinesAuditVO"
+      },
+      {
+        "id": "aging_method_buckets",
+        "displayName": "Aging Method Buckets",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.collections.aging.uiModel.view.AgingBucketsAuditVO"
+      },
+      {
+        "id": "collectors",
+        "displayName": "Collectors",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.collections.collector.uiModel.view.CollectorAuditVO"
+      },
+      {
+        "id": "dunning_configuration_details",
+        "displayName": "Dunning Configuration Details",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.collections.correspondence.uiModel.view.DunConfDetailAuditVO"
+      },
+      {
+        "id": "dunning_configurations",
+        "displayName": "Dunning Configurations",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.collections.correspondence.uiModel.view.DunningPlanAuditVO"
+      },
+      {
+        "id": "backup_collectors",
+        "displayName": "Backup Collectors",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.collections.metrics.uiModel.view.CollectorAssignmentAuditVO"
+      },
+      {
+        "id": "collections_scoring_formula",
+        "displayName": "Collections Scoring Formula",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.collections.score.uiModel.view.IEXScoreAuditVO"
+      },
+      {
+        "id": "collections_scoring_data_point_details",
+        "displayName": "Collections Scoring Data Point Details",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.collections.score.uiModel.view.IEXScoreCompDetAuditVO"
+      },
+      {
+        "id": "collections_scoring_data_point_details_9",
+        "displayName": "Collections Scoring Data Point Details",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.collections.score.uiModel.view.IEXScoreCompTypesAuditVO"
+      },
+      {
+        "id": "collections_scoring_data_points",
+        "displayName": "Collections Scoring Data Points",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.collections.score.uiModel.view.IEXScoreComponentsAuditVO"
+      },
+      {
+        "id": "collection_preferences",
+        "displayName": "Collection Preferences",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.collections.setupQuestionnaire.uiModel.view.IexQuestionnaireItemAuditVO"
+      },
+      {
+        "id": "collections_scoring_and_strategy_assignments",
+        "displayName": "Collections Scoring and Strategy Assignments",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.collections.setupQuestionnaire.uiModel.view.StrategyAssignmentMatrixAuditVO"
+      }
+    ]
+  },
+  {
+    "sno": 13,
+    "id": "assets",
+    "displayName": "Assets",
+    "productName": "Assets",
+    "shortCodes": [
+      "OFA",
+      "FA"
+    ],
+    "aliases": [
+      "Assets",
+      "OFA",
+      "FA",
+      "assets",
+      "Assets (OFA / FA)"
+    ],
+    "instanceProductName": "OFA",
+    "restProduct": "Payables",
+    "productId": null,
+    "mappingStatus": "CONFIRMED",
+    "requiresBusinessObjectType": true,
+    "businessObjects": [
+      {
+        "id": "assignments",
+        "displayName": "Assignments",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.assets.additions.model.view.AdditionDistributionInterfaceVO"
+      },
+      {
+        "id": "assignments__2",
+        "displayName": "Assignments",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restProduct": "Payables",
+        "restBusinessObjectType": "oracle.apps.financials.assets.additions.model.view.AdditionDistributionInterfaceVO"
+      },
+      {
+        "id": "asset_source_lines",
+        "displayName": "Asset Source Lines",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.assets.additions.model.view.AdditionInterfaceVO"
+      },
+      {
+        "id": "asset_source_lines__2",
+        "displayName": "Asset Source Lines",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restProduct": "Payables",
+        "restBusinessObjectType": "oracle.apps.financials.assets.additions.model.view.AdditionInterfaceVO"
+      },
+      {
+        "id": "fixed_asset_key_alias",
+        "displayName": "Fixed Asset Key Alias",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.assets.assetsSetup.assetKeys.uiModel.view.AssetKeyAliasVO"
+      },
+      {
+        "id": "fixed_asset_key",
+        "displayName": "Fixed Asset Key",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.assets.assetsSetup.assetKeys.uiModel.view.AssetKeyUIVO"
+      },
+      {
+        "id": "fixed_asset_cash_generating_unit",
+        "displayName": "Fixed Asset Cash Generating Unit",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.assets.assetsSetup.cashGenUnits.uiModel.view.CashGenUnitUIVO"
+      },
+      {
+        "id": "distribution_details",
+        "displayName": "Distribution Details",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.assets.assetsSetup.distributionSets.uiModel.view.DistributionSetDefaultUIVO"
+      },
+      {
+        "id": "fixed_asset_distribution_set",
+        "displayName": "Fixed Asset Distribution Set",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.assets.assetsSetup.distributionSets.uiModel.view.DistributionSetUIVO"
+      },
+      {
+        "id": "fixed_asset_location_alias",
+        "displayName": "Fixed Asset Location Alias",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.assets.assetsSetup.locations.uiModel.view.LocationAliasUIVO"
+      },
+      {
+        "id": "fixed_asset_location",
+        "displayName": "Fixed Asset Location",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.assets.assetsSetup.locations.uiModel.view.LocationUIVO"
+      },
+      {
+        "id": "fixed_asset_price_index",
+        "displayName": "Fixed Asset Price Index",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.assets.assetsSetup.priceIndexes.uiModel.view.PriceIndexUIVO"
+      },
+      {
+        "id": "price_index_value",
+        "displayName": "Price Index Value",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.assets.assetsSetup.priceIndexes.uiModel.view.PriceIndexUIVO"
+      },
+      {
+        "id": "depreciation",
+        "displayName": "Depreciation",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.assets.depreciation.depreciation.protectedModel.view.DepreciationSummaryVO"
+      },
+      {
+        "id": "fixed_asset_bonus_rule",
+        "displayName": "Fixed Asset Bonus Rule",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.assets.depreciationSetup.bonusRules.uiModel.view.BonusRuleUIVO"
+      },
+      {
+        "id": "default_rules",
+        "displayName": "Default Rules",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.assets.depreciationSetup.categories.uiModel.view.CategoryBookDefaultUIVO"
+      },
+      {
+        "id": "category_books",
+        "displayName": "Category Books",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.assets.depreciationSetup.categories.uiModel.view.CategoryBookUIVO"
+      },
+      {
+        "id": "ceiling_type",
+        "displayName": "Ceiling Type",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.assets.depreciationSetup.ceilings.uiModel.view.CeilingTypeUIVO"
+      },
+      {
+        "id": "fixed_asset_ceiling",
+        "displayName": "Fixed Asset Ceiling",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.assets.depreciationSetup.ceilings.uiModel.view.CeilingUIVO"
+      },
+      {
+        "id": "depreciation_flat_rates",
+        "displayName": "Depreciation Flat Rates",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.assets.depreciationSetup.methods.uiModel.view.DepreciationFlatRateUIVO"
+      },
+      {
+        "id": "depreciation_formula",
+        "displayName": "Depreciation Formula",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.assets.depreciationSetup.methods.uiModel.view.DepreciationFormulaUIVO"
+      },
+      {
+        "id": "fixed_asset_depreciation_method",
+        "displayName": "Fixed Asset Depreciation Method",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.assets.depreciationSetup.methods.uiModel.view.DepreciationMethodUIVO"
+      },
+      {
+        "id": "depreciation_rates",
+        "displayName": "Depreciation Rates",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.assets.depreciationSetup.methods.uiModel.view.DepreciationRateUIVO"
+      },
+      {
+        "id": "convention_type",
+        "displayName": "Convention Type",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.assets.depreciationSetup.prorateConventions.uiModel.view.ProrateConventionTypeUIVO"
+      },
+      {
+        "id": "fixed_asset_prorate_convention",
+        "displayName": "Fixed Asset Prorate Convention",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.assets.depreciationSetup.prorateConventions.uiModel.view.ProrateConventionUIVO"
+      },
+      {
+        "id": "fixed_asset_book",
+        "displayName": "Fixed Asset Book",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.assets.sharedSetup.bookControls.uiModel.view.BookControlUIVO"
+      },
+      {
+        "id": "tax_authority_name",
+        "displayName": "Tax Authority Name",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.assets.sharedSetup.bookControls.uiModel.view.TaxAuthorityUIVO"
+      },
+      {
+        "id": "period_details",
+        "displayName": "Period Details",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.assets.sharedSetup.calendars.uiModel.view.CalendarPeriodUIVO"
+      },
+      {
+        "id": "fixed_asset_calendar",
+        "displayName": "Fixed Asset Calendar",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.assets.sharedSetup.calendars.uiModel.view.CalendarTypeUIVO"
+      },
+      {
+        "id": "fixed_asset_fiscal_year",
+        "displayName": "Fixed Asset Fiscal Year",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.assets.sharedSetup.calendars.uiModel.view.CalendarTypeUIVO"
+      },
+      {
+        "id": "fiscal_year",
+        "displayName": "Fiscal Year",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.assets.sharedSetup.fiscalYears.uiModel.view.FiscalYearUIVO"
+      },
+      {
+        "id": "fixed_asset_system_control",
+        "displayName": "Fixed Asset System Control",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.assets.sharedSetup.systemControls.uiModel.view.SystemControlUIVO"
+      },
+      {
+        "id": "descriptive_details",
+        "displayName": "Descriptive Details",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.assets.tracking.descriptiveDetails.model.view.AdditionVO"
       }
     ]
   },
@@ -4014,49 +4080,6 @@
     ]
   },
   {
-    "sno": 36,
-    "id": "hcm_common_architecture",
-    "displayName": "HCM Common Architecture",
-    "productName": "HCM Common Architecture",
-    "shortCodes": [
-      "HCM"
-    ],
-    "aliases": [
-      "HCM Common Architecture",
-      "HCM",
-      "hcm_common_architecture",
-      "HCM Common Architecture (HCM)"
-    ],
-    "instanceProductName": "HCM",
-    "restProduct": "HCMCOMMONDATALOADER",
-    "productId": null,
-    "mappingStatus": "CONFIRMED",
-    "requiresBusinessObjectType": true,
-    "businessObjects": [
-      {
-        "id": "hcm_data_loader_business_objects_access",
-        "displayName": "HCM Data Loader Business Objects Access",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.hcm.common.dataLoader.audit.model.view.BusObjRoleAccessMapAuditVO"
-      },
-      {
-        "id": "configure_hcm_data_loader_parameters",
-        "displayName": "Configure HCM Data Loader Parameters",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.hcm.common.dataLoader.audit.model.view.ParameterAuditVO"
-      },
-      {
-        "id": "template_roles",
-        "displayName": "Template roles",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.hcm.common.dataLoader.externalInterface.audit.view.LayoutRoleMapAuditVO"
-      }
-    ]
-  },
-  {
     "sno": 37,
     "id": "incentive_compensation",
     "displayName": "Incentive Compensation",
@@ -4180,74 +4203,6 @@
         "isSupported": true,
         "status": "SUPPORTED",
         "restBusinessObjectType": "oracle.apps.incentiveCompensation.cn.paymentSetup.paysheets.uiModel.view.ManualAdjustmentsVO"
-      }
-    ]
-  },
-  {
-    "sno": 38,
-    "id": "inventory_management",
-    "displayName": "Inventory Management",
-    "productName": "Inventory Management",
-    "shortCodes": [
-      "INV"
-    ],
-    "aliases": [
-      "Inventory Management",
-      "INV",
-      "inventory_management",
-      "Inventory Management (INV)"
-    ],
-    "instanceProductName": "invLotsAndSerials",
-    "restProduct": "invInterOrgParameters",
-    "productId": "47110F64AC8A08E2E040449823C60DB6",
-    "mappingStatus": "CONFIRMED",
-    "requiresBusinessObjectType": true,
-    "businessObjects": [
-      {
-        "id": "interorganization_parameter",
-        "displayName": "Interorganization Parameter",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.scm.inventory.coreSetup.interOrganizationParameters.uiModel.view.InterOrganizationParametersAuditVO"
-      },
-      {
-        "id": "intersubinventory_parameter",
-        "displayName": "Intersubinventory Parameter",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.scm.inventory.coreSetup.interSubinventoryParameters.uiModel.view.InterSubinventoryParametersAuditVO"
-      },
-      {
-        "id": "locator",
-        "displayName": "Locator",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restProduct": "invStockLocators",
-        "restBusinessObjectType": "oracle.apps.scm.inventory.coreSetup.stockLocators.protectedModel.view.InventoryLocatorAuditVO"
-      },
-      {
-        "id": "subinventory",
-        "displayName": "Subinventory",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restProduct": "invSubinventories",
-        "restBusinessObjectType": "oracle.apps.scm.inventory.coreSetup.subinventories.uiModel.view.InventorySubinventoryAuditVO"
-      },
-      {
-        "id": "lot",
-        "displayName": "Lot",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restProduct": "invLotsAndSerials",
-        "restBusinessObjectType": "oracle.apps.scm.inventory.lotsAndSerials.maintenance.uiModel.view.LotAuditVO"
-      },
-      {
-        "id": "serial_number",
-        "displayName": "Serial Number",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restProduct": "invLotsAndSerials",
-        "restBusinessObjectType": "oracle.apps.scm.inventory.lotsAndSerials.maintenance.uiModel.view.SerialAuditVO"
       }
     ]
   },
@@ -4534,56 +4489,65 @@
       {
         "id": "rate",
         "displayName": "Rate",
-        "isSupported": false,
-        "status": "UNSUPPORTED"
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.commonModules.flaConfiguration.uiModel.view.DiscountIndexRatesVO"
       },
       {
         "id": "discount_rate",
         "displayName": "Discount Rate",
-        "isSupported": false,
-        "status": "UNSUPPORTED"
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.commonModules.flaConfiguration.uiModel.view.DiscountIndexVO"
       },
       {
         "id": "payment_increase_indexes",
         "displayName": "Payment Increase Indexes",
-        "isSupported": false,
-        "status": "UNSUPPORTED"
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.commonModules.flaConfiguration.uiModel.view.PIIndexHeadersVO"
       },
       {
         "id": "payment_increase_index_lines",
         "displayName": "Payment Increase Index Lines",
-        "isSupported": false,
-        "status": "UNSUPPORTED"
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.commonModules.flaConfiguration.uiModel.view.PIIndexLinesVO"
       },
       {
         "id": "payment_template",
         "displayName": "Payment Template",
-        "isSupported": false,
-        "status": "UNSUPPORTED"
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.commonModules.flaConfiguration.uiModel.view.PaymentTemplatesVO"
       },
       {
         "id": "distribution_set",
         "displayName": "Distribution Set",
-        "isSupported": false,
-        "status": "UNSUPPORTED"
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.commonModules.flaConfiguration.uiModel.view.PaymentTmplAcctsVO"
       },
       {
         "id": "upfront_tax",
         "displayName": "Upfront Tax",
-        "isSupported": false,
-        "status": "UNSUPPORTED"
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.commonModules.flaConfiguration.uiModel.view.PaymentTmplAcctsVO"
       },
       {
         "id": "payment_increase_agreement_templates",
         "displayName": "Payment Increase Agreement Templates",
-        "isSupported": false,
-        "status": "UNSUPPORTED"
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.commonModules.flaConfiguration.uiModel.view.RentIncreaseTmplVO"
       },
       {
         "id": "system_setup_option",
         "displayName": "System Setup Option",
-        "isSupported": false,
-        "status": "UNSUPPORTED"
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.commonModules.flaConfiguration.uiModel.view.SystemOptionsVO"
       }
     ]
   },
@@ -4610,8 +4574,9 @@
       {
         "id": "associated_business_entities_setup",
         "displayName": "Associated Business Entities Setup",
-        "isSupported": false,
-        "status": "UNSUPPORTED"
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.legalEntity.legalEntities.uiModel.view.AssociationAuditVO"
       },
       {
         "id": "legal_contact_role_setup",
@@ -4671,35 +4636,6 @@
     ]
   },
   {
-    "sno": 42,
-    "id": "loyalty",
-    "displayName": "Loyalty",
-    "productName": "Loyalty",
-    "shortCodes": [
-      "LOY"
-    ],
-    "aliases": [
-      "Loyalty",
-      "LOY",
-      "loyalty",
-      "Loyalty (LOY)"
-    ],
-    "instanceProductName": "sales",
-    "restProduct": "sales",
-    "productId": null,
-    "mappingStatus": "CONFIRMED",
-    "requiresBusinessObjectType": true,
-    "businessObjects": [
-      {
-        "id": "loyalty_member",
-        "displayName": "Loyalty member",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.sales.loyalty.member.memberService.view.MemberVO"
-      }
-    ]
-  },
-  {
     "sno": 43,
     "id": "marketing",
     "displayName": "Marketing",
@@ -4743,9 +4679,10 @@
       {
         "id": "mdf_claim_team",
         "displayName": "MDF Claim Team",
-        "isSupported": false,
-        "status": "UNSUPPORTED",
-        "restProduct": "FinancialCommon / marketing"
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restProduct": "marketing",
+        "restBusinessObjectType": "oracle.apps.marketing.commonMarketing.budgets.publicModel.view.ClaimResourceVO"
       },
       {
         "id": "mdf_claim_settlement",
@@ -4873,8 +4810,9 @@
       {
         "id": "form_functions",
         "displayName": "Form Functions",
-        "isSupported": false,
-        "status": "UNSUPPORTED"
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.fnd.applcore.dataSecurity.dataSecurityService.view.FndFormFunctionsVO"
       },
       {
         "id": "grants",
@@ -5083,223 +5021,6 @@
         "isSupported": true,
         "status": "SUPPORTED",
         "restBusinessObjectType": "oracle.apps.partnerMgmt.partnerCenter.publicModel.view.PartnerProfileOrgPartyPVO"
-      }
-    ]
-  },
-  {
-    "sno": 46,
-    "id": "payables",
-    "displayName": "Payables",
-    "productName": "Payables",
-    "shortCodes": [
-      "AP",
-      "SQLAP"
-    ],
-    "aliases": [
-      "Payables",
-      "AP",
-      "SQLAP",
-      "payables",
-      "Payables (AP / SQLAP)"
-    ],
-    "instanceProductName": "Payables",
-    "restProduct": "Payables",
-    "productId": "47110F64AC0308E2E040449823C60DB6",
-    "mappingStatus": "CONFIRMED",
-    "requiresBusinessObjectType": true,
-    "businessObjects": [
-      {
-        "id": "invoice",
-        "displayName": "Invoice",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.financials.payables.invoices.transactions.uiModel.view.InvoiceHeaderVO"
-      },
-      {
-        "id": "correct_import_errors_invoice_lines",
-        "displayName": "Correct Import Errors Invoice Lines",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.financials.payables.invoices.quickInvoices.uiModel.view.DesktopCorrectionsLineVO"
-      },
-      {
-        "id": "correct_import_errors_invoice_headers",
-        "displayName": "Correct Import Errors Invoice Headers",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.financials.payables.invoices.quickInvoices.uiModel.view.DesktopCorrectionsInvoiceVO"
-      },
-      {
-        "id": "invoice_installments",
-        "displayName": "Invoice Installments",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.financials.payables.invoices.transactions.uiModel.view.InvoiceInstallmentVO"
-      },
-      {
-        "id": "invoice_lines",
-        "displayName": "Invoice Lines",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.financials.payables.invoices.transactions.uiModel.view.InvoiceLineVO"
-      },
-      {
-        "id": "invoice_distributions",
-        "displayName": "Invoice Distributions",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.financials.payables.invoices.transactions.uiModel.view.InvoiceDistributionVO"
-      },
-      {
-        "id": "aging_periods",
-        "displayName": "Aging Periods",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.financials.payables.invoicesSetup.agingPeriods.uiModel.view.AgingPeriodHeaderVO"
-      },
-      {
-        "id": "aging_period_details",
-        "displayName": "Aging Period Details",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.financials.payables.invoicesSetup.agingPeriods.uiModel.view.AgingPeriodLineVO"
-      },
-      {
-        "id": "distribution_sets",
-        "displayName": "Distribution Sets",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.financials.payables.invoicesSetup.distributionSets.uiModel.view.DistributionSetHeaderVO"
-      },
-      {
-        "id": "distribution_set_details",
-        "displayName": "Distribution Set Details",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.financials.payables.invoicesSetup.distributionSets.uiModel.view.DistributionSetLineVO"
-      },
-      {
-        "id": "income_tax_regions",
-        "displayName": "Income Tax Regions",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.financials.payables.invoicesSetup.incomeTaxes.uiModel.view.TenNinetyNineTaxRegionVO"
-      },
-      {
-        "id": "invoice_holds_and_releases",
-        "displayName": "Invoice Holds and Releases",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.financials.payables.invoicesSetup.invoiceHolds.uiModel.view.ApprovalCodeVO"
-      },
-      {
-        "id": "invoice_tolerances",
-        "displayName": "Invoice Tolerances",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.financials.payables.invoicesSetup.invoiceToleranceSets.uiModel.view.InvoiceToleranceSetVO"
-      },
-      {
-        "id": "set_assignments",
-        "displayName": "Set Assignments",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.financials.payables.invoicesSetup.paymentTerms.uiModel.view.PaymentTermHeaderSTVO"
-      },
-      {
-        "id": "payment_terms",
-        "displayName": "Payment Terms",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.financials.payables.invoicesSetup.paymentTerms.uiModel.view.PaymentTermHeaderVO"
-      },
-      {
-        "id": "installments",
-        "displayName": "Installments",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.financials.payables.invoicesSetup.paymentTerms.uiModel.view.PaymentTermLineVO"
-      },
-      {
-        "id": "reporting_entities",
-        "displayName": "Reporting Entities",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.financials.payables.invoicesSetup.reportingEntities.uiModel.view.ReportingEntityHeaderVO"
-      },
-      {
-        "id": "balancing_segment_values",
-        "displayName": "Balancing Segment Values",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.financials.payables.invoicesSetup.reportingEntities.uiModel.view.ReportingEntityLineVO"
-      },
-      {
-        "id": "bank_charge_details",
-        "displayName": "Bank Charge Details",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.financials.payables.paymentsSetup.bankCharges.uiModel.view.BankChargeLineVO",
-        "payloadTemplate": {
-          "productId": "47110F64AC0308E2E040449823C60DB6",
-          "businessObjectType": "oracle.apps.financials.payables.paymentsSetup.bankCharges.uiModel.view.BankChargeLineVO"
-        }
-      },
-      {
-        "id": "early_payment_offers",
-        "displayName": "Early Payment Offers",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.financials.payables.paymentsSetup.dynamicDiscount.restModel.view.DiscountOffersVO"
-      },
-      {
-        "id": "interest_rates",
-        "displayName": "Interest Rates",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.financials.payables.paymentsSetup.interestRates.uiModel.view.InterestPeriodVO"
-      },
-      {
-        "id": "payment_process_request_templates",
-        "displayName": "Payment Process Request Templates",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.financials.payables.paymentsSetup.paymentProcessRequestTemplates.uiModel.view.PaymentProcessRequestTemplateVO"
-      },
-      {
-        "id": "intelligent_document_recognition_options",
-        "displayName": "Intelligent Document Recognition Options",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.financials.payables.shared.uiModel.view.IdrSetupOptionVO"
-      },
-      {
-        "id": "common_options_for_payables_and_procurement",
-        "displayName": "Common Options for Payables and Procurement",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.financials.payables.sharedSetup.financialsOptions.uiModel.view.FinancialsOptionVO"
-      },
-      {
-        "id": "general_payables_options",
-        "displayName": "General Payables Options",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.financials.payables.sharedSetup.payablesSystemOptions.uiModel.view.SystemOptionVO"
-      },
-      {
-        "id": "period_information",
-        "displayName": "Period Information",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.financials.payables.sharedSetup.specialCalendar.uiModel.view.SpecialCalendarPeriodVO"
-      },
-      {
-        "id": "payables_calendars",
-        "displayName": "Payables Calendars",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.financials.payables.sharedSetup.specialCalendar.uiModel.view.SpecialCalendarTypeVO"
       }
     ]
   },
@@ -7056,106 +6777,6 @@
     ]
   },
   {
-    "sno": 53,
-    "id": "quality_issue_and_action_management",
-    "displayName": "Quality Issue and Action Management",
-    "productName": "Quality Issue and Action Management",
-    "shortCodes": [
-      "QIM"
-    ],
-    "aliases": [
-      "Quality Issue and Action Management",
-      "QIM",
-      "quality_issue_and_action_management",
-      "Quality Issue and Action Management (QIM)"
-    ],
-    "instanceProductName": "enqActions",
-    "restProduct": "enqActions",
-    "productId": "13BFA4ABD1ACDBA4E050F00A17206E1D",
-    "mappingStatus": "CONFIRMED",
-    "requiresBusinessObjectType": true,
-    "businessObjects": [
-      {
-        "id": "quality_action_affected_object",
-        "displayName": "Quality Action Affected Object",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.scm.enterpriseQualityManagement.actions.publicUiModel.view.ActionAffectedObjectsAuditVO"
-      },
-      {
-        "id": "quality_action_attachment",
-        "displayName": "Quality Action Attachment",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.scm.enterpriseQualityManagement.actions.publicUiModel.view.ActionAttachmentAuditVO"
-      },
-      {
-        "id": "destination_quality_action",
-        "displayName": "Destination Quality Action",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.scm.enterpriseQualityManagement.actions.publicUiModel.view.ActionDestReferencesAuditVO"
-      },
-      {
-        "id": "source_quality_action",
-        "displayName": "Source Quality Action",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.scm.enterpriseQualityManagement.actions.publicUiModel.view.ActionSrcReferencesAuditVO"
-      },
-      {
-        "id": "quality_action",
-        "displayName": "Quality Action",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.scm.enterpriseQualityManagement.actions.publicUiModel.view.ActionVO"
-      },
-      {
-        "id": "quality_issue_affected_object",
-        "displayName": "Quality Issue Affected Object",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restProduct": "enqIssues",
-        "restBusinessObjectType": "oracle.apps.scm.enterpriseQualityManagement.issues.publicUiModel.view.IssueAffectedObjectsAuditVO",
-        "payloadOverrides": {
-          "includeChildObjects": "false"
-        }
-      },
-      {
-        "id": "quality_issue_attachment",
-        "displayName": "Quality Issue Attachment",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restProduct": "enqIssues",
-        "restBusinessObjectType": "oracle.apps.scm.enterpriseQualityManagement.issues.publicUiModel.view.IssueAttachmentAuditVO"
-      },
-      {
-        "id": "destination_quality_issue",
-        "displayName": "Destination Quality Issue",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restProduct": "enqIssues",
-        "restBusinessObjectType": "oracle.apps.scm.enterpriseQualityManagement.issues.publicUiModel.view.IssueDestReferencesAuditVO"
-      },
-      {
-        "id": "source_quality_issue",
-        "displayName": "Source Quality Issue",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restProduct": "enqIssues",
-        "restBusinessObjectType": "oracle.apps.scm.enterpriseQualityManagement.issues.publicUiModel.view.IssueSrcReferencesAuditVO"
-      },
-      {
-        "id": "quality_issue",
-        "displayName": "Quality Issue",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restProduct": "enqIssues",
-        "restBusinessObjectType": "oracle.apps.scm.enterpriseQualityManagement.issues.publicUiModel.view.IssueVO"
-      }
-    ]
-  },
-  {
     "sno": 54,
     "id": "receivables",
     "displayName": "Receivables",
@@ -7545,35 +7166,6 @@
         "isSupported": true,
         "status": "SUPPORTED",
         "restBusinessObjectType": "oracle.apps.financials.receivables.transactions.shared.restModel.view.InterfaceLineAuditVO"
-      }
-    ]
-  },
-  {
-    "sno": 55,
-    "id": "receiving",
-    "displayName": "Receiving",
-    "productName": "Receiving",
-    "shortCodes": [
-      "RCV"
-    ],
-    "aliases": [
-      "Receiving",
-      "RCV",
-      "receiving",
-      "Receiving (RCV)"
-    ],
-    "instanceProductName": "rcvCoreSetup",
-    "restProduct": "rcvCoreSetup",
-    "productId": null,
-    "mappingStatus": "CONFIRMED",
-    "requiresBusinessObjectType": true,
-    "businessObjects": [
-      {
-        "id": "rcvparametersauditvo",
-        "displayName": "RcvParametersAuditVO",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.scm.receiving.coreSetup.uiModel.view.RcvParametersAuditVO"
       }
     ]
   },
@@ -8697,35 +8289,6 @@
     ]
   },
   {
-    "sno": 63,
-    "id": "sourcing",
-    "displayName": "Sourcing",
-    "productName": "Sourcing",
-    "shortCodes": [
-      "PON"
-    ],
-    "aliases": [
-      "Sourcing",
-      "PON",
-      "sourcing",
-      "Sourcing (PON)"
-    ],
-    "instanceProductName": "procurement",
-    "restProduct": "procurement",
-    "productId": "47110F64AC6408E2E040449823C60DB6",
-    "mappingStatus": "CONFIRMED",
-    "requiresBusinessObjectType": true,
-    "businessObjects": [
-      {
-        "id": "supplier_negotiation",
-        "displayName": "Supplier Negotiation",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.prc.pon.commonPon.protectedModel.view.AuditNegotiationCreationHeaderVO"
-      }
-    ]
-  },
-  {
     "sno": 64,
     "id": "student_admissions",
     "displayName": "Student Admissions",
@@ -9274,35 +8837,6 @@
     ]
   },
   {
-    "sno": 70,
-    "id": "supplier_model",
-    "displayName": "Supplier Model",
-    "productName": "Supplier Model",
-    "shortCodes": [
-      "POS"
-    ],
-    "aliases": [
-      "Supplier Model",
-      "POS",
-      "supplier_model",
-      "Supplier Model (POS)"
-    ],
-    "instanceProductName": "procurement",
-    "restProduct": "procurement",
-    "productId": "47110F64AC6708E2E040449823C60DB6",
-    "mappingStatus": "CONFIRMED",
-    "requiresBusinessObjectType": true,
-    "businessObjects": [
-      {
-        "id": "supplier",
-        "displayName": "Supplier",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.prc.poz.suppliers.protectedModel.core.view.AuditSupplierVO"
-      }
-    ]
-  },
-  {
     "sno": 71,
     "id": "supply_chain_management_common_components",
     "displayName": "Supply Chain Management Common Components",
@@ -9662,35 +9196,6 @@
         "isSupported": true,
         "status": "SUPPORTED",
         "restBusinessObjectType": "oracle.apps.hcm.wfm.core.publicModel.time.zone.view.PersonTzOverrideVO"
-      }
-    ]
-  },
-  {
-    "sno": 75,
-    "id": "trading_community_model",
-    "displayName": "Trading Community Model",
-    "productName": "Trading Community Model",
-    "shortCodes": [
-      "HZ"
-    ],
-    "aliases": [
-      "Trading Community Model",
-      "HZ",
-      "trading_community_model",
-      "Trading Community Model (HZ)"
-    ],
-    "instanceProductName": "sales",
-    "restProduct": "sales",
-    "productId": null,
-    "mappingStatus": "CONFIRMED",
-    "requiresBusinessObjectType": true,
-    "businessObjects": [
-      {
-        "id": "resource",
-        "displayName": "Resource",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.cdm.foundation.resources.resourceService.view.ResourceVO"
       }
     ]
   },
@@ -10494,6 +9999,532 @@
         "isSupported": true,
         "status": "SUPPORTED",
         "restBusinessObjectType": "oracle.apps.hcm.schedules.v2.restModel.shifts.view.ShiftVO"
+      }
+    ]
+  },
+  {
+    "sno": 15,
+    "id": "bill_management",
+    "displayName": "Bill Management",
+    "productName": "Bill Management",
+    "shortCodes": [],
+    "aliases": [
+      "Bill Management",
+      "bill_management"
+    ],
+    "instanceProductName": "BillManagement",
+    "restProduct": "BillManagement",
+    "productId": null,
+    "mappingStatus": "UNRESOLVED",
+    "requiresBusinessObjectType": true,
+    "businessObjects": [
+      {
+        "id": "bill_mangement_system_option_preference",
+        "displayName": "Bill Mangement System Option Preference",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.billManagement.setup.uiModel.view.ArbPreferenceItemsAuditVO"
+      },
+      {
+        "id": "bill_mangement_system_parameter",
+        "displayName": "Bill Mangement System Parameter",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.billManagement.setup.uiModel.view.SystemParametetrAuditVO"
+      }
+    ]
+  },
+  {
+    "sno": 1,
+    "id": "pages_and_business_objects_extensibility_adf",
+    "displayName": "Pages and Business Objects Extensibility",
+    "productName": "Pages and Business Objects Extensibility",
+    "shortCodes": [
+      "ADF"
+    ],
+    "aliases": [
+      "Pages and Business Objects Extensibility (ADF)",
+      "ADF",
+      "pages_and_business_objects_extensibility_adf",
+      "Pages and Business Objects Extensibility"
+    ],
+    "instanceProductName": "ADF",
+    "restProduct": "ADF",
+    "productId": null,
+    "mappingStatus": "CONFIRMED",
+    "requiresBusinessObjectType": false,
+    "businessObjects": [],
+    "defaultPayloadTemplate": {
+      "product": "ADF",
+      "businessObjectType": "oracle.apps.fnd.applcore.flex.model.view.FlexFieldUsageVO",
+      "eventType": "ALL",
+      "timeZone": "UTC",
+      "includeChildObjects": "false",
+      "includeImpersonator": "false",
+      "includeAttributes": "false",
+      "attributeDetailMode": "false",
+      "includeExtendedObjectIdentiferColumns": "false"
+    }
+  },
+  {
+    "sno": 2,
+    "id": "oracle_enterprise_scheduler_service",
+    "displayName": "Oracle Enterprise Scheduler Service",
+    "productName": "Oracle Enterprise Scheduler Service",
+    "shortCodes": [
+      "ESS"
+    ],
+    "aliases": [
+      "Oracle Enterprise Scheduler Service",
+      "ESS",
+      "oracle_enterprise_scheduler_service",
+      "Oracle Enterprise Scheduler Service (ESS)"
+    ],
+    "instanceProductName": "ESS",
+    "restProduct": "ESS",
+    "productId": null,
+    "mappingStatus": "CONFIRMED",
+    "requiresBusinessObjectType": false,
+    "businessObjects": [],
+    "defaultPayloadTemplate": {
+      "product": "ESS",
+      "businessObjectType": "oracle.apps.fnd.applcore.flex.model.view.FlexFieldUsageVO",
+      "eventType": "ALL",
+      "timeZone": "UTC",
+      "includeChildObjects": "false",
+      "includeImpersonator": "false",
+      "includeAttributes": "false",
+      "attributeDetailMode": "false",
+      "includeExtendedObjectIdentiferColumns": "false"
+    }
+  },
+  {
+    "sno": 3,
+    "id": "opss",
+    "displayName": "Oracle Platform Security Services",
+    "productName": "Oracle Platform Security Services",
+    "shortCodes": [
+      "OPSS"
+    ],
+    "aliases": [
+      "Oracle Platform Security Services",
+      "OPSS",
+      "opss",
+      "Oracle Platform Security Services (OPSS)"
+    ],
+    "instanceProductName": "OPSS",
+    "restProduct": "OPSS",
+    "productId": null,
+    "mappingStatus": "CONFIRMED",
+    "requiresBusinessObjectType": false,
+    "businessObjects": [],
+    "defaultPayloadTemplate": {
+      "product": "OPSS",
+      "businessObjectType": "oracle.apps.fnd.applcore.flex.model.view.FlexFieldUsageVO",
+      "eventType": "ALL",
+      "timeZone": "UTC",
+      "includeChildObjects": "false",
+      "includeImpersonator": "false",
+      "includeAttributes": "false",
+      "attributeDetailMode": "false",
+      "includeExtendedObjectIdentiferColumns": "false"
+    }
+  },
+  {
+    "sno": 4,
+    "id": "oracle_soa_suite_soa",
+    "displayName": "Oracle SOA Suite",
+    "productName": "Oracle SOA Suite",
+    "shortCodes": [
+      "SOA"
+    ],
+    "aliases": [
+      "Oracle SOA Suite (SOA)",
+      "SOA",
+      "oracle_soa_suite_soa",
+      "Oracle SOA Suite"
+    ],
+    "instanceProductName": "SOA",
+    "restProduct": "SOA",
+    "productId": null,
+    "mappingStatus": "CONFIRMED",
+    "requiresBusinessObjectType": false,
+    "businessObjects": [],
+    "defaultPayloadTemplate": {
+      "product": "SOA",
+      "businessObjectType": "oracle.apps.fnd.applcore.flex.model.view.FlexFieldUsageVO",
+      "eventType": "ALL",
+      "timeZone": "UTC",
+      "includeChildObjects": "false",
+      "includeImpersonator": "false",
+      "includeAttributes": "false",
+      "attributeDetailMode": "false",
+      "includeExtendedObjectIdentiferColumns": "false"
+    }
+  },
+  {
+    "sno": 5,
+    "id": "oracle_data_integrator_odi",
+    "displayName": "Oracle Data Integrator",
+    "productName": "Oracle Data Integrator",
+    "shortCodes": [
+      "ODI"
+    ],
+    "aliases": [
+      "Oracle Data Integrator (ODI)",
+      "ODI",
+      "oracle_data_integrator_odi",
+      "Oracle Data Integrator"
+    ],
+    "instanceProductName": "ODI",
+    "restProduct": "ODI",
+    "productId": null,
+    "mappingStatus": "CONFIRMED",
+    "requiresBusinessObjectType": false,
+    "businessObjects": [],
+    "defaultPayloadTemplate": {
+      "product": "ODI",
+      "businessObjectType": "oracle.apps.fnd.applcore.flex.model.view.FlexFieldUsageVO",
+      "eventType": "ALL",
+      "timeZone": "UTC",
+      "includeChildObjects": "false",
+      "includeImpersonator": "false",
+      "includeAttributes": "false",
+      "attributeDetailMode": "false",
+      "includeExtendedObjectIdentiferColumns": "false"
+    }
+  },
+  {
+    "sno": 6,
+    "id": "oracle_metadata_services_mds",
+    "displayName": "Oracle Metadata Services",
+    "productName": "Oracle Metadata Services",
+    "shortCodes": [
+      "MDS"
+    ],
+    "aliases": [
+      "Oracle Metadata Services (MDS)",
+      "MDS",
+      "oracle_metadata_services_mds",
+      "Oracle Metadata Services"
+    ],
+    "instanceProductName": "MDS",
+    "restProduct": "MDS",
+    "productId": null,
+    "mappingStatus": "CONFIRMED",
+    "requiresBusinessObjectType": false,
+    "businessObjects": [],
+    "defaultPayloadTemplate": {
+      "product": "MDS",
+      "businessObjectType": "oracle.apps.fnd.applcore.flex.model.view.FlexFieldUsageVO",
+      "eventType": "ALL",
+      "timeZone": "UTC",
+      "includeChildObjects": "false",
+      "includeImpersonator": "false",
+      "includeAttributes": "false",
+      "attributeDetailMode": "false",
+      "includeExtendedObjectIdentiferColumns": "false"
+    }
+  },
+  {
+    "sno": 7,
+    "id": "oracle_business_intelligence_enterprise_edition",
+    "displayName": "Oracle Business Intelligence Enterprise Edition",
+    "productName": "Oracle Business Intelligence Enterprise Edition",
+    "shortCodes": [
+      "OBIEE"
+    ],
+    "aliases": [
+      "Oracle Business Intelligence Enterprise Edition",
+      "OBIEE",
+      "oracle_business_intelligence_enterprise_edition",
+      "Oracle Business Intelligence Enterprise Edition (OBIEE)"
+    ],
+    "instanceProductName": "OBIEE",
+    "restProduct": "OBIEE",
+    "productId": null,
+    "mappingStatus": "CONFIRMED",
+    "requiresBusinessObjectType": false,
+    "businessObjects": [],
+    "defaultPayloadTemplate": {
+      "product": "OBIEE",
+      "businessObjectType": "",
+      "eventType": "ALL",
+      "timeZone": "UTC",
+      "includeChildObjects": "false",
+      "includeImpersonator": "false",
+      "includeAttributes": "false",
+      "attributeDetailMode": "false",
+      "includeExtendedObjectIdentiferColumns": "false"
+    }
+  },
+  {
+    "sno": 17,
+    "id": "crm_application_composer",
+    "displayName": "CRM Application Composer",
+    "productName": "CRM Application Composer",
+    "shortCodes": [
+      "CRM"
+    ],
+    "aliases": [
+      "CRM Application Composer",
+      "CRM",
+      "crm_application_composer",
+      "CRM Application Composer (CRM)"
+    ],
+    "instanceProductName": "CRM",
+    "restProduct": "CRM",
+    "productId": null,
+    "mappingStatus": "UNRESOLVED",
+    "requiresBusinessObjectType": false,
+    "businessObjects": []
+  },
+  {
+    "sno": 21,
+    "id": "common_work_execution",
+    "displayName": "Common Work Execution",
+    "productName": "Common Work Execution",
+    "shortCodes": [],
+    "aliases": [
+      "Common Work Execution",
+      "common_work_execution"
+    ],
+    "instanceProductName": "ORA_MANUFACTURING",
+    "restProduct": "ORA_MANUFACTURING",
+    "productId": null,
+    "mappingStatus": "CONFIRMED",
+    "requiresBusinessObjectType": true,
+    "businessObjects": [
+      {
+        "id": "work_order",
+        "displayName": "Work Order",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.scm.commonWorkExecution.workOrders.uiModel.view.WorkOrderAuditVO"
+      }
+    ]
+  },
+  {
+    "sno": 24,
+    "id": "e_signatures_and_e_records",
+    "displayName": "E-Signatures and E-Records",
+    "productName": "E-Signatures and E-Records",
+    "shortCodes": [],
+    "aliases": [
+      "E-Signatures and E-Records",
+      "e_signatures_and_e_records"
+    ],
+    "instanceProductName": "ORA_FSCM_UI",
+    "restProduct": "ORA_FSCM_UI",
+    "productId": null,
+    "mappingStatus": "CONFIRMED",
+    "requiresBusinessObjectType": true,
+    "businessObjects": [
+      {
+        "id": "electronic_signature_preferences",
+        "displayName": "Electronic Signature Preferences",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.scm.esignatures.core.uiModel.setup.view.SignatureDefinitionAuditVO"
+      }
+    ]
+  },
+  {
+    "sno": 25,
+    "id": "employee_wellness",
+    "displayName": "Employee Wellness",
+    "productName": "Employee Wellness",
+    "shortCodes": [],
+    "aliases": [
+      "Employee Wellness",
+      "employee_wellness"
+    ],
+    "instanceProductName": "HCMEmployeeWellness",
+    "restProduct": "HCMEmployeeWellness",
+    "productId": null,
+    "mappingStatus": "CONFIRMED",
+    "requiresBusinessObjectType": true,
+    "businessObjects": [
+      {
+        "id": "wellness_user_profile_information",
+        "displayName": "Wellness User Profile Information",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.hcm.cardea.dataaccess.model.view.WellnessUserVO"
+      }
+    ]
+  },
+  {
+    "sno": 29,
+    "id": "financials_for_regional_localizations",
+    "displayName": "Financials for Regional Localizations",
+    "productName": "Financials for Regional Localizations",
+    "shortCodes": [
+      "JG"
+    ],
+    "aliases": [
+      "Financials for Regional Localizations",
+      "JG",
+      "financials_for_regional_localizations",
+      "Financials for Regional Localizations (JG)"
+    ],
+    "instanceProductName": "FinancialCommon",
+    "restProduct": "FinancialCommon",
+    "productId": null,
+    "mappingStatus": "CONFIRMED",
+    "requiresBusinessObjectType": true,
+    "businessObjects": [
+      {
+        "id": "fiscal_system_options",
+        "displayName": "Fiscal System Options",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.genericLocalizations.configuration.fiscal.uiModel.view.FiscalSystemOptionUiVO"
+      }
+    ]
+  },
+  {
+    "sno": 42,
+    "id": "loyalty",
+    "displayName": "Loyalty",
+    "productName": "Loyalty",
+    "shortCodes": [
+      "LOY"
+    ],
+    "aliases": [
+      "Loyalty",
+      "LOY",
+      "loyalty",
+      "Loyalty (LOY)"
+    ],
+    "instanceProductName": "sales",
+    "restProduct": "sales",
+    "productId": null,
+    "mappingStatus": "CONFIRMED",
+    "requiresBusinessObjectType": true,
+    "businessObjects": [
+      {
+        "id": "loyalty_member",
+        "displayName": "Loyalty member",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.sales.loyalty.member.memberService.view.MemberVO"
+      }
+    ]
+  },
+  {
+    "sno": 55,
+    "id": "receiving",
+    "displayName": "Receiving",
+    "productName": "Receiving",
+    "shortCodes": [
+      "RCV"
+    ],
+    "aliases": [
+      "Receiving",
+      "RCV",
+      "receiving",
+      "Receiving (RCV)"
+    ],
+    "instanceProductName": "rcvCoreSetup",
+    "restProduct": "rcvCoreSetup",
+    "productId": null,
+    "mappingStatus": "CONFIRMED",
+    "requiresBusinessObjectType": true,
+    "businessObjects": [
+      {
+        "id": "rcvparametersauditvo",
+        "displayName": "RcvParametersAuditVO",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.scm.receiving.coreSetup.uiModel.view.RcvParametersAuditVO"
+      }
+    ]
+  },
+  {
+    "sno": 63,
+    "id": "sourcing",
+    "displayName": "Sourcing",
+    "productName": "Sourcing",
+    "shortCodes": [
+      "PON"
+    ],
+    "aliases": [
+      "Sourcing",
+      "PON",
+      "sourcing",
+      "Sourcing (PON)"
+    ],
+    "instanceProductName": "procurement",
+    "restProduct": "procurement",
+    "productId": "47110F64AC6408E2E040449823C60DB6",
+    "mappingStatus": "CONFIRMED",
+    "requiresBusinessObjectType": true,
+    "businessObjects": [
+      {
+        "id": "supplier_negotiation",
+        "displayName": "Supplier Negotiation",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.prc.pon.commonPon.protectedModel.view.AuditNegotiationCreationHeaderVO"
+      }
+    ]
+  },
+  {
+    "sno": 70,
+    "id": "supplier_model",
+    "displayName": "Supplier Model",
+    "productName": "Supplier Model",
+    "shortCodes": [
+      "POS"
+    ],
+    "aliases": [
+      "Supplier Model",
+      "POS",
+      "supplier_model",
+      "Supplier Model (POS)"
+    ],
+    "instanceProductName": "procurement",
+    "restProduct": "procurement",
+    "productId": "47110F64AC6708E2E040449823C60DB6",
+    "mappingStatus": "CONFIRMED",
+    "requiresBusinessObjectType": true,
+    "businessObjects": [
+      {
+        "id": "supplier",
+        "displayName": "Supplier",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.prc.poz.suppliers.protectedModel.core.view.AuditSupplierVO"
+      }
+    ]
+  },
+  {
+    "sno": 75,
+    "id": "trading_community_model",
+    "displayName": "Trading Community Model",
+    "productName": "Trading Community Model",
+    "shortCodes": [
+      "HZ"
+    ],
+    "aliases": [
+      "Trading Community Model",
+      "HZ",
+      "trading_community_model",
+      "Trading Community Model (HZ)"
+    ],
+    "instanceProductName": "sales",
+    "restProduct": "sales",
+    "productId": null,
+    "mappingStatus": "CONFIRMED",
+    "requiresBusinessObjectType": true,
+    "businessObjects": [
+      {
+        "id": "resource",
+        "displayName": "Resource",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.cdm.foundation.resources.resourceService.view.ResourceVO"
       }
     ]
   }
