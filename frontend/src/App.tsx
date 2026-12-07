@@ -18,7 +18,8 @@ import {
   ChevronDown,
   ChevronRight,
   ArrowLeft,
-  X
+  X,
+  Sparkles
 } from 'lucide-react';
 
 // Pages
@@ -36,6 +37,7 @@ import CommandCenter from './pages/CommandCenter';
 import InvestigationWorkspace from './pages/InvestigationWorkspace';
 import FullInvestigationView from './pages/FullInvestigationView';
 import PiiDataProtection from './pages/PiiDataProtection';
+import Assistant from './pages/Assistant';
 
 import { api, getActiveAuthToken, getActiveUserEmail, getActiveUserRole, getActiveUserPermissions, setActiveAuthSession, clearActiveAuthSession, clearClientApiCache } from './services/api';
 import { canAccessPage, type AuthContext } from './utils/authorization';
@@ -60,6 +62,7 @@ const RISK_CHILD_IDS = new Set(RISK_CHILDREN.map(c => c.id));
 
 const TOP_LEVEL_PAGE_IDS = new Set([
   'dashboard',
+  'assistant',
   'users',
   'user-management',
   'roles',
@@ -72,6 +75,7 @@ const TOP_LEVEL_PAGE_IDS = new Set([
 
 const PAGE_TITLE_MAP: Record<string, string> = {
   dashboard: 'Dashboard',
+  assistant: 'Ask VEYRA',
   users: 'Users List',
   'user-management': 'User Management',
   roles: 'Roles Catalog',
@@ -256,6 +260,7 @@ export default function App() {
   const [riskControlsNavKey, setRiskControlsNavKey] = useState(0);
   const [reportsNavKey, setReportsNavKey] = useState(0);
   const [initialCertId, setInitialCertId] = useState<string | null>(null);
+  const [faqQuestion, setFaqQuestion] = useState('');
 
   // Stack navigation history item definition (for deep entity investigations)
   interface InvestigationHistoryItem {
@@ -771,6 +776,7 @@ export default function App() {
   // see only modules permitted by their assigned privileges.
   const allNavItems: NavItem[] = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+    { id: 'assistant', label: 'Ask VEYRA', icon: Sparkles },
     { id: 'users', label: 'Users List', icon: UserCheck },
     { id: 'user-management', label: 'User Management', icon: Users },
     { id: 'roles', label: 'Roles Catalog', icon: Award },
@@ -1227,6 +1233,23 @@ export default function App() {
                     />
                   </div>
                 )}
+                <div style={{
+                  display: currentPage === 'assistant' ? 'flex' : 'none',
+                  height: '100%',
+                  flexDirection: 'column'
+                }}>
+                  <Assistant
+                    currentUser={currentUser}
+                    initialQuestion={faqQuestion}
+                    clearInitialQuestion={() => setFaqQuestion('')}
+                    environmentMode={environmentMode}
+                    onNavigatePage={(pageId, filter) => {
+                      handlePageSelect(pageId, filter);
+                    }}
+                    onInvestigate={(type, id, name, initialTab) => handleInvestigate(type, id, name, initialTab, 'assistant')}
+                    onOpenFullInvestigation={handleOpenQueryInvestigation}
+                  />
+                </div>
                 {currentPage === 'users' && (
                   <div style={{ height: '100%' }}>
                     <UsersPage
