@@ -16,6 +16,7 @@ import { auditRawDbService } from './auditRawDbService.js';
 import { controlRawDbService, IncidentQueryFilters, MAX_BULK_INCIDENT_PAGE_SIZE } from './controlRawDbService.js';
 import { accessCertRawDbService } from './accessCertRawDbService.js';
 import { otbiClient } from '../oracle/otbiClient.js';
+import { executeWithRetry } from '../oracle/resilienceService.js';
 export { classifyRoleRecord };
 
 function getRolesCachePath(): string {
@@ -1932,7 +1933,7 @@ class OracleService {
       // If Oracle rejects boundary startIndex requests (e.g. requested page near or beyond total results)
       return {
         roles: [],
-        totalResults: this.cachedTotalRoles || 6938,
+        totalResults: this.cachedTotalRoles || 0,
         startIndex,
         count,
         modules
@@ -2739,16 +2740,22 @@ class OracleService {
       const audits: any[] = [];
       let totalResultsSum = 0;
 
-      const MAX_PAGES_PER_CHUNK = 10; // Safety cap: up to 5,000 records per 30-day chunk
+      const MAX_PAGES_PER_CHUNK = 100; // Safety ceiling: up to 50,000 records per 30-day chunk
       const fetchChunkAllPages = async (c: { fromDate: string; toDate: string }) => {
         const chunkItems: any[] = [];
         let curPage = pageNumber;
         let reportedTotal = 0;
+        let chunkTruncated = false;
 
         while (curPage < pageNumber + MAX_PAGES_PER_CHUNK) {
-          const resp = await this.client.getAuditHistory(
-            { ...payload, fromDate: c.fromDate, toDate: c.toDate },
-            { pageNumber: curPage, pageSize: queryPageSize }
+          const { result: resp } = await executeWithRetry(
+            () =>
+              this.client.getAuditHistory(
+                { ...payload, fromDate: c.fromDate, toDate: c.toDate },
+                { pageNumber: curPage, pageSize: queryPageSize }
+              ),
+            {},
+            `AuditHistory(${c.fromDate}..${c.toDate}, page=${curPage})`
           );
           if (resp?.status === 'FAIL' || resp?.error) {
             const errorDetail = resp?.error?.errorDetail?.[0]?.detail || resp?.error?.detail || resp?.error?.title || 'Oracle Fusion audit query failed';
@@ -2760,13 +2767,17 @@ class OracleService {
             reportedTotal = Number(resp.totalResults) || 0;
           }
           // Page 1 omits ?pageNumber=1&pageSize=500 so Oracle returns the full unpaginated dataset
-          if (curPage === 1 || resp?.hasMore === false || pageAudits.length < queryPageSize) {
+          if ((curPage === 1 && resp?.hasMore !== true) || resp?.hasMore === false || pageAudits.length === 0 || (resp?.hasMore !== true && pageAudits.length < queryPageSize)) {
             break;
           }
           curPage++;
+          if (curPage >= pageNumber + MAX_PAGES_PER_CHUNK) {
+            chunkTruncated = true;
+            console.warn(`[Oracle Service] Audit chunk ${c.fromDate}..${c.toDate} reached MAX_PAGES_PER_CHUNK (${MAX_PAGES_PER_CHUNK}); results may be truncated.`);
+          }
         }
 
-        return { chunkItems, chunkTotal: Math.max(reportedTotal, chunkItems.length) };
+        return { chunkItems, chunkTotal: Math.max(reportedTotal, chunkItems.length), chunkTruncated };
       };
 
       const BATCH_SIZE = 3;
