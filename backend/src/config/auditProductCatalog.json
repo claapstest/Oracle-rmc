@@ -2286,12 +2286,7 @@
         "isSupported": true,
         "status": "SUPPORTED",
         "restBusinessObjectType": "oracle.apps.financials.generalLedger.calendars.accounting.uiModel.view.PeriodStatusAuditVO",
-        "payloadOverrides": {
-          "includeChildObjects": "false",
-          "includeAttributes": "false",
-          "attributeDetailMode": "false",
-          "includeExtendedObjectIdentiferColumns": "false"
-        }
+        "restProduct": "Ledger"
       },
       {
         "id": "period_details",
@@ -3556,7 +3551,7 @@
         "isSupported": true,
         "status": "SUPPORTED",
         "restProduct": "hcmCoreSetup",
-        "restBusinessObjectType": "oracle.apps.hcm.workStructures.positions.uiModel.view.PositionGradeVO"
+        "restBusinessObjectType": "oracle.apps.hcm.workStructures.positions.uiModel.view.PositionVO"
       }
     ]
   },
