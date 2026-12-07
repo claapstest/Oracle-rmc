@@ -1280,10 +1280,7 @@ export default function Audit({
                   { key: 'description', label: 'Description', defaultSelected: true, getValue: (item: AuditLogItem) => item.description || item.identifier || '' },
                   { key: 'attribute', label: 'Attribute', defaultSelected: true, getValue: (item: AuditLogItem) => item.attribute || '' },
                   { key: 'oldValue', label: 'Old Value', defaultSelected: true, getValue: (item: AuditLogItem) => item.oldValue || '' },
-                  { key: 'newValue', label: 'New Value', defaultSelected: true, getValue: (item: AuditLogItem) => item.newValue || '' },
-                  { key: 'identifier', label: 'Identifier', defaultSelected: false, getValue: (item: AuditLogItem) => item.identifier || '' },
-                  { key: 'qualifiedBusinessObject', label: 'Qualified Business Object', defaultSelected: false, getValue: (item: AuditLogItem) => item.qualifiedBusinessObject || '' },
-                  { key: 'impersonator', label: 'Impersonator', defaultSelected: false, getValue: (item: AuditLogItem) => item.impersonator || '' }
+                  { key: 'newValue', label: 'New Value', defaultSelected: true, getValue: (item: AuditLogItem) => item.newValue || '' }
                 ]}
                 appliedFilters={[
                   ...(lastQuerySummary ? [{ label: 'Product', value: cleanProductName(lastQuerySummary.productDisplayName) }] : []),
