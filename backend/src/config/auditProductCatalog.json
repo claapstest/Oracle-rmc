@@ -738,10 +738,26 @@
         "restBusinessObjectType": "oracle.apps.financials.assets.additions.model.view.AdditionDistributionInterfaceVO"
       },
       {
+        "id": "assignments__2",
+        "displayName": "Assignments",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restProduct": "Payables",
+        "restBusinessObjectType": "oracle.apps.financials.assets.additions.model.view.AdditionDistributionInterfaceVO"
+      },
+      {
         "id": "asset_source_lines",
         "displayName": "Asset Source Lines",
         "isSupported": true,
         "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.assets.additions.model.view.AdditionInterfaceVO"
+      },
+      {
+        "id": "asset_source_lines__2",
+        "displayName": "Asset Source Lines",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restProduct": "Payables",
         "restBusinessObjectType": "oracle.apps.financials.assets.additions.model.view.AdditionInterfaceVO"
       },
       {
@@ -2530,6 +2546,14 @@
         "restBusinessObjectType": "oracle.apps.financials.generalLedger.programs.autoRun.uiModel.view.GlAutorunSetupNotifyUsersAuditVO"
       },
       {
+        "id": "accounting_automation_notifications",
+        "displayName": "Accounting Automation Notifications",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restProduct": "Ledger",
+        "restBusinessObjectType": "oracle.apps.financials.generalLedger.programs.autoRun.uiModel.view.GlAutorunSetupNotifyVO"
+      },
+      {
         "id": "accounting_automation_options",
         "displayName": "Accounting Automation Options",
         "isSupported": true,
@@ -2590,7 +2614,8 @@
         "displayName": "Chart of Accounts Mapping Rule",
         "isSupported": true,
         "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.financials.generalLedger.shared.flexfield.uiModel.view.ChartOfAccountsOptionsVO"
+        "restBusinessObjectType": "oracle.apps.financials.generalLedger.sharedSetup.coaMappings.uiModel.view.MappingRuleVO",
+        "restProduct": "Ledger"
       },
       {
         "id": "rollup_rule",
@@ -2712,7 +2737,8 @@
         "displayName": "Objects",
         "isSupported": true,
         "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.fnd.applcore.dataSecurity.dataSecurityService.view.FndObjectInstanceSetsVO"
+        "restBusinessObjectType": "oracle.apps.fnd.applcore.dataSecurity.dataSecurityService.view.FndObjectsVO",
+        "restProduct": "hcmCoreSetup"
       },
       {
         "id": "journey_template_tasks",
@@ -2824,6 +2850,14 @@
         "displayName": "Worker Work Term",
         "isSupported": true,
         "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.hcm.employment.core.protectedUiModel.view.BaseWorkerWorkTermsVO"
+      },
+      {
+        "id": "worker_work_term__2",
+        "displayName": "Worker Work Term",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restProduct": "hcmCore",
         "restBusinessObjectType": "oracle.apps.hcm.employment.core.protectedUiModel.view.BaseWorkerWorkTermsVO"
       },
       {
@@ -3313,6 +3347,14 @@
         "displayName": "Area of Responsibility",
         "isSupported": true,
         "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.hcm.security.uiModel.view.PositionSecurityProfileAorScopeVO"
+      },
+      {
+        "id": "area_of_responsibility__2",
+        "displayName": "Area of Responsibility",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restProduct": "hcmcore",
         "restBusinessObjectType": "oracle.apps.hcm.security.uiModel.view.PositionSecurityProfileAorScopeVO"
       },
       {
@@ -4579,8 +4621,10 @@
       {
         "id": "legal_contact_role_setup",
         "displayName": "Legal Contact Role Setup",
-        "isSupported": false,
-        "status": "UNSUPPORTED"
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restProduct": "FinancialCommon",
+        "restBusinessObjectType": "oracle.apps.incentiveCompensation.cn.compensationPlanSetup.compensationPlans.uiModel.view.RolePlansVO"
       },
       {
         "id": "legal_reporting_unit_setup",
@@ -4592,32 +4636,42 @@
       {
         "id": "legal_jurisdiction_function_setup",
         "displayName": "Legal Jurisdiction Function Setup",
-        "isSupported": false,
-        "status": "UNSUPPORTED"
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restProduct": "FinancialCommon",
+        "restBusinessObjectType": "oracle.apps.financials.legalEntity.legalEntities.uiModel.view.JurisdictionFunctionVO"
       },
       {
         "id": "legal_jurisdiction_setup",
         "displayName": "Legal Jurisdiction Setup",
-        "isSupported": false,
-        "status": "UNSUPPORTED"
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restProduct": "FinancialCommon",
+        "restBusinessObjectType": "oracle.apps.financials.legalEntity.legalEntities.uiModel.view.JurisdictionVO"
       },
       {
         "id": "legal_entity_setup",
         "displayName": "Legal Entity Setup",
-        "isSupported": false,
-        "status": "UNSUPPORTED"
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restProduct": "FinancialCommon",
+        "restBusinessObjectType": "oracle.apps.financials.legalEntity.legalEntities.uiModel.view.LegalEntityUIVO"
       },
       {
         "id": "legal_registration_setup",
         "displayName": "Legal Registration Setup",
-        "isSupported": false,
-        "status": "UNSUPPORTED"
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restProduct": "FinancialCommon",
+        "restBusinessObjectType": "oracle.apps.financials.legalEntity.legalEntities.uiModel.view.RegistrationAuditVO"
       },
       {
         "id": "legal_registration_function_setup",
         "displayName": "Legal Registration Function Setup",
-        "isSupported": false,
-        "status": "UNSUPPORTED"
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restProduct": "FinancialCommon",
+        "restBusinessObjectType": "oracle.apps.financials.legalEntity.legalEntities.uiModel.view.RegistrationFunctionAuditVO"
       }
     ]
   },
@@ -4933,14 +4987,22 @@
         "displayName": "Standard Lookup Values",
         "isSupported": true,
         "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.fnd.applcore.lookups.lookupService.view.SetIdLookupTypeVO"
+        "restBusinessObjectType": "oracle.apps.fnd.applcore.lookups.lookupService.view.LookupVO",
+        "payloadTemplate": {
+          "productId": "40B3FA7250D19380E040449823C67A1A",
+          "businessObjectType": "oracle.apps.fnd.applcore.lookups.lookupService.view.LookupVO"
+        }
       },
       {
         "id": "set_enabled_lookup_type",
         "displayName": "Set Enabled Lookup Type",
         "isSupported": true,
         "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.fnd.applcore.lookups.lookupService.view.CommonLookupTypeVO"
+        "restBusinessObjectType": "oracle.apps.fnd.applcore.lookups.lookupService.view.SetIdLookupTypeVO",
+        "payloadTemplate": {
+          "productId": "40B3FA7250D19380E040449823C67A1A",
+          "businessObjectType": "oracle.apps.fnd.applcore.lookups.lookupService.view.SetIdLookupTypeVO"
+        }
       },
       {
         "id": "set_enabled_lookup_values",
@@ -5182,7 +5244,11 @@
         "displayName": "Bank Charge Details",
         "isSupported": true,
         "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.financials.payables.paymentsSetup.bankCharges.uiModel.view.BankChargeLineVO"
+        "restBusinessObjectType": "oracle.apps.financials.payables.paymentsSetup.bankCharges.uiModel.view.BankChargeLineVO",
+        "payloadTemplate": {
+          "productId": "47110F64AC0308E2E040449823C60DB6",
+          "businessObjectType": "oracle.apps.financials.payables.paymentsSetup.bankCharges.uiModel.view.BankChargeLineVO"
+        }
       },
       {
         "id": "early_payment_offers",
@@ -5906,7 +5972,8 @@
         "displayName": "Evaluation Item Ratings",
         "isSupported": true,
         "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.hcm.performance.documents.protectedUiModel.view.EvalParticipantAuditVO"
+        "restBusinessObjectType": "oracle.apps.hcm.performance.documents.protectedUiModel.view.EvalItemRatingAuditVO",
+        "restProduct": "HcmTalent"
       },
       {
         "id": "participant",
@@ -6699,7 +6766,8 @@
         "displayName": "Person Potential Profile Items",
         "isSupported": true,
         "status": "SUPPORTED",
-        "restBusinessObjectType": "oracle.apps.hcm.profiles.core.protectedUiModel.view.CompetencyProfileItemAuditVO"
+        "restBusinessObjectType": "oracle.apps.hcm.profiles.core.protectedUiModel.view.PotentialProfileItemAuditVO",
+        "restProduct": "HcmTalent"
       },
       {
         "id": "person_work_history_profile_items",
@@ -9729,6 +9797,14 @@
         "restBusinessObjectType": "oracle.apps.financials.federal.reportConfig.setup.reportAttributes.restModel.view.FederalAccountAttrHeadersVO"
       },
       {
+        "id": "federal_account_attributes_setup__2",
+        "displayName": "Federal Account Attributes Setup",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restProduct": "usFederal",
+        "restBusinessObjectType": "oracle.apps.financials.federal.reportConfig.setup.reportAttributes.restModel.view.FederalAccountAttrHeadersVO"
+      },
+      {
         "id": "federal_account_attribute_lines_setup",
         "displayName": "Federal Account Attribute Lines Setup",
         "isSupported": true,
@@ -9951,6 +10027,14 @@
         "displayName": "Incident Summary",
         "isSupported": true,
         "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.hcm.hnsIncidents.core.protectedUiModel.responsive.view.IncidentSummaryVO"
+      },
+      {
+        "id": "incident_summary__2",
+        "displayName": "Incident Summary",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restProduct": "hcmCore",
         "restBusinessObjectType": "oracle.apps.hcm.hnsIncidents.core.protectedUiModel.responsive.view.IncidentSummaryVO"
       },
       {
