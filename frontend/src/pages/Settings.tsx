@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import { 
   Settings as SettingsIcon, 
   Link2, 
@@ -44,6 +44,9 @@ export default function Settings({ environmentMode, setEnvironmentMode }: Settin
   const [globalSyncStatus, setGlobalSyncStatus] = useState<any>(null);
   const [syncingGlobal, setSyncingGlobal] = useState(false);
   const [globalSyncMessage, setGlobalSyncMessage] = useState('');
+  const [smoothProgress, setSmoothProgress] = useState(0);
+  const syncStepRef = useRef({ step: 0, total: 1 });
+  const smoothTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => {
     async function loadSettings() {
@@ -146,12 +149,16 @@ export default function Settings({ environmentMode, setEnvironmentMode }: Settin
           if (res?.success && res?.status) {
             setGlobalSyncStatus(res.status);
             if (!res.status.isSyncing) {
-              setSyncingGlobal(false);
-              setGlobalSyncMessage(
-                res.status.lastStatus === 'SUCCESS'
-                  ? 'All Oracle baseline data synchronized successfully.'
-                  : `Synchronization finished with notice: ${res.status.lastError || 'Completed'}`
-              );
+              if (timer) { clearInterval(timer); timer = null; }
+              setSmoothProgress(100);
+              setTimeout(() => {
+                setSyncingGlobal(false);
+                setGlobalSyncMessage(
+                  res.status.lastStatus === 'SUCCESS'
+                    ? 'All Oracle baseline data synchronized successfully.'
+                    : `Synchronization finished with notice: ${res.status.lastError || 'Completed'}`
+                );
+              }, 1200);
             }
           }
         } catch (_) {}
@@ -161,6 +168,50 @@ export default function Settings({ environmentMode, setEnvironmentMode }: Settin
       if (timer) clearInterval(timer);
     };
   }, [syncingGlobal]);
+
+  // Smooth progress animation while syncing
+  useEffect(() => {
+    if (smoothTimerRef.current) {
+      clearInterval(smoothTimerRef.current);
+      smoothTimerRef.current = null;
+    }
+    if (!syncingGlobal) return;
+    setSmoothProgress(1);
+    syncStepRef.current = { step: 0, total: 1 };
+    smoothTimerRef.current = setInterval(() => {
+      setSmoothProgress(prev => {
+        if (prev >= 100) return 100;
+        const { step, total } = syncStepRef.current;
+        const stepSlice = 100 / Math.max(total, 1);
+        const baseProgress = step > 0 ? (step - 1) * stepSlice : 0;
+        const current = Math.max(prev, baseProgress);
+        const target = Math.min(baseProgress + stepSlice, 95);
+        const remaining = target - current;
+        if (remaining <= 0.05) return current;
+        const increment = Math.max(remaining * 0.025, 0.1);
+        return Math.min(current + increment, 95);
+      });
+    }, 150);
+    return () => {
+      if (smoothTimerRef.current) {
+        clearInterval(smoothTimerRef.current);
+        smoothTimerRef.current = null;
+      }
+    };
+  }, [syncingGlobal]);
+
+  // Track step changes from backend polling
+  useEffect(() => {
+    if (!globalSyncStatus?.currentTask || !syncingGlobal) return;
+    const match = globalSyncStatus.currentTask.match(/Step (\d+)\/(\d+)/);
+    if (match) {
+      const step = parseInt(match[1], 10);
+      const total = parseInt(match[2], 10);
+      if (step !== syncStepRef.current.step || total !== syncStepRef.current.total) {
+        syncStepRef.current = { step, total };
+      }
+    }
+  }, [globalSyncStatus?.currentTask, syncingGlobal]);
 
   const SYNC_DOMAIN_BUTTONS: Array<{ domain: 'roles' | 'users' | 'controls' | 'userAccess' | 'audit' | 'roleHierarchy'; label: string; title: string }> = [
     { domain: 'roles', label: 'Sync Roles', title: 'Synchronize Oracle Roles Directory only' },
@@ -894,9 +945,10 @@ export default function Settings({ environmentMode, setEnvironmentMode }: Settin
               const taskText = globalSyncStatus?.currentTask || '';
               const stepMatch = taskText.match(/Step (\d+)\/(\d+)/);
               const currentStep = stepMatch ? parseInt(stepMatch[1], 10) : 0;
-              const totalSteps = stepMatch ? parseInt(stepMatch[2], 10) : 5;
-              const progressPct = totalSteps > 0 ? Math.round((currentStep / totalSteps) * 100) : 0;
+              const totalSteps = stepMatch ? parseInt(stepMatch[2], 10) : 1;
+              const isCooldown = taskText.toLowerCase().includes('cooldown');
               const stepLabel = taskText.replace(/^Step \d+\/\d+:\s*/, '');
+              const displayPct = Math.round(smoothProgress);
 
               return (
                 <div style={{ marginTop: '1rem' }}>
@@ -905,7 +957,7 @@ export default function Settings({ environmentMode, setEnvironmentMode }: Settin
                       {stepLabel || 'Initializing...'}
                     </span>
                     <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--accent-blue)' }}>
-                      {currentStep}/{totalSteps} steps — {progressPct}%
+                      {displayPct}%
                     </span>
                   </div>
                   <div style={{
@@ -917,11 +969,11 @@ export default function Settings({ environmentMode, setEnvironmentMode }: Settin
                     border: '1px solid var(--border-color)'
                   }}>
                     <div style={{
-                      width: `${progressPct}%`,
+                      width: `${displayPct}%`,
                       height: '100%',
                       background: 'linear-gradient(90deg, #2563EB, #3B82F6, #60A5FA)',
                       borderRadius: '9999px',
-                      transition: 'width 0.6s ease-in-out',
+                      transition: 'width 0.15s linear',
                       position: 'relative',
                       overflow: 'hidden'
                     }}>
@@ -938,18 +990,22 @@ export default function Settings({ environmentMode, setEnvironmentMode }: Settin
                   </div>
                   <style>{`@keyframes shimmer { 0% { transform: translateX(-100%); } 100% { transform: translateX(100%); } }`}</style>
                   <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '0.35rem' }}>
-                    {Array.from({ length: totalSteps }, (_, i) => (
-                      <div key={i} style={{
-                        fontSize: '0.65rem',
-                        fontWeight: 600,
-                        color: i < currentStep ? 'var(--accent-green)' : i === currentStep ? 'var(--accent-blue)' : 'var(--text-muted)',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '0.2rem'
-                      }}>
-                        {i < currentStep ? '✓' : i === currentStep ? '●' : '○'} Step {i + 1}
-                      </div>
-                    ))}
+                    {Array.from({ length: totalSteps }, (_, i) => {
+                      const stepDone = isCooldown ? i < currentStep : currentStep > 0 && i < currentStep - 1;
+                      const stepActive = !stepDone && i === (currentStep > 0 ? currentStep - 1 : 0);
+                      return (
+                        <div key={i} style={{
+                          fontSize: '0.65rem',
+                          fontWeight: 600,
+                          color: stepDone ? 'var(--accent-green)' : stepActive ? 'var(--accent-blue)' : 'var(--text-muted)',
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '0.2rem'
+                        }}>
+                          {stepDone ? '✓' : stepActive ? '●' : '○'} Step {i + 1}
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               );

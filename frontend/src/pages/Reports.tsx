@@ -389,6 +389,7 @@ export default function Reports({
   const [rhTreeData, setRhTreeData] = useState<any | null>(null);
   const [rhTreeLoading, setRhTreeLoading] = useState<boolean>(false);
   const [rhTreeModalOpen, setRhTreeModalOpen] = useState<boolean>(false);
+  const [rhTreeHistory, setRhTreeHistory] = useState<string[]>([]);
   const [rhSummarySortField, setRhSummarySortField] = useState<string>('roleName');
   const [rhSummarySortOrder, setRhSummarySortOrder] = useState<'asc' | 'desc'>('asc');
   const [selectedRolePrivilegeCode, setSelectedRolePrivilegeCode] = useState<string | null>(null);
@@ -961,6 +962,7 @@ export default function Reports({
   };
 
   const handleOpenTreeModal = (roleName: string) => {
+    setRhTreeHistory([]);
     setRhTreeModalOpen(true);
     loadRoleTree(roleName);
   };
@@ -1110,7 +1112,12 @@ export default function Reports({
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
                 <span
                   style={{ fontWeight: 600, fontSize: '0.88rem', color: 'var(--text-primary)', cursor: 'pointer' }}
-                  onClick={() => loadRoleTree(node.name)}
+                  onClick={() => {
+                    if (rhTreeData?.roleName && rhTreeData.roleName !== node.name) {
+                      setRhTreeHistory(prev => [...prev, rhTreeData.roleName]);
+                    }
+                    loadRoleTree(node.name);
+                  }}
                   title="Click to focus this role"
                 >
                   {node.name}
@@ -1253,14 +1260,40 @@ export default function Reports({
           border: '1px solid var(--border-color)',
           gap: '0.75rem'
         }}>
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '0.25rem' }}>
-              <span style={{ fontSize: '1.05rem', fontWeight: 700, color: 'var(--text-primary)' }}>{rhTreeData.roleName}</span>
-              <code style={{ fontSize: '0.8rem' }}>{rhTreeData.roleCode}</code>
-              <span className="badge badge-primary" style={{ fontSize: '0.7rem' }}>{rhTreeData.category}</span>
-            </div>
-            <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
-              Total Descendant Roles: <strong>{rhTreeData.totalDescendants}</strong> &bull; Direct Duties: <strong>{rhTreeData.childrenTree?.length || 0}</strong> &bull; Direct Privileges: <strong>{rhTreeData.privileges?.length || 0}</strong>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+            {rhTreeHistory.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  const prev = rhTreeHistory[rhTreeHistory.length - 1];
+                  setRhTreeHistory(h => h.slice(0, -1));
+                  loadRoleTree(prev);
+                }}
+                className="btn btn-secondary"
+                style={{
+                  padding: '0.35rem 0.65rem',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.35rem',
+                  fontSize: '0.78rem',
+                  borderRadius: '6px',
+                  flexShrink: 0
+                }}
+                title={`Back to ${rhTreeHistory[rhTreeHistory.length - 1]}`}
+              >
+                <ArrowLeft size={15} />
+                <span>Back</span>
+              </button>
+            )}
+            <div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '0.25rem' }}>
+                <span style={{ fontSize: '1.05rem', fontWeight: 700, color: 'var(--text-primary)' }}>{rhTreeData.roleName}</span>
+                <code style={{ fontSize: '0.8rem' }}>{rhTreeData.roleCode}</code>
+                <span className="badge badge-primary" style={{ fontSize: '0.7rem' }}>{rhTreeData.category}</span>
+              </div>
+              <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
+                Total Descendant Roles: <strong>{rhTreeData.totalDescendants}</strong> &bull; Direct Duties: <strong>{rhTreeData.childrenTree?.length || 0}</strong> &bull; Direct Privileges: <strong>{rhTreeData.privileges?.length || 0}</strong>
+              </div>
             </div>
           </div>
 
@@ -1285,7 +1318,12 @@ export default function Reports({
                 <button
                   key={`parent-${p.name}`}
                   type="button"
-                  onClick={() => loadRoleTree(p.name)}
+                  onClick={() => {
+                    if (rhTreeData?.roleName) {
+                      setRhTreeHistory(prev => [...prev, rhTreeData.roleName]);
+                    }
+                    loadRoleTree(p.name);
+                  }}
                   className="badge badge-blue"
                   style={{
                     cursor: 'pointer',
@@ -1540,8 +1578,22 @@ export default function Reports({
   }, [activeReportId, urmSearch]);
 
   // 3. User Role Mappings Filtered
-  const urmActiveCount = useMemo(() => userRoleData.filter(item => item.status && item.status.toUpperCase() === 'ACTIVE').length, [userRoleData]);
-  const urmInactiveCount = useMemo(() => userRoleData.filter(item => item.status && item.status.toUpperCase() === 'INACTIVE').length, [userRoleData]);
+  const urmUniqueCounts = useMemo(() => {
+    const allUsers = new Set<string>();
+    const activeUsers = new Set<string>();
+    const inactiveUsers = new Set<string>();
+    for (const item of userRoleData) {
+      const key = (item.username || item.userId || '').toLowerCase();
+      if (!key) continue;
+      allUsers.add(key);
+      const st = (item.status || '').toUpperCase();
+      if (st === 'ACTIVE') activeUsers.add(key);
+      else if (st === 'INACTIVE') inactiveUsers.add(key);
+    }
+    return { total: allUsers.size, active: activeUsers.size, inactive: inactiveUsers.size };
+  }, [userRoleData]);
+  const urmActiveCount = urmUniqueCounts.active;
+  const urmInactiveCount = urmUniqueCounts.inactive;
 
   const filteredUserRoleData = useMemo(() => {
     return userRoleData.filter(item => {
@@ -2829,7 +2881,7 @@ export default function Reports({
                 onChange={(e) => { setUrmStatusFilter(e.target.value); setCurrentPage(1); }}
                 style={{ width: 'auto', minWidth: '135px', fontSize: '0.84rem' }}
               >
-                <option value="ALL">Status: All ({userRoleData.length.toLocaleString()})</option>
+                <option value="ALL">Status: All ({urmUniqueCounts.total.toLocaleString()})</option>
                 <option value="ACTIVE">Active Users ({urmActiveCount.toLocaleString()})</option>
                 <option value="INACTIVE">Inactive Users ({urmInactiveCount.toLocaleString()})</option>
               </select>
