@@ -73,7 +73,8 @@ export const Sidebar = ({
 export const SidebarBody = (props: React.ComponentProps<typeof motion.div>) => (
   <>
     <DesktopSidebar {...props} />
-    <MobileSidebar {...(props as React.ComponentProps<'div'>)} />
+    {/* motion.div props (onDrag etc.) differ from plain div props, so go through unknown */}
+    <MobileSidebar {...(props as unknown as React.ComponentProps<'div'>)} />
   </>
 );
 
