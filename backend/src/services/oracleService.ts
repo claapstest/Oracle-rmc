@@ -2514,6 +2514,7 @@ class OracleService {
     pageNumber?: number;
     pageSize?: number;
     source?: 'live' | 'database';
+    onPageProgress?: (info: { pageNumber: number; fetchedCount: number; totalResults?: number; hasMore?: boolean }) => void;
   } = {}): Promise<{
     success: boolean;
     notConfigured?: boolean;
@@ -2765,6 +2766,16 @@ class OracleService {
           chunkItems.push(...pageAudits);
           if (curPage === pageNumber && resp?.totalResults) {
             reportedTotal = Number(resp.totalResults) || 0;
+          }
+          if (params.onPageProgress) {
+            try {
+              params.onPageProgress({
+                pageNumber: curPage,
+                fetchedCount: chunkItems.length,
+                totalResults: reportedTotal || undefined,
+                hasMore: resp?.hasMore
+              });
+            } catch {}
           }
           // Page 1 omits ?pageNumber=1&pageSize=500 so Oracle returns the full unpaginated dataset
           if ((curPage === 1 && resp?.hasMore !== true) || resp?.hasMore === false || pageAudits.length === 0 || (resp?.hasMore !== true && pageAudits.length < queryPageSize)) {

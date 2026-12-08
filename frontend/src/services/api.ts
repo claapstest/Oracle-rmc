@@ -450,6 +450,33 @@ export const api = {
     return apiRequest('/audit/products');
   },
 
+  async startAuditHistoryExportJob(payload: {
+    products: Array<{
+      productId: string;
+      businessObjectMode: 'ALL' | 'SELECTED';
+      businessObjectIds?: string[];
+    }>;
+    fromDate: string;
+    toDate: string;
+    eventType?: string;
+    username?: string;
+  }) {
+    return apiRequest('/reports/audit-history/export-jobs', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
+  },
+
+  async getAuditHistoryExportJob(jobId: string) {
+    return apiRequest(`/reports/audit-history/export-jobs/${encodeURIComponent(jobId)}`);
+  },
+
+  async cancelAuditHistoryExportJob(jobId: string) {
+    return apiRequest(`/reports/audit-history/export-jobs/${encodeURIComponent(jobId)}`, {
+      method: 'DELETE'
+    });
+  },
+
   async getAuditLogs(
     filterOrParams?: string | {
       product?: string;
