@@ -40,20 +40,6 @@ import {
 } from 'lucide-react';
 import { api, clearClientApiCache } from '../services/api';
 import { EnterpriseExportControl } from '../components/EnterpriseExportControl';
-import { TableExportControl } from '../components/TableExportControl';
-import { HybridDateInput } from '../components/HybridDateInput';
-import {
-  MIN_ALLOWED_AUDIT_DATE,
-  getTodayIsoDate,
-  shiftIsoDate,
-  build30DayChunks,
-  splitChunkInHalf,
-  isAuditTimeoutFailure,
-  cleanAuditProductName,
-  flattenAuditLogsForExport,
-  normalizeManualDate,
-  type AuditDateChunk
-} from '../utils/auditUtils';
 import {
   useRoleHierarchyExportState,
   startRoleHierarchyExport,
@@ -428,83 +414,17 @@ export default function Reports({
   // -------------------------------------------------------------
   const [auditProducts, setAuditProducts] = useState<any[]>([]);
   const [selectedAuditProduct, setSelectedAuditProduct] = useState<string>('hcm');
-  const [selectedAuditBO, setSelectedAuditBO] = useState<string>('document_records');
-  const [auditFromDate, setAuditFromDate] = useState<string>(() => shiftIsoDate(getTodayIsoDate(), -29));
-  const [auditToDate, setAuditToDate] = useState<string>(() => getTodayIsoDate());
+  const [selectedAuditBO, setSelectedAuditBO] = useState<string>('person');
+  const [auditFromDate, setAuditFromDate] = useState<string>('2025-01-01');
+  const [auditToDate, setAuditToDate] = useState<string>(() => new Date().toISOString().split('T')[0]);
   const [auditUserQuery, setAuditUserQuery] = useState<string>('');
   const [auditActionFilter, setAuditActionFilter] = useState<string>('ALL');
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
-  const [auditTotalRecords, setAuditTotalRecords] = useState<number>(0);
-  const [auditDataSource, setAuditDataSource] = useState<string>('');
-  const [auditHasSearched, setAuditHasSearched] = useState<boolean>(false);
   const [auditLoading, setAuditLoading] = useState<boolean>(false);
   const [auditError, setAuditError] = useState<string>('');
-  const [auditConfigNotice, setAuditConfigNotice] = useState<string>('');
   const [auditDateWarning, setAuditDateWarning] = useState<string>('');
-  const [auditExpandedRowIds, setAuditExpandedRowIds] = useState<Set<string>>(new Set());
-  const [auditLastQuerySummary, setAuditLastQuerySummary] = useState<{
-    productDisplayName: string;
-    businessObjectDisplayName: string;
-    fromDate: string;
-    toDate: string;
-    count: number;
-  } | null>(null);
-  const [auditChunkProgress, setAuditChunkProgress] = useState<{
-    loadedChunks: number;
-    totalChunks: number;
-    currentRange: string;
-  } | null>(null);
-  const auditSearchIdRef = useRef<number>(0);
-  const auditAbortControllerRef = useRef<AbortController | null>(null);
 
-  const validateAndClampAuditDate = (val: string): string | null => {
-    const trimmed = val.trim();
-    if (!trimmed) return '';
-    const normalized = normalizeManualDate(trimmed);
-    if (!normalized) {
-      setAuditDateWarning('Enter a valid date in YYYY-MM-DD format.');
-      return null;
-    }
-    const maxDate = getTodayIsoDate();
-    if (normalized < MIN_ALLOWED_AUDIT_DATE) {
-      setAuditDateWarning('Audit records are available from 01 Jan 2025 to present. Prior years are not supported.');
-      return MIN_ALLOWED_AUDIT_DATE;
-    }
-    if (normalized > maxDate) {
-      setAuditDateWarning('Future dates beyond the current date are not supported.');
-      return maxDate;
-    }
-    setAuditDateWarning('');
-    return normalized;
-  };
-
-  const handleAuditFromDateCommit = (val: string) => {
-    const clamped = validateAndClampAuditDate(val);
-    if (clamped !== null) {
-      setAuditFromDate(clamped);
-    }
-  };
-
-  const handleAuditToDateCommit = (val: string) => {
-    const clamped = validateAndClampAuditDate(val);
-    if (clamped !== null) {
-      setAuditToDate(clamped);
-    }
-  };
-
-  const toggleAuditRowExpansion = (id: string) => {
-    setAuditExpandedRowIds(prev => {
-      const next = new Set(prev);
-      if (next.has(id)) {
-        next.delete(id);
-      } else {
-        next.add(id);
-      }
-      return next;
-    });
-  };
-
-  // Cleanup polling intervals and in-flight audit queries on unmount
+  // Cleanup polling intervals on unmount
   useEffect(() => {
     return () => {
       if (controlsPollingRef.current) {
@@ -515,8 +435,6 @@ export default function Reports({
         clearInterval(incidentsPollingRef.current);
         incidentsPollingRef.current = null;
       }
-      auditSearchIdRef.current += 1;
-      auditAbortControllerRef.current?.abort();
     };
   }, []);
 
@@ -1561,297 +1479,34 @@ export default function Reports({
     );
   };
 
-  // Loader 5: Audit History (chunked live query aligned with Audit Trail)
-  const loadAuditHistory = async (
-    overrideProdId?: string,
-    overrideBOId?: string,
-    overrideFromDate?: string,
-    overrideToDate?: string,
-    overrideAction?: string,
-    overrideUser?: string
-  ) => {
-    const rawFrom = overrideFromDate !== undefined ? overrideFromDate : auditFromDate;
-    const rawTo = overrideToDate !== undefined ? overrideToDate : auditToDate;
-    const qFrom = rawFrom ? (normalizeManualDate(rawFrom) || '') : '';
-    const qTo = rawTo ? (normalizeManualDate(rawTo) || '') : '';
-    const qAction = overrideAction !== undefined ? overrideAction : auditActionFilter;
-    const qUser = overrideUser !== undefined ? overrideUser : auditUserQuery;
-
-    if (!qFrom || !qTo) {
-      setAuditError('Please enter valid From Date and To Date values (YYYY-MM-DD).');
-      return;
-    }
-    if (qFrom !== rawFrom) setAuditFromDate(qFrom);
-    if (qTo !== rawTo) setAuditToDate(qTo);
-    if (qFrom < MIN_ALLOWED_AUDIT_DATE) {
-      setAuditError('Audit records are available from 01 Jan 2025 to present. Prior years are not supported.');
-      return;
-    }
-    if (qTo > getTodayIsoDate()) {
-      setAuditError('Future dates beyond the current date are not supported.');
-      return;
-    }
-    if (qTo < qFrom) {
-      setAuditError('From Date cannot be after To Date.');
-      return;
-    }
-
-    auditSearchIdRef.current += 1;
-    const currentSearchId = auditSearchIdRef.current;
-    auditAbortControllerRef.current?.abort();
-    const controller = new AbortController();
-    auditAbortControllerRef.current = controller;
-
+  // Loader 5: Audit History
+  const loadAuditHistory = async () => {
     setAuditLoading(true);
-    setAuditChunkProgress(null);
     setAuditError('');
-    setAuditConfigNotice('');
-    setCurrentPage(1);
-    setAuditExpandedRowIds(new Set());
-
-    const currentProdId = overrideProdId || selectedAuditProduct;
-    const currentBOId = overrideBOId !== undefined ? overrideBOId : selectedAuditBO;
-    const prod = auditProducts.find(p => p.id === currentProdId);
-    const selectedBO = prod?.businessObjects?.find((b: any) => b.id === currentBOId);
-
-    if (selectedBO && selectedBO.isSupported === false) {
-      const firstSupported = (prod?.businessObjects || []).find((b: any) => b.isSupported !== false);
-      setAuditConfigNotice(
-        `Business Object Type "${selectedBO.displayName}" is available in the Oracle instance, but its payload template is not yet configured. Currently supported for ${cleanAuditProductName(prod?.displayName)}: "${firstSupported?.displayName || 'None'}".`
-      );
-      setAuditLogs([]);
-      setAuditTotalRecords(0);
-      setAuditLastQuerySummary(null);
-      setAuditHasSearched(false);
-      setAuditLoading(false);
-      return;
-    }
-
-    const reqProduct = prod?.productName || prod?.displayName || currentProdId;
-    const reqBO = selectedBO?.displayName || currentBOId || undefined;
-    const reqUser = qUser.trim() || undefined;
-    const reqAction = qAction !== 'ALL' ? qAction : undefined;
-    const prodDisplayName = cleanAuditProductName(prod?.displayName || 'Oracle Fusion');
-    const boDisplayName = selectedBO?.displayName || (prod?.requiresBusinessObjectType ? 'Standard Object' : 'All Platform Events');
-
-    const pendingChunks: AuditDateChunk[] = build30DayChunks(qFrom, qTo);
-    const minInitialRecords = Math.max(20, pageSize);
-    const accumulatedLogs: any[] = [];
-    let accumulatedTotal = 0;
-    let completedChunks = 0;
-    let hasShownInitial = false;
-    let resolvedProdDisplayName = prodDisplayName;
-    let resolvedBoDisplayName = boDisplayName;
-
     try {
-      while (pendingChunks.length > 0) {
-        if (auditSearchIdRef.current !== currentSearchId || controller.signal.aborted) return;
-        const chunk = pendingChunks.shift()!;
-
-        if (hasShownInitial) {
-          setAuditChunkProgress({
-            loadedChunks: completedChunks,
-            totalChunks: completedChunks + pendingChunks.length + 1,
-            currentRange: `${chunk.fromDate} – ${chunk.toDate}`
-          });
-        }
-
-        let res: any;
-        try {
-          res = await api.getAuditLogs(
-            {
-              product: reqProduct,
-              businessObjectType: reqBO,
-              fromDate: chunk.fromDate,
-              toDate: chunk.toDate,
-              username: reqUser,
-              action: reqAction,
-              pageNumber: 1,
-              pageSize: 500
-            },
-            undefined,
-            { signal: controller.signal }
-          );
-        } catch (chunkErr: any) {
-          if (chunkErr?.name === 'AbortError' || controller.signal.aborted || auditSearchIdRef.current !== currentSearchId) {
-            return;
-          }
-          const errMsg = chunkErr?.response?.data?.message || chunkErr?.message || '';
-          if (isAuditTimeoutFailure(errMsg)) {
-            const halves = splitChunkInHalf(chunk);
-            if (halves) {
-              pendingChunks.unshift(halves[0], halves[1]);
-              continue;
-            }
-          }
-          if (!hasShownInitial && accumulatedLogs.length === 0) {
-            throw chunkErr;
-          }
-          completedChunks += 1;
-          continue;
-        }
-
-        if (auditSearchIdRef.current !== currentSearchId || controller.signal.aborted) return;
-
-        if (res?.notConfigured) {
-          if (!hasShownInitial) {
-            setAuditConfigNotice(res.message || 'Business Object Type is not yet configured.');
-            setAuditError('');
-            setAuditLogs([]);
-            setAuditTotalRecords(0);
-            setAuditLastQuerySummary(null);
-            setAuditHasSearched(false);
-          }
-          setAuditChunkProgress(null);
-          return;
-        }
-
-        if (res?.auditUnavailable) {
-          const msg = res.message || 'Unable to retrieve audit history.';
-          if (isAuditTimeoutFailure(msg)) {
-            const halves = splitChunkInHalf(chunk);
-            if (halves) {
-              pendingChunks.unshift(halves[0], halves[1]);
-              continue;
-            }
-          }
-          if (!hasShownInitial && accumulatedLogs.length === 0) {
-            setAuditError(
-              isAuditTimeoutFailure(msg)
-                ? `${msg} Even a 1-day window exceeded the timeout; try adding a Username or Event Type filter.`
-                : msg
-            );
-            setAuditConfigNotice('');
-            setAuditLogs([]);
-            setAuditTotalRecords(0);
-            setAuditLastQuerySummary(null);
-            setAuditHasSearched(false);
-            setAuditChunkProgress(null);
-            return;
-          }
-          completedChunks += 1;
-          continue;
-        }
-
-        completedChunks += 1;
-        const chunkLogs: any[] = Array.isArray(res?.logs) ? res.logs : (Array.isArray(res?.items) ? res.items : []);
-        const chunkTotal = res?.totalRecords !== undefined ? Number(res.totalRecords) : chunkLogs.length;
-        accumulatedLogs.push(...chunkLogs);
-        accumulatedTotal += chunkTotal;
-
-        if (res?.productDisplayName) resolvedProdDisplayName = cleanAuditProductName(res.productDisplayName);
-        if (res?.businessObjectDisplayName) resolvedBoDisplayName = res.businessObjectDisplayName;
-        if (res?.dataSource) setAuditDataSource(res.dataSource);
-
-        const isLastChunk = pendingChunks.length === 0;
-        if (!hasShownInitial && (accumulatedLogs.length >= minInitialRecords || isLastChunk)) {
-          hasShownInitial = true;
-          setAuditLoading(false);
-          setAuditHasSearched(true);
-          setAuditError('');
-          setAuditConfigNotice('');
-          setCurrentPage(1);
-          setAuditLogs([...accumulatedLogs]);
-          setAuditTotalRecords(accumulatedTotal);
-          setAuditLastQuerySummary({
-            productDisplayName: resolvedProdDisplayName,
-            businessObjectDisplayName: resolvedBoDisplayName,
-            fromDate: qFrom,
-            toDate: qTo,
-            count: accumulatedTotal
-          });
-        } else if (hasShownInitial) {
-          setAuditLogs([...accumulatedLogs]);
-          setAuditTotalRecords(accumulatedTotal);
-          setAuditLastQuerySummary({
-            productDisplayName: resolvedProdDisplayName,
-            businessObjectDisplayName: resolvedBoDisplayName,
-            fromDate: qFrom,
-            toDate: qTo,
-            count: accumulatedTotal
-          });
-        }
-      }
-
-      if (auditSearchIdRef.current === currentSearchId) {
-        setAuditChunkProgress(null);
-      }
+      const res = await api.getAuditLogs({
+        product: selectedAuditProduct,
+        businessObjectType: selectedAuditBO || undefined,
+        fromDate: auditFromDate,
+        toDate: auditToDate,
+        username: auditUserQuery,
+        action: auditActionFilter,
+        pageNumber: 1,
+        pageSize: 5000,
+        source: 'database'
+      });
+      const logsList = Array.isArray(res?.logs) ? res.logs : (Array.isArray(res?.items) ? res.items : []);
+      setAuditLogs(logsList);
     } catch (err: any) {
-      if (err?.name === 'AbortError' || controller.signal.aborted || auditSearchIdRef.current !== currentSearchId) {
-        return;
-      }
       console.error('Failed to load audit history:', err);
-      const msg = err?.response?.data?.message || err?.message || 'Unable to retrieve audit history.';
-      setAuditError(msg);
-      setAuditConfigNotice('');
-      setAuditHasSearched(true);
-      setAuditLogs([]);
-      setAuditTotalRecords(0);
-      setAuditChunkProgress(null);
+      setAuditError('Failed to execute audit trail query.');
     } finally {
-      if (auditSearchIdRef.current === currentSearchId) {
-        setAuditLoading(false);
-        setAuditChunkProgress(null);
-      }
+      setAuditLoading(false);
     }
   };
 
-  const setAuditQuickRange = (range: 'today' | '7d' | '30d') => {
-    const todayStr = getTodayIsoDate();
-    let newFrom = auditFromDate;
-    const newTo = todayStr;
-    if (range === 'today') {
-      newFrom = todayStr;
-    } else if (range === '7d') {
-      newFrom = shiftIsoDate(todayStr, -7);
-    } else if (range === '30d') {
-      newFrom = shiftIsoDate(todayStr, -29);
-    }
-    setAuditFromDate(newFrom);
-    setAuditToDate(newTo);
-    setAuditDateWarning('');
-    loadAuditHistory(selectedAuditProduct, selectedAuditBO, newFrom, newTo);
-  };
-
-  const handleClearAuditFilters = () => {
-    auditSearchIdRef.current += 1;
-    auditAbortControllerRef.current?.abort();
-
-    const hcm = auditProducts.find(p => p.id === 'hcm');
-    const targetProd = hcm || auditProducts[0];
-    const targetProdId = targetProd?.id || 'hcm';
-    const supportedBOs = (targetProd?.businessObjects || []).filter((b: any) => b.isSupported !== false);
-    const preferredBO = supportedBOs.find((b: any) => b.id.toLowerCase() === 'account' || b.displayName.toLowerCase() === 'account') || supportedBOs[0];
-    const targetBOId = (!targetProd?.requiresBusinessObjectType || supportedBOs.length === 0) ? '' : (preferredBO?.id || '');
-
-    const defaultTo = getTodayIsoDate();
-    const defaultFrom = shiftIsoDate(defaultTo, -29);
-
-    setSelectedAuditProduct(targetProdId);
-    setSelectedAuditBO(targetBOId);
-    setAuditFromDate(defaultFrom);
-    setAuditToDate(defaultTo);
-    setAuditUserQuery('');
-    setAuditActionFilter('ALL');
-    setCurrentPage(1);
-    setAuditExpandedRowIds(new Set());
-    setAuditError('');
-    setAuditConfigNotice('');
-    setAuditDateWarning('');
-    setAuditLogs([]);
-    setAuditTotalRecords(0);
-    setAuditChunkProgress(null);
-    setAuditHasSearched(false);
-    setAuditLoading(false);
-    setAuditLastQuerySummary(null);
-  };
-
-  // Initial load when report changes (Audit History waits for user to click Run Query, matching Audit Trail)
+  // Initial load when report changes
   useEffect(() => {
-    if (activeReportId !== 'AUDIT_HISTORY') {
-      auditSearchIdRef.current += 1;
-      auditAbortControllerRef.current?.abort();
-    }
     if (activeReportId === 'CONTROL_SUMMARY' && controlsData.length === 0 && !controlsLoading) {
       loadControlsSummary();
     } else if (activeReportId === 'INCIDENTS_DETAILED' && incidentsData.length === 0 && !incidentsLoading) {
@@ -1860,6 +1515,8 @@ export default function Reports({
       loadUserRoleMappings();
     } else if (activeReportId === 'ROLE_HIERARCHY' && rhSummaryData.length === 0 && !hierarchyLoading) {
       loadRoleHierarchy();
+    } else if (activeReportId === 'AUDIT_HISTORY' && auditLogs.length === 0 && !auditLoading) {
+      loadAuditHistory();
     }
   }, [activeReportId]);
 
@@ -1914,24 +1571,11 @@ export default function Reports({
 
   // Audit Product Catalog loads lazily: only when the Audit History report is opened
   useEffect(() => {
-    let isCancelled = false;
     async function fetchAuditCatalog() {
       try {
         const res = await api.getAuditProducts();
-        if (isCancelled) return;
-        if (res?.products && Array.isArray(res.products)) {
+        if (res?.products) {
           setAuditProducts(res.products);
-          const targetProd = res.products.find((p: any) => p.id === 'hcm') || res.products[0];
-          if (targetProd) {
-            setSelectedAuditProduct(targetProd.id);
-            if (!targetProd.requiresBusinessObjectType || !targetProd.businessObjects || targetProd.businessObjects.length === 0) {
-              setSelectedAuditBO('');
-            } else {
-              const supportedBOs = targetProd.businessObjects.filter((b: any) => b.isSupported !== false);
-              const preferredBO = supportedBOs.find((b: any) => b.id.toLowerCase() === 'account' || b.displayName.toLowerCase() === 'account') || supportedBOs[0] || targetProd.businessObjects[0];
-              setSelectedAuditBO(preferredBO?.id || '');
-            }
-          }
         }
       } catch (e) {
         console.warn('Could not load audit products catalog:', e);
@@ -1940,9 +1584,6 @@ export default function Reports({
     if (activeReportId === 'AUDIT_HISTORY' && auditProducts.length === 0) {
       fetchAuditCatalog();
     }
-    return () => {
-      isCancelled = true;
-    };
   }, [activeReportId, auditProducts.length]);
 
   // Update audit business objects dropdown when product changes
@@ -1952,27 +1593,9 @@ export default function Reports({
     if (!prod.requiresBusinessObjectType || !prod.businessObjects || prod.businessObjects.length === 0) {
       setSelectedAuditBO('');
     } else {
-      const supportedBOs = prod.businessObjects.filter((b: any) => b.isSupported !== false);
-      const alreadyMatches = supportedBOs.some((b: any) => b.id === selectedAuditBO);
-      if (!alreadyMatches) {
-        const preferred = supportedBOs.find((b: any) => b.id.toLowerCase() === 'account' || b.displayName.toLowerCase() === 'account');
-        setSelectedAuditBO(preferred?.id || supportedBOs[0]?.id || '');
-      }
+      setSelectedAuditBO(prod.businessObjects[0]?.id || '');
     }
   }, [selectedAuditProduct, auditProducts]);
-
-  // Date span validation for Audit History
-  useEffect(() => {
-    if (auditFromDate && auditToDate) {
-      const fromMs = new Date(auditFromDate).getTime();
-      const toMs = new Date(auditToDate).getTime();
-      if (toMs - fromMs < 0) {
-        setAuditDateWarning('From Date cannot be after To Date.');
-      } else {
-        setAuditDateWarning('');
-      }
-    }
-  }, [auditFromDate, auditToDate]);
 
   // =============================================================
   // FILTERED DATASETS
@@ -2655,40 +2278,32 @@ export default function Reports({
                 </div>
               )}
 
-              {activeReportId === 'AUDIT_HISTORY' && auditHasSearched && auditLogs.length > 0 && (
+              {activeReportId === 'AUDIT_HISTORY' && (
                 <EnterpriseExportControl
                   filename="audit_history"
                   sheetName="Audit History"
                   reportTitle="Oracle Fusion Enterprise Security Audit History"
-                  dataSource={auditDataSource || 'Oracle Fusion Cloud'}
+                  dataSource="Oracle Fusion Audit Vault"
                   entityName="Audit Events"
-                  categoryLabel="Audit Records"
                   buttonText="Export Excel"
-                  currentPageData={flattenAuditLogsForExport(paginatedSlice)}
-                  filteredCount={auditTotalRecords || filteredAuditLogs.length}
-                  totalCount={auditTotalRecords || auditLogs.length}
+                  currentPageData={paginatedSlice}
+                  filteredCount={filteredAuditLogs.length}
+                  totalCount={auditLogs.length}
                   availableColumns={[
                     { key: 'date', label: 'Date', defaultSelected: true, getValue: (l: any) => l.date || (l.timestamp ? new Date(l.timestamp).toLocaleString() : '') },
                     { key: 'user', label: 'User', defaultSelected: true, getValue: (l: any) => l.user || l.username || '' },
                     { key: 'userId', label: 'User ID', defaultSelected: true, getValue: (l: any) => l.userId || l.userInternalName || '' },
-                    { key: 'eventType', label: 'Event Type', defaultSelected: true, getValue: (l: any) => l.eventType || l.event || l.action || '' },
+                    { key: 'eventType', label: 'Event Type', defaultSelected: true, getValue: (l: any) => l.eventType || l.action || '' },
                     { key: 'businessObjectType', label: 'Business Object Type', defaultSelected: true, getValue: (l: any) => l.businessObjectType || l.businessObject || '' },
-                    { key: 'description', label: 'Description', defaultSelected: true, getValue: (l: any) => l.description || l.identifier || '' },
+                    { key: 'description', label: 'Description', defaultSelected: true, getValue: (l: any) => l.description || '' },
                     { key: 'attribute', label: 'Attribute', defaultSelected: true, getValue: (l: any) => l.attribute !== null && l.attribute !== undefined ? l.attribute : '' },
                     { key: 'oldValue', label: 'Old Value', defaultSelected: true, getValue: (l: any) => l.oldValue !== null && l.oldValue !== undefined ? l.oldValue : 'null' },
                     { key: 'newValue', label: 'New Value', defaultSelected: true, getValue: (l: any) => l.newValue !== null && l.newValue !== undefined ? l.newValue : 'null' }
                   ]}
-                  appliedFilters={[
-                    ...(auditLastQuerySummary ? [{ label: 'Product', value: cleanAuditProductName(auditLastQuerySummary.productDisplayName) }] : []),
-                    ...(auditLastQuerySummary ? [{ label: 'Business Object', value: auditLastQuerySummary.businessObjectDisplayName }] : []),
-                    ...(auditLastQuerySummary ? [{ label: 'Date Range', value: `${auditLastQuerySummary.fromDate} to ${auditLastQuerySummary.toDate}` }] : []),
-                    ...(auditUserQuery.trim() ? [{ label: 'User', value: auditUserQuery.trim() }] : []),
-                    ...(auditActionFilter !== 'ALL' ? [{ label: 'Event Type', value: auditActionFilter }] : [])
-                  ]}
                   onFetchScopeData={async (scope) => {
-                    if (scope === 'PAGE') return flattenAuditLogsForExport(paginatedSlice);
-                    if (scope === 'FILTERED') return flattenAuditLogsForExport(filteredAuditLogs);
-                    return flattenAuditLogsForExport(auditLogs);
+                    if (scope === 'PAGE') return paginatedSlice;
+                    if (scope === 'FILTERED') return filteredAuditLogs;
+                    return auditLogs;
                   }}
                 />
               )}
@@ -3030,9 +2645,9 @@ export default function Reports({
                     backgroundColor: 'var(--bg-secondary)',
                     border: '1px solid var(--border-color)',
                     borderLeft: `4px solid ${isAssignedCardActive ? 'var(--accent-blue)' :
-                      isRemediationCardActive ? '#F59E0B' :
-                        isAcceptedCardActive ? '#8B5CF6' :
-                          'var(--accent-green)'
+                        isRemediationCardActive ? '#F59E0B' :
+                          isAcceptedCardActive ? '#8B5CF6' :
+                            'var(--accent-green)'
                       }`
                   }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
@@ -3459,280 +3074,129 @@ export default function Reports({
           {/* -------------------------------------------------------------
             REPORT 5: AUDIT HISTORY FILTERS
             ------------------------------------------------------------- */}
-          {activeReportId === 'AUDIT_HISTORY' && (() => {
-            const currentAuditProd = auditProducts.find(p => p.id === selectedAuditProduct);
-            const requiresAuditBO = currentAuditProd?.requiresBusinessObjectType ?? true;
-            const supportedAuditBOs = (currentAuditProd?.businessObjects || []).filter((b: any) => b.isSupported !== false);
+          {activeReportId === 'AUDIT_HISTORY' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', marginBottom: '1.25rem' }}>
+              <div style={{ display: 'flex', gap: '0.65rem', flexWrap: 'wrap', alignItems: 'center' }}>
 
-            return (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', marginBottom: '1.25rem' }}>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 175px), 1fr))', gap: '0.75rem', alignItems: 'flex-end' }}>
-
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-                    <label style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-secondary)' }}>Product:</label>
-                    <select
-                      className="form-select"
-                      value={selectedAuditProduct}
-                      disabled={auditLoading}
-                      onChange={(e) => {
-                        const nextId = e.target.value;
-                        setSelectedAuditProduct(nextId);
-                        setAuditConfigNotice('');
-                        const nextProd = auditProducts.find(p => p.id === nextId);
-                        if (!nextProd || !nextProd.requiresBusinessObjectType || !nextProd.businessObjects || nextProd.businessObjects.length === 0) {
-                          setSelectedAuditBO('');
-                        } else {
-                          const firstSupported = nextProd.businessObjects.find((b: any) => b.isSupported !== false);
-                          setSelectedAuditBO(firstSupported ? firstSupported.id : (nextProd.businessObjects[0]?.id || ''));
-                        }
-                      }}
-                      style={{ width: '100%', fontSize: '0.84rem' }}
-                    >
-                      {auditProducts.map(p => (
-                        <option key={p.id} value={p.id}>{cleanAuditProductName(p.productName || p.displayName)}</option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-                    <label style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-secondary)' }}>Business Object:</label>
-                    <select
-                      className="form-select"
-                      value={selectedAuditBO}
-                      disabled={auditLoading || !requiresAuditBO || !currentAuditProd || supportedAuditBOs.length === 0}
-                      onChange={(e) => {
-                        setSelectedAuditBO(e.target.value);
-                        setAuditConfigNotice('');
-                      }}
-                      style={{
-                        width: '100%',
-                        fontSize: '0.84rem',
-                        opacity: (!requiresAuditBO || !currentAuditProd || supportedAuditBOs.length === 0) ? 0.7 : 1
-                      }}
-                    >
-                      {!requiresAuditBO ? (
-                        <option value="">Not Required (Middleware Audit Events)</option>
-                      ) : currentAuditProd && supportedAuditBOs.length > 0 ? (
-                        supportedAuditBOs.map((b: any) => (
-                          <option key={b.id} value={b.id}>{b.displayName}</option>
-                        ))
-                      ) : (
-                        <option value="">None Available in Instance</option>
-                      )}
-                    </select>
-                  </div>
-
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <label style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-secondary)' }}>From Date:</label>
-                      <button
-                        type="button"
-                        disabled={auditLoading}
-                        onClick={() => {
-                          setAuditFromDate(MIN_ALLOWED_AUDIT_DATE);
-                          setAuditToDate(getTodayIsoDate());
-                        }}
-                        style={{ background: 'none', border: 'none', padding: 0, fontSize: '0.68rem', color: 'var(--accent-blue)', cursor: auditLoading ? 'not-allowed' : 'pointer', textDecoration: 'underline' }}
-                        title="Set range from 01 Jan 2025 to now"
-                      >
-                        2025-Now
-                      </button>
-                    </div>
-                    <HybridDateInput
-                      value={auditFromDate}
-                      min={MIN_ALLOWED_AUDIT_DATE}
-                      max={getTodayIsoDate()}
-                      disabled={auditLoading}
-                      onChange={setAuditFromDate}
-                      onCommit={handleAuditFromDateCommit}
-                      onEnter={() => loadAuditHistory()}
-                    />
-                  </div>
-
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-                    <label style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-secondary)' }}>To Date:</label>
-                    <HybridDateInput
-                      value={auditToDate}
-                      min={MIN_ALLOWED_AUDIT_DATE}
-                      max={getTodayIsoDate()}
-                      disabled={auditLoading}
-                      onChange={setAuditToDate}
-                      onCommit={handleAuditToDateCommit}
-                      onEnter={() => loadAuditHistory()}
-                    />
-                  </div>
-
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-                    <label style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-secondary)' }}>Username:</label>
-                    <input
-                      type="text"
-                      className="form-input"
-                      placeholder="Filter by username (optional)..."
-                      value={auditUserQuery}
-                      disabled={auditLoading}
-                      onChange={(e) => setAuditUserQuery(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') loadAuditHistory();
-                      }}
-                      style={{ fontSize: '0.84rem', height: '36px' }}
-                    />
-                  </div>
-
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-                    <label style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-secondary)' }}>Event Type / Action:</label>
-                    <select
-                      className="form-select"
-                      value={auditActionFilter}
-                      disabled={auditLoading}
-                      onChange={(e) => setAuditActionFilter(e.target.value)}
-                      style={{ width: '100%', fontSize: '0.84rem' }}
-                    >
-                      <option value="ALL">All Events</option>
-                      <option value="Object Data Insert">Object Data Insert</option>
-                      <option value="Object Data Update">Object Data Update</option>
-                      <option value="Object Data Delete">Object Data Delete</option>
-                      <option value="Role Membership Add">Role Membership Add</option>
-                      <option value="Role Membership Revoke">Role Membership Revoke</option>
-                      <option value="CreateCredential">CreateCredential</option>
-                      <option value="DeleteCredential">DeleteCredential</option>
-                    </select>
-                  </div>
-
-                  <div style={{ display: 'flex', alignItems: 'flex-end', gap: '0.5rem' }}>
-                    <button
-                      type="button"
-                      className="btn btn-primary"
-                      onClick={() => loadAuditHistory()}
-                      disabled={auditLoading}
-                      style={{ flex: 1, height: '36px', fontSize: '0.84rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.4rem' }}
-                    >
-                      {auditLoading ? (
-                        <>
-                          <RefreshCw size={14} className="animate-spin" />
-                          <span>Searching...</span>
-                        </>
-                      ) : (
-                        <>
-                          <Search size={14} />
-                          <span>Run Query</span>
-                        </>
-                      )}
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-secondary"
-                      onClick={handleClearAuditFilters}
-                      disabled={auditLoading}
-                      style={{ height: '36px', padding: '0 0.75rem', fontSize: '0.82rem' }}
-                      title="Clear all filters"
-                    >
-                      Clear
-                    </button>
-                  </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                  <label style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-secondary)' }}>Product:</label>
+                  <select
+                    className="form-select"
+                    value={selectedAuditProduct}
+                    onChange={(e) => setSelectedAuditProduct(e.target.value)}
+                    style={{ width: '170px', fontSize: '0.84rem' }}
+                  >
+                    {auditProducts.map(p => (
+                      <option key={p.id} value={p.id}>{(p.displayName || p.productName || '').replace(/\s*\([^)]*\)$/, '').trim()}</option>
+                    ))}
+                  </select>
                 </div>
 
-                {/* Quick Range Presets */}
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', paddingTop: '0.5rem', borderTop: '1px solid var(--border-color)', flexWrap: 'wrap' }}>
-                  <span style={{ fontSize: '0.74rem', fontWeight: 600, color: 'var(--text-secondary)' }}>Quick Range Presets:</span>
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    style={{ padding: '0.2rem 0.65rem', fontSize: '0.74rem', borderRadius: '9999px' }}
-                    onClick={() => setAuditQuickRange('today')}
-                    disabled={auditLoading}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                  <label style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-secondary)' }}>Business Object:</label>
+                  <select
+                    className="form-select"
+                    value={selectedAuditBO}
+                    onChange={(e) => setSelectedAuditBO(e.target.value)}
+                    style={{ width: '180px', fontSize: '0.84rem' }}
                   >
-                    Today
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    style={{ padding: '0.2rem 0.65rem', fontSize: '0.74rem', borderRadius: '9999px' }}
-                    onClick={() => setAuditQuickRange('7d')}
-                    disabled={auditLoading}
-                  >
-                    Last 7 Days
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    style={{ padding: '0.2rem 0.65rem', fontSize: '0.74rem', borderRadius: '9999px' }}
-                    onClick={() => setAuditQuickRange('30d')}
-                    disabled={auditLoading}
-                  >
-                    Last 30 Days
-                  </button>
+                    <option value="">All Business Objects</option>
+                    {auditProducts.find(p => p.id === selectedAuditProduct)?.businessObjects?.map((b: any) => (
+                      <option key={b.id} value={b.id}>{b.displayName}</option>
+                    )) || <option value="">All Events</option>}
+                  </select>
                 </div>
 
-                {auditDateWarning && (
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', color: '#D97706', fontSize: '0.76rem' }}>
-                    <AlertCircle size={13} />
-                    <span>{auditDateWarning}</span>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <label style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-secondary)' }}>From Date:</label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAuditFromDate('2025-01-01');
+                        setAuditToDate(new Date().toISOString().split('T')[0]);
+                      }}
+                      style={{ background: 'none', border: 'none', padding: 0, fontSize: '0.68rem', color: 'var(--accent-blue)', cursor: 'pointer', textDecoration: 'underline' }}
+                      title="Set range from 01 Jan 2025 to now"
+                    >
+                      2025-Now
+                    </button>
                   </div>
-                )}
+                  <input
+                    type="date"
+                    className="form-input"
+                    min="2025-01-01"
+                    max={new Date().toISOString().split('T')[0]}
+                    value={auditFromDate}
+                    onChange={(e) => setAuditFromDate(e.target.value)}
+                    style={{ width: '140px', fontSize: '0.82rem', height: '36px' }}
+                  />
+                </div>
 
-                {auditConfigNotice && (
-                  <div style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '0.5rem',
-                    padding: '0.75rem 1rem',
-                    backgroundColor: 'rgba(245, 158, 11, 0.08)',
-                    borderLeft: '4px solid var(--accent-gold)',
-                    borderRadius: '8px',
-                    color: 'var(--text-primary)',
-                    fontSize: '0.82rem'
-                  }}>
-                    <AlertCircle size={16} style={{ color: 'var(--accent-gold)', flexShrink: 0 }} />
-                    <span>{auditConfigNotice}</span>
-                  </div>
-                )}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                  <label style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-secondary)' }}>To Date:</label>
+                  <input
+                    type="date"
+                    className="form-input"
+                    min="2025-01-01"
+                    max={new Date().toISOString().split('T')[0]}
+                    value={auditToDate}
+                    onChange={(e) => setAuditToDate(e.target.value)}
+                    style={{ width: '140px', fontSize: '0.82rem', height: '36px' }}
+                  />
+                </div>
 
-                {auditHasSearched && auditLastQuerySummary && (
-                  <div style={{
-                    padding: '0.75rem 1rem',
-                    borderRadius: '8px',
-                    background: 'rgba(37, 99, 235, 0.04)',
-                    borderLeft: '4px solid var(--accent-blue)',
-                    display: 'flex',
-                    gap: '2rem',
-                    flexWrap: 'wrap',
-                    alignItems: 'center'
-                  }}>
-                    <div>
-                      <span style={{ fontSize: '0.68rem', textTransform: 'uppercase', color: 'var(--text-muted)', fontWeight: 700 }}>Audit Results</span>
-                      <div style={{ fontSize: '0.98rem', fontWeight: 800, color: 'var(--text-primary)' }}>
-                        {auditTotalRecords.toLocaleString()} records found
-                        {auditChunkProgress && (
-                          <span style={{ fontSize: '0.74rem', fontWeight: 500, color: 'var(--text-secondary)', marginLeft: '0.5rem', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
-                            <RefreshCw size={12} className="animate-spin" style={{ color: 'var(--accent-blue)' }} />
-                            Loading older dates ({auditChunkProgress.loadedChunks}/{auditChunkProgress.totalChunks})...
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                    <div>
-                      <span style={{ fontSize: '0.68rem', textTransform: 'uppercase', color: 'var(--text-muted)', fontWeight: 700 }}>Product</span>
-                      <div style={{ fontSize: '0.84rem', fontWeight: 600, color: 'var(--text-primary)' }}>
-                        {cleanAuditProductName(auditLastQuerySummary.productDisplayName)}
-                      </div>
-                    </div>
-                    <div>
-                      <span style={{ fontSize: '0.68rem', textTransform: 'uppercase', color: 'var(--text-muted)', fontWeight: 700 }}>Business Object</span>
-                      <div style={{ fontSize: '0.84rem', fontWeight: 600, color: 'var(--text-primary)' }}>
-                        {auditLastQuerySummary.businessObjectDisplayName}
-                      </div>
-                    </div>
-                    <div>
-                      <span style={{ fontSize: '0.68rem', textTransform: 'uppercase', color: 'var(--text-muted)', fontWeight: 700 }}>Date Range</span>
-                      <div style={{ fontSize: '0.84rem', fontWeight: 600, color: 'var(--text-primary)' }}>
-                        {auditLastQuerySummary.fromDate} – {auditLastQuerySummary.toDate}
-                      </div>
-                    </div>
-                  </div>
-                )}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', flex: 1, minWidth: '160px' }}>
+                  <label style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-secondary)' }}>Username:</label>
+                  <input
+                    type="text"
+                    className="form-input"
+                    placeholder="e.g. JSMITH"
+                    value={auditUserQuery}
+                    onChange={(e) => setAuditUserQuery(e.target.value)}
+                    style={{ fontSize: '0.84rem', height: '36px' }}
+                  />
+                </div>
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                  <label style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-secondary)' }}>Action:</label>
+                  <select
+                    className="form-select"
+                    value={auditActionFilter}
+                    onChange={(e) => setAuditActionFilter(e.target.value)}
+                    style={{ width: '140px', fontSize: '0.84rem' }}
+                  >
+                    <option value="ALL">All Actions</option>
+                    <option value="CREATE">CREATE</option>
+                    <option value="UPDATE">UPDATE</option>
+                    <option value="DELETE">DELETE</option>
+                    <option value="ROLE_ASSIGN">ROLE_ASSIGN</option>
+                    <option value="ROLE_REVOKE">ROLE_REVOKE</option>
+                  </select>
+                </div>
+
+                <div style={{ display: 'flex', alignItems: 'flex-end', paddingTop: '1.2rem' }}>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={loadAuditHistory}
+                    disabled={auditLoading}
+                    style={{ height: '36px', fontSize: '0.84rem' }}
+                  >
+                    <RefreshCw size={14} className={auditLoading ? 'animate-spin' : ''} />
+                    <span>Run Query</span>
+                  </button>
+                </div>
               </div>
-            );
-          })()}
+
+              {auditDateWarning && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', color: '#D97706', fontSize: '0.76rem' }}>
+                  <AlertCircle size={13} />
+                  <span>{auditDateWarning}</span>
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Error Banner */}
           {(controlsError || incidentsError || userRoleError || hierarchyError || auditError) && (
@@ -4680,7 +4144,6 @@ export default function Reports({
                 <table className="enterprise-table" style={{ minWidth: '1500px' }}>
                   <thead>
                     <tr>
-                      <th style={{ width: '30px' }}></th>
                       <th style={{ minWidth: '120px' }}>Date</th>
                       <th style={{ minWidth: '130px' }}>User</th>
                       <th style={{ minWidth: '140px' }}>User ID</th>
@@ -4696,7 +4159,6 @@ export default function Reports({
                     {auditLoading ? (
                       Array.from({ length: 8 }).map((_, idx) => (
                         <tr key={`aud-skel-${idx}`} className="animate-pulse">
-                          <td><div style={{ height: '14px', width: '16px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '4px' }}></div></td>
                           <td><div style={{ height: '14px', width: '100px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '4px' }}></div></td>
                           <td><div style={{ height: '14px', width: '90px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '4px' }}></div></td>
                           <td><div style={{ height: '14px', width: '100px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '4px' }}></div></td>
@@ -4708,216 +4170,42 @@ export default function Reports({
                           <td><div style={{ height: '14px', width: '180px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '4px' }}></div></td>
                         </tr>
                       ))
-                    ) : !auditHasSearched ? (
-                      <tr>
-                        <td colSpan={10} style={{ textAlign: 'center', padding: '4rem 1.5rem', color: 'var(--text-muted)' }}>
-                          <div style={{ maxWidth: '480px', margin: '0 auto', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-                            <div style={{
-                              width: '48px',
-                              height: '48px',
-                              borderRadius: '50%',
-                              backgroundColor: 'rgba(37, 99, 235, 0.08)',
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              marginBottom: '1rem',
-                              color: 'var(--accent-blue)'
-                            }}>
-                              <FileClock size={24} />
-                            </div>
-                            <div style={{ fontWeight: 700, fontSize: '1rem', color: 'var(--text-primary)', marginBottom: '0.35rem' }}>
-                              No audit records to display
-                            </div>
-                            <div style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
-                              Select your filters above and click <strong>Run Query</strong> to retrieve Oracle Fusion Audit History records.
-                            </div>
-                          </div>
-                        </td>
-                      </tr>
                     ) : paginatedSlice.length === 0 ? (
                       <tr>
-                        <td colSpan={10} style={{ textAlign: 'center', padding: '3rem 1rem', color: 'var(--text-secondary)' }}>
+                        <td colSpan={9} style={{ textAlign: 'center', padding: '3rem 1rem', color: 'var(--text-secondary)' }}>
                           No audit history records found for the selected criteria.
                         </td>
                       </tr>
                     ) : (
-                      paginatedSlice.map((log: any, idx: number) => {
-                        const rowId = String(log.id || `aud-${idx}`);
-                        const isExpanded = auditExpandedRowIds.has(rowId);
-                        const hasAttributes = Array.isArray(log.attributeDetails) && log.attributeDetails.length > 0;
-                        const hasChildren = Array.isArray(log.childObjects) && log.childObjects.length > 0;
-                        const hasImpersonator = Boolean(log.impersonator);
-
-                        return (
-                          <React.Fragment key={rowId}>
-                            <tr
-                              onClick={() => toggleAuditRowExpansion(rowId)}
-                              style={{
-                                cursor: 'pointer',
-                                backgroundColor: isExpanded ? 'rgba(37, 99, 235, 0.04)' : undefined,
-                                transition: 'background-color 0.15s ease'
-                              }}
-                            >
-                              <td style={{ textAlign: 'center', paddingLeft: '0.75rem', paddingRight: '0.25rem', color: 'var(--text-muted)' }}>
-                                {isExpanded ? <ChevronDown size={15} style={{ color: 'var(--accent-blue)' }} /> : <ChevronRight size={15} />}
-                              </td>
-                              <td style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
-                                {log.date || formatOracleDate(log.timestamp)}
-                              </td>
-                              <td style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{log.user || log.username || '—'}</td>
-                              <td style={{ fontSize: '0.8rem', color: 'var(--accent-blue)' }}>
-                                <code>{log.userId || log.userInternalName || '—'}</code>
-                              </td>
-                              <td>
-                                <span className={`badge ${getEventBadgeClass(log.eventType || log.event || log.action)}`} style={{ fontSize: '0.68rem' }}>
-                                  {log.eventType || log.event || log.action || '—'}
-                                </span>
-                              </td>
-                              <td style={{ fontWeight: 500 }}>{log.businessObjectType || log.businessObject || '—'}</td>
-                              <td style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', minWidth: '200px', maxWidth: '320px', whiteSpace: 'normal', wordBreak: 'break-word', lineHeight: 1.4 }} title={log.description || log.identifier}>
-                                {log.description || log.identifier || '—'}
-                              </td>
-                              <td style={{ fontWeight: 600, color: 'var(--text-primary)', whiteSpace: 'nowrap' }}>
-                                {log.attribute !== null && log.attribute !== undefined ? log.attribute : '—'}
-                              </td>
-                              <td style={{ fontSize: '0.78rem', color: log.oldValue ? 'var(--accent-red)' : 'var(--text-muted)', fontFamily: log.oldValue ? 'monospace' : 'inherit', minWidth: '220px', maxWidth: '380px', whiteSpace: 'normal', wordBreak: 'break-word', lineHeight: 1.4 }} title={log.oldValue ?? ''}>
-                                {log.oldValue !== null && log.oldValue !== undefined ? log.oldValue : 'null'}
-                              </td>
-                              <td style={{ fontSize: '0.78rem', color: log.newValue ? 'var(--accent-green, #10B981)' : 'var(--text-muted)', fontFamily: log.newValue ? 'monospace' : 'inherit', minWidth: '220px', maxWidth: '380px', whiteSpace: 'normal', wordBreak: 'break-word', lineHeight: 1.4 }} title={log.newValue ?? ''}>
-                                {log.newValue !== null && log.newValue !== undefined ? log.newValue : 'null'}
-                              </td>
-                            </tr>
-
-                            {isExpanded && (
-                              <tr style={{ backgroundColor: 'rgba(37, 99, 235, 0.03)' }}>
-                                <td colSpan={10} style={{ padding: '1.25rem 1.75rem', borderBottom: '1px solid var(--border-subtle)' }}>
-                                  <div className="animate-fade-in">
-                                    <div style={{
-                                      display: 'grid',
-                                      gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
-                                      gap: '1rem',
-                                      paddingBottom: '1rem',
-                                      borderBottom: (hasAttributes || hasChildren || hasImpersonator) ? '1px solid var(--border-subtle)' : 'none',
-                                      marginBottom: (hasAttributes || hasChildren || hasImpersonator) ? '1rem' : '0'
-                                    }}>
-                                      <div>
-                                        <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 600 }}>Event</span>
-                                        <div style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--text-primary)', marginTop: '0.15rem' }}>
-                                          {log.event || log.action || 'Audit Event'}
-                                        </div>
-                                      </div>
-                                      <div>
-                                        <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 600 }}>User</span>
-                                        <div style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--text-primary)', marginTop: '0.15rem' }}>
-                                          {log.username || log.user} {log.userInternalName ? `(${log.userInternalName})` : ''}
-                                        </div>
-                                      </div>
-                                      <div>
-                                        <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 600 }}>Timestamp</span>
-                                        <div style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-primary)', marginTop: '0.15rem' }}>
-                                          {log.timestamp || log.date}
-                                        </div>
-                                      </div>
-                                      <div>
-                                        <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 600 }}>Business Object</span>
-                                        <div style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-primary)', marginTop: '0.15rem' }}>
-                                          {log.businessObject || log.businessObjectType}
-                                        </div>
-                                      </div>
-                                      <div>
-                                        <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 600 }}>Identifier</span>
-                                        <div style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-primary)', marginTop: '0.15rem' }}>
-                                          <code>{log.identifier || '—'}</code>
-                                        </div>
-                                      </div>
-                                      {log.qualifiedBusinessObject && (
-                                        <div style={{ gridColumn: 'span 2' }}>
-                                          <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 600 }}>Qualified Business Object</span>
-                                          <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', fontFamily: 'monospace', marginTop: '0.15rem', wordBreak: 'break-all' }}>
-                                            {log.qualifiedBusinessObject}
-                                          </div>
-                                        </div>
-                                      )}
-                                    </div>
-
-                                    {hasImpersonator && (
-                                      <div style={{ marginBottom: '1rem', padding: '0.5rem 0.75rem', borderRadius: '6px', background: 'rgba(245, 158, 11, 0.08)', display: 'inline-flex', alignItems: 'center', gap: '0.5rem' }}>
-                                        <ShieldAlert size={15} style={{ color: 'var(--accent-gold)' }} />
-                                        <span style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-primary)' }}>
-                                          Impersonator: <code>{log.impersonator}</code>
-                                        </span>
-                                      </div>
-                                    )}
-
-                                    {hasAttributes && (
-                                      <div>
-                                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.6rem' }}>
-                                          <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                                            <Layers size={14} style={{ color: 'var(--accent-blue)' }} />
-                                            <span>Changed Attributes ({log.attributeDetails?.length})</span>
-                                          </div>
-                                          <TableExportControl
-                                            filename={`audit_${rowId}_changed_attributes`}
-                                            data={log.attributeDetails}
-                                            columns={[
-                                              { key: 'attribute', label: 'Attribute' },
-                                              { key: 'attributeInternalName', label: 'Internal Name' },
-                                              { key: 'oldValue', label: 'Old Value' },
-                                              { key: 'newValue', label: 'New Value' }
-                                            ]}
-                                          />
-                                        </div>
-                                        <div style={{ overflowX: 'auto', borderRadius: '6px', border: '1px solid var(--border-subtle)' }}>
-                                          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.8rem' }}>
-                                            <thead>
-                                              <tr style={{ backgroundColor: 'var(--bg-tertiary)', textAlign: 'left', borderBottom: '1px solid var(--border-subtle)' }}>
-                                                <th style={{ padding: '0.5rem 0.75rem', fontWeight: 600, color: 'var(--text-secondary)', width: '30%' }}>Attribute</th>
-                                                <th style={{ padding: '0.5rem 0.75rem', fontWeight: 600, color: 'var(--text-secondary)', width: '35%' }}>Old Value</th>
-                                                <th style={{ padding: '0.5rem 0.75rem', fontWeight: 600, color: 'var(--text-secondary)', width: '35%' }}>New Value</th>
-                                              </tr>
-                                            </thead>
-                                            <tbody>
-                                              {log.attributeDetails?.map((attr: any, aIdx: number) => (
-                                                <tr key={aIdx} style={{ borderBottom: aIdx < (log.attributeDetails?.length || 0) - 1 ? '1px solid var(--border-subtle)' : 'none' }}>
-                                                  <td style={{ padding: '0.5rem 0.75rem', fontWeight: 600, color: 'var(--text-primary)' }}>
-                                                    {attr.attribute}
-                                                    {attr.attributeInternalName && attr.attributeInternalName !== attr.attribute && (
-                                                      <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)', display: 'block', fontWeight: 400 }}>
-                                                        {attr.attributeInternalName}
-                                                      </span>
-                                                    )}
-                                                  </td>
-                                                  <td style={{ padding: '0.5rem 0.75rem', color: attr.oldValue ? 'var(--accent-red)' : 'var(--text-muted)', fontFamily: attr.oldValue ? 'monospace' : 'inherit', fontSize: '0.78rem' }}>
-                                                    {attr.oldValue !== undefined && attr.oldValue !== '' ? attr.oldValue : '—'}
-                                                  </td>
-                                                  <td style={{ padding: '0.5rem 0.75rem', color: attr.newValue ? 'var(--accent-green)' : 'var(--text-muted)', fontFamily: attr.newValue ? 'monospace' : 'inherit', fontSize: '0.78rem' }}>
-                                                    {attr.newValue !== undefined && attr.newValue !== '' ? attr.newValue : '—'}
-                                                  </td>
-                                                </tr>
-                                              ))}
-                                            </tbody>
-                                          </table>
-                                        </div>
-                                      </div>
-                                    )}
-
-                                    {hasChildren && (
-                                      <div style={{ marginTop: '1rem' }}>
-                                        <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '0.4rem' }}>
-                                          Child Objects
-                                        </div>
-                                        <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', background: 'var(--bg-tertiary)', padding: '0.5rem 0.75rem', borderRadius: '6px' }}>
-                                          <pre style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{JSON.stringify(log.childObjects, null, 2)}</pre>
-                                        </div>
-                                      </div>
-                                    )}
-                                  </div>
-                                </td>
-                              </tr>
-                            )}
-                          </React.Fragment>
-                        );
-                      })
+                      paginatedSlice.map((log: any, idx: number) => (
+                        <tr key={log.id || `aud-${idx}`}>
+                          <td style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
+                            {log.date || formatOracleDate(log.timestamp)}
+                          </td>
+                          <td style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{log.user || log.username || '—'}</td>
+                          <td style={{ fontSize: '0.8rem', color: 'var(--accent-blue)' }}>
+                            <code>{log.userId || log.userInternalName || '—'}</code>
+                          </td>
+                          <td>
+                            <span className={`badge ${getEventBadgeClass(log.eventType || log.action)}`} style={{ fontSize: '0.68rem' }}>
+                              {log.eventType || log.action || '—'}
+                            </span>
+                          </td>
+                          <td style={{ fontWeight: 500 }}>{log.businessObjectType || log.businessObject || '—'}</td>
+                          <td style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', minWidth: '200px', maxWidth: '320px', whiteSpace: 'normal', wordBreak: 'break-word', lineHeight: 1.4 }} title={log.description || log.identifier}>
+                            {log.description || log.identifier || '—'}
+                          </td>
+                          <td style={{ fontWeight: 600, color: 'var(--text-primary)', whiteSpace: 'nowrap' }}>
+                            {log.attribute !== null && log.attribute !== undefined ? log.attribute : '—'}
+                          </td>
+                          <td style={{ fontSize: '0.78rem', color: log.oldValue ? 'var(--accent-red)' : 'var(--text-muted)', fontFamily: log.oldValue ? 'monospace' : 'inherit', minWidth: '220px', maxWidth: '380px', whiteSpace: 'normal', wordBreak: 'break-word', lineHeight: 1.4 }} title={log.oldValue ?? ''}>
+                            {log.oldValue !== null && log.oldValue !== undefined ? log.oldValue : 'null'}
+                          </td>
+                          <td style={{ fontSize: '0.78rem', color: log.newValue ? 'var(--accent-green, #10B981)' : 'var(--text-muted)', fontFamily: log.newValue ? 'monospace' : 'inherit', minWidth: '220px', maxWidth: '380px', whiteSpace: 'normal', wordBreak: 'break-word', lineHeight: 1.4 }} title={log.newValue ?? ''}>
+                            {log.newValue !== null && log.newValue !== undefined ? log.newValue : 'null'}
+                          </td>
+                        </tr>
+                      ))
                     )}
                   </tbody>
                 </table>
@@ -4931,7 +4219,7 @@ export default function Reports({
           {/* -------------------------------------------------------------
             5. PAGINATION & DATASET FOOTER
             ------------------------------------------------------------- */}
-          {(activeReportId === 'ROLE_HIERARCHY' && selectedRolePrivilegeCode) || (activeReportId === 'AUDIT_HISTORY' && (!auditHasSearched || auditLogs.length === 0)) ? null : (
+          {activeReportId === 'ROLE_HIERARCHY' && selectedRolePrivilegeCode ? null : (
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '1.25rem', flexWrap: 'wrap', gap: '0.75rem' }}>
               <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
                 Showing {totalRows === 0 ? 0 : (currentPage - 1) * pageSize + 1} to {Math.min(currentPage * pageSize, totalRows)} of <strong>{totalRows.toLocaleString()}</strong> applicable records
