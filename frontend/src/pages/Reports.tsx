@@ -1397,7 +1397,7 @@ export default function Reports({
                 <span className="badge badge-primary" style={{ fontSize: '0.7rem' }}>{rhTreeData.category}</span>
               </div>
               <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
-                Total Descendant Roles: <strong>{rhTreeData.totalDescendants}</strong> &bull; Direct Duties: <strong>{rhTreeData.childrenTree?.length || 0}</strong> &bull; Direct Privileges: <strong>{rhTreeData.privileges?.length || 0}</strong>
+                Total Inherited Roles: <strong>{rhTreeData.totalDescendants}</strong> &bull; Direct Privileges: <strong>{rhTreeData.privileges?.length || 0}</strong>
               </div>
             </div>
           </div>
@@ -3965,16 +3965,16 @@ export default function Reports({
                         Role Privilege Detail
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
-                        <span style={{ fontSize: '0.88rem', color: 'var(--text-secondary)' }}>Role Code:</span>
-                        <code style={{ fontSize: '0.9rem', color: 'var(--accent-blue)', backgroundColor: 'var(--bg-tertiary)', padding: '2px 8px', borderRadius: '4px', fontWeight: 700 }}>
-                          {selectedRolePrivilegeCode}
-                        </code>
-                      </div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
                         <span style={{ fontSize: '0.88rem', color: 'var(--text-secondary)' }}>Role Name:</span>
                         <span style={{ fontSize: '1.05rem', fontWeight: 700, color: 'var(--text-primary)' }}>
                           {selectedRolePrivilegeName || selectedRolePrivilegeCode}
                         </span>
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+                        <span style={{ fontSize: '0.88rem', color: 'var(--text-secondary)' }}>Role Code:</span>
+                        <code style={{ fontSize: '0.9rem', color: 'var(--accent-blue)', backgroundColor: 'var(--bg-tertiary)', padding: '2px 8px', borderRadius: '4px', fontWeight: 700 }}>
+                          {selectedRolePrivilegeCode}
+                        </code>
                       </div>
                     </div>
 
@@ -3994,14 +3994,14 @@ export default function Reports({
                       fontWeight: 600
                     }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                        <span style={{ color: 'var(--text-secondary)' }}>Direct:</span>
+                        <span style={{ color: 'var(--text-secondary)' }}>Direct Privileges:</span>
                         <span className="badge badge-primary" style={{ fontSize: '0.85rem', padding: '3px 10px' }}>
                           {rhPrivilegeDetailLoading ? '…' : (rhPrivilegeDetailData?.directCount ?? 0)}
                         </span>
                       </div>
                       <div style={{ width: '1px', height: '24px', backgroundColor: 'var(--border-color)' }}></div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                        <span style={{ color: 'var(--text-secondary)' }}>Indirect:</span>
+                        <span style={{ color: 'var(--text-secondary)' }}>Indirect Privileges:</span>
                         <span className="badge badge-purple" style={{ fontSize: '0.85rem', padding: '3px 10px' }}>
                           {rhPrivilegeDetailLoading ? '…' : (rhPrivilegeDetailData?.indirectCount ?? 0)}
                         </span>
