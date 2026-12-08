@@ -793,7 +793,7 @@ export default function Dashboard({
       </div>
 
       {/* Trust & Governance Badges Footer */}
-      <div style={{
+      <div className="fy-trust" style={{
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',

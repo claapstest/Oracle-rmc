@@ -3158,7 +3158,7 @@ export const AdvancedControlsModule: React.FC<AdvancedControlsModuleProps> = ({
                             })()}
 
                             {/* Right: 4 Interactive Lifecycle Status Cards */}
-                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '0.85rem', flex: 1 }}>
+                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(180px, 100%), 1fr))', gap: '0.85rem', flex: 1, minWidth: 'min(100%, 200px)' }}>
                               {incidentStatusStats.items.map(st => {
                                 const isSelected = appliedFilters.statuses.includes(st.key);
                                 const isHovered = hoveredStatusKey === st.key;
@@ -4292,7 +4292,7 @@ export const AdvancedControlsModule: React.FC<AdvancedControlsModuleProps> = ({
                     })()}
 
                     {/* Right Column: Active and Inactive Control Tiles */}
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.7rem', flex: 1, minWidth: '220px' }}>
+                    <div className="fy-x-tiles" style={{ display: 'flex', flexDirection: 'column', gap: '0.7rem', flex: 1, minWidth: 'min(100%, 220px)' }}>
                       {controlStatusStats.items.map(item => {
                         const isSelected = statusFilter === item.key;
                         const isHovered = hoveredControlStatusKey === item.key;
@@ -4543,7 +4543,7 @@ export const AdvancedControlsModule: React.FC<AdvancedControlsModuleProps> = ({
                     })()}
 
                     {/* 4 Lifecycle Status Cards in 2x2 Grid */}
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '0.5rem', flex: '1 1 0', minWidth: 0, boxSizing: 'border-box' }}>
+                    <div className="fy-x-tiles" style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '0.5rem', flex: '1 1 0', minWidth: 'min(100%, 270px)', boxSizing: 'border-box' }}>
                       {domainIncidentStatusStats.items.map(st => {
                         const isSelected = domainIncidentLifecycleFilter === st.key;
                         const isHovered = hoveredDomainLifecycleKey === st.key;
