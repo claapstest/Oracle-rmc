@@ -1693,3 +1693,812 @@ details div.glass-panel div {
     font-size: 0.7rem;
   }
 }
+
+/* ==========================================================
+   VEYRA DASHBOARD SURFACE (scoped — Dashboard page only)
+   Fernly-inspired card grid on the existing VEYRA palette.
+   ========================================================== */
+.page-container.veyra-dash {
+  background: #edf1f7;
+  border-radius: 26px;
+  padding: 22px 24px 30px;
+  max-width: 1480px;
+}
+
+.veyra-dash .veyra-dash-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.veyra-dash .veyra-dash-title {
+  font-family: var(--font-header);
+  font-size: clamp(1.6rem, 2.2vw, 2.1rem);
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  line-height: 1.08;
+  margin: 0;
+}
+
+.veyra-dash .veyra-dash-sub {
+  color: var(--text-secondary) !important;
+  font-size: 0.95rem;
+  margin: 0.4rem 0 0;
+  font-weight: 500;
+}
+
+.veyra-dash-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 999px;
+  padding: 0.45rem 0.9rem;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+.veyra-dash-live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #10b981;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.16);
+}
+
+.veyra-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+@media (max-width: 1100px) {
+  .veyra-stat-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .veyra-stat-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.veyra-stat {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 150px;
+  background: #ffffff;
+  border: 1px solid #e6ecf4;
+  border-radius: 20px;
+  padding: 1.1rem 1.2rem;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 12px 28px -20px rgba(15, 23, 42, 0.35);
+  cursor: pointer;
+  overflow: hidden;
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.veyra-stat:hover {
+  transform: translateY(-3px);
+  border-color: #cbd9ec;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 18px 40px -20px rgba(37, 99, 235, 0.45);
+}
+
+.veyra-stat--hero {
+  background: linear-gradient(135deg, #1e3a8a 0%, #1d4ed8 55%, #2563eb 100%);
+  border-color: transparent;
+  color: #ffffff;
+}
+
+.veyra-stat--hero::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(90% 80% at 100% 100%, rgba(96, 165, 250, 0.45), transparent 60%);
+}
+
+.veyra-stat-top {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+
+.veyra-stat-title {
+  font-size: 0.95rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.veyra-stat--hero .veyra-stat-title {
+  color: #ffffff;
+}
+
+.veyra-stat-arrow {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  flex: none;
+  border: 1.5px solid rgba(15, 23, 42, 0.14);
+  color: var(--text-secondary);
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.2s ease, color 0.2s ease;
+}
+
+.veyra-stat--hero .veyra-stat-arrow {
+  background: rgba(255, 255, 255, 0.16);
+  border-color: transparent;
+  color: #ffffff;
+}
+
+.veyra-stat:hover .veyra-stat-arrow {
+  transform: rotate(45deg);
+}
+
+.veyra-stat-value {
+  position: relative;
+  z-index: 1;
+  margin-top: auto;
+  padding-top: 0.8rem;
+  font-family: var(--font-header);
+  font-size: 2.6rem;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  line-height: 1;
+}
+
+.veyra-stat--hero .veyra-stat-value {
+  color: #ffffff;
+}
+
+.veyra-stat-note {
+  position: relative;
+  z-index: 1;
+  margin-top: 0.45rem;
+  font-size: 0.76rem;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.veyra-stat--hero .veyra-stat-note {
+  color: rgba(255, 255, 255, 0.8);
+}
+
+/* Fernly-style rounding for every card on the dashboard */
+.veyra-dash .glass-panel,
+.veyra-dash .stat-card {
+  border-radius: 20px;
+  border: 1px solid #e6ecf4;
+  background: #ffffff !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 12px 28px -20px rgba(15, 23, 42, 0.35);
+}
+
+.veyra-dash .glass-panel:hover,
+.veyra-dash .stat-card:hover {
+  border-color: #cbd9ec;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 18px 40px -20px rgba(37, 99, 235, 0.35);
+}
+
+@media (max-width: 640px) {
+  .page-container.veyra-dash {
+    border-radius: 18px;
+    padding: 16px 14px 24px;
+  }
+
+  .veyra-stat {
+    min-height: 132px;
+  }
+}
+
+/* Fernly-style cards for the Advanced Controls summary embedded on the Dashboard.
+   The module sets radius/border/shadow inline, so these need !important. */
+.fy-dash .advanced-controls-module .glass-panel {
+  border-radius: 20px !important;
+  border-top: 1px solid #e6ecf4 !important;
+  border-right: 1px solid #e6ecf4 !important;
+  border-bottom: 1px solid #e6ecf4 !important;
+  background: #ffffff !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 12px 28px -20px rgba(15, 23, 42, 0.35) !important;
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.fy-dash .advanced-controls-module .glass-panel:hover {
+  border-top-color: #cbd9ec !important;
+  border-right-color: #cbd9ec !important;
+  border-bottom-color: #cbd9ec !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 18px 40px -20px rgba(37, 99, 235, 0.35) !important;
+}
+
+/* Inner metric tiles (Active/Inactive, Assigned/Accepted...) get the softer Fernly radius */
+.fy-dash .advanced-controls-module .glass-panel .glass-panel,
+.fy-dash .advanced-controls-module .glass-panel [role="button"] {
+  border-radius: 14px !important;
+}
+
+/* Access / Transaction selector cards: Fernly pill-ish radius */
+.fy-dash .advanced-controls-module [role="tab"] {
+  border-radius: 18px !important;
+}
+
+/* Lifecycle View / Incident Analytics buttons become Fernly pills */
+.fy-dash .advanced-controls-module .veyra-pill {
+  border-radius: 999px !important;
+}
+
+/* ==========================================================================
+   FERNLY DASHBOARD (scoped to .fy-dash — Dashboard page only)
+   Fernly project-dashboard look, tinted with the VEYRA blue palette.
+   ========================================================================== */
+.page-container.fy-dash {
+  --fy-950: #172554;
+  --fy-800: #1e3a8a;
+  --fy-700: #1d4ed8;
+  --fy-600: #2563eb;
+  --fy-400: #60a5fa;
+  --fy-100: #dbeafe;
+  --fy-soft: #eff6ff;
+  --fy-board: #eef2f8;
+  --fy-hatch: #94a3b8;
+  --fy-shadow: 0 1px 2px rgb(15 23 42 / .04), 0 8px 24px -12px rgb(15 23 42 / .14);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 1480px;
+  margin: 0.75rem auto 1.5rem;
+  padding: 28px 26px 26px;
+  background: var(--fy-board);
+  border-radius: 26px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* --- entrance motion (Fernly rise) --- */
+@keyframes fy-rise-kf { from { opacity: 0; transform: translateY(28px) scale(.985); } to { opacity: 1; transform: none; } }
+@keyframes fy-char-kf { from { transform: translateY(115%); } to { transform: none; } }
+@keyframes fy-bar-kf { from { transform: translateY(101%); } to { transform: none; } }
+@keyframes fy-gauge-kf { from { stroke-dasharray: 0 100; } }
+.fy-dash .fy-rise { opacity: 0; animation: fy-rise-kf .85s cubic-bezier(.22,1,.36,1) forwards; }
+@media (prefers-reduced-motion: reduce) {
+  .fy-dash .fy-rise, .fy-dash .fy-char, .fy-dash .fy-bar, .fy-dash .fy-g-seg { animation: none !important; opacity: 1 !important; }
+}
+
+/* --- head --- */
+.fy-dash .fy-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px 24px; margin-bottom: 6px; }
+.fy-dash .fy-title { margin: 0; font-family: var(--font-header); font-size: clamp(30px, 2.6vw, 40px); font-weight: 700; line-height: 1.1; letter-spacing: -0.035em; color: #0f172a; }
+.fy-dash .fy-word { display: inline-block; overflow: hidden; padding-bottom: .08em; margin-bottom: -.08em; vertical-align: top; }
+.fy-dash .fy-char { display: inline-block; transform: translateY(115%); animation: fy-char-kf .85s cubic-bezier(.16,1,.3,1) forwards; }
+.fy-dash .fy-sub { margin: 6px 0 0; color: #64748b; font-size: 15px; font-weight: 500; }
+.fy-dash .fy-actions { display: flex; flex-wrap: wrap; gap: 12px; }
+
+.fy-dash .fy-btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; height: 48px; padding: 0 24px; border: 0; border-radius: 999px; font-size: 15px; font-weight: 600; cursor: pointer; white-space: nowrap; transition: background .2s ease, box-shadow .2s ease, transform .2s ease; }
+.fy-dash .fy-btn:hover { transform: translateY(-2px); }
+.fy-dash .fy-btn:focus-visible, .fy-dash .fy-lift:focus-visible, .fy-dash .fy-bar:focus-visible, .fy-dash .fy-swirl-btn:focus-visible { outline: none; box-shadow: 0 0 0 3px #fff, 0 0 0 5px var(--fy-600); }
+.fy-dash .fy-btn-primary { color: #f8fbff; background: linear-gradient(180deg, var(--fy-600), var(--fy-950)); box-shadow: 0 10px 22px -12px rgb(29 78 216 / .7); }
+.fy-dash .fy-btn-primary:hover { background: linear-gradient(180deg, var(--fy-400), var(--fy-800)); }
+.fy-dash .fy-btn-ghost { color: #0f172a; background: #fff; box-shadow: inset 0 0 0 1.5px var(--fy-950); }
+.fy-dash .fy-btn-ghost:hover { background: var(--fy-soft); }
+
+/* --- cards --- */
+.fy-dash .fy-card { position: relative; min-width: 0; height: 100%; background: #fff; border-radius: 20px; padding: 20px; box-shadow: var(--fy-shadow); box-sizing: border-box; }
+.fy-dash .fy-lift { cursor: pointer; transition: transform .45s cubic-bezier(.22,1,.36,1), box-shadow .3s ease; }
+.fy-dash .fy-lift:hover { transform: translateY(-4px); box-shadow: 0 1px 2px rgb(15 23 42 / .04), 0 22px 40px -18px rgb(29 78 216 / .35); }
+.fy-dash .fy-card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.fy-dash .fy-card-title { margin: 0; font-size: 18px; font-weight: 600; letter-spacing: -0.02em; color: #0f172a; }
+.fy-dash .fy-chip-static { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px; border-radius: 999px; font-size: 13px; color: #334155; box-shadow: inset 0 0 0 1.5px var(--fy-950); }
+.fy-dash .fy-chip-static b { color: var(--fy-700); }
+
+/* --- grid --- */
+.fy-dash .fy-grid { display: grid; gap: 16px; grid-template-columns: repeat(2, minmax(0,1fr)); grid-template-areas: "s1 s2" "s3 s4" "an an" "pg ct"; }
+@media (min-width: 1280px) {
+  .fy-dash .fy-grid { grid-template-columns: repeat(12, minmax(0,1fr)); grid-template-areas: "s1 s1 s1 s2 s2 s2 s3 s3 s3 s4 s4 s4" "an an an an an an pg pg pg ct ct ct"; }
+}
+@media (max-width: 640px) {
+  .page-container.fy-dash { padding: 18px 12px; border-radius: 20px; }
+  .fy-dash .fy-grid { grid-template-columns: minmax(0,1fr); grid-template-areas: "s1" "s2" "s3" "s4" "an" "pg" "ct"; }
+  .fy-dash .fy-actions { width: 100%; }
+  .fy-dash .fy-actions > * { flex: 1; }
+}
+
+/* --- stat cards --- */
+.fy-dash .fy-stat { display: flex; flex-direction: column; min-height: 164px; margin: 0; }
+.fy-dash .fy-stat-top { position: relative; z-index: 1; display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.fy-dash .fy-stat-title { margin: 0; font-size: 16.5px; font-weight: 600; letter-spacing: -0.015em; color: inherit; }
+.fy-dash .fy-arrow { display: grid; place-items: center; flex: none; width: 38px; height: 38px; border-radius: 999px; box-shadow: inset 0 0 0 1.5px currentColor; transition: transform .3s cubic-bezier(.22,1,.36,1), background .2s ease, color .2s ease; }
+.fy-dash .fy-lift:hover .fy-arrow { transform: rotate(45deg); background: #0f172a; color: #fff; box-shadow: none; }
+.fy-dash .fy-stat-value { position: relative; z-index: 1; margin: auto 0 8px; padding-top: 12px; font-family: var(--font-header); font-size: 48px; font-weight: 700; line-height: 1; letter-spacing: -0.04em; color: inherit; }
+.fy-dash .fy-stat-note { position: relative; z-index: 1; margin: 0; font-size: 13px; color: #64748b; }
+.fy-dash .fy-hero { color: #f8fbff; background: linear-gradient(135deg, var(--fy-800) 0%, var(--fy-950) 100%); box-shadow: 0 14px 30px -16px rgb(23 37 84 / .7); }
+.fy-dash .fy-hero::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; background: radial-gradient(90% 80% at 100% 100%, rgb(96 165 250 / .35), transparent 60%); }
+.fy-dash .fy-hero .fy-stat-note { color: #bfdbfe; }
+.fy-dash .fy-hero .fy-arrow { background: #f8fbff; color: var(--fy-950); box-shadow: none; }
+.fy-dash .fy-hero.fy-lift:hover .fy-arrow { background: var(--fy-400); color: var(--fy-950); }
+
+/* --- bars --- */
+.fy-dash .fy-bars-card { display: flex; flex-direction: column; min-height: 300px; }
+.fy-dash .fy-bars { list-style: none; margin: 20px 0 0; padding: 0; flex: 1; display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 14px; min-height: 190px; }
+.fy-dash .fy-bars li { display: grid; grid-template-rows: 1fr auto; gap: 10px; min-width: 0; }
+.fy-dash .fy-bar { position: relative; align-self: end; width: 100%; min-height: 40px; border: 0; padding: 0; border-radius: 999px; overflow: hidden; cursor: pointer; transform: translateY(101%); animation: fy-bar-kf 1s cubic-bezier(.16,1,.3,1) forwards; transition: filter .2s ease; }
+.fy-dash .fy-bar:hover, .fy-dash .fy-bar.is-on { filter: brightness(1.08); }
+.fy-dash .fy-bar-mid { background: var(--fy-700); }
+.fy-dash .fy-bar-dark { background: var(--fy-950); }
+.fy-dash .fy-bar-light { background: var(--fy-400); }
+.fy-dash .fy-bar-plan { background: repeating-linear-gradient(-45deg, var(--fy-hatch) 0 2.4px, transparent 2.4px 8px); box-shadow: inset 0 0 0 1.5px rgb(148 163 184 / .35); }
+.fy-dash .fy-bar-val { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); font-size: 12px; font-weight: 700; color: #fff; white-space: nowrap; }
+.fy-dash .fy-bar-plan .fy-bar-val { color: #0f172a; background: #fff; padding: 1px 6px; border-radius: 6px; }
+.fy-dash .fy-bar-label { text-align: center; font-size: 14px; color: #64748b; }
+.fy-dash .fy-bar-label.is-on { color: #0f172a; font-weight: 700; }
+
+/* --- gauge --- */
+.fy-dash .fy-gauge-card { display: flex; flex-direction: column; min-height: 300px; }
+.fy-dash .fy-gauge { position: relative; flex: 1; display: grid; place-items: end center; width: 100%; max-width: 290px; margin: 14px auto 0; }
+.fy-dash .fy-gauge svg { width: 100%; height: auto; overflow: visible; }
+.fy-dash .fy-g-seg { animation: fy-gauge-kf 1.3s cubic-bezier(.65,0,.35,1) .45s backwards; }
+.fy-dash .fy-g-single { stroke: var(--fy-700); }
+.fy-dash .fy-g-multi { stroke: var(--fy-950); }
+.fy-dash .fy-g-none { stroke: url(#fy-hatch-pat); }
+.fy-dash .fy-gauge-num { position: absolute; inset: auto 0 0 0; display: grid; justify-items: center; margin: 0; }
+.fy-dash .fy-gauge-num span { font-family: var(--font-header); font-size: 44px; font-weight: 700; line-height: 1; letter-spacing: -0.05em; color: #0f172a; }
+.fy-dash .fy-gauge-num small { margin-top: 4px; font-size: 13px; color: #64748b; }
+.fy-dash .fy-legend { list-style: none; margin: 18px 0 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 16px; font-size: 13px; color: #64748b; }
+.fy-dash .fy-legend li { display: inline-flex; align-items: center; gap: 8px; }
+.fy-dash .fy-dot { display: inline-block; width: 16px; height: 16px; border-radius: 999px; }
+.fy-dash .fy-g-single-bg { background: var(--fy-700); }
+.fy-dash .fy-g-multi-bg { background: var(--fy-950); }
+.fy-dash .fy-hatch-dot { background: repeating-linear-gradient(-45deg, var(--fy-hatch) 0 2px, transparent 2px 5px); box-shadow: inset 0 0 0 1px rgb(148 163 184 / .4); }
+
+/* --- swirl CTA --- */
+.fy-dash .fy-swirl { position: relative; isolation: isolate; overflow: hidden; height: 100%; min-height: 300px; box-sizing: border-box; display: flex; flex-direction: column; padding: 22px 20px 20px; border-radius: 20px; color: #eef4ff; background: #0b1533; box-shadow: var(--fy-shadow); }
+.fy-dash .fy-swirl::before { content: ""; position: absolute; inset: -40%; z-index: -1; background:
+  repeating-radial-gradient(circle at 78% 70%, transparent 0 14px, rgb(96 165 250 / .2) 15px 16px),
+  radial-gradient(70% 60% at 85% 85%, var(--fy-700), transparent 70%),
+  radial-gradient(60% 50% at 10% 0%, var(--fy-950), transparent 70%); }
+.fy-dash .fy-swirl-icon { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 999px; background: #eef4ff; color: var(--fy-950); }
+.fy-dash .fy-swirl-title { margin: 14px 0 0; max-width: 11em; font-size: 22px; line-height: 1.15; letter-spacing: -0.02em; font-weight: 600; }
+.fy-dash .fy-swirl-sub { margin: 8px 0 0; font-size: 13px; color: #bfd3f5; }
+.fy-dash .fy-swirl-btn { margin-top: auto; display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 100%; height: 46px; border: 0; border-radius: 999px; background: var(--fy-800); color: #f8fbff; font-size: 14px; font-weight: 600; cursor: pointer; transition: background .2s ease; }
+.fy-dash .fy-swirl-btn:hover { background: var(--fy-700); }
+
+/* --- existing widgets & controls summary as Fernly cards --- */
+.fy-dash .dashboard-grid-2 { gap: 16px; }
+.fy-dash .glass-panel,
+.fy-dash .stat-card {
+  border-radius: 20px !important;
+  border-top-color: transparent !important;
+  border-right-color: transparent !important;
+  border-bottom-color: transparent !important;
+  background: #fff !important;
+  box-shadow: var(--fy-shadow) !important;
+}
+.fy-dash .glass-panel:hover { box-shadow: 0 1px 2px rgb(15 23 42 / .04), 0 22px 40px -18px rgb(29 78 216 / .3) !important; }
+.fy-dash .advanced-controls-module .glass-panel .glass-panel { box-shadow: none !important; background: #f8fafc !important; }
+
+/* --- Fernly panels: Role Distribution & User Account Health --- */
+@keyframes fy-ring-kf { from { stroke-dasharray: 0 1000; } }
+@keyframes fy-row-kf { from { opacity: 0; transform: translateX(18px); } to { opacity: 1; transform: none; } }
+.fy-dash .fy-row-in { opacity: 0; animation: fy-row-kf .55s cubic-bezier(.22,1,.36,1) forwards; }
+.fy-dash .fy-panel { display: flex; flex-direction: column; gap: 18px; padding: 22px; }
+.fy-dash .fy-panel-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.fy-dash .fy-panel-sub { margin: 4px 0 0; font-size: 13px; color: #64748b; }
+.fy-dash .fy-panel-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.fy-dash .fy-chip { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border: 0; border-radius: 999px; background: #fff; color: #0f172a; font-size: 13.5px; font-weight: 600; cursor: pointer; box-shadow: inset 0 0 0 1.5px var(--fy-950); transition: background .2s ease; white-space: nowrap; }
+.fy-dash .fy-chip:hover { background: var(--fy-soft); }
+.fy-dash .fy-chip:focus-visible, .fy-dash .fy-legend-row:focus-visible, .fy-dash .fy-insight:focus-visible { outline: none; box-shadow: 0 0 0 3px #fff, 0 0 0 5px var(--fy-600); }
+.fy-dash .fy-panel-body { flex: 1; display: grid; grid-template-columns: 200px minmax(0,1fr); align-items: center; gap: 24px; }
+.fy-dash .fy-health-body { grid-template-columns: minmax(200px, 0.9fr) minmax(0, 1.1fr); align-items: stretch; }
+.fy-dash .fy-health-left { display: flex; flex-direction: column; align-items: center; gap: 14px; justify-content: center; }
+.fy-dash .fy-health-left .fy-legend-list { width: 100%; }
+@media (max-width: 760px) {
+  .fy-dash .fy-panel-body, .fy-dash .fy-health-body { grid-template-columns: minmax(0,1fr); }
+}
+
+.fy-dash .fy-donut { position: relative; width: 200px; max-width: 100%; aspect-ratio: 1; margin: 0 auto; }
+.fy-dash .fy-donut svg { width: 100%; height: 100%; overflow: visible; }
+.fy-dash .fy-ring-seg { cursor: pointer; transition: stroke-width .25s ease, opacity .25s ease; animation: fy-ring-kf 1.2s cubic-bezier(.65,0,.35,1) backwards; }
+.fy-dash .fy-ring-seg.is-dim { opacity: .35; }
+.fy-dash .fy-donut-center { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; pointer-events: none; }
+.fy-dash .fy-donut-center span { font-family: var(--font-header); font-size: 34px; font-weight: 700; letter-spacing: -0.04em; line-height: 1; color: #0f172a; }
+.fy-dash .fy-donut-center small { margin-top: 6px; font-size: 11.5px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: #64748b; }
+
+/* palette: VEYRA blues + hatch, red kept for the risk segment */
+.fy-dash .fy-c1 { stroke: var(--fy-600); } .fy-dash .fy-c1-bg { background: var(--fy-600); }
+.fy-dash .fy-c2 { stroke: var(--fy-950); } .fy-dash .fy-c2-bg { background: var(--fy-950); }
+.fy-dash .fy-c3 { stroke: var(--fy-400); } .fy-dash .fy-c3-bg { background: var(--fy-400); }
+.fy-dash .fy-c4 { stroke: url(#fy-hatch-ring); } .fy-dash .fy-c4-bg { background: repeating-linear-gradient(-45deg, var(--fy-hatch) 0 2px, transparent 2px 5px); box-shadow: inset 0 0 0 1px rgb(148 163 184 / .4); }
+.fy-dash .fy-c-risk { stroke: #e05252; } .fy-dash .fy-c-risk-bg { background: #e05252; }
+
+.fy-dash .fy-legend-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; min-width: 0; }
+.fy-dash .fy-legend-row { display: grid; grid-template-columns: 14px minmax(0,1fr) auto 52px; align-items: center; gap: 12px; width: 100%; padding: 10px 12px; border: 0; border-radius: 14px; background: transparent; text-align: left; cursor: pointer; font-size: 14.5px; color: #334155; transition: background .2s ease; }
+.fy-dash .fy-legend-row:hover, .fy-dash .fy-legend-row.is-on { background: var(--fy-soft); }
+.fy-dash .fy-legend-row b { font-size: 15px; color: #0f172a; }
+.fy-dash .fy-legend-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.fy-dash .fy-legend-pct { justify-self: end; font-size: 12.5px; font-weight: 600; color: #64748b; }
+.fy-dash .fy-swatch { width: 14px; height: 14px; border-radius: 999px; }
+
+.fy-dash .fy-insights { list-style: none; margin: 0; padding: 0 0 0 20px; border-left: 1px solid #e8edf5; display: grid; gap: 8px; align-content: center; min-width: 0; }
+@media (max-width: 760px) { .fy-dash .fy-insights { padding: 0; border: 0; } }
+.fy-dash .fy-insight { display: flex; align-items: center; gap: 14px; width: 100%; padding: 8px 10px; border: 0; border-radius: 14px; background: transparent; text-align: left; cursor: pointer; transition: background .2s ease, transform .3s cubic-bezier(.22,1,.36,1); }
+.fy-dash .fy-insight:hover { background: #f5f8fd; transform: translateX(3px); }
+.fy-dash .fy-insight-icon { display: grid; place-items: center; flex: none; width: 42px; height: 42px; border-radius: 999px; }
+.fy-dash .fy-insight-text { display: grid; min-width: 0; flex: 1; }
+.fy-dash .fy-insight-text b { font-size: 14.5px; font-weight: 600; color: #0f172a; }
+.fy-dash .fy-insight-text small { font-size: 12.5px; color: #64748b; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fy-dash .fy-pill { flex: none; padding: 2px 9px; border-radius: 7px; font-size: 12px; font-weight: 700; box-shadow: inset 0 0 0 1px currentColor; background: transparent; }
+.fy-dash .fy-tone-risk { color: #c23b3b; background-color: #fdeceb; }
+.fy-dash .fy-tone-info { color: var(--fy-700); background-color: var(--fy-soft); }
+.fy-dash .fy-tone-ok { color: #047857; background-color: #ecfdf5; }
+.fy-dash .fy-tone-warn { color: #b06d0a; background-color: #fdf3e2; }
+
+/* --- Fernly look for Controls Posture & Incident Status panels (Dashboard only) --- */
+.fy-dash .fy-x-panel { padding: 22px !important; gap: 4px; }
+.fy-dash .fy-x-panel h4 { font-size: 18px !important; font-weight: 600 !important; letter-spacing: -0.02em; }
+.fy-dash .fy-x-panel h4 + .badge,
+.fy-dash .fy-x-panel .badge {
+  border-radius: 7px !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: inset 0 0 0 1px currentColor;
+  padding: 2px 9px !important;
+}
+.fy-dash .fy-x-panel > div:first-child p { font-size: 13px !important; color: #64748b !important; margin-top: 4px !important; }
+.fy-dash .fy-x-panel .btn { border-radius: 999px !important; }
+
+/* rings: bigger, Fernly thickness, rounded caps feel */
+.fy-dash .fy-x-donut { width: 170px !important; height: 170px !important; }
+.fy-dash .fy-x-donut:not(.fy-x-rdonut) svg circle:first-child { stroke: #eef2f8 !important; opacity: 1 !important; }
+.fy-dash .fy-x-donut:not(.fy-x-rdonut) > div > span:first-child { font-size: 22px !important; letter-spacing: -0.03em; font-family: var(--font-header); max-width: 96px; }
+.fy-dash .fy-x-donut:not(.fy-x-rdonut) svg circle { stroke-width: 11px; }
+.fy-dash .fy-x-donut:not(.fy-x-rdonut) svg circle:hover { stroke-width: 14px; }
+.fy-dash .fy-x-donut:not(.fy-x-rdonut) > div > span:last-child { font-size: 10px !important; font-weight: 600; letter-spacing: .06em !important; }
+
+/* tiles: soft rounded Fernly list cards */
+.fy-dash .fy-x-tile {
+  border: 0 !important;
+  border-radius: 16px !important;
+  padding: 14px 16px !important;
+  background: #f5f8fd !important;
+  box-shadow: none !important;
+  transition: background .2s ease, transform .35s cubic-bezier(.22,1,.36,1), box-shadow .25s ease !important;
+}
+.fy-dash .fy-x-tile:hover { background: #fff !important; transform: translateY(-3px); box-shadow: 0 0 0 1.5px var(--fy-100), 0 16px 30px -18px rgb(29 78 216 / .4) !important; }
+.fy-dash .fy-x-tile.is-on { background: #fff !important; box-shadow: inset 0 0 0 2px var(--fy-600) !important; }
+.fy-dash .fy-x-tile > div:first-child span { font-size: 14px !important; }
+.fy-dash .fy-x-tile > div:nth-child(2) > span:first-child { font-size: 26px !important; font-weight: 700 !important; letter-spacing: -0.03em; }
+.fy-dash .fy-x-tile > div:last-child { height: 6px !important; border-radius: 999px !important; background: #e5ebf4 !important; margin-top: 10px !important; }
+.fy-dash .fy-x-tile > div:last-child > div { border-radius: 999px !important; }
+
+/* ==========================================================================
+   FERNLY DASHBOARD — ORIGINAL VEYRA COLOURS
+   Restores the previous (lighter) dashboard palette on top of the Fernly layout.
+   ========================================================================== */
+.page-container.fy-dash {
+  --fy-950: #1D4ED8;
+  --fy-800: #2563EB;
+  --fy-700: #2563EB;
+  --fy-600: #3B82F6;
+  --fy-400: #60A5FA;
+  --fy-100: #DBEAFE;
+  --fy-soft: #EFF6FF;
+  --fy-board: #F1F5FB;
+}
+
+/* hero stat card: original bright blue banner gradient */
+.fy-dash .fy-hero { background: linear-gradient(135deg, #1E40AF 0%, #2563EB 55%, #3B82F6 100%); box-shadow: 0 12px 28px -14px rgb(37 99 235 / .55); }
+.fy-dash .fy-hero .fy-stat-note { color: #DBEAFE; }
+.fy-dash .fy-hero .fy-arrow { color: #2563EB; }
+
+/* buttons */
+.fy-dash .fy-btn-primary { background: #2563EB; box-shadow: 0 6px 16px -8px rgb(37 99 235 / .6); }
+.fy-dash .fy-btn-primary:hover { background: #1D4ED8; }
+.fy-dash .fy-btn-ghost, .fy-dash .fy-chip, .fy-dash .fy-chip-static { box-shadow: inset 0 0 0 1.5px #CBD5E1; }
+.fy-dash .fy-btn-ghost:hover, .fy-dash .fy-chip:hover { box-shadow: inset 0 0 0 1.5px #93C5FD; }
+.fy-dash .fy-chip { color: #2563EB; }
+.fy-dash .fy-lift:hover .fy-arrow { background: #2563EB; }
+
+/* role colours exactly as the original Role Distribution donut */
+.fy-dash .fy-c1 { stroke: #2563EB; } .fy-dash .fy-c1-bg { background: #2563EB; }
+.fy-dash .fy-c2 { stroke: #EC4899; } .fy-dash .fy-c2-bg { background: #EC4899; }
+.fy-dash .fy-c3 { stroke: #F59E0B; } .fy-dash .fy-c3-bg { background: #F59E0B; }
+.fy-dash .fy-c4 { stroke: #8B5CF6; } .fy-dash .fy-c4-bg { background: #8B5CF6; box-shadow: none; }
+.fy-dash .fy-c-risk { stroke: #EF4444; } .fy-dash .fy-c-risk-bg { background: #EF4444; }
+
+/* Role Mix bars use the same role colours */
+.fy-dash .fy-bar-mid { background: #2563EB; }
+.fy-dash .fy-bar-dark { background: #EC4899; }
+.fy-dash .fy-bar-light { background: #F59E0B; }
+.fy-dash .fy-bar-plan { background: #8B5CF6; box-shadow: none; }
+.fy-dash .fy-bar-plan .fy-bar-val { color: #fff; background: transparent; padding: 0; }
+
+/* Role Coverage gauge: original single / multiple / no-role colours */
+.fy-dash .fy-g-single, .fy-dash .fy-g-single-bg { stroke: #10B981; background: #10B981; }
+.fy-dash .fy-g-multi, .fy-dash .fy-g-multi-bg { stroke: #2563EB; background: #2563EB; }
+.fy-dash .fy-g-none { stroke: #EF4444; }
+.fy-dash .fy-hatch-dot { background: #EF4444; box-shadow: none; }
+
+/* CTA card: lighter original blue instead of near-black */
+.fy-dash .fy-swirl { background: #1D4ED8; color: #fff; }
+.fy-dash .fy-swirl::before { background:
+  repeating-radial-gradient(circle at 78% 70%, transparent 0 14px, rgb(255 255 255 / .12) 15px 16px),
+  radial-gradient(70% 60% at 85% 85%, #60A5FA, transparent 70%),
+  radial-gradient(60% 50% at 10% 0%, #1E40AF, transparent 70%); }
+.fy-dash .fy-swirl-icon { color: #2563EB; }
+.fy-dash .fy-swirl-sub { color: #DBEAFE; }
+.fy-dash .fy-swirl-btn { background: #fff; color: #1D4ED8; }
+.fy-dash .fy-swirl-btn:hover { background: #EFF6FF; }
+
+/* CTA card text must stay readable on the blue background (global p colour overrides it) */
+.fy-dash .fy-swirl .fy-swirl-title { color: #ffffff !important; font-weight: 700; text-shadow: 0 1px 2px rgb(15 23 42 / .25); }
+.fy-dash .fy-swirl .fy-swirl-sub { color: #E0ECFF !important; font-size: 13.5px; line-height: 1.45; }
+
+/* ==========================================================================
+   components/ui chart + dashboardcn DonutChart (plain-CSS stand-ins for the
+   shadcn Tailwind classes). Used by the Dashboard ring charts.
+   ========================================================================== */
+.ui-chart { display: flex; justify-content: center; font-size: 12px; }
+.ui-chart .recharts-layer, .ui-chart .recharts-sector, .ui-chart .recharts-surface { outline: none; }
+.ui-donut { width: 100%; aspect-ratio: 1; margin: 0 auto; }
+.ui-donut-center-value { fill: #0f172a; font-family: var(--font-header); font-size: 28px; font-weight: 700; letter-spacing: -0.03em; }
+.ui-donut-center-label { fill: #64748b; font-size: 10.5px; font-weight: 600; letter-spacing: .06em; }
+.ui-chart-tip { display: grid; gap: 6px; min-width: 8rem; padding: 6px 10px; background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; font-size: 12px; box-shadow: 0 12px 28px -12px rgb(15 23 42 / .3); }
+.ui-chart-tip-label { font-weight: 600; }
+.ui-chart-tip-items { display: grid; gap: 6px; }
+.ui-chart-tip-item { display: flex; width: 100%; align-items: center; gap: 8px; }
+.ui-chart-tip-ind { flex: none; width: 10px; height: 10px; border-radius: 2px; }
+.ui-chart-tip-ind--line { width: 4px; height: auto; }
+.ui-chart-tip-ind--dashed { width: 0; border: 1.5px dashed; background: transparent !important; }
+.ui-chart-tip-row { display: flex; flex: 1; justify-content: space-between; align-items: center; line-height: 1; }
+.ui-chart-tip-name { display: grid; gap: 6px; color: #64748b; }
+.ui-chart-tip-value { font-family: ui-monospace, monospace; font-weight: 600; color: #0f172a; font-variant-numeric: tabular-nums; }
+.ui-donut-tip { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 16px; }
+.ui-donut-tip-name { color: #64748b; }
+.ui-donut-tip-value { font-family: ui-monospace, monospace; font-weight: 600; color: #0f172a; font-variant-numeric: tabular-nums; }
+.ui-chart-legend { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 16px; }
+.ui-chart-legend.is-top { padding-bottom: 12px; } .ui-chart-legend.is-bottom { padding-top: 12px; }
+.ui-chart-legend-item { display: flex; align-items: center; gap: 6px; }
+.ui-chart-legend-dot { width: 8px; height: 8px; border-radius: 2px; flex: none; }
+/* the old SVG-overlay centre is no longer used by the Dashboard donut */
+.fy-dash .fy-donut .fy-donut-center { display: none; }
+
+/* recharts rings inside the controls summary on the Dashboard */
+.fy-dash .fy-x-rdonut { width: 170px !important; height: 170px !important; }
+.fy-dash .fy-x-rdonut .ui-donut-center-value { font-size: 24px; }
+
+/* ==========================================================================
+   Dashboard: whole Advanced Controls summary inside ONE Fernly card.
+   Inner boxes become flat sections separated by hairlines.
+   ========================================================================== */
+.fy-dash .fy-controls-one { padding: 22px 24px; }
+.fy-dash .fy-controls-one .advanced-controls-module .glass-panel {
+  background: transparent !important;
+  box-shadow: none !important;
+  border-top: 0 !important;
+  border-right: 0 !important;
+  border-bottom: 0 !important;
+  border-radius: 0 !important;
+  backdrop-filter: none !important;
+  margin-bottom: 0 !important;
+}
+.fy-dash .fy-controls-one .advanced-controls-module .glass-panel:hover { box-shadow: none !important; }
+
+/* 1. Access / Transaction selector: no box padding, sits at the top */
+.fy-dash .fy-controls-one .advanced-controls-module > .glass-panel:first-child,
+.fy-dash .fy-controls-one .advanced-controls-module > div > .glass-panel:first-child { padding: 0 0 18px !important; }
+
+/* 3. Posture + Incident Status: flat, side by side, split by a hairline */
+.fy-dash .fy-controls-one .fy-x-panel { padding: 20px 4px 4px !important; border-left: 0 !important; }
+.fy-dash .fy-controls-one .fy-x-panel + .fy-x-panel { border-left: 1px solid #e8edf5 !important; padding-left: 24px !important; }
+.fy-dash .fy-controls-one .fy-x-panel:hover { box-shadow: none !important; }
+.fy-dash .fy-controls-one .advanced-controls-module div:has(> .fy-x-panel) { gap: 0 !important; margin-bottom: 0 !important; border-top: 1px solid #e8edf5; margin-top: 18px; }
+.fy-dash .fy-controls-one .fy-x-panel:first-child { padding-right: 24px !important; }
+.fy-dash .fy-controls-one .advanced-controls-module > div:last-child { margin-bottom: 0 !important; }
+
+/* ==========================================================================
+   components/ui card + TanStack ranked bar chart (plain-CSS stand-ins for Tailwind)
+   ========================================================================== */
+.ui-card { border: 1px solid #e2e8f0; border-radius: 14px; background: #fff; color: #0f172a; box-shadow: 0 1px 2px rgb(15 23 42 / .05); }
+.ui-card-header { display: flex; flex-direction: column; gap: 6px; padding: 24px; }
+.ui-card-title { margin: 0; font-size: 1.25rem; font-weight: 600; line-height: 1; letter-spacing: -0.02em; }
+.ui-card-description { font-size: 14px; color: #64748b; }
+.ui-card-content { padding: 0 24px 24px; }
+.ui-card-footer { display: flex; align-items: center; padding: 0 24px 24px; }
+.ui-card-footer-row { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500; }
+.ui-ranked { width: 100%; }
+.ui-ranked-chart { width: 100%; margin-top: 8px; }
+.ui-ranked-chart.is-clickable { cursor: pointer; }
+.ui-ranked-chart svg text { font-family: inherit; font-size: 11.5px; }
+.ui-ranked-hint { display: flex; align-items: center; gap: .3rem; margin-top: .6rem; font-size: .72rem; color: var(--text-muted); }
+
+/* ==========================================================================
+   components/ui/donut-chart (framer-motion) — plain-CSS stand-ins for Tailwind
+   ========================================================================== */
+.ui-donut2 { position: relative; display: flex; align-items: center; justify-content: center; margin: 0 auto; }
+.ui-donut2-svg { overflow: visible; transform: rotate(-90deg); }
+.ui-donut2-center { position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none; }
+.ui-donut2-center-inner { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 2px; }
+.ui-donut2-center-label { max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: #64748b; }
+.ui-donut2-center-value { font-family: var(--font-header); font-size: 30px; font-weight: 700; letter-spacing: -0.03em; line-height: 1.05; color: #0f172a; }
+.ui-donut2-center-sub { font-size: 13px; font-weight: 600; color: #64748b; }
+.fy-dash .fy-x-rdonut .ui-donut2-center-value { font-size: 24px; }
+.fy-dash .fy-x-rdonut .ui-donut2-center-label { max-width: 100px; font-size: 10px; }
+
+/* --- Role Mix v2: slim bars in soft tracks, value label above each bar --- */
+.fy-dash .fy-bars { gap: 10px; min-height: 210px; margin-top: 14px; }
+.fy-dash .fy-bars li { grid-template-rows: 1fr auto; gap: 10px; justify-items: center; }
+.fy-dash .fy-bar-col { all: unset; box-sizing: border-box; display: flex; justify-content: center; width: 100%; height: 100%; cursor: pointer; border-radius: 16px; }
+.fy-dash .fy-bar-col:focus-visible { outline: none; box-shadow: 0 0 0 3px #fff, 0 0 0 5px var(--fy-600); }
+.fy-dash .fy-bar-track { position: relative; display: flex; align-items: flex-end; width: 100%; max-width: 64px; height: 100%; padding-top: 26px; box-sizing: border-box; border-radius: 16px; background: #F1F5F9; transition: background .2s ease; }
+.fy-dash .fy-bar-col:hover .fy-bar-track, .fy-dash .fy-bar-col.is-on .fy-bar-track { background: #E8EEF7; }
+.fy-dash .fy-bar-track .fy-bar {
+  position: relative; display: block; width: 100%; min-height: 0; padding: 0;
+  border-radius: 16px; overflow: visible;
+  transform-origin: bottom; transform: scaleY(0);
+  animation: fy-barv2-kf .9s cubic-bezier(.16,1,.3,1) forwards;
+}
+@keyframes fy-barv2-kf { to { transform: scaleY(1); } }
+.fy-dash .fy-bar-col:not(.is-on) .fy-bar { filter: saturate(.85) brightness(1.03); }
+.fy-dash .fy-bar-col.is-on .fy-bar { box-shadow: 0 10px 20px -10px currentColor; }
+.fy-dash .fy-bar-track .fy-bar-val,
+.fy-dash .fy-bar-plan .fy-bar-val {
+  position: absolute; left: 50%; top: auto; bottom: calc(100% + 6px); transform: translateX(-50%);
+  padding: 0; background: transparent; color: #0F172A; font-size: 12.5px; font-weight: 700; white-space: nowrap;
+}
+.fy-dash .fy-bar-label { display: grid; justify-items: center; gap: 1px; line-height: 1.2; }
+.fy-dash .fy-bar-label small { font-size: 11px; font-weight: 600; color: #94A3B8; }
+@media (prefers-reduced-motion: reduce) { .fy-dash .fy-bar-track .fy-bar { transform: none; animation: none; } }
+
+/* recharts posture / incident rings outside the Dashboard (Risk Management page) */
+.fy-x-rdonut { width: 170px; height: 170px; }
+
+/* ==========================================================================
+   components/ui/c-chart-20 status donut (Controls Posture / Incident Status)
+   ========================================================================== */
+.fy-x-c20 { flex: 0 0 auto; width: 220px; margin: 0 auto; }
+.ui-c20 { width: 100%; }
+.ui-c20 .recharts-sector { outline: none; transition: opacity .2s ease; }
+.ui-c20-center-value { fill: #0f172a; font-family: var(--font-header); font-size: 28px; font-weight: 700; letter-spacing: -0.03em; }
+.ui-c20-center-label { fill: #64748b; font-size: 12px; font-weight: 500; }
+.ui-c20 .ui-chart-legend { flex-wrap: wrap; gap: 4px 12px; padding-top: 4px; font-size: 11.5px; color: #475569; }
+.ui-c20 .ui-chart-legend-dot { width: 9px; height: 9px; border-radius: 3px; }
+.ui-c20-tip { min-width: 10rem; gap: 10px; }
+.ui-c20-tip-row { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 8px; }
+.ui-c20-tip-name { display: flex; align-items: center; gap: 6px; color: #64748b; }
+.ui-c20-tip-swatch { width: 10px; height: 10px; flex: none; border-radius: 3px; background: var(--color-bg); }
+.ui-c20-tip-value { font-weight: 600; color: #0f172a; font-variant-numeric: tabular-nums; }
+.ui-c20-tip-value small { font-weight: 500; color: #94a3b8; }
+
+/* ==========================================================================
+   Dashboard: compact segmented Access / Transaction switch + slim domain row
+   ========================================================================== */
+.fy-seg-wrap { display: flex; }
+.fy-seg {
+  position: relative; display: grid; grid-template-columns: 1fr 1fr; width: 100%;
+  padding: 5px; border-radius: 999px; background: #F1F5F9; box-shadow: inset 0 0 0 1px #E2E8F0;
+}
+.fy-seg-pill {
+  position: absolute; top: 5px; bottom: 5px; left: 5px; width: calc(50% - 5px);
+  border-radius: 999px; background: linear-gradient(135deg, #2563EB, #3B82F6);
+  box-shadow: 0 8px 18px -10px rgb(37 99 235 / .7);
+  transition: transform .45s cubic-bezier(.22,1,.36,1), background .35s ease, box-shadow .35s ease;
+}
+.fy-seg--transaction .fy-seg-pill {
+  transform: translateX(100%);
+  background: linear-gradient(135deg, #059669, #10B981);
+  box-shadow: 0 8px 18px -10px rgb(5 150 105 / .7);
+}
+.fy-dash .advanced-controls-module .fy-seg .fy-seg-btn,
+.fy-seg .fy-seg-btn {
+  position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+  height: 46px; padding: 0 18px; border: 0 !important; border-radius: 999px !important;
+  background: transparent !important; box-shadow: none !important; transform: none !important;
+  color: #475569 !important; font-size: 14.5px; font-weight: 600; cursor: pointer;
+  transition: color .3s ease !important;
+}
+.fy-seg .fy-seg-btn:hover { color: #0F172A !important; }
+.fy-seg .fy-seg-btn[aria-selected="true"] { color: #FFFFFF !important; }
+.fy-seg .fy-seg-btn:focus-visible { outline: none; box-shadow: 0 0 0 2px #fff, 0 0 0 4px #2563EB !important; }
+.fy-seg-count {
+  min-width: 30px; padding: 2px 9px; border-radius: 999px; font-size: 12.5px; font-weight: 700;
+  background: #FFFFFF; color: #334155; box-shadow: inset 0 0 0 1px #E2E8F0;
+  transition: background .3s ease, color .3s ease;
+}
+.fy-seg .fy-seg-btn[aria-selected="true"] .fy-seg-count { background: rgb(255 255 255 / .22); color: #FFFFFF; box-shadow: none; }
+@media (max-width: 640px) { .fy-seg-text { font-size: 13px; } .fy-seg .fy-seg-btn { gap: 6px; padding: 0 8px; } }
+
+/* slim domain row (Dashboard only) */
+.fy-dash .fy-controls-one .advanced-controls-module .glass-panel.fy-domain-bar {
+  margin: 14px 0 4px !important; padding: 10px 4px 12px !important;
+  background: transparent !important; border-left: 0 !important; border-radius: 0 !important;
+  border-bottom: 1px solid #E8EDF5 !important;
+}
+.fy-dash .fy-domain-bar > div:first-child > span { font-size: 11px !important; letter-spacing: .06em !important; }
+.fy-dash .fy-domain-bar > div:first-child > div { font-size: 13.5px !important; color: #475569 !important; }
+/* Lifecycle / Analytics as a small segmented control */
+.fy-dash .fy-domain-bar [aria-label="Domain analytics view"] {
+  gap: 2px !important; padding: 4px; border-radius: 999px; background: #F1F5F9; box-shadow: inset 0 0 0 1px #E2E8F0;
+}
+.fy-dash .fy-domain-bar .veyra-pill {
+  background: transparent !important; color: #475569 !important; box-shadow: none !important;
+  padding: .42rem .95rem !important; font-weight: 700 !important; transform: none !important;
+}
+.fy-dash .fy-domain-bar .veyra-pill svg { color: currentColor !important; }
+.fy-dash .fy-domain-bar .veyra-pill[aria-selected="true"] {
+  background: #FFFFFF !important; color: #1D4ED8 !important;
+  box-shadow: 0 1px 2px rgb(15 23 42 / .08), 0 4px 10px -6px rgb(15 23 42 / .25) !important;
+}
+
+/* selected / hover label colours must beat the base .fy-seg-btn rule above */
+.fy-dash .advanced-controls-module .fy-seg .fy-seg-btn:hover { color: #0F172A !important; }
+.fy-dash .advanced-controls-module .fy-seg .fy-seg-btn[aria-selected="true"],
+.fy-dash .advanced-controls-module .fy-seg .fy-seg-btn[aria-selected="true"]:hover {
+  color: #FFFFFF !important;
+  text-shadow: 0 1px 1px rgb(15 23 42 / .18);
+}
+.fy-dash .advanced-controls-module .fy-seg .fy-seg-btn[aria-selected="true"] svg { color: #FFFFFF !important; }
+
+/* Access / Transaction as two separate pill buttons with a small gap */
+.fy-seg { gap: 10px; padding: 0; background: transparent; box-shadow: none; }
+.fy-seg-pill { display: none; }
+.fy-dash .advanced-controls-module .fy-seg .fy-seg-btn {
+  background: #F1F5F9 !important;
+  box-shadow: inset 0 0 0 1px #E2E8F0 !important;
+  transition: background .3s ease, box-shadow .3s ease, color .3s ease, transform .3s cubic-bezier(.22,1,.36,1) !important;
+}
+.fy-dash .advanced-controls-module .fy-seg .fy-seg-btn:hover {
+  background: #E8EEF7 !important;
+  transform: translateY(-1px) !important;
+}
+.fy-dash .advanced-controls-module .fy-seg .fy-seg-btn#tab-access-controls[aria-selected="true"] {
+  background: linear-gradient(135deg, #2563EB, #3B82F6) !important;
+  box-shadow: 0 8px 18px -10px rgb(37 99 235 / .7) !important;
+}
+.fy-dash .advanced-controls-module .fy-seg .fy-seg-btn#tab-transaction-controls[aria-selected="true"] {
+  background: linear-gradient(135deg, #059669, #10B981) !important;
+  box-shadow: 0 8px 18px -10px rgb(5 150 105 / .7) !important;
+}
+.fy-dash .advanced-controls-module .fy-seg .fy-seg-btn:focus-visible { box-shadow: 0 0 0 2px #fff, 0 0 0 4px #2563EB !important; }
+
+/* Dashboard switch: both buttons use their own colour gradient (blue = Access, green = Transaction);
+   the unselected one is a soft tint of the same gradient, the selected one is full strength. */
+.fy-dash .advanced-controls-module .fy-seg .fy-seg-btn#tab-access-controls {
+  background: linear-gradient(135deg, #DBEAFE, #EFF6FF) !important;
+  box-shadow: inset 0 0 0 1px #BFDBFE !important;
+  color: #1D4ED8 !important;
+}
+.fy-dash .advanced-controls-module .fy-seg .fy-seg-btn#tab-transaction-controls {
+  background: linear-gradient(135deg, #D1FAE5, #ECFDF5) !important;
+  box-shadow: inset 0 0 0 1px #A7F3D0 !important;
+  color: #047857 !important;
+}
+.fy-dash .advanced-controls-module .fy-seg .fy-seg-btn#tab-access-controls svg { color: #2563EB !important; }
+.fy-dash .advanced-controls-module .fy-seg .fy-seg-btn#tab-transaction-controls svg { color: #059669 !important; }
+.fy-dash .advanced-controls-module .fy-seg .fy-seg-btn#tab-access-controls .fy-seg-count { background: #FFFFFF; color: #1D4ED8; box-shadow: inset 0 0 0 1px #BFDBFE; }
+.fy-dash .advanced-controls-module .fy-seg .fy-seg-btn#tab-transaction-controls .fy-seg-count { background: #FFFFFF; color: #047857; box-shadow: inset 0 0 0 1px #A7F3D0; }
+.fy-dash .advanced-controls-module .fy-seg .fy-seg-btn#tab-access-controls:hover { background: linear-gradient(135deg, #BFDBFE, #DBEAFE) !important; }
+.fy-dash .advanced-controls-module .fy-seg .fy-seg-btn#tab-transaction-controls:hover { background: linear-gradient(135deg, #A7F3D0, #D1FAE5) !important; }
+
+.fy-dash .advanced-controls-module .fy-seg .fy-seg-btn#tab-access-controls[aria-selected="true"],
+.fy-dash .advanced-controls-module .fy-seg .fy-seg-btn#tab-access-controls[aria-selected="true"]:hover {
+  background: linear-gradient(135deg, #1D4ED8, #3B82F6 60%, #60A5FA) !important;
+  box-shadow: 0 8px 20px -8px rgb(37 99 235 / .6) !important;
+  color: #FFFFFF !important;
+}
+.fy-dash .advanced-controls-module .fy-seg .fy-seg-btn#tab-transaction-controls[aria-selected="true"],
+.fy-dash .advanced-controls-module .fy-seg .fy-seg-btn#tab-transaction-controls[aria-selected="true"]:hover {
+  background: linear-gradient(135deg, #047857, #10B981 60%, #34D399) !important;
+  box-shadow: 0 8px 20px -8px rgb(5 150 105 / .6) !important;
+  color: #FFFFFF !important;
+}
+.fy-dash .advanced-controls-module .fy-seg .fy-seg-btn[aria-selected="true"] svg { color: #FFFFFF !important; }
+.fy-dash .advanced-controls-module .fy-seg .fy-seg-btn[aria-selected="true"] .fy-seg-count {
+  background: rgb(255 255 255 / .25); color: #FFFFFF; box-shadow: none;
+}
