@@ -1939,7 +1939,7 @@ export default function Reports({
   };
 
   return (
-    <div className=\"rp-page\" style={{ padding: '2rem', maxWidth: '1400px', width: '100%', margin: '0 auto', paddingBottom: '4rem' }}>
+    <div className="rp-page" style={{ padding: '2rem', maxWidth: '1400px', width: '100%', margin: '0 auto', paddingBottom: '4rem' }}>
       
       {/* -------------------------------------------------------------
           1. SIGNATURE ENTERPRISE BLUE GRADIENT BANNER (Matches Risk.tsx)
@@ -2016,7 +2016,7 @@ export default function Reports({
       <div className="glass-panel" style={{ borderRadius: '12px', padding: '1.5rem', boxShadow: '0 2px 10px rgba(0,0,0,0.04)' }}>
         
         {/* Selected Report Header Bar */}
-        <div className=\"rp-head\" data-domain={activeMeta.section} style={{
+        <div className="rp-head" data-domain={activeMeta.section} style={{
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'flex-start',
@@ -2028,7 +2028,7 @@ export default function Reports({
         }}>
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
-              <div className=\"rp-head-icon\" style={{
+              <div className="rp-head-icon" style={{
                 width: '32px',
                 height: '32px',
                 borderRadius: '6px',
@@ -2057,7 +2057,7 @@ export default function Reports({
           </div>
 
           {/* Global Actions (Refresh & Export) */}
-          <div className=\"rp-head-actions\" style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+          <div className="rp-head-actions" style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
             {/* Refresh Button */}
             {activeReportId === 'CONTROL_SUMMARY' && (
               <button
@@ -2421,7 +2421,7 @@ export default function Reports({
           <div>
             {/* Top KPI Metrics Cards (Matches Risk.tsx Style); skeleton cards while the first load runs */}
             {controlsLoading && !controlsSummaryReport && controlsData.length === 0 ? (
-              <Skeleton10 count={4} columns=\"auto\" className=\"ui-sk10--reports\" />
+              <Skeleton10 count={4} columns="auto" className="ui-sk10--reports" />
             ) : (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(220px, 100%), 1fr))', gap: '1rem', marginBottom: '1.5rem' }}>
               
@@ -4509,8 +4509,8 @@ export default function Reports({
 
       </div>
       ) : (
-        <div className=\"rp-catalog\" style={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}>
-          <div className=\"rp-catalog-head\" style={{ textAlign: 'left', marginBottom: '0.25rem' }}>
+        <div className="rp-catalog" style={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}>
+          <div className="rp-catalog-head" style={{ textAlign: 'left', marginBottom: '0.25rem' }}>
             <h2 style={{ fontSize: '1.25rem', fontWeight: 700, fontFamily: 'var(--font-header)', color: 'var(--text-primary)', margin: '0 0 0.35rem 0' }}>
               Available Reports Catalog
             </h2>
@@ -4523,14 +4523,14 @@ export default function Reports({
             const domainReports = REPORT_DEFINITIONS.filter(r => REPORT_DOMAIN_LABELS[r.section] === domain);
             const domainKey = domainReports[0]?.section;
             return (
-              <div key={domain} className=\"rp-domain\" data-domain={domainKey} style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
-                <div className=\"rp-domain-head\" style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-                  <span className=\"rp-domain-dot\" aria-hidden=\"true\" />
-                  <span className=\"rp-domain-label\" style={{ fontSize: '0.82rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--text-muted)' }}>
+              <div key={domain} className="rp-domain" data-domain={domainKey} style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
+                <div className="rp-domain-head" style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+                  <span className="rp-domain-dot" aria-hidden="true" />
+                  <span className="rp-domain-label" style={{ fontSize: '0.82rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--text-muted)' }}>
                     {domain}
                   </span>
-                  <span className=\"rp-domain-count\">{domainReports.length} {domainReports.length === 1 ? 'report' : 'reports'}</span>
-                  <div className=\"rp-domain-line\" style={{ height: '1px', flex: 1, backgroundColor: 'var(--border-color)' }} />
+                  <span className="rp-domain-count">{domainReports.length} {domainReports.length === 1 ? 'report' : 'reports'}</span>
+                  <div className="rp-domain-line" style={{ height: '1px', flex: 1, backgroundColor: 'var(--border-color)' }} />
                 </div>
 
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(340px, 100%), 1fr))', gap: '1.25rem' }}>
@@ -4539,7 +4539,7 @@ export default function Reports({
                     return (
                       <div
                         key={report.id}
-                        className=\"glass-panel stat-card rp-card\"
+                        className="glass-panel stat-card rp-card"
                         onClick={() => handleSelectReport(report.id)}
                         style={{
                           animationDelay: `${0.08 + domainIndex * 0.12 + reportIndex * 0.06}s`,
@@ -4557,7 +4557,7 @@ export default function Reports({
                       >
                         <div>
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '0.85rem' }}>
-                            <div className=\"rp-icon\" style={{
+                            <div className="rp-icon" style={{
                               width: '42px',
                               height: '42px',
                               borderRadius: '10px',
@@ -4582,7 +4582,7 @@ export default function Reports({
                           </p>
                         </div>
 
-                        <div className=\"rp-card-foot\" style={{
+                        <div className="rp-card-foot" style={{
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'space-between',
@@ -4593,7 +4593,7 @@ export default function Reports({
                           color: 'var(--accent-blue)'
                         }}>
                           <span>Generate & View Report</span>
-                          <span className=\"rp-open-pill\">Open report <ArrowRight size={14} className=\"rp-open-arrow\" /></span>
+                          <span className="rp-open-pill">Open report <ArrowRight size={14} className="rp-open-arrow" /></span>
                         </div>
                       </div>
                     );
