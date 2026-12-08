@@ -19,6 +19,7 @@ import { oracleSyncService, type SyncStatus } from './oracleSyncService.js';
 import { controlRawDbService } from './controlRawDbService.js';
 import { roleHierarchyService } from './roleHierarchyService.js';
 import { rolePrivilegeSummaryService } from './rolePrivilegeSummaryService.js';
+import { inheritedRoleHierarchyService } from './inheritedRoleHierarchyService.js';
 import { auditRawDbService } from './auditRawDbService.js';
 import { auditCountSyncService } from './auditCountSyncService.js';
 import { auditProductCatalogService } from './auditProductCatalogService.js';
@@ -155,11 +156,16 @@ async function syncRoleHierarchy(): Promise<Omit<DomainResult, 'durationMs'>> {
     {},
     'Role Privilege Summary Sync'
   );
+  const { result: inhRes } = await executeWithRetry(
+    () => inheritedRoleHierarchyService.syncFromBip(),
+    {},
+    'Inherited Role Hierarchy Sync'
+  ).catch(() => ({ result: { success: false, count: 0, message: 'Inherited role sync skipped' }, attempts: 1 }));
   return {
     success: Boolean(privRes?.success),
     domain: 'roleHierarchy',
     label: DOMAIN_LABELS.roleHierarchy,
-    detail: { privilegeSummary: privRes } as any,
+    detail: { privilegeSummary: privRes, inheritedRoles: inhRes } as any,
     ...(privRes?.success ? {} : { error: privRes?.message || 'Privilege count sync failed.' }),
     retriesAttempted: Math.max(0, privAttempts - 1),
   };
