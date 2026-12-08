@@ -468,6 +468,22 @@ export default function App() {
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
+  // Keep the URL ?page= and sessionStorage in step with the page actually shown, whatever
+  // changed it (sidebar, logout reset, etc.). A refresh then always reopens the same page
+  // instead of a stale one left in the address bar. replaceState: no extra history entries.
+  useEffect(() => {
+    try {
+      sessionStorage.setItem('activePage', currentPage);
+      const url = new URL(window.location.href);
+      if (url.searchParams.get('page') !== currentPage) {
+        url.searchParams.set('page', currentPage);
+        window.history.replaceState(window.history.state, '', url.toString());
+      }
+    } catch (_) {
+      /* URL sync is best-effort */
+    }
+  }, [currentPage]);
+
   // Support Alt + ArrowLeft and Alt + ArrowRight keyboard shortcuts
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -1279,6 +1295,7 @@ export default function App() {
                     <AdvancedControlsPage
                       key={`risk-controls-${riskControlsNavKey}`}
                       environmentMode={environmentMode}
+                      useDonutChart
                       isActive={currentPage === 'risk-controls'}
                       onBack={handleNavigateBack}
                       onRegisterBack={setInternalPageBack}
