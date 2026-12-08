@@ -402,15 +402,8 @@ export default function Dashboard({
       }] : []),
     ];
     return (
-      <div className="page-container" style={{ display: 'flex', flexDirection: 'column', gap: '1.4rem' }}>
-        <div style={{ marginBottom: '0.2rem' }}>
-          <h1 style={{ fontSize: '1.75rem', fontWeight: 800, color: '#0F172A', fontFamily: "'Outfit', 'Inter', sans-serif", margin: 0, letterSpacing: '-0.025em' }}>
-            Welcome back, {getFirstName(currentUser)}!
-          </h1>
-          <p style={{ color: '#64748B', fontSize: '0.95rem', margin: '0.35rem 0 0 0', fontWeight: 500 }}>
-            Manage users, integrations and system configuration.
-          </p>
-        </div>
+      <div className="page-container fy-dash">
+        <FyHead title={`Welcome back, ${getFirstName(currentUser)}!`} sub="Manage users, integrations and system configuration." />
 
         {adminError && adminSettings && (
           <div className="glass-panel" style={{ padding: '1rem 1.5rem', borderLeft: '4px solid var(--accent-amber, #F59E0B)' }}>
@@ -418,7 +411,7 @@ export default function Dashboard({
           </div>
         )}
 
-        <div className="dashboard-grid-3">
+        <div className="fy-rise dashboard-grid-3" style={{ animationDelay: '0.3s' }}>
           {adminCards.map((card: any) => (
             <div
               key={card.key}
@@ -569,15 +562,8 @@ export default function Dashboard({
     ];
 
     return (
-      <div className="page-container" style={{ display: 'flex', flexDirection: 'column', gap: '1.4rem' }}>
-        <div style={{ marginBottom: '0.2rem' }}>
-          <h1 style={{ fontSize: '1.75rem', fontWeight: 800, color: '#0F172A', fontFamily: "'Outfit', 'Inter', sans-serif", margin: 0, letterSpacing: '-0.025em' }}>
-            Welcome back, {getFirstName(currentUser)}!
-          </h1>
-          <p style={{ color: '#64748B', fontSize: '0.95rem', margin: '0.35rem 0 0 0', fontWeight: 500 }}>
-            Monitor audit activities, security posture, and access controls.
-          </p>
-        </div>
+      <div className="page-container fy-dash">
+        <FyHead title={`Welcome back, ${getFirstName(currentUser)}!`} sub="Monitor audit activities, security posture, and access controls." />
 
         {supError && (
           <div className="glass-panel" style={{ padding: '1rem 1.5rem', borderLeft: '4px solid var(--accent-red)' }}>
@@ -585,7 +571,7 @@ export default function Dashboard({
           </div>
         )}
 
-        <div className="dashboard-grid-3">
+        <div className="fy-rise dashboard-grid-3" style={{ animationDelay: '0.3s' }}>
           {supervisorCards.map((card) => (
             <div
               key={card.key}
@@ -683,17 +669,10 @@ export default function Dashboard({
       );
     }
     return (
-      <div className="page-container" style={{ display: 'flex', flexDirection: 'column', gap: '1.4rem' }}>
-        <div style={{ marginBottom: '0.2rem' }}>
-          <h1 style={{ fontSize: '1.75rem', fontWeight: 800, color: '#0F172A', fontFamily: "'Outfit', 'Inter', sans-serif", margin: 0, letterSpacing: '-0.025em' }}>
-            Welcome back, {getFirstName(currentUser)}!
-          </h1>
-          <p style={{ color: '#64748B', fontSize: '0.95rem', margin: '0.35rem 0 0 0', fontWeight: 500 }}>
-            Access and download audit reports.
-          </p>
-        </div>
+      <div className="page-container fy-dash">
+        <FyHead title={`Welcome back, ${getFirstName(currentUser)}!`} sub="Access and download audit reports." />
 
-        <div className="overview-kpi-grid">
+        <div className="fy-rise overview-kpi-grid" style={{ animationDelay: '0.3s' }}>
           <div className="glass-panel stat-card" style={{ padding: '1.35rem 1.5rem' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
               <div style={{ minWidth: 0, flex: 1 }}>
@@ -733,7 +712,7 @@ export default function Dashboard({
         </div>
 
         {can('reports') && (
-        <div className="glass-panel stat-card" onClick={() => onNavigatePage?.('reports')} style={{ cursor: 'pointer', transition: 'all 0.2s ease', padding: '1.35rem 1.5rem' }} title="View reports">
+        <div className="glass-panel stat-card fy-rise" onClick={() => onNavigatePage?.('reports')} style={{ animationDelay: '0.45s', cursor: 'pointer', transition: 'all 0.2s ease', padding: '1.35rem 1.5rem' }} title="View reports">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
             <div style={{ minWidth: 0, flex: 1 }}>
               <div className="stat-title" style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--text-primary)' }}>Reports</div>
