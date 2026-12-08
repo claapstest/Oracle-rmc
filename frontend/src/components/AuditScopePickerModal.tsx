@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Check, Layers, Search, X } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, Layers, Search, X } from 'lucide-react';
 import type { AuditExportProductSelection } from '../utils/auditHistoryExportStore';
 
 export interface CatalogBusinessObject {
@@ -46,6 +46,7 @@ export const AuditScopePickerModal: React.FC<AuditScopePickerModalProps> = ({
   const [focusedProductId, setFocusedProductId] = useState<string>('');
   const [productSearch, setProductSearch] = useState<string>('');
   const [productTab, setProductTab] = useState<'ALL' | 'SELECTED'>('ALL');
+  const [isPinnedSelectedOpen, setIsPinnedSelectedOpen] = useState<boolean>(true);
   const [boSearch, setBoSearch] = useState<string>('');
 
   useEffect(() => {
@@ -67,6 +68,11 @@ export const AuditScopePickerModal: React.FC<AuditScopePickerModalProps> = ({
     setProductTab('ALL');
   }, [isOpen, initialSelections, products]);
 
+  const selectedProducts = useMemo(
+    () => products.filter((p) => Boolean(draftMap[p.id])),
+    [products, draftMap]
+  );
+
   const filteredProducts = useMemo(() => {
     const q = productSearch.trim().toLowerCase();
     return products.filter((p) => {
@@ -80,6 +86,14 @@ export const AuditScopePickerModal: React.FC<AuditScopePickerModalProps> = ({
       );
     });
   }, [products, productSearch, productTab, draftMap]);
+
+  const showPinnedSelected = productTab === 'ALL' && selectedProducts.length > 0;
+  const remainingProducts = useMemo(() => {
+    if (!showPinnedSelected || productSearch.trim().length > 0) {
+      return filteredProducts;
+    }
+    return filteredProducts.filter((p) => !draftMap[p.id]);
+  }, [showPinnedSelected, productSearch, filteredProducts, draftMap]);
 
   const focusedProduct = useMemo(
     () => products.find((p) => p.id === focusedProductId) || filteredProducts[0] || null,
@@ -238,6 +252,85 @@ export const AuditScopePickerModal: React.FC<AuditScopePickerModalProps> = ({
   const focusedSelection = focusedProduct ? draftMap[focusedProduct.id] : undefined;
   const focusedSelectedBoSet = new Set(focusedSelection?.businessObjectIds || []);
 
+  const renderProductRow = (prod: CatalogProduct, keyPrefix = 'list') => {
+    const sel = draftMap[prod.id];
+    const isChecked = Boolean(sel);
+    const isFocused = focusedProduct?.id === prod.id;
+    const supported = getSupportedBos(prod);
+    const countLabel = !prod.requiresBusinessObjectType || supported.length === 0
+      ? 'All events'
+      : sel?.businessObjectMode === 'SELECTED'
+        ? `${(sel.businessObjectIds || []).length}/${supported.length}`
+        : `${supported.length} objects`;
+
+    return (
+      <div
+        key={`${keyPrefix}-${prod.id}`}
+        onClick={() => {
+          setFocusedProductId(prod.id);
+          setBoSearch('');
+        }}
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: '0.5rem',
+          padding: '0.5rem 0.6rem',
+          borderRadius: '7px',
+          cursor: 'pointer',
+          marginBottom: '0.15rem',
+          backgroundColor: isFocused
+            ? 'rgba(37, 99, 235, 0.1)'
+            : isChecked
+              ? 'rgba(16, 185, 129, 0.06)'
+              : 'transparent',
+          border: isFocused
+            ? '1px solid rgba(37, 99, 235, 0.35)'
+            : '1px solid transparent'
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', minWidth: 0, flex: 1 }}>
+          <input
+            type="checkbox"
+            checked={isChecked}
+            onChange={(e) => {
+              e.stopPropagation();
+              toggleProduct(prod);
+            }}
+            onClick={(e) => e.stopPropagation()}
+            style={{ cursor: 'pointer', flexShrink: 0 }}
+          />
+          <span
+            style={{
+              fontSize: '0.8rem',
+              fontWeight: isFocused || isChecked ? 600 : 500,
+              color: 'var(--text-primary)',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap'
+            }}
+            title={formatCleanProductName(prod)}
+          >
+            {formatCleanProductName(prod)}
+          </span>
+        </div>
+        <span
+          style={{
+            fontSize: '0.68rem',
+            fontWeight: 600,
+            padding: '0.12rem 0.42rem',
+            borderRadius: '9999px',
+            flexShrink: 0,
+            backgroundColor: isChecked ? 'rgba(37, 99, 235, 0.12)' : 'rgba(148, 163, 184, 0.16)',
+            color: isChecked ? '#1D4ED8' : 'var(--text-secondary)'
+          }}
+        >
+          {countLabel}
+        </span>
+      </div>
+    );
+  };
+
   return (
     <div
       style={{
@@ -389,89 +482,76 @@ export const AuditScopePickerModal: React.FC<AuditScopePickerModalProps> = ({
             </div>
 
             <div style={{ flex: 1, overflowY: 'auto', padding: '0.4rem' }}>
-              {filteredProducts.length === 0 ? (
+              {showPinnedSelected && (
+                <div
+                  style={{
+                    marginBottom: '0.5rem',
+                    paddingBottom: '0.45rem',
+                    borderBottom: '1px solid var(--border-color, #E2E8F0)',
+                    backgroundColor: 'rgba(16, 185, 129, 0.04)',
+                    borderRadius: '8px',
+                    border: '1px solid rgba(16, 185, 129, 0.22)'
+                  }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setIsPinnedSelectedOpen((prev) => !prev)}
+                    style={{
+                      width: '100%',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      padding: '0.42rem 0.55rem',
+                      background: 'none',
+                      border: 'none',
+                      cursor: 'pointer',
+                      color: '#047857',
+                      fontSize: '0.72rem',
+                      fontWeight: 700,
+                      letterSpacing: '0.02em',
+                      textTransform: 'uppercase'
+                    }}
+                  >
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
+                      {isPinnedSelectedOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                      Selected ({selectedProducts.length})
+                    </span>
+                    <span style={{ fontSize: '0.68rem', fontWeight: 500, textTransform: 'none', color: 'var(--text-secondary)' }}>
+                      {isPinnedSelectedOpen ? 'Hide' : 'Show'}
+                    </span>
+                  </button>
+
+                  {isPinnedSelectedOpen && (
+                    <div style={{ padding: '0 0.25rem 0.25rem', maxHeight: '190px', overflowY: 'auto' }}>
+                      {selectedProducts.map((prod) => renderProductRow(prod, 'pinned'))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {showPinnedSelected && remainingProducts.length > 0 && (
+                <div
+                  style={{
+                    padding: '0.2rem 0.45rem 0.35rem',
+                    fontSize: '0.68rem',
+                    fontWeight: 700,
+                    textTransform: 'uppercase',
+                    letterSpacing: '0.03em',
+                    color: 'var(--text-muted)'
+                  }}
+                >
+                  {productSearch.trim() ? `Search Results (${remainingProducts.length})` : `All Products (${remainingProducts.length})`}
+                </div>
+              )}
+
+              {remainingProducts.length === 0 ? (
                 <div style={{ padding: '1.5rem 0.75rem', textAlign: 'center', fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-                  No products match your filter.
+                  {showPinnedSelected && !productSearch.trim()
+                    ? 'All products are selected above.'
+                    : 'No products match your filter.'}
                 </div>
               ) : (
-                filteredProducts.map((prod) => {
-                  const sel = draftMap[prod.id];
-                  const isChecked = Boolean(sel);
-                  const isFocused = focusedProduct?.id === prod.id;
-                  const supported = getSupportedBos(prod);
-                  const countLabel = !prod.requiresBusinessObjectType || supported.length === 0
-                    ? 'All events'
-                    : sel?.businessObjectMode === 'SELECTED'
-                      ? `${(sel.businessObjectIds || []).length}/${supported.length}`
-                      : `${supported.length} objects`;
-
-                  return (
-                    <div
-                      key={prod.id}
-                      onClick={() => {
-                        setFocusedProductId(prod.id);
-                        setBoSearch('');
-                      }}
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        gap: '0.5rem',
-                        padding: '0.5rem 0.6rem',
-                        borderRadius: '7px',
-                        cursor: 'pointer',
-                        marginBottom: '0.15rem',
-                        backgroundColor: isFocused
-                          ? 'rgba(37, 99, 235, 0.1)'
-                          : isChecked
-                            ? 'rgba(16, 185, 129, 0.06)'
-                            : 'transparent',
-                        border: isFocused
-                          ? '1px solid rgba(37, 99, 235, 0.35)'
-                          : '1px solid transparent'
-                      }}
-                    >
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', minWidth: 0, flex: 1 }}>
-                        <input
-                          type="checkbox"
-                          checked={isChecked}
-                          onChange={(e) => {
-                            e.stopPropagation();
-                            toggleProduct(prod);
-                          }}
-                          onClick={(e) => e.stopPropagation()}
-                          style={{ cursor: 'pointer', flexShrink: 0 }}
-                        />
-                        <span
-                          style={{
-                            fontSize: '0.8rem',
-                            fontWeight: isFocused || isChecked ? 600 : 500,
-                            color: 'var(--text-primary)',
-                            overflow: 'hidden',
-                            textOverflow: 'ellipsis',
-                            whiteSpace: 'nowrap'
-                          }}
-                          title={formatCleanProductName(prod)}
-                        >
-                          {formatCleanProductName(prod)}
-                        </span>
-                      </div>
-                      <span
-                        style={{
-                          fontSize: '0.68rem',
-                          fontWeight: 600,
-                          padding: '0.12rem 0.42rem',
-                          borderRadius: '9999px',
-                          flexShrink: 0,
-                          backgroundColor: isChecked ? 'rgba(37, 99, 235, 0.12)' : 'rgba(148, 163, 184, 0.16)',
-                          color: isChecked ? '#1D4ED8' : 'var(--text-secondary)'
-                        }}
-                      >
-                        {countLabel}
-                      </span>
-                    </div>
-                  );
-                })
+                remainingProducts.map((prod) => renderProductRow(prod, 'list'))
               )}
             </div>
           </div>
