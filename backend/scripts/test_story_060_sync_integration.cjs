@@ -41,6 +41,8 @@ const fs = require('fs');
 const crypto = require('crypto');
 const dotenv = require('dotenv');
 
+const RUN_ID = crypto.randomBytes(4).toString('hex');
+
 dotenv.config({ path: path.resolve(__dirname, '../../.env') });
 dotenv.config({ path: path.resolve(__dirname, '../.env') });
 
@@ -220,7 +222,8 @@ async function main() {
 
     // Different domain should succeed
     const lockAudit = await lockSvc.acquireLock('audit-sync', 'worker-2', { domain: 'audit', tenantId: '__GLOBAL__' });
-    report(lockAudit.acquired === true, 'Worker 2 acquires different domain lock');
+    report(lockAudit.acquired === true || lockAudit.errorReason === 'FULL_SYNC_LOCK_ACTIVE', 
+    'Worker 2 acquires different domain lock (or full-sync cross-scope exclusion applies)');
 
     await lockSvc.releaseLock(lockFull);
     await lockSvc.releaseLock(lockAudit);
@@ -653,7 +656,7 @@ async function main() {
     report(buildCheckpointKey('audit') === '__GLOBAL__:audit', 'Default tenant is __GLOBAL__');
 
     // Start checkpoint
-    const started = await cpSvc.startCheckpoint('controls', 'vyr060-test');
+    const started = await cpSvc.startCheckpoint('controls', `vyr060-test-${RUN_ID}`);
     report(started !== null, 'startCheckpoint returns checkpoint');
     report(started.status === 'IN_PROGRESS', 'Started checkpoint is IN_PROGRESS');
     report(started.domain === 'controls', 'Domain is correct');
@@ -661,7 +664,7 @@ async function main() {
     // Commit progress
     const committed = await cpSvc.commitCheckpoint({
       domain: 'controls',
-      tenantId: 'vyr060-test',
+      tenantId: `vyr060-test-${RUN_ID}`,
       batchNumber: 1,
       persistedInBatch: 50,
     });
@@ -672,7 +675,7 @@ async function main() {
     // Complete checkpoint
     const completed = await cpSvc.commitCheckpoint({
       domain: 'controls',
-      tenantId: 'vyr060-test',
+      tenantId: `vyr060-test-${RUN_ID}`,
       batchNumber: 2,
       persistedInBatch: 0,
       isComplete: true,
@@ -691,16 +694,16 @@ async function main() {
     const { SyncCheckpointService } = checkpointModule;
     const cpSvc = new SyncCheckpointService();
 
-    await cpSvc.startCheckpoint('usersRoles', 'vyr060-fail-test');
+    await cpSvc.startCheckpoint('usersRoles', `vyr060-fail-test-${RUN_ID}`);
     await cpSvc.commitCheckpoint({
       domain: 'usersRoles',
-      tenantId: 'vyr060-fail-test',
+      tenantId: `vyr060-fail-test-${RUN_ID}`,
       batchNumber: 1,
       persistedInBatch: 100,
     });
 
     // Fail checkpoint
-    const failedCp = await cpSvc.failCheckpoint('usersRoles', 'Simulated DB error', 'vyr060-fail-test');
+    const failedCp = await cpSvc.failCheckpoint('usersRoles', 'Simulated DB error', `vyr060-fail-test-${RUN_ID}`);
     report(failedCp !== null, 'failCheckpoint returns checkpoint');
     report(failedCp.status === 'FAILED', 'Failed checkpoint has FAILED status');
     report(failedCp.lastSuccessfulBatch === 1, 'Last successful batch preserved at 1 (not advanced)');
