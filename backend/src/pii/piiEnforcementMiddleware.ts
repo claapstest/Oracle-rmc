@@ -31,9 +31,19 @@ function shouldSkip(path: string): boolean {
   return false;
 }
 
-export function piiEnforcementMiddleware(req: Request, res: Response, next: NextFunction): void {
+// Consumers that mount apiRouter without the index.ts bootstrap (tests, embedded
+// servers) would otherwise 503 forever, so the first business request loads the
+// policy once. index.ts still warms it at startup.
+let initialization: Promise<void> | null = null;
+
+export async function piiEnforcementMiddleware(req: Request, res: Response, next: NextFunction): Promise<void> {
   if (shouldSkip(req.path)) {
     return next();
+  }
+
+  if (!piiPolicyService.isReady()) {
+    initialization ??= piiPolicyService.initialize();
+    await initialization;
   }
 
   if (!piiPolicyService.isReady()) {

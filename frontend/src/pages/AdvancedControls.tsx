@@ -10,6 +10,16 @@ interface AdvancedControlsProps {
   onRegisterBack?: (config: { canGoBack: boolean; onBack: () => void; label?: string } | null) => void;
   isSidebarOpen?: boolean;
   onSetSidebarOpen?: (open: boolean) => void;
+  /** Hide the page hero when embedded inside another page such as the Dashboard. */
+  hideHeader?: boolean;
+  /** Show only the summary cards and charts, without the controls table. */
+  hideControlsTable?: boolean;
+  /** Use the dashboardcn DonutChart for the posture / incident rings. */
+  useDonutChart?: boolean;
+  /** Use the TanStack bar chart for the Top-10 rankings. */
+  useTanstackBars?: boolean;
+  /** Compact segmented Access/Transaction switch. */
+  compactSwitch?: boolean;
 }
 
 export default function AdvancedControls({
@@ -18,7 +28,12 @@ export default function AdvancedControls({
   onBack,
   onRegisterBack,
   isSidebarOpen,
-  onSetSidebarOpen
+  onSetSidebarOpen,
+  hideHeader = false,
+  hideControlsTable = false,
+  useDonutChart = false,
+  useTanstackBars = false,
+  compactSwitch = false
 }: AdvancedControlsProps) {
   const [controls, setControls] = useState<AdvancedControlRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -86,7 +101,8 @@ export default function AdvancedControls({
   }
 
   return (
-    <div style={{ padding: '2rem', maxWidth: '1400px', width: '100%', margin: '0 auto' }}>
+    <div style={{ padding: hideHeader ? 0 : '2rem', maxWidth: hideHeader ? 'none' : '1400px', width: '100%', margin: '0 auto' }}>
+      {!hideHeader && (
       <div
         className="page-header-banner animate-fade-in"
         style={{
@@ -119,6 +135,7 @@ export default function AdvancedControls({
         </div>
 
       </div>
+      )}
 
       {errorMessage && (
         <div className="glass-panel" style={{ padding: '1rem 1.5rem', borderLeft: '4px solid var(--accent-red)', marginBottom: '1.5rem', display: 'flex', alignItems: 'center', gap: '0.75rem' }} role="alert">
@@ -145,6 +162,10 @@ export default function AdvancedControls({
           onSetSidebarOpen={onSetSidebarOpen}
           embedded
           hideSectionHeader
+          hideControlsTable={hideControlsTable}
+          useDonutChart={useDonutChart}
+          useTanstackBars={useTanstackBars}
+          compactSwitch={compactSwitch}
         />
       </div>
     </div>

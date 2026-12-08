@@ -117,8 +117,9 @@ export default function Roles({
 
   useEffect(() => {
     let isCancelled = false;
-    // Instant loading on mount / category / page change; debounce search typing by 300ms
-    const delay = searchTerm ? 300 : 0;
+    // Debounced so a burst of keystrokes (typing or holding backspace) issues one
+    // request; short enough that a single keypress still feels immediate.
+    const delay = searchTerm ? 150 : 0;
     const delayDebounceFn = setTimeout(async () => {
       setLoading(true);
       setError('');
@@ -573,7 +574,7 @@ export default function Roles({
               </tr>
             </thead>
             <tbody>
-              {loading ? (
+              {loading && roles.length === 0 ? (
                 <TableLoadingState
                   title="Searching Oracle Fusion Roles Catalog..."
                   subtitle="Retrieving security roles, categories, and assigned permissions"

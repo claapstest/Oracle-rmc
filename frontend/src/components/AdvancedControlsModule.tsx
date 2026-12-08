@@ -33,6 +33,8 @@ import {
   AlignLeft,
   RotateCcw
 } from 'lucide-react';
+import { StatusDonut } from './ui/c-chart-20';
+import { RankedBarChart } from './ui/tanstack-charts-bar-mixed';
 import { api } from '../services/api.js';
 import { RankedBars, RankingDrilldownModal, useIncidentRankings, type RankingSelection } from './IncidentRankingPanels';
 import { EnterpriseExportControl, type EnterpriseExportColumn, type ExportScope } from './EnterpriseExportControl';
@@ -94,6 +96,14 @@ export interface AdvancedControlsModuleProps {
   embedded?: boolean;
   /** When the hosting page already renders its own title/hero, hide the module section header and keep only the view tabs + sync actions. */
   hideSectionHeader?: boolean;
+  /** Hide the controls toolbar, table and pagination (e.g. summary-only view on the Dashboard). */
+  hideControlsTable?: boolean;
+  /** Draw the posture / incident rings with the c-chart-20 status donut. */
+  useDonutChart?: boolean;
+  /** Draw the Top-10 ranking bars with the TanStack bar chart (Dashboard only). */
+  useTanstackBars?: boolean;
+  /** Render the Access/Transaction switch as a compact segmented pill (Dashboard only). */
+  compactSwitch?: boolean;
   isActive?: boolean;
   onBack?: () => void;
   onRegisterBack?: (config: { canGoBack: boolean; onBack: () => void; label?: string } | null) => void;
@@ -203,6 +213,10 @@ export const AdvancedControlsModule: React.FC<AdvancedControlsModuleProps> = ({
   onRefreshControls,
   embedded = false,
   hideSectionHeader = false,
+  hideControlsTable = false,
+  useDonutChart = false,
+  useTanstackBars = false,
+  compactSwitch = false,
   isActive = true,
   onBack,
   onRegisterBack,
@@ -2177,6 +2191,37 @@ export const AdvancedControlsModule: React.FC<AdvancedControlsModuleProps> = ({
               </div>
             </div>
           )}
+          {compactSwitch ? (
+            <div className="fy-seg-wrap">
+              <div role="tablist" aria-label="Advanced Controls views" className={`fy-seg fy-seg--${activeSubSection === 'ACCESS' ? 'access' : 'transaction'}`}>
+                <span className="fy-seg-pill" aria-hidden="true" />
+                <button
+                  id="tab-access-controls"
+                  type="button"
+                  role="tab"
+                  aria-selected={activeSubSection === 'ACCESS'}
+                  className="fy-seg-btn"
+                  onClick={() => handleSwitchSubSection('ACCESS')}
+                >
+                  <Shield size={17} />
+                  <span className="fy-seg-text">Access Controls</span>
+                  <span className="fy-seg-count">{accessControls.length}</span>
+                </button>
+                <button
+                  id="tab-transaction-controls"
+                  type="button"
+                  role="tab"
+                  aria-selected={activeSubSection === 'TRANSACTION'}
+                  className="fy-seg-btn"
+                  onClick={() => handleSwitchSubSection('TRANSACTION')}
+                >
+                  <Zap size={17} />
+                  <span className="fy-seg-text">Transaction Controls</span>
+                  <span className="fy-seg-count">{transactionControls.length}</span>
+                </button>
+              </div>
+            </div>
+          ) : (
           <div role="tablist" aria-label="Advanced Controls views" style={{
             display: 'flex',
             gap: '0.75rem',
@@ -2325,6 +2370,7 @@ export const AdvancedControlsModule: React.FC<AdvancedControlsModuleProps> = ({
               </span>
             </button>
           </div>
+          )}
         </div>
       ) : (
         /* 1. Integrated Enterprise Header Banner with Docked Domain Tabs */
@@ -3891,7 +3937,7 @@ export const AdvancedControlsModule: React.FC<AdvancedControlsModuleProps> = ({
 
           {/* Subsection Description Header Banner */}
           <div
-            className="glass-panel"
+            className="glass-panel fy-domain-bar"
             style={{
               padding: '0.85rem 1.25rem',
               marginBottom: '1.5rem',
@@ -3915,7 +3961,7 @@ export const AdvancedControlsModule: React.FC<AdvancedControlsModuleProps> = ({
 
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
               <div role="tablist" aria-label="Domain analytics view" style={{ display: 'inline-flex', gap: '0.6rem' }}>
-                <button
+                <button className="veyra-pill"
                   type="button"
                   role="tab"
                   aria-selected={domainChartView === 'LIFECYCLE'}
@@ -3953,7 +3999,7 @@ export const AdvancedControlsModule: React.FC<AdvancedControlsModuleProps> = ({
                 >
                   <PieChart size={14} style={{ color: domainChartView === 'LIFECYCLE' ? '#ffffff' : '#1D4ED8', transition: 'color 250ms ease' }} /> Lifecycle View
                 </button>
-                <button
+                <button className="veyra-pill"
                   type="button"
                   role="tab"
                   aria-selected={domainChartView === 'ANALYTICS'}
@@ -4043,7 +4089,7 @@ export const AdvancedControlsModule: React.FC<AdvancedControlsModuleProps> = ({
                       </button>
                     </div>
                   ) : (
-                    <RankedBars bare title={activeSubSection === 'TRANSACTION' ? 'Top 10 Users / Persons with Most Incidents' : 'Top 10 Users with Most Incidents'} subtitle="" items={domainRankings.users} color="#1D4ED8" onSelect={(item) => setRankingSelection({ kind: 'user', item })} selectedLabel={rankingSelection?.kind === 'user' ? rankingSelection.item.label : null} />
+                    useTanstackBars ? (<RankedBarChart title={activeSubSection === 'TRANSACTION' ? 'Top 10 Users / Persons with Most Incidents' : 'Top 10 Users with Most Incidents'} items={domainRankings.users} color="#1D4ED8" onSelect={(item) => setRankingSelection({ kind: 'user', item })} selectedLabel={rankingSelection?.kind === 'user' ? rankingSelection.item.label : null} />) : (<RankedBars bare title={activeSubSection === 'TRANSACTION' ? 'Top 10 Users / Persons with Most Incidents' : 'Top 10 Users with Most Incidents'} subtitle="" items={domainRankings.users} color="#1D4ED8" onSelect={(item) => setRankingSelection({ kind: 'user', item })} selectedLabel={rankingSelection?.kind === 'user' ? rankingSelection.item.label : null} />)
                   )}
                 </div>
                 {/* Analytics Card: Top 10 Roles (replaces Incident Status donut) */}
@@ -4080,7 +4126,7 @@ export const AdvancedControlsModule: React.FC<AdvancedControlsModuleProps> = ({
                       </button>
                     </div>
                   ) : (
-                    <RankedBars bare title={activeSubSection === 'TRANSACTION' ? 'Top 10 Incident & Role Types with Most Incidents' : 'Top 10 Roles with Most Incidents'} subtitle="" items={domainRankings.roles} color="#7C3AED" onSelect={(item) => setRankingSelection({ kind: 'role', item })} selectedLabel={rankingSelection?.kind === 'role' ? rankingSelection.item.label : null} />
+                    useTanstackBars ? (<RankedBarChart title={activeSubSection === 'TRANSACTION' ? 'Top 10 Incident & Role Types with Most Incidents' : 'Top 10 Roles with Most Incidents'} items={domainRankings.roles} color="#7C3AED" onSelect={(item) => setRankingSelection({ kind: 'role', item })} selectedLabel={rankingSelection?.kind === 'role' ? rankingSelection.item.label : null} />) : (<RankedBars bare title={activeSubSection === 'TRANSACTION' ? 'Top 10 Incident & Role Types with Most Incidents' : 'Top 10 Roles with Most Incidents'} subtitle="" items={domainRankings.roles} color="#7C3AED" onSelect={(item) => setRankingSelection({ kind: 'role', item })} selectedLabel={rankingSelection?.kind === 'role' ? rankingSelection.item.label : null} />)
                   )}
                 </div>
                 {rankingSelection && (
@@ -4096,7 +4142,7 @@ export const AdvancedControlsModule: React.FC<AdvancedControlsModuleProps> = ({
               <>
                 {/* Left Card: Controls Posture (Active vs Inactive Controls) */}
                 <div
-                  className="glass-panel"
+                  className="glass-panel fy-x-panel"
                   style={{
                     padding: '1.25rem 1.4rem',
                     border: '1px solid var(--border-color)',
@@ -4158,13 +4204,30 @@ export const AdvancedControlsModule: React.FC<AdvancedControlsModuleProps> = ({
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '1.25rem', flex: 1 }}>
                     {/* SVG Donut Chart for Active vs Inactive */}
                     {(() => {
+                      if (useDonutChart) {
+                        const items = controlStatusStats.items;
+                        const hovIdx = hoveredControlStatusKey ? items.findIndex(i => i.key === hoveredControlStatusKey) : -1;
+                        const filtIdx = statusFilter !== 'ALL' ? items.findIndex(i => i.key === statusFilter) : -1;
+                        return (
+                          <div className="fy-x-c20">
+                            <StatusDonut
+                              items={items.map(i => ({ key: i.key, label: i.label.replace(' Controls', ''), count: i.count, color: i.color }))}
+                              height={250}
+                              activeIndex={hovIdx >= 0 ? hovIdx : filtIdx >= 0 ? filtIdx : null}
+                              centerIndex={hovIdx >= 0 ? hovIdx : filtIdx >= 0 ? filtIdx : 0}
+                              onSliceHover={(i) => setHoveredControlStatusKey(i === null ? null : items[i].key)}
+                              onSliceClick={(i) => setStatusFilter(prev => prev === items[i].key ? 'ALL' : items[i].key)}
+                            />
+                          </div>
+                        );
+                      }
                       const radius = 45;
                       const circumference = 2 * Math.PI * radius;
                       let accOffset = 0;
                       const activeHovered = hoveredControlStatusKey ? controlStatusStats.items.find(i => i.key === hoveredControlStatusKey) : null;
 
                       return (
-                        <div style={{ position: 'relative', width: '135px', height: '135px', flexShrink: 0, margin: '0 auto' }}>
+                        <div className="fy-x-donut" style={{ position: 'relative', width: '135px', height: '135px', flexShrink: 0, margin: '0 auto' }}>
                           <svg viewBox="0 0 120 120" style={{ transform: 'rotate(-90deg)', width: '100%', height: '100%', overflow: 'visible' }}>
                             <circle cx="60" cy="60" r={radius} fill="none" stroke="var(--border-color)" strokeWidth={13} opacity={0.5} />
                             {controlStatusStats.items.map(seg => {
@@ -4236,7 +4299,7 @@ export const AdvancedControlsModule: React.FC<AdvancedControlsModuleProps> = ({
                         const IconComponent = item.icon;
 
                         return (
-                          <div
+                          <div className={`fy-x-tile${isSelected ? ' is-on' : ''}`}
                             key={item.key}
                             onClick={() => setStatusFilter(prev => prev === item.key ? 'ALL' : item.key)}
                             onMouseEnter={() => setHoveredControlStatusKey(item.key)}
@@ -4339,7 +4402,7 @@ export const AdvancedControlsModule: React.FC<AdvancedControlsModuleProps> = ({
 
                 {/* Right Card: Incident Status Analytics & KPI Cards (Donut Pie Chart on Incident Lifecycle: Assigned, Accepted, Remediate, Resolved) */}
                 <div
-                  className="glass-panel"
+                  className="glass-panel fy-x-panel"
                   style={{
                     padding: '1rem 1rem',
                     border: '1px solid var(--border-color)',
@@ -4391,13 +4454,30 @@ export const AdvancedControlsModule: React.FC<AdvancedControlsModuleProps> = ({
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '1.25rem', flex: 1 }}>
                     {/* Interactive SVG Donut Chart */}
                     {(() => {
+                      if (useDonutChart) {
+                        const items = domainIncidentStatusStats.items;
+                        const hovIdx = hoveredDomainLifecycleKey ? items.findIndex(i => i.key === hoveredDomainLifecycleKey) : -1;
+                        const filtIdx = domainIncidentLifecycleFilter !== 'ALL' ? items.findIndex(i => i.key === domainIncidentLifecycleFilter) : -1;
+                        return (
+                          <div className="fy-x-c20">
+                            <StatusDonut
+                              items={items.map(i => ({ key: i.key, label: i.label.replace(' Controls', ''), count: i.count, color: i.color }))}
+                              height={250}
+                              activeIndex={hovIdx >= 0 ? hovIdx : filtIdx >= 0 ? filtIdx : null}
+                              centerIndex={hovIdx >= 0 ? hovIdx : filtIdx >= 0 ? filtIdx : 0}
+                              onSliceHover={(i) => setHoveredDomainLifecycleKey(i === null ? null : items[i].key)}
+                              onSliceClick={(i) => setDomainIncidentLifecycleFilter(prev => prev === items[i].key ? 'ALL' : items[i].key)}
+                            />
+                          </div>
+                        );
+                      }
                       const radius = 45;
                       const circumference = 2 * Math.PI * radius;
                       let accOffset = 0;
                       const activeHoveredItem = hoveredDomainLifecycleKey ? domainIncidentStatusStats.items.find(i => i.key === hoveredDomainLifecycleKey) : null;
 
                       return (
-                        <div style={{ position: 'relative', width: '90px', height: '90px', flexShrink: 0, margin: '0 auto' }}>
+                        <div className="fy-x-donut" style={{ position: 'relative', width: '90px', height: '90px', flexShrink: 0, margin: '0 auto' }}>
                           <svg viewBox="0 0 120 120" style={{ transform: 'rotate(-90deg)', width: '100%', height: '100%', overflow: 'visible' }}>
                             <circle cx="60" cy="60" r={radius} fill="none" stroke="var(--border-color)" strokeWidth={13} opacity={0.5} />
 
@@ -4470,7 +4550,7 @@ export const AdvancedControlsModule: React.FC<AdvancedControlsModuleProps> = ({
                         const IconComponent = st.icon;
 
                         return (
-                          <div
+                          <div className="fy-x-tile"
                             key={st.key}
                             onClick={() => setDomainIncidentLifecycleFilter(prev => prev === st.key ? 'ALL' : st.key)}
                             onMouseEnter={() => setHoveredDomainLifecycleKey(st.key)}
@@ -4578,6 +4658,8 @@ export const AdvancedControlsModule: React.FC<AdvancedControlsModuleProps> = ({
             )}
           </div>
 
+          {!hideControlsTable && (
+          <>
           {/* 4. Toolbar: Search, Filters, Columns Customizer, Enterprise Export */}
           <div
             className="glass-panel"
@@ -5312,6 +5394,8 @@ export const AdvancedControlsModule: React.FC<AdvancedControlsModuleProps> = ({
 
             {renderControlsPaginationButtons()}
           </div>
+          </>
+          )}
         </div>
       )}
     </div>

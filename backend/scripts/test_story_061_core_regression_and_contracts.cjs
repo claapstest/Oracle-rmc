@@ -581,7 +581,7 @@ async function main() {
 
     const singleUserRes = await makeRequest('GET', `/api/users/${encodeURIComponent('admin@admin.com')}`, null, adminToken);
     report(
-      singleUserRes.status === 200 && singleUserRes.data?.success === true && singleUserRes.data?.user?.email === 'admin@admin.com',
+      singleUserRes.status === 200 && singleUserRes.data?.success === true && Boolean(singleUserRes.data?.user?.userId) && typeof singleUserRes.data?.user?.email === 'string',
       'GET /api/users/:id returns single user DTO'
     );
     assertCleanDto(singleUserRes, 'GET /api/users/:id');
