@@ -2765,3 +2765,160 @@ details div.glass-panel div {
   .main-content [style*="grid-template-columns: 130px 1fr"] { grid-template-columns: minmax(0, 1fr) !important; row-gap: .15rem !important; }
   .main-content [style*="min-width: 320px"]:not(td):not(th) { min-width: 0 !important; width: 100% !important; }
 }
+
+/* ==========================================================================
+   WIDGET POSITIONING PASS 2 — widgets adapt to their OWN width (container
+   queries), not just the screen width. A panel in a narrow grid column on a
+   wide monitor now gets the compact layout too.
+   ========================================================================== */
+
+/* Role Distribution / User Account Health panels */
+.fy-dash .fy-panel { container-type: inline-size; container-name: fy-panel; }
+@container fy-panel (max-width: 560px) {
+  .fy-panel-body, .fy-health-body { grid-template-columns: minmax(0, 1fr) !important; gap: 18px !important; }
+  .fy-insights { padding: 14px 0 0 !important; border-left: 0 !important; border-top: 1px solid #E8EDF5; }
+  .fy-donut { width: min(200px, 70%); }
+}
+@container fy-panel (max-width: 380px) {
+  .fy-legend-row { grid-template-columns: 12px minmax(0, 1fr) auto !important; gap: 8px !important; padding: 8px !important; }
+  .fy-legend-pct { display: none; }
+  .fy-panel-actions { width: 100%; }
+  .fy-panel-actions > * { flex: 1 1 0; justify-content: center; }
+}
+
+/* Controls Posture / Incident Status panels (Dashboard + Advanced Controls page) */
+.fy-x-panel { container-type: inline-size; container-name: fy-x; }
+@container fy-x (max-width: 540px) {
+  .fy-x-c20 { width: min(240px, 100%) !important; }
+  .fy-x-tiles { flex-basis: 100% !important; }
+}
+@container fy-x (max-width: 360px) {
+  .fy-x-tiles[style*="repeat(2"] { grid-template-columns: minmax(0, 1fr) !important; }
+  .fy-x-c20 .ui-c20 { height: 210px !important; }
+}
+
+/* Top-10 ranked chart cards: header row wraps instead of pushing the badge off */
+.fy-dash .advanced-controls-module h4 { overflow-wrap: anywhere; }
+
+/* --- phones: fixed-width search boxes, selects and popovers --- */
+@media (max-width: 480px) {
+  /* search inputs inside filter rows ("flex: 1; min-width: 2xx/3xx px") take the full row */
+  .main-content [style*="flex: 1"][style*="min-width: 2"],
+  .main-content [style*="flex: 1"][style*="min-width: 3"],
+  .main-content [style*="min-width: 2"][style*="position: relative"],
+  .main-content [style*="min-width: 3"][style*="position: relative"] { min-width: 0 !important; flex: 1 1 100% !important; }
+  /* fixed-width selects in toolbars */
+  .main-content select[style*="width: 2"], .main-content select[style*="width: 3"] { width: 100% !important; }
+  /* dropdown popovers / filter menus never wider than the screen */
+  .main-content [style*="position: absolute"][style^="width: 2"],
+  .main-content [style*="position: absolute"][style^="width: 3"],
+  .main-content [style*="position: absolute"][style*="; width: 2"],
+  .main-content [style*="position: absolute"][style*="; width: 3"] { max-width: calc(100vw - 24px) !important; }
+  .main-content [style*="position: relative"][style^="width: 320px"] { width: 100% !important; }
+}
+
+/* ==========================================================================
+   Account Settings panel (components/AccountSettingsModal.tsx)
+   ========================================================================== */
+.acct-overlay {
+  position: fixed; inset: 0; z-index: 2000; display: flex; align-items: center; justify-content: center;
+  padding: 16px; background: rgb(15 23 42 / .45); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
+}
+.acct-card {
+  width: 100%; max-width: 560px; max-height: calc(100dvh - 32px); display: flex; flex-direction: column;
+  background: #FFFFFF; border-radius: 22px; overflow: hidden;
+  box-shadow: 0 30px 60px -20px rgb(15 23 42 / .45), 0 0 0 1px rgb(15 23 42 / .04);
+}
+.acct-hero {
+  position: relative; display: flex; align-items: center; gap: 16px; padding: 26px 24px 22px;
+  background: linear-gradient(135deg, #1D4ED8, #3B82F6 60%, #60A5FA); color: #FFFFFF;
+}
+.acct-close {
+  position: absolute; top: 14px; right: 14px; width: 34px; height: 34px; border-radius: 50%; border: 0; cursor: pointer;
+  display: grid; place-items: center; background: rgb(255 255 255 / .18); color: #FFFFFF; transition: background .2s ease;
+}
+.acct-close:hover { background: rgb(255 255 255 / .3); }
+.acct-avatar {
+  width: 64px; height: 64px; border-radius: 50%; flex-shrink: 0; display: grid; place-items: center;
+  background: #FFFFFF; color: #1D4ED8; font-size: 1.3rem; font-weight: 800; box-shadow: 0 8px 20px -8px rgb(15 23 42 / .5);
+}
+.acct-hero-text { min-width: 0; padding-right: 36px; }
+.acct-hero-text h2 { margin: 0; font-size: 1.3rem; font-weight: 800; color: #FFFFFF !important; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.acct-hero-mail { margin-top: 2px; font-size: .86rem; color: rgb(255 255 255 / .85); overflow-wrap: anywhere; }
+.acct-role {
+  display: inline-block; margin-top: 8px; padding: .2rem .65rem; border-radius: 999px; font-size: .7rem; font-weight: 700;
+  letter-spacing: .04em; text-transform: uppercase; background: rgb(255 255 255 / .2); color: #FFFFFF;
+}
+.acct-role.is-admin { background: #FFFFFF; color: #1D4ED8; }
+.acct-body { padding: 8px 24px 8px; overflow-y: auto; }
+.acct-section { padding: 16px 0; border-bottom: 1px solid #F1F5F9; }
+.acct-section:last-child { border-bottom: 0; }
+.acct-section h3 {
+  display: flex; align-items: center; gap: 6px; margin: 0 0 12px; font-size: .74rem; font-weight: 800;
+  letter-spacing: .07em; text-transform: uppercase; color: #64748B;
+}
+.acct-section h3 em { font-style: normal; padding: .05rem .5rem; border-radius: 999px; background: #EFF6FF; color: #1D4ED8; letter-spacing: 0; }
+.acct-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.acct-item { display: flex; align-items: flex-start; gap: 10px; padding: 12px; border-radius: 14px; background: #F8FAFC; min-width: 0; }
+.acct-item > svg { color: #2563EB; flex-shrink: 0; margin-top: 2px; }
+.acct-item > div { display: flex; flex-direction: column; min-width: 0; }
+.acct-item small { font-size: .7rem; font-weight: 600; color: #64748B; }
+.acct-item span { font-size: .86rem; font-weight: 700; color: #0F172A; overflow-wrap: anywhere; }
+.acct-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.acct-chip { padding: .3rem .7rem; border-radius: 999px; font-size: .76rem; font-weight: 600; background: #EFF6FF; color: #1E40AF; box-shadow: inset 0 0 0 1px #BFDBFE; }
+.acct-muted { font-size: .84rem; color: #94A3B8; }
+.acct-note { margin: 0; font-size: .86rem; line-height: 1.55; color: #475569 !important; }
+.acct-note b { color: #0F172A; }
+.acct-alert { display: flex; align-items: center; gap: 8px; margin-top: 12px; padding: 10px 12px; border-radius: 12px; background: #FEF2F2; color: #B91C1C; font-size: .82rem; font-weight: 600; }
+.acct-foot { display: flex; justify-content: flex-end; gap: 10px; padding: 14px 24px 18px; border-top: 1px solid #F1F5F9; }
+.acct-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 40px; padding: 0 18px;
+  border-radius: 999px; border: 0; font-size: .86rem; font-weight: 700; cursor: pointer; transition: background .2s ease, transform .2s ease;
+}
+.acct-btn:hover { transform: translateY(-1px); }
+.acct-btn-ghost { background: #F1F5F9; color: #0F172A; }
+.acct-btn-ghost:hover { background: #E2E8F0; }
+.acct-btn-danger { background: #FEF2F2; color: #DC2626; box-shadow: inset 0 0 0 1px #FECACA; }
+.acct-btn-danger:hover { background: #FEE2E2; }
+@media (max-width: 520px) {
+  .acct-overlay { padding: 0; align-items: flex-end; }
+  .acct-card { max-width: none; border-radius: 22px 22px 0 0; max-height: 92dvh; }
+  .acct-hero { padding: 22px 18px 18px; }
+  .acct-avatar { width: 52px; height: 52px; font-size: 1.1rem; }
+  .acct-body { padding: 4px 18px; }
+  .acct-grid { grid-template-columns: minmax(0, 1fr); }
+  .acct-foot { padding: 12px 18px calc(14px + env(safe-area-inset-bottom)); }
+  .acct-foot .acct-btn { flex: 1 1 0; }
+}
+
+/* ==========================================================================
+   DASHBOARD — final responsive pass
+   ========================================================================== */
+/* domain bar (description + Lifecycle/Analytics pills) wraps instead of colliding */
+.fy-dash .fy-domain-bar { flex-wrap: wrap !important; gap: .75rem 1rem; }
+.fy-dash .fy-domain-bar > div:first-child { flex: 1 1 260px; min-width: 0; }
+.fy-dash .fy-domain-bar > div:last-child { flex: 0 1 auto; }
+
+/* controls card + panels breathe less on small screens */
+@media (max-width: 1024px) {
+  .fy-dash .fy-controls-one { padding: 16px !important; }
+  .fy-dash .dashboard-grid-2 { gap: 14px !important; }
+}
+@media (max-width: 640px) {
+  .fy-dash { gap: 12px !important; }
+  .fy-dash .fy-controls-one { padding: 12px !important; border-radius: 18px !important; }
+  .fy-dash .fy-panel { padding: 16px !important; }
+  .fy-dash .fy-domain-bar > div { flex: 1 1 100% !important; }
+  .fy-dash .fy-domain-bar [aria-label="Domain analytics view"] { display: flex !important; width: 100%; }
+  .fy-dash .fy-head { margin-bottom: 0; }
+  .fy-dash .fy-title { font-size: 26px !important; }
+  .fy-dash .fy-sub { font-size: 13.5px !important; }
+  /* trust footer: badges stack neatly */
+  .fy-dash .fy-trust { justify-content: center !important; text-align: center; }
+  .fy-dash .fy-trust > div { justify-content: center; }
+}
+@media (max-width: 380px) {
+  .page-container.fy-dash { padding: 14px 8px !important; border-radius: 16px; }
+  .fy-dash .fy-controls-one { padding: 8px !important; }
+  .fy-dash .fy-x-panel { padding: .8rem !important; }
+}

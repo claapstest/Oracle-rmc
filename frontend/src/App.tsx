@@ -25,6 +25,7 @@ import {
 // Pages
 import { AnimatePresence, motion } from 'framer-motion';
 import { Sidebar, DesktopSidebar } from './components/ui/sidebar';
+import AccountSettingsModal from './components/AccountSettingsModal';
 import Login from './pages/Login';
 import Dashboard from './pages/Dashboard';
 import UsersPage from './pages/Users';
@@ -164,6 +165,7 @@ export default function App() {
 
   // Topbar user account dropdown menu state
   const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [accountSettingsOpen, setAccountSettingsOpen] = useState(false);
   const userMenuRef = useRef<HTMLDivElement>(null);
   // The account menu lives in the hover rail: close it when the rail slides shut
   useEffect(() => {
@@ -964,6 +966,7 @@ export default function App() {
                     className="veyra-menu-btn"
                     onClick={() => {
                       setUserMenuOpen(false);
+                      setAccountSettingsOpen(true);
                     }}
                   >
                     <SettingsIcon size={15} style={{ color: '#64748B' }} />
@@ -1347,6 +1350,25 @@ export default function App() {
         secondsRemaining={secondsRemaining}
         onStayLoggedIn={handleStayLoggedIn}
         onLogoutNow={handleLogoutNow}
+      />
+
+      {/* Account Settings panel (opened from the sidebar account menu) */}
+      <AccountSettingsModal
+        open={accountSettingsOpen}
+        onClose={() => setAccountSettingsOpen(false)}
+        email={currentUser || ''}
+        displayName={getUserDisplayName(currentUser)}
+        initials={getUserInitials(currentUser)}
+        roleLabel={getRoleLabel(userRole)}
+        isAdmin={isAdmin}
+        modules={[
+          ...allNavItems.filter(item => !item.isGroup && canAccessPage(item.id, authCtx)).map(item => item.label),
+          ...RISK_CHILDREN.filter(child => canAccessPage(child.id, authCtx)).map(child => child.label),
+        ]}
+        onSignOut={() => {
+          setAccountSettingsOpen(false);
+          handleLogout('MANUAL');
+        }}
       />
     </div >
   );
