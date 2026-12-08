@@ -923,7 +923,12 @@ export default function Reports({
         setRhTreeData(res);
         const exp = new Set<string>();
         exp.add(roleName.toLowerCase());
-        (res.childrenTree || []).forEach((c: any) => exp.add(c.name.toLowerCase()));
+        if (res.roleName) exp.add(res.roleName.toLowerCase());
+        if (res.roleCode) exp.add(res.roleCode.toLowerCase());
+        (res.childrenTree || []).forEach((c: any) => {
+          if (c.name) exp.add(c.name.toLowerCase());
+          if (c.code) exp.add(c.code.toLowerCase());
+        });
         setRhExpandedNodes(exp);
       } else {
         setRhTreeData(null);
@@ -1056,13 +1061,14 @@ export default function Reports({
   };
 
   const renderHierarchyNode = (node: any, level = 0) => {
-    const isExpanded = rhExpandedNodes.has(node.name.toLowerCase());
+    const nodeKey = (node.code || node.name).toLowerCase();
+    const isExpanded = rhExpandedNodes.has(nodeKey) || rhExpandedNodes.has(node.name.toLowerCase());
     const hasChildren = node.children && node.children.length > 0;
     const hasPrivileges = node.privileges && node.privileges.length > 0;
-    const isPrivExpanded = rhExpandedPrivileges.has(node.name.toLowerCase());
+    const isPrivExpanded = rhExpandedPrivileges.has(nodeKey);
 
     return (
-      <div key={`${node.name}-${level}`} style={{ marginLeft: level > 0 ? `${Math.min(level * 22, 88)}px` : '0', marginBottom: '0.65rem' }}>
+      <div key={`${node.code || node.name}-${level}`} style={{ marginLeft: level > 0 ? `${Math.min(level * 22, 88)}px` : '0', marginBottom: '0.65rem' }}>
         <div style={{
           display: 'flex',
           alignItems: 'center',
@@ -1077,7 +1083,7 @@ export default function Reports({
             {hasChildren ? (
               <button
                 type="button"
-                onClick={() => toggleTreeNode(node.name)}
+                onClick={() => toggleTreeNode(node.code || node.name)}
                 style={{
                   background: 'none',
                   border: 'none',
@@ -1115,9 +1121,9 @@ export default function Reports({
                   style={{ fontWeight: 600, fontSize: '0.88rem', color: 'var(--text-primary)', cursor: 'pointer' }}
                   onClick={() => {
                     if (rhTreeData?.roleName && rhTreeData.roleName !== node.name) {
-                      setRhTreeHistory(prev => [...prev, rhTreeData.roleName]);
+                      setRhTreeHistory(prev => [...prev, rhTreeData.roleCode || rhTreeData.roleName]);
                     }
-                    loadRoleTree(node.name);
+                    loadRoleTree(node.code || node.name);
                   }}
                   title="Click to focus this role"
                 >
@@ -1137,10 +1143,10 @@ export default function Reports({
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexShrink: 0 }}>
-            {hasPrivileges && (
+            {hasPrivileges ? (
               <button
                 type="button"
-                onClick={() => togglePrivilegeNode(node.name)}
+                onClick={() => togglePrivilegeNode(node.code || node.name)}
                 className="badge badge-neutral"
                 style={{
                   cursor: 'pointer',
@@ -1158,6 +1164,23 @@ export default function Reports({
                 <span>{node.privileges.length} Privileges</span>
                 {isPrivExpanded ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
               </button>
+            ) : (
+              <span
+                className="badge badge-neutral"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.3rem',
+                  fontSize: '0.7rem',
+                  border: '1px solid var(--border-color)',
+                  opacity: 0.65,
+                  color: 'var(--text-muted)'
+                }}
+                title="This inherited role has 0 functional privileges"
+              >
+                <Key size={12} />
+                <span>0 Privileges</span>
+              </span>
             )}
 
           </div>
@@ -1181,7 +1204,7 @@ export default function Reports({
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem', maxHeight: '180px', overflowY: 'auto' }}>
               {node.privileges.map((p: any, idx: number) => (
                 <span
-                  key={`p-${node.name}-${idx}`}
+                  key={`p-${node.code || node.name}-${idx}`}
                   title={p.description ? `${p.name || p.code} (${p.code})\n\nDescription: ${p.description}` : `${p.name || p.code} (${p.code})`}
                   style={{
                     display: 'inline-flex',
@@ -1236,6 +1259,70 @@ export default function Reports({
         </div>
       );
     }
+
+    const exportRows = (() => {
+      const rows: Array<{
+        roleName: string;
+        roleCode: string;
+        roleCategory: string;
+        inheritedRoleName: string;
+        inheritedRoleCode: string;
+        inheritedRoleType: string;
+        inheritedRolePrivilegeCount: number;
+        privilegeName: string;
+        privilegeCode: string;
+      }> = [];
+      const rName = rhTreeData.roleName || '';
+      const rCode = rhTreeData.roleCode || '';
+      const rCat = rhTreeData.category || '';
+
+      const directPrivs = Array.isArray(rhTreeData.privileges) ? rhTreeData.privileges : [];
+      for (const p of directPrivs) {
+        rows.push({
+          roleName: rName,
+          roleCode: rCode,
+          roleCategory: rCat,
+          inheritedRoleName: '(Direct)',
+          inheritedRoleCode: rCode,
+          inheritedRoleType: 'DIRECT',
+          inheritedRolePrivilegeCount: directPrivs.length,
+          privilegeName: p.name || p.code || '',
+          privilegeCode: p.code || p.name || '',
+        });
+      }
+
+      for (const child of rhTreeData.childrenTree || []) {
+        const privs = Array.isArray(child.privileges) ? child.privileges : [];
+        if (privs.length === 0) {
+          rows.push({
+            roleName: rName,
+            roleCode: rCode,
+            roleCategory: rCat,
+            inheritedRoleName: child.name || child.code || '',
+            inheritedRoleCode: child.code || '',
+            inheritedRoleType: child.type || child.category || 'DUTY',
+            inheritedRolePrivilegeCount: 0,
+            privilegeName: '',
+            privilegeCode: '',
+          });
+        } else {
+          for (const p of privs) {
+            rows.push({
+              roleName: rName,
+              roleCode: rCode,
+              roleCategory: rCat,
+              inheritedRoleName: child.name || child.code || '',
+              inheritedRoleCode: child.code || '',
+              inheritedRoleType: child.type || child.category || 'DUTY',
+              inheritedRolePrivilegeCount: privs.length,
+              privilegeName: p.name || p.code || '',
+              privilegeCode: p.code || p.name || '',
+            });
+          }
+        }
+      }
+      return rows;
+    })();
 
     const rootNode = {
       name: rhTreeData.roleName,
@@ -1299,6 +1386,32 @@ export default function Reports({
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+            {exportRows.length > 0 && (
+              <EnterpriseExportControl
+                filename={`role_hierarchy_${(rhTreeData.roleCode || rhTreeData.roleName || 'export').replace(/[^a-zA-Z0-9_-]+/g, '_').toLowerCase()}`}
+                sheetName="Role Hierarchy"
+                reportTitle={`Role Hierarchy Explorer — ${rhTreeData.roleName} (${rhTreeData.roleCode})`}
+                dataSource="Oracle Fusion Security Cloud (Inherited Roles + Privilege Summary)"
+                entityName="Hierarchy Rows"
+                buttonText="Export"
+                size="sm"
+                currentPageData={exportRows}
+                filteredCount={exportRows.length}
+                totalCount={exportRows.length}
+                availableColumns={[
+                  { key: 'roleName', label: 'Role Name', defaultSelected: true },
+                  { key: 'roleCode', label: 'Role Code', defaultSelected: true },
+                  { key: 'roleCategory', label: 'Role Category', defaultSelected: false },
+                  { key: 'inheritedRoleName', label: 'Inherited Role Name', defaultSelected: true },
+                  { key: 'inheritedRoleCode', label: 'Inherited Role Code', defaultSelected: true },
+                  { key: 'inheritedRoleType', label: 'Inherited Role Type', defaultSelected: true },
+                  { key: 'inheritedRolePrivilegeCount', label: 'Inherited Role Privilege Count', defaultSelected: true },
+                  { key: 'privilegeName', label: 'Privilege Name', defaultSelected: true },
+                  { key: 'privilegeCode', label: 'Privilege Code', defaultSelected: true },
+                ]}
+                onFetchScopeData={async () => exportRows}
+              />
+            )}
           </div>
         </div>
 
