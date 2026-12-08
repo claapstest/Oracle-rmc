@@ -9,7 +9,7 @@ import { type ChartPoint, barX, defineChart, text } from '@tanstack/charts';
 import { motion } from '@tanstack/charts/motion';
 import { tooltip } from '@tanstack/charts/tooltip';
 import { Chart } from '@tanstack/react-charts/core';
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { scaleBand, scaleLinear } from 'd3-scale';
 import { MousePointerClick, TrendingUp } from 'lucide-react';
@@ -38,6 +38,20 @@ function lighten(hex: string, amount: number) {
 
 const truncate = (s: string, n = 28) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
+/** Tracks an element's width so the chart can size its label column to the screen. */
+function useElementWidth<T extends HTMLElement>() {
+  const ref = useRef<T>(null);
+  const [width, setWidth] = useState(0);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(([entry]) => setWidth(Math.round(entry.contentRect.width)));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return [ref, width] as const;
+}
+
 /* ---------------------------------------------------------------- ranked */
 
 export interface RankedBarItem {
@@ -65,9 +79,23 @@ interface Row {
 }
 
 export function RankedBarChart({ title, items, color, onSelect, selectedLabel }: RankedBarChartProps) {
+  // Responsive label column: ~36% of the chart width, between 84px (phones) and 180px (desktop).
+  const [wrapRef, width] = useElementWidth<HTMLDivElement>();
+  const labelWidth = width > 0 ? Math.round(Math.min(180, Math.max(84, width * 0.36))) : 180;
+  const maxChars = Math.max(10, Math.floor(labelWidth / 6.4));
   const rows = useMemo<Row[]>(
-    () => items.map((i) => ({ label: i.label, short: truncate(i.label), value: i.value, valueText: compact(i.value) })),
-    [items],
+    () => {
+      // Truncated labels are the chart's band keys, so keep them unique (zero-width suffix on clashes).
+      const seen = new Map<string, number>();
+      return items.map((i) => {
+        let short = truncate(i.label, maxChars);
+        const n = seen.get(short) ?? 0;
+        seen.set(short, n + 1);
+        if (n > 0) short += '​'.repeat(n);
+        return { label: i.label, short, value: i.value, valueText: compact(i.value) };
+      });
+    },
+    [items, maxChars],
   );
   const height = Math.max(160, rows.length * 34 + 16);
 
@@ -106,7 +134,7 @@ export function RankedBarChart({ title, items, color, onSelect, selectedLabel }:
               axis: { line: false, ticks: { size: 0, padding: 10 } },
             },
           },
-          margin: { top: 4, right: 48, bottom: 4, left: 180 },
+          margin: { top: 4, right: width > 0 && width < 420 ? 40 : 48, bottom: 4, left: labelWidth },
           theme: { foreground: '#334155', grid: '#E2E8F0', background: 'transparent' },
         },
         {
@@ -127,11 +155,11 @@ export function RankedBarChart({ title, items, color, onSelect, selectedLabel }:
           },
         },
       ),
-    [rows, color, selectedLabel, onSelect],
+    [rows, color, selectedLabel, onSelect, labelWidth, width],
   );
 
   return (
-    <div className="ui-ranked">
+    <div className="ui-ranked" ref={wrapRef}>
       <div className={onSelect ? 'ui-ranked-chart is-clickable' : 'ui-ranked-chart'} style={{ height }}>
         <Chart
           definition={definition}

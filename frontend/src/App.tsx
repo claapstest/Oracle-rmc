@@ -16,12 +16,15 @@ import {
   FileText,
   Scale,
   ChevronDown,
+  ChevronUp,
   ChevronRight,
   ArrowLeft,
   X
 } from 'lucide-react';
 
 // Pages
+import { AnimatePresence, motion } from 'framer-motion';
+import { Sidebar, DesktopSidebar } from './components/ui/sidebar';
 import Login from './pages/Login';
 import Dashboard from './pages/Dashboard';
 import UsersPage from './pages/Users';
@@ -132,6 +135,17 @@ export default function App() {
     return true;
   });
 
+  // Desktop: the sidebar is always a slim icon rail that expands on hover (no toggle button);
+  // phones/tablets keep the toggle + slide-in drawer
+  const [isDesktopViewport, setIsDesktopViewport] = useState(() => typeof window === 'undefined' || window.innerWidth >= 1024);
+  const [isRailHoverOpen, setIsRailHoverOpen] = useState(false);
+  useEffect(() => {
+    const onResize = () => setIsDesktopViewport(window.innerWidth >= 1024);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+  const isSidebarRail = isDesktopViewport;
+
   // Automatically close sidebar drawer when resizing down to tablet/mobile viewports
   useEffect(() => {
     const handleResize = () => {
@@ -151,6 +165,10 @@ export default function App() {
   // Topbar user account dropdown menu state
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const userMenuRef = useRef<HTMLDivElement>(null);
+  // The account menu lives in the hover rail: close it when the rail slides shut
+  useEffect(() => {
+    if (isSidebarRail && !isRailHoverOpen) setUserMenuOpen(false);
+  }, [isSidebarRail, isRailHoverOpen]);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -815,23 +833,13 @@ export default function App() {
   // AC6 — denied manual/URL navigation renders access-denied, never protected data.
   const isDeniedPage = isLoggedIn && authChecked && !canAccessPage(currentPage, authCtx);
 
-  return (
-    <div className="app-container">
-
-      {/* Mobile Drawer Backdrop */}
-      {isSidebarOpen && (
-        <div
-          className="sidebar-mobile-backdrop"
-          onClick={() => setIsSidebarOpen(false)}
-          aria-label="Close navigation sidebar"
-        />
-      )}
-
-      {/* Crisp White Enterprise Navigation Sidebar */}
-      <aside className={`sidebar ${!isSidebarOpen ? 'collapsed' : ''}`}>
+  // Sidebar body, shared by the full sidebar and the collapsed hover-expand rail (desktop)
+  const sidebarContent = (
+    <>
 
         {/* Brand Header */}
         <div className="logo-container" style={{ cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <span className="ui-sb-logo-mark" onClick={() => handlePageSelect('dashboard')} aria-hidden="true"><img className="sb-logo-body" src="/logo-body.png" alt="" draggable={false} /><img className="sb-logo-dot" src="/logo-dot.png" alt="" draggable={false} /></span>
           <span className="logo-text" onClick={() => handlePageSelect('dashboard')} style={{ letterSpacing: '-0.01em', fontSize: '1.24rem', fontWeight: 800 }}>
             CLAAPS VEYRA
           </span>
@@ -926,12 +934,111 @@ export default function App() {
           </div>
         </nav>
 
+        {/* Account menu: avatar card at the bottom of the sidebar; the menu flows up from it */}
+        <div ref={userMenuRef} className="sb-profile">
+          <AnimatePresence>
+            {userMenuOpen && (
+              <motion.div
+                key="sb-profile-menu"
+                className="sb-profile-menu"
+                role="menu"
+                initial={{ opacity: 0, y: 24, scale: 0.96 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: 16, scale: 0.97 }}
+                transition={{ type: 'spring', stiffness: 380, damping: 28, mass: 0.8 }}
+              >
+                <motion.div
+                  initial="hidden"
+                  animate="show"
+                  variants={{ show: { transition: { staggerChildren: 0.05, delayChildren: 0.04 } } }}
+                >
+                  <motion.div variants={{ hidden: { opacity: 0, y: 10 }, show: { opacity: 1, y: 0 } }} className="sb-profile-menu-head">
+                    <div className="sb-profile-menu-name">{getUserDisplayName(currentUser)}</div>
+                    <div className="sb-profile-menu-email">{currentUser || 'admin@admin.com'}</div>
+                    <span className={`sb-profile-menu-role ${isAdmin ? 'is-admin' : ''}`}>{getRoleLabel(userRole, true)}</span>
+                  </motion.div>
+                  <motion.button
+                    variants={{ hidden: { opacity: 0, y: 10 }, show: { opacity: 1, y: 0 } }}
+                    type="button"
+                    role="menuitem"
+                    className="veyra-menu-btn"
+                    onClick={() => {
+                      setUserMenuOpen(false);
+                    }}
+                  >
+                    <SettingsIcon size={15} style={{ color: '#64748B' }} />
+                    <span>Account Settings</span>
+                  </motion.button>
+                  <div className="sb-profile-menu-sep" />
+                  <motion.button
+                    variants={{ hidden: { opacity: 0, y: 10 }, show: { opacity: 1, y: 0 } }}
+                    type="button"
+                    role="menuitem"
+                    className="veyra-menu-btn veyra-menu-logout"
+                    onClick={() => {
+                      setUserMenuOpen(false);
+                      handleLogout('MANUAL');
+                    }}
+                  >
+                    <LogOut size={15} />
+                    <span style={{ fontWeight: 600 }}>Sign Out / Logout</span>
+                  </motion.button>
+                </motion.div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          <button
+            type="button"
+            className={`sb-profile-btn ${userMenuOpen ? 'is-open' : ''}`}
+            onClick={() => setUserMenuOpen(prev => !prev)}
+            title="User Account Options & Sign Out"
+            aria-haspopup="menu"
+            aria-expanded={userMenuOpen}
+          >
+            <div className="sb-profile-avatar">{getUserInitials(currentUser)}</div>
+            <div className="sb-profile-text">
+              <span className="sb-profile-name">{getUserDisplayName(currentUser)}</span>
+              <span className="sb-profile-role">{getRoleLabel(userRole)}</span>
+            </div>
+            <ChevronUp size={15} className="sb-profile-chevron" />
+          </button>
+        </div>
+
         {/* Sidebar Footer */}
         <div className="sidebar-footer">
           <div className="sidebar-brand-motto">A SAFER TOMORROW</div>
           <div className="sidebar-copyright">© 2026 CLAAPS VEYRA. All rights reserved.</div>
         </div>
-      </aside>
+    </>
+  );
+
+  return (
+    <div className="app-container">
+
+      {/* Mobile Drawer Backdrop */}
+      {isSidebarOpen && (
+        <div
+          className="sidebar-mobile-backdrop"
+          onClick={() => setIsSidebarOpen(false)}
+          aria-label="Close navigation sidebar"
+        />
+      )}
+
+      {/* Crisp White Enterprise Navigation Sidebar */}
+      {isSidebarRail ? (
+        <div className="ui-sb-rail-slot">
+          <Sidebar open={isRailHoverOpen} setOpen={setIsRailHoverOpen}>
+            <DesktopSidebar className="sidebar ui-sb-rail" openWidth={255} closedWidth={68}>
+              {sidebarContent}
+            </DesktopSidebar>
+          </Sidebar>
+        </div>
+      ) : (
+        <aside className={`sidebar ${!isSidebarOpen ? 'collapsed' : ''}`}>
+          {sidebarContent}
+        </aside>
+      )}
 
       {/* Main Panel Viewport */}
       <main className="main-content">
@@ -941,7 +1048,7 @@ export default function App() {
           <div className="topbar-left-section">
             <button
               onClick={() => setIsSidebarOpen(prev => !prev)}
-              className="topbar-menu-btn"
+              className="topbar-menu-btn topbar-sidebar-toggle"
               title={isSidebarOpen ? 'Collapse Navigation Sidebar' : 'Expand Navigation Sidebar'}
             >
               <PanelLeft size={16} />
@@ -1046,159 +1153,6 @@ export default function App() {
           </div>
 
           <div className="topbar-right-section">
-            {/* Topbar User Profile Dropdown Menu - Clean Unpill Layout */}
-            <div ref={userMenuRef} style={{ position: 'relative' }}>
-              <button
-                type="button"
-                onClick={() => setUserMenuOpen(prev => !prev)}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '0.55rem',
-                  backgroundColor: 'transparent',
-                  border: 'none',
-                  padding: '0.2rem 0.3rem',
-                  color: '#ffffff',
-                  cursor: 'pointer',
-                  transition: 'opacity 0.18s ease',
-                  outline: 'none'
-                }}
-                title="User Account Options & Sign Out"
-                aria-expanded={userMenuOpen}
-              >
-                {/* Vibrant Blue Avatar Circle */}
-                <div style={{
-                  width: '32px',
-                  height: '32px',
-                  borderRadius: '50%',
-                  backgroundColor: '#2563EB',
-                  color: '#ffffff',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  fontSize: '0.78rem',
-                  fontWeight: 800,
-                  boxShadow: '0 2px 6px rgba(37, 99, 235, 0.3)',
-                  flexShrink: 0
-                }}>
-                  {getUserInitials(currentUser)}
-                </div>
-
-                {/* User Name & Role Text Stack */}
-                <div className="topbar-user-info">
-                  <span style={{ fontSize: '0.86rem', fontWeight: 700, letterSpacing: '0.01em', color: '#ffffff' }}>
-                    {getUserDisplayName(currentUser)}
-                  </span>
-                  <span style={{ fontSize: '0.7rem', color: 'rgba(255, 255, 255, 0.75)', fontWeight: 500, fontStyle: 'italic' }}>
-                    {getRoleLabel(userRole)}
-                  </span>
-                </div>
-
-                <ChevronDown size={14} style={{ color: 'rgba(255, 255, 255, 0.8)', transform: userMenuOpen ? 'rotate(180deg)' : 'rotate(0deg)', transition: 'transform 0.18s ease', marginLeft: '0.15rem', flexShrink: 0 }} />
-              </button>
-
-              {/* Dropdown Menu Popup */}
-              {userMenuOpen && (
-                <div
-                  style={{
-                    position: 'absolute',
-                    top: 'calc(100% + 8px)',
-                    right: 0,
-                    width: '240px',
-                    backgroundColor: '#FFFFFF',
-                    border: '1px solid #E2E8F0',
-                    borderRadius: '12px',
-                    boxShadow: '0 10px 25px -5px rgba(15, 23, 42, 0.18), 0 8px 10px -6px rgba(15, 23, 42, 0.1)',
-                    padding: '0.5rem',
-                    zIndex: 1000,
-                    animation: 'veyraMenuPop 0.15s ease-out'
-                  }}
-                >
-                  <style>{`
-                  @keyframes veyraMenuPop {
-                    0% { opacity: 0; transform: translateY(-6px); }
-                    100% { opacity: 1; transform: translateY(0); }
-                  }
-                  .veyra-menu-btn {
-                    display: flex;
-                    align-items: center;
-                    gap: 0.65rem;
-                    width: 100%;
-                    padding: 0.6rem 0.85rem;
-                    border-radius: 8px;
-                    border: none;
-                    background: transparent;
-                    color: #0F172A;
-                    font-size: 0.85rem;
-                    font-weight: 500;
-                    cursor: pointer;
-                    text-align: left;
-                    transition: background 0.15s ease;
-                  }
-                  .veyra-menu-btn:hover {
-                    background-color: #F1F5F9;
-                  }
-                  .veyra-menu-logout {
-                    color: #DC2626 !important;
-                  }
-                  .veyra-menu-logout:hover {
-                    background-color: #FEF2F2 !important;
-                  }
-                `}</style>
-
-                  {/* Account Details Header */}
-                  <div style={{ padding: '0.65rem 0.85rem 0.55rem 0.85rem', borderBottom: '1px solid #F1F5F9', marginBottom: '0.35rem' }}>
-                    <div style={{ fontSize: '0.88rem', fontWeight: 700, color: '#0F172A' }}>
-                      {getUserDisplayName(currentUser)}
-                    </div>
-                    <div style={{ fontSize: '0.75rem', color: '#64748B', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', marginTop: '0.15rem' }}>
-                      {currentUser || 'admin@admin.com'}
-                    </div>
-                    <div style={{ marginTop: '0.4rem' }}>
-                      <span style={{
-                        fontSize: '0.68rem',
-                        fontWeight: 700,
-                        backgroundColor: isAdmin ? '#EFF6FF' : '#F1F5F9',
-                        color: isAdmin ? '#1D4ED8' : '#475569',
-                        border: isAdmin ? '1px solid #BFDBFE' : '1px solid #E2E8F0',
-                        padding: '0.15rem 0.5rem',
-                        borderRadius: '9999px',
-                        display: 'inline-block'
-                      }}>
-                        {getRoleLabel(userRole, true)}
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Settings Item */}
-                  <button
-                    type="button"
-                    className="veyra-menu-btn"
-                    onClick={() => {
-                      setUserMenuOpen(false);
-                    }}
-                  >
-                    <SettingsIcon size={15} style={{ color: '#64748B' }} />
-                    <span>Account Settings</span>
-                  </button>
-
-                  <div style={{ height: '1px', backgroundColor: '#F1F5F9', margin: '0.35rem 0' }} />
-
-                  {/* Explicit Logout Option */}
-                  <button
-                    type="button"
-                    className="veyra-menu-btn veyra-menu-logout"
-                    onClick={() => {
-                      setUserMenuOpen(false);
-                      handleLogout('MANUAL');
-                    }}
-                  >
-                    <LogOut size={15} />
-                    <span style={{ fontWeight: 600 }}>Sign Out / Logout</span>
-                  </button>
-                </div>
-              )}
-            </div>
           </div>
         </header>
 
