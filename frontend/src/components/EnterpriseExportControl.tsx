@@ -50,6 +50,9 @@ export interface EnterpriseExportControlProps<T = any> {
   defaultFormat?: ExportFormat;
   maxXlsxRows?: number;
   xlsxDisabledDisclaimer?: string;
+  hideAllScope?: boolean;
+  pageCountOverride?: number;
+  scopeNote?: string;
 }
 
 export const EnterpriseExportControl: React.FC<EnterpriseExportControlProps> = ({
@@ -74,7 +77,10 @@ export const EnterpriseExportControl: React.FC<EnterpriseExportControlProps> = (
   isBackgroundExporting = false,
   defaultFormat = 'xlsx',
   maxXlsxRows,
-  xlsxDisabledDisclaimer
+  xlsxDisabledDisclaimer,
+  hideAllScope = false,
+  pageCountOverride,
+  scopeNote
 }) => {
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [selectedScope, setSelectedScope] = useState<ExportScope>('FILTERED');
@@ -84,7 +90,7 @@ export const EnterpriseExportControl: React.FC<EnterpriseExportControlProps> = (
   const [errorMessage, setErrorMessage] = useState('');
 
   // Effective counts
-  const pageCount = currentPageData.length;
+  const pageCount = pageCountOverride !== undefined ? pageCountOverride : currentPageData.length;
   const effectiveFilteredCount = filteredCount !== undefined ? filteredCount : pageCount;
   const effectiveTotalCount = totalCount !== undefined ? totalCount : effectiveFilteredCount;
 
@@ -108,7 +114,9 @@ export const EnterpriseExportControl: React.FC<EnterpriseExportControlProps> = (
     setErrorMessage('');
     initDefaultColumns();
     // Default to FILTERED if filters are present and differ from total, else PAGE or ALL
-    if (effectiveFilteredCount > 0 && effectiveFilteredCount !== effectiveTotalCount) {
+    if (hideAllScope) {
+      setSelectedScope('FILTERED');
+    } else if (effectiveFilteredCount > 0 && effectiveFilteredCount !== effectiveTotalCount) {
       setSelectedScope('FILTERED');
     } else if (pageCount > 0 && pageCount === effectiveTotalCount) {
       setSelectedScope('PAGE');
@@ -481,39 +489,46 @@ export const EnterpriseExportControl: React.FC<EnterpriseExportControlProps> = (
                   </label>
 
                   {/* All Results */}
-                  <label style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    padding: '0.6rem 0.85rem',
-                    borderRadius: '8px',
-                    border: `1px solid ${selectedScope === 'ALL' ? '#2563EB' : '#E2E8F0'}`,
-                    backgroundColor: selectedScope === 'ALL' ? '#EFF6FF' : '#FFFFFF',
-                    cursor: 'pointer',
-                    transition: 'all 0.15s ease'
-                  }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-                      <input
-                        type="radio"
-                        name="exportScope"
-                        checked={selectedScope === 'ALL'}
-                        onChange={() => setSelectedScope('ALL')}
-                        style={{ accentColor: '#2563EB', cursor: 'pointer' }}
-                      />
-                      <div>
-                        <div style={{ fontSize: '0.85rem', fontWeight: 600, color: '#0F172A' }}>
-                          All Results
-                        </div>
-                        <div style={{ fontSize: '0.74rem', color: '#64748B' }}>
-                          Entire unfiltered enterprise dataset
+                  {!hideAllScope && (
+                    <label style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      padding: '0.6rem 0.85rem',
+                      borderRadius: '8px',
+                      border: `1px solid ${selectedScope === 'ALL' ? '#2563EB' : '#E2E8F0'}`,
+                      backgroundColor: selectedScope === 'ALL' ? '#EFF6FF' : '#FFFFFF',
+                      cursor: 'pointer',
+                      transition: 'all 0.15s ease'
+                    }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+                        <input
+                          type="radio"
+                          name="exportScope"
+                          checked={selectedScope === 'ALL'}
+                          onChange={() => setSelectedScope('ALL')}
+                          style={{ accentColor: '#2563EB', cursor: 'pointer' }}
+                        />
+                        <div>
+                          <div style={{ fontSize: '0.85rem', fontWeight: 600, color: '#0F172A' }}>
+                            All Results
+                          </div>
+                          <div style={{ fontSize: '0.74rem', color: '#64748B' }}>
+                            Entire unfiltered enterprise dataset
+                          </div>
                         </div>
                       </div>
-                    </div>
-                    <span style={{ fontSize: '0.8rem', fontWeight: 700, color: '#475569', backgroundColor: '#F1F5F9', padding: '2px 8px', borderRadius: '12px' }}>
-                      {effectiveTotalCount.toLocaleString()} records
-                    </span>
-                  </label>
+                      <span style={{ fontSize: '0.8rem', fontWeight: 700, color: '#475569', backgroundColor: '#F1F5F9', padding: '2px 8px', borderRadius: '12px' }}>
+                        {effectiveTotalCount.toLocaleString()} records
+                      </span>
+                    </label>
+                  )}
                 </div>
+                {scopeNote && (
+                  <div style={{ fontSize: '0.73rem', color: '#64748B', marginTop: '0.45rem', lineHeight: 1.4 }}>
+                    {scopeNote}
+                  </div>
+                )}
               </div>
 
               {/* 2. Active Filters Applied Notice */}

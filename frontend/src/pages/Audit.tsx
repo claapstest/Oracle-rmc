@@ -1269,8 +1269,11 @@ export default function Audit({
                 entityName="Audit Records"
                 categoryLabel="Audit Records"
                 currentPageData={flattenAuditLogsForExport(logs.slice(startIndex, endIndex))}
+                pageCountOverride={logs.slice(startIndex, endIndex).length}
                 filteredCount={totalRecords || logs.length}
                 totalCount={totalRecords || logs.length}
+                hideAllScope
+                scopeNote="Note: Multi-attribute audit events expand into separate rows in the exported file."
                 availableColumns={[
                   { key: 'date', label: 'Date', defaultSelected: true, getValue: (item: AuditLogItem) => item.date || item.timestamp },
                   { key: 'user', label: 'User', defaultSelected: true, getValue: (item: AuditLogItem) => item.user || item.username || '' },

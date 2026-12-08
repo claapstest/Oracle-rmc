@@ -20,6 +20,7 @@ import {
   EntraOidcError,
 } from '../services/entraOidcService.js';
 import { auditProductCatalogService } from '../services/auditProductCatalogService.js';
+import { auditExportJobService } from '../services/auditExportJobService.js';
 import { commandCenterService } from '../services/commandCenterService.js';
 import { userAccessReportService } from '../services/userAccessReportService.js';
 import { auditDashboardService } from '../services/auditDashboardService.js';
@@ -2806,6 +2807,66 @@ apiRouter.post('/reports/role-hierarchy/export-xlsx-data', requirePrivilege(['RE
   }
 });
 
+// Audit History Bulk Background Export Jobs
+apiRouter.post('/reports/audit-history/export-jobs', requirePrivilege(['REPORTS', 'REPORTS_READ', 'AUDIT_TRAIL', 'AUDIT_READ']), (req: Request, res: Response) => {
+  try {
+    const { products, fromDate, toDate, eventType, username } = req.body || {};
+    const job = auditExportJobService.startJob({
+      products,
+      fromDate,
+      toDate,
+      eventType,
+      username,
+      requestedBy: (req as any).user?.email || (req as any).user?.username
+    });
+    res.status(202).json({ success: true, job });
+  } catch (err) {
+    res.status(400).json({ success: false, error: (err as Error).message });
+  }
+});
+
+apiRouter.get('/reports/audit-history/export-jobs/:jobId', requirePrivilege(['REPORTS', 'REPORTS_READ', 'AUDIT_TRAIL', 'AUDIT_READ']), (req: Request, res: Response) => {
+  const job = auditExportJobService.getJobStatus(req.params.jobId);
+  if (!job) {
+    return res.status(404).json({ success: false, error: 'Audit export job not found.' });
+  }
+  res.json({ success: true, job });
+});
+
+apiRouter.get('/reports/audit-history/export-jobs/:jobId/download', requirePrivilege(['REPORTS', 'REPORTS_READ', 'AUDIT_TRAIL', 'AUDIT_READ']), (req: Request, res: Response) => {
+  const fileInfo = auditExportJobService.getJobFile(req.params.jobId);
+  if (!fileInfo) {
+    return res.status(404).json({ success: false, error: 'Audit export job not found.' });
+  }
+  if (fileInfo.status !== 'COMPLETED') {
+    return res.status(409).json({ success: false, error: `Export is not ready (status: ${fileInfo.status}).` });
+  }
+  if (!fs.existsSync(fileInfo.filePath)) {
+    return res.status(410).json({ success: false, error: 'Export file has expired or been removed.' });
+  }
+
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="${fileInfo.filename}"`);
+  const readStream = fs.createReadStream(fileInfo.filePath);
+  readStream.on('error', (err) => {
+    console.error('[AuditExportDownload] Stream error:', err);
+    if (!res.headersSent) {
+      res.status(500).json({ success: false, error: 'Failed to stream export file.' });
+    } else {
+      res.end();
+    }
+  });
+  readStream.pipe(res);
+});
+
+apiRouter.delete('/reports/audit-history/export-jobs/:jobId', requirePrivilege(['REPORTS', 'REPORTS_READ', 'AUDIT_TRAIL', 'AUDIT_READ']), (req: Request, res: Response) => {
+  const cancelled = auditExportJobService.cancelJob(req.params.jobId);
+  if (!cancelled) {
+    return res.status(404).json({ success: false, error: 'Audit export job not found.' });
+  }
+  res.json({ success: true, cancelled: true });
+});
+
 apiRouter.get('/roles/:name/privilege-count', requirePrivilege(['ROLES_CATALOG', 'ROLE_READ', 'REPORTS', 'REPORTS_READ']), async (req: Request, res: Response) => {
   try {
     const forceRefresh = req.query.refresh === 'true';
@@ -2820,7 +2881,7 @@ apiRouter.get('/roles/:name/privilege-count', requirePrivilege(['ROLES_CATALOG',
 // 5. Audit logs API (AC5, AC7, AC8: Audit User blocked)
 // ==========================================
 
-apiRouter.get('/audit/products', requirePrivilege(['AUDIT_TRAIL', 'AUDIT_READ']), (req: Request, res: Response) => {
+apiRouter.get('/audit/products', requirePrivilege(['REPORTS', 'REPORTS_READ', 'AUDIT_TRAIL', 'AUDIT_READ']), (req: Request, res: Response) => {
   try {
     const products = auditProductCatalogService.getPublicCatalog();
     res.json({

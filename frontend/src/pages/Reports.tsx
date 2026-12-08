@@ -36,7 +36,8 @@ import {
   Key,
   ExternalLink,
   Columns,
-  AlignLeft
+  AlignLeft,
+  Download
 } from 'lucide-react';
 import { api, clearClientApiCache } from '../services/api';
 import { EnterpriseExportControl } from '../components/EnterpriseExportControl';
@@ -46,6 +47,19 @@ import {
   startRoleHierarchyBiCsvExport,
   clearRoleHierarchyExportError
 } from '../utils/roleHierarchyExportStore';
+import {
+  AuditScopePickerModal,
+  formatCleanProductName,
+  getSupportedBos,
+  type CatalogProduct
+} from '../components/AuditScopePickerModal';
+import {
+  useAuditHistoryExportState,
+  startAuditHistoryExport,
+  cancelAuditHistoryExport,
+  clearAuditHistoryExportMessages,
+  type AuditExportProductSelection
+} from '../utils/auditHistoryExportStore';
 import { ReportSelectorDropdown } from '../components/ReportSelectorDropdown';
 import ReportsList from '../components/ReportsList';
 import { TableLoadingState, ContentLoadingState } from '../components/TableLoadingState';
@@ -411,19 +425,22 @@ export default function Reports({
   const [rhPrivTab, setRhPrivTab] = useState<'all' | 'direct' | 'indirect'>('all');
 
   // -------------------------------------------------------------
-  // 5. AUDIT HISTORY REPORT STATE
+  // 5. AUDIT HISTORY REPORT STATE (Background Bulk CSV Export)
   // -------------------------------------------------------------
-  const [auditProducts, setAuditProducts] = useState<any[]>([]);
-  const [selectedAuditProduct, setSelectedAuditProduct] = useState<string>('hcm');
-  const [selectedAuditBO, setSelectedAuditBO] = useState<string>('person');
-  const [auditFromDate, setAuditFromDate] = useState<string>('2025-01-01');
+  const [auditProducts, setAuditProducts] = useState<CatalogProduct[]>([]);
+  const [auditScopeSelections, setAuditScopeSelections] = useState<AuditExportProductSelection[]>([
+    { productId: 'hcm', businessObjectMode: 'ALL' }
+  ]);
+  const [isAuditScopeModalOpen, setIsAuditScopeModalOpen] = useState<boolean>(false);
+  const [auditFromDate, setAuditFromDate] = useState<string>(() => {
+    const d = new Date();
+    d.setDate(d.getDate() - 29);
+    return d.toISOString().split('T')[0];
+  });
   const [auditToDate, setAuditToDate] = useState<string>(() => new Date().toISOString().split('T')[0]);
   const [auditUserQuery, setAuditUserQuery] = useState<string>('');
   const [auditActionFilter, setAuditActionFilter] = useState<string>('ALL');
-  const [auditLogs, setAuditLogs] = useState<any[]>([]);
-  const [auditLoading, setAuditLoading] = useState<boolean>(false);
-  const [auditError, setAuditError] = useState<string>('');
-  const [auditDateWarning, setAuditDateWarning] = useState<string>('');
+  const auditExportState = useAuditHistoryExportState();
 
   // Cleanup polling intervals on unmount
   useEffect(() => {
@@ -1480,32 +1497,6 @@ export default function Reports({
     );
   };
 
-  // Loader 5: Audit History
-  const loadAuditHistory = async () => {
-    setAuditLoading(true);
-    setAuditError('');
-    try {
-      const res = await api.getAuditLogs({
-        product: selectedAuditProduct,
-        businessObjectType: selectedAuditBO || undefined,
-        fromDate: auditFromDate,
-        toDate: auditToDate,
-        username: auditUserQuery,
-        action: auditActionFilter,
-        pageNumber: 1,
-        pageSize: 5000,
-        source: 'database'
-      });
-      const logsList = Array.isArray(res?.logs) ? res.logs : (Array.isArray(res?.items) ? res.items : []);
-      setAuditLogs(logsList);
-    } catch (err: any) {
-      console.error('Failed to load audit history:', err);
-      setAuditError('Failed to execute audit trail query.');
-    } finally {
-      setAuditLoading(false);
-    }
-  };
-
   // Initial load when report changes
   useEffect(() => {
     if (activeReportId === 'CONTROL_SUMMARY' && controlsData.length === 0 && !controlsLoading) {
@@ -1516,8 +1507,6 @@ export default function Reports({
       loadUserRoleMappings();
     } else if (activeReportId === 'ROLE_HIERARCHY' && rhSummaryData.length === 0 && !hierarchyLoading) {
       loadRoleHierarchy();
-    } else if (activeReportId === 'AUDIT_HISTORY' && auditLogs.length === 0 && !auditLoading) {
-      loadAuditHistory();
     }
   }, [activeReportId]);
 
@@ -1593,16 +1582,28 @@ export default function Reports({
     }
   }, [activeReportId, auditProducts.length]);
 
-  // Update audit business objects dropdown when product changes
-  useEffect(() => {
-    const prod = auditProducts.find(p => p.id === selectedAuditProduct);
-    if (!prod) return;
-    if (!prod.requiresBusinessObjectType || !prod.businessObjects || prod.businessObjects.length === 0) {
-      setSelectedAuditBO('');
-    } else {
-      setSelectedAuditBO(prod.businessObjects[0]?.id || '');
+  const auditScopeSummary = useMemo(() => {
+    let totalBos = 0;
+    for (const sel of auditScopeSelections) {
+      const prod = auditProducts.find((p) => p.id === sel.productId);
+      if (!prod) {
+        totalBos += sel.businessObjectMode === 'SELECTED' ? (sel.businessObjectIds?.length || 0) : 1;
+        continue;
+      }
+      const supported = getSupportedBos(prod);
+      if (!prod.requiresBusinessObjectType || supported.length === 0) {
+        totalBos += 1;
+      } else if (sel.businessObjectMode === 'ALL') {
+        totalBos += supported.length;
+      } else {
+        totalBos += (sel.businessObjectIds || []).length;
+      }
     }
-  }, [selectedAuditProduct, auditProducts]);
+    return {
+      productCount: auditScopeSelections.length,
+      boCount: totalBos
+    };
+  }, [auditScopeSelections, auditProducts]);
 
   // =============================================================
   // FILTERED DATASETS
@@ -1822,11 +1823,6 @@ export default function Reports({
     );
   }, [rhSelectedPrivItem, rhPrivSearch, rhPrivTab]);
 
-  // 5. Audit History Filtered
-  const filteredAuditLogs = useMemo(() => {
-    return auditLogs;
-  }, [auditLogs]);
-
   // Active dataset pointer
   const currentDataset = useMemo(() => {
     switch (activeReportId) {
@@ -1834,10 +1830,9 @@ export default function Reports({
       case 'INCIDENTS_DETAILED': return filteredIncidents;
       case 'USER_ROLE_MAPPING': return filteredUserRoleData;
       case 'ROLE_HIERARCHY': return filteredRhSummaryData;
-      case 'AUDIT_HISTORY': return filteredAuditLogs;
       default: return [];
     }
-  }, [activeReportId, filteredControls, filteredIncidents, filteredUserRoleData, filteredRhSummaryData, filteredAuditLogs]);
+  }, [activeReportId, filteredControls, filteredIncidents, filteredUserRoleData, filteredRhSummaryData]);
 
   // Active pagination slice (server-driven for ALL-controls incidents)
   const isIncidentsServerPaging = activeReportId === 'INCIDENTS_DETAILED' && selectedIncidentsControlId === 'ALL';
@@ -2286,33 +2281,132 @@ export default function Reports({
             )}
 
             {activeReportId === 'AUDIT_HISTORY' && (
-              <EnterpriseExportControl
-                filename="audit_history"
-                sheetName="Audit History"
-                reportTitle="Oracle Fusion Enterprise Security Audit History"
-                dataSource="Oracle Fusion Audit Vault"
-                entityName="Audit Events"
-                buttonText="Export Excel"
-                currentPageData={paginatedSlice}
-                filteredCount={filteredAuditLogs.length}
-                totalCount={auditLogs.length}
-                availableColumns={[
-                  { key: 'date', label: 'Date', defaultSelected: true, getValue: (l: any) => l.date || (l.timestamp ? new Date(l.timestamp).toLocaleString() : '') },
-                  { key: 'user', label: 'User', defaultSelected: true, getValue: (l: any) => l.user || l.username || '' },
-                  { key: 'userId', label: 'User ID', defaultSelected: true, getValue: (l: any) => l.userId || l.userInternalName || '' },
-                  { key: 'eventType', label: 'Event Type', defaultSelected: true, getValue: (l: any) => l.eventType || l.action || '' },
-                  { key: 'businessObjectType', label: 'Business Object Type', defaultSelected: true, getValue: (l: any) => l.businessObjectType || l.businessObject || '' },
-                  { key: 'description', label: 'Description', defaultSelected: true, getValue: (l: any) => l.description || '' },
-                  { key: 'attribute', label: 'Attribute', defaultSelected: true, getValue: (l: any) => l.attribute !== null && l.attribute !== undefined ? l.attribute : '' },
-                  { key: 'oldValue', label: 'Old Value', defaultSelected: true, getValue: (l: any) => l.oldValue !== null && l.oldValue !== undefined ? l.oldValue : 'null' },
-                  { key: 'newValue', label: 'New Value', defaultSelected: true, getValue: (l: any) => l.newValue !== null && l.newValue !== undefined ? l.newValue : 'null' }
-                ]}
-                onFetchScopeData={async (scope) => {
-                  if (scope === 'PAGE') return paginatedSlice;
-                  if (scope === 'FILTERED') return filteredAuditLogs;
-                  return auditLogs;
-                }}
-              />
+              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '0.5rem' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    disabled={auditExportState.isExporting || auditScopeSelections.length === 0}
+                    onClick={() => {
+                      void startAuditHistoryExport({
+                        products: auditScopeSelections,
+                        fromDate: auditFromDate,
+                        toDate: auditToDate,
+                        eventType: auditActionFilter,
+                        username: auditUserQuery.trim() || undefined
+                      });
+                    }}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.84rem', height: '36px' }}
+                  >
+                    <Download size={15} />
+                    <span>{auditExportState.isExporting ? 'Downloading...' : 'Download Audit Report (CSV)'}</span>
+                  </button>
+                </div>
+
+                {auditExportState.isExporting && (
+                  <div
+                    style={{
+                      width: '320px',
+                      padding: '0.5rem 0.7rem',
+                      borderRadius: '8px',
+                      background: 'rgba(37, 99, 235, 0.06)',
+                      border: '1px solid rgba(37, 99, 235, 0.2)'
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '0.3rem' }}>
+                      <span>Downloading audit report...</span>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                        <span>{Math.round(auditExportState.progress)}%</span>
+                        <button
+                          type="button"
+                          onClick={() => void cancelAuditHistoryExport()}
+                          style={{
+                            background: 'none',
+                            border: 'none',
+                            padding: 0,
+                            color: '#DC2626',
+                            cursor: 'pointer',
+                            fontSize: '0.7rem',
+                            fontWeight: 600
+                          }}
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                    <div style={{ width: '100%', height: '6px', borderRadius: '9999px', backgroundColor: 'rgba(37, 99, 235, 0.15)', overflow: 'hidden' }}>
+                      <div
+                        style={{
+                          width: `${auditExportState.progress}%`,
+                          height: '100%',
+                          backgroundColor: '#2563EB',
+                          borderRadius: '9999px',
+                          transition: 'width 0.3s ease'
+                        }}
+                      />
+                    </div>
+                    <div style={{ fontSize: '0.68rem', color: 'var(--text-secondary)', marginTop: '0.3rem', lineHeight: 1.35 }}>
+                      {auditExportState.stageMessage}
+                    </div>
+                  </div>
+                )}
+
+                {!auditExportState.isExporting && auditExportState.completedMessage && (
+                  <div
+                    style={{
+                      width: '320px',
+                      padding: '0.45rem 0.65rem',
+                      borderRadius: '6px',
+                      background: 'rgba(16, 185, 129, 0.08)',
+                      border: '1px solid rgba(16, 185, 129, 0.3)',
+                      fontSize: '0.72rem',
+                      color: '#047857',
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: '0.4rem'
+                    }}
+                  >
+                    <span>{auditExportState.completedMessage}</span>
+                    <button
+                      type="button"
+                      onClick={clearAuditHistoryExportMessages}
+                      style={{ background: 'none', border: 'none', color: 'inherit', cursor: 'pointer', fontWeight: 700 }}
+                      title="Dismiss"
+                    >
+                      ×
+                    </button>
+                  </div>
+                )}
+
+                {!auditExportState.isExporting && auditExportState.error && (
+                  <div
+                    style={{
+                      width: '320px',
+                      padding: '0.45rem 0.65rem',
+                      borderRadius: '6px',
+                      background: 'rgba(239, 68, 68, 0.08)',
+                      border: '1px solid rgba(239, 68, 68, 0.3)',
+                      fontSize: '0.72rem',
+                      color: 'var(--accent-red)',
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: '0.4rem'
+                    }}
+                  >
+                    <span>{auditExportState.error}</span>
+                    <button
+                      type="button"
+                      onClick={clearAuditHistoryExportMessages}
+                      style={{ background: 'none', border: 'none', color: 'inherit', cursor: 'pointer', fontWeight: 700 }}
+                      title="Dismiss"
+                    >
+                      ×
+                    </button>
+                  </div>
+                )}
+              </div>
             )}
 
 
@@ -3149,43 +3243,39 @@ export default function Reports({
         )}
 
         {/* -------------------------------------------------------------
-            REPORT 5: AUDIT HISTORY FILTERS
+            REPORT 5: AUDIT HISTORY FILTERS (Bulk Export Scope & Filters)
             ------------------------------------------------------------- */}
         {activeReportId === 'AUDIT_HISTORY' && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', marginBottom: '1.25rem' }}>
-            <div style={{ display: 'flex', gap: '0.65rem', flexWrap: 'wrap', alignItems: 'center' }}>
-              
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem', marginBottom: '1.25rem' }}>
+            <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-                <label style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-secondary)' }}>Product:</label>
-                <select
-                  className="form-select"
-                  value={selectedAuditProduct}
-                  onChange={(e) => setSelectedAuditProduct(e.target.value)}
-                  style={{ width: '170px', fontSize: '0.84rem' }}
+                <label style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
+                  Products &amp; Business Objects:
+                </label>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => setIsAuditScopeModalOpen(true)}
+                  style={{
+                    height: '36px',
+                    fontSize: '0.82rem',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.45rem',
+                    padding: '0 0.85rem'
+                  }}
                 >
-                  {auditProducts.map(p => (
-                    <option key={p.id} value={p.id}>{(p.displayName || p.productName || '').replace(/\s*\([^)]*\)$/, '').trim()}</option>
-                  ))}
-                </select>
+                  <Layers size={14} style={{ color: 'var(--accent-blue, #2563EB)' }} />
+                  <span>
+                    {auditScopeSummary.productCount === 0
+                      ? 'Select Products & Business Objects'
+                      : `${auditScopeSummary.productCount} ${auditScopeSummary.productCount === 1 ? 'Product' : 'Products'} · ${auditScopeSummary.boCount} ${auditScopeSummary.boCount === 1 ? 'Object' : 'Objects'}`}
+                  </span>
+                </button>
               </div>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-                <label style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-secondary)' }}>Business Object:</label>
-                <select
-                  className="form-select"
-                  value={selectedAuditBO}
-                  onChange={(e) => setSelectedAuditBO(e.target.value)}
-                  style={{ width: '180px', fontSize: '0.84rem' }}
-                >
-                  <option value="">All Business Objects</option>
-                  {auditProducts.find(p => p.id === selectedAuditProduct)?.businessObjects?.map((b: any) => (
-                    <option key={b.id} value={b.id}>{b.displayName}</option>
-                  )) || <option value="">All Events</option>}
-                </select>
-              </div>
-
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
                   <label style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-secondary)' }}>From Date:</label>
                   <button
                     type="button"
@@ -3206,7 +3296,7 @@ export default function Reports({
                   max={new Date().toISOString().split('T')[0]}
                   value={auditFromDate}
                   onChange={(e) => setAuditFromDate(e.target.value)}
-                  style={{ width: '140px', fontSize: '0.82rem', height: '36px' }}
+                  style={{ width: '145px', fontSize: '0.82rem', height: '36px' }}
                 />
               </div>
 
@@ -3219,64 +3309,125 @@ export default function Reports({
                   max={new Date().toISOString().split('T')[0]}
                   value={auditToDate}
                   onChange={(e) => setAuditToDate(e.target.value)}
-                  style={{ width: '140px', fontSize: '0.82rem', height: '36px' }}
+                  style={{ width: '145px', fontSize: '0.82rem', height: '36px' }}
                 />
               </div>
 
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', flex: 1, minWidth: '160px' }}>
-                <label style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-secondary)' }}>Username:</label>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                <label style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-secondary)' }}>Event Type:</label>
+                <select
+                  className="form-select"
+                  value={auditActionFilter}
+                  onChange={(e) => setAuditActionFilter(e.target.value)}
+                  style={{ width: '150px', fontSize: '0.84rem', height: '36px' }}
+                >
+                  <option value="ALL">All Events</option>
+                  <option value="INSERT">INSERT</option>
+                  <option value="UPDATE">UPDATE</option>
+                  <option value="DELETE">DELETE</option>
+                </select>
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', flex: 1, minWidth: '180px' }}>
+                <label style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-secondary)' }}>Username(s):</label>
                 <input
                   type="text"
                   className="form-input"
-                  placeholder="e.g. JSMITH"
+                  placeholder="Optional (e.g. JSMITH, MCHEN)"
                   value={auditUserQuery}
                   onChange={(e) => setAuditUserQuery(e.target.value)}
                   style={{ fontSize: '0.84rem', height: '36px' }}
                 />
               </div>
-
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-                <label style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-secondary)' }}>Action:</label>
-                <select
-                  className="form-select"
-                  value={auditActionFilter}
-                  onChange={(e) => setAuditActionFilter(e.target.value)}
-                  style={{ width: '140px', fontSize: '0.84rem' }}
-                >
-                  <option value="ALL">All Actions</option>
-                  <option value="CREATE">CREATE</option>
-                  <option value="UPDATE">UPDATE</option>
-                  <option value="DELETE">DELETE</option>
-                  <option value="ROLE_ASSIGN">ROLE_ASSIGN</option>
-                  <option value="ROLE_REVOKE">ROLE_REVOKE</option>
-                </select>
-              </div>
-
-              <div style={{ display: 'flex', alignItems: 'flex-end', paddingTop: '1.2rem' }}>
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  onClick={loadAuditHistory}
-                  disabled={auditLoading}
-                  style={{ height: '36px', fontSize: '0.84rem' }}
-                >
-                  <RefreshCw size={14} className={auditLoading ? 'animate-spin' : ''} />
-                  <span>Run Query</span>
-                </button>
-              </div>
             </div>
 
-            {auditDateWarning && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', color: '#D97706', fontSize: '0.76rem' }}>
-                <AlertCircle size={13} />
-                <span>{auditDateWarning}</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+              <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontWeight: 600 }}>Quick Range Presets:</span>
+              {[
+                { label: 'Today', days: 0 },
+                { label: 'Last 7 Days', days: 6 },
+                { label: 'Last 30 Days', days: 29 }
+              ].map((preset) => (
+                <button
+                  key={preset.label}
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => {
+                    const end = new Date();
+                    const start = new Date();
+                    start.setDate(end.getDate() - preset.days);
+                    setAuditFromDate(start.toISOString().split('T')[0]);
+                    setAuditToDate(end.toISOString().split('T')[0]);
+                  }}
+                  style={{ padding: '0.2rem 0.6rem', fontSize: '0.74rem', borderRadius: '6px' }}
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
+
+            {auditScopeSelections.length > 0 && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem', alignItems: 'center' }}>
+                {auditScopeSelections.map((sel) => {
+                  const prod = auditProducts.find((p) => p.id === sel.productId);
+                  const label = prod ? formatCleanProductName(prod) : sel.productId.toUpperCase();
+                  const supportedCount = prod ? getSupportedBos(prod).length : 0;
+                  const modeText =
+                    prod && (!prod.requiresBusinessObjectType || supportedCount === 0)
+                      ? 'All events'
+                      : sel.businessObjectMode === 'ALL'
+                        ? `All (${supportedCount || 'BOs'})`
+                        : `${(sel.businessObjectIds || []).length} selected`;
+
+                  return (
+                    <span
+                      key={sel.productId}
+                      onClick={() => setIsAuditScopeModalOpen(true)}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '0.4rem',
+                        padding: '0.24rem 0.55rem',
+                        borderRadius: '9999px',
+                        fontSize: '0.74rem',
+                        fontWeight: 600,
+                        backgroundColor: 'rgba(37, 99, 235, 0.08)',
+                        border: '1px solid rgba(37, 99, 235, 0.22)',
+                        color: '#1D4ED8',
+                        cursor: 'pointer'
+                      }}
+                      title="Click to edit business objects"
+                    >
+                      <span>{label}: {modeText}</span>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setAuditScopeSelections((prev) => prev.filter((item) => item.productId !== sel.productId));
+                        }}
+                        style={{
+                          background: 'none',
+                          border: 'none',
+                          padding: 0,
+                          color: 'inherit',
+                          cursor: 'pointer',
+                          fontWeight: 700,
+                          lineHeight: 1
+                        }}
+                        title="Remove product"
+                      >
+                        ×
+                      </button>
+                    </span>
+                  );
+                })}
               </div>
             )}
           </div>
         )}
 
         {/* Error Banner */}
-        {(controlsError || incidentsError || userRoleError || hierarchyError || auditError) && (
+        {(controlsError || incidentsError || userRoleError || hierarchyError) && (
           <div style={{
             display: 'flex',
             alignItems: 'center',
@@ -3290,12 +3441,12 @@ export default function Reports({
             marginBottom: '1rem'
           }}>
             <AlertCircle size={16} />
-            <span>{controlsError || incidentsError || userRoleError || hierarchyError || auditError}</span>
+            <span>{controlsError || incidentsError || userRoleError || hierarchyError}</span>
           </div>
         )}
 
         {/* Top Pagination Controls */}
-        {activeReportId && !(activeReportId === 'ROLE_HIERARCHY' && selectedRolePrivilegeCode) && totalRows > 0 && (
+        {activeReportId && activeReportId !== 'AUDIT_HISTORY' && !(activeReportId === 'ROLE_HIERARCHY' && selectedRolePrivilegeCode) && totalRows > 0 && (
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem', fontSize: '0.8rem', color: 'var(--text-secondary)', flexWrap: 'wrap', gap: '0.75rem' }}>
             <div>
               Showing <strong style={{ color: 'var(--text-primary)' }}>{totalRows === 0 ? 0 : (currentPage - 1) * pageSize + 1}</strong> to <strong style={{ color: 'var(--text-primary)' }}>{Math.min(currentPage * pageSize, totalRows)}</strong> of <strong style={{ color: 'var(--text-primary)' }}>{totalRows.toLocaleString()}</strong> records
@@ -4217,77 +4368,49 @@ export default function Reports({
             )
           )}
 
-          {/* Table 5: Audit History */}
+          {/* Report 5: Audit History (Download-Only Bulk Export Info) */}
           {activeReportId === 'AUDIT_HISTORY' && (
-            <div style={{ overflowX: 'auto' }}>
-              <table className="enterprise-table" style={{ minWidth: '1500px' }}>
-                <thead>
-                  <tr>
-                    <th style={{ minWidth: '120px' }}>Date</th>
-                    <th style={{ minWidth: '130px' }}>User</th>
-                    <th style={{ minWidth: '140px' }}>User ID</th>
-                    <th style={{ minWidth: '130px' }}>Event Type</th>
-                    <th style={{ minWidth: '160px' }}>Business Object Type</th>
-                    <th style={{ minWidth: '220px' }}>Description</th>
-                    <th style={{ minWidth: '140px' }}>Attribute</th>
-                    <th style={{ minWidth: '240px' }}>Old Value</th>
-                    <th style={{ minWidth: '240px' }}>New Value</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {auditLoading ? (
-                    Array.from({ length: 8 }).map((_, idx) => (
-                      <tr key={`aud-skel-${idx}`} className="animate-pulse">
-                        <td><div style={{ height: '14px', width: '100px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '4px' }}></div></td>
-                        <td><div style={{ height: '14px', width: '90px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '4px' }}></div></td>
-                        <td><div style={{ height: '14px', width: '100px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '4px' }}></div></td>
-                        <td><div style={{ height: '18px', width: '70px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '10px' }}></div></td>
-                        <td><div style={{ height: '14px', width: '110px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '4px' }}></div></td>
-                        <td><div style={{ height: '14px', width: '180px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '4px' }}></div></td>
-                        <td><div style={{ height: '14px', width: '90px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '4px' }}></div></td>
-                        <td><div style={{ height: '14px', width: '180px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '4px' }}></div></td>
-                        <td><div style={{ height: '14px', width: '180px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '4px' }}></div></td>
-                      </tr>
-                    ))
-                  ) : paginatedSlice.length === 0 ? (
-                    <tr>
-                      <td colSpan={9} style={{ textAlign: 'center', padding: '3rem 1rem', color: 'var(--text-secondary)' }}>
-                        No audit history records found for the selected criteria.
-                      </td>
-                    </tr>
-                  ) : (
-                    paginatedSlice.map((log: any, idx: number) => (
-                      <tr key={log.id || `aud-${idx}`}>
-                        <td style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
-                          {log.date || formatOracleDate(log.timestamp)}
-                        </td>
-                        <td style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{log.user || log.username || '—'}</td>
-                        <td style={{ fontSize: '0.8rem', color: 'var(--accent-blue)' }}>
-                          <code>{log.userId || log.userInternalName || '—'}</code>
-                        </td>
-                        <td>
-                          <span className={`badge ${getEventBadgeClass(log.eventType || log.action)}`} style={{ fontSize: '0.68rem' }}>
-                            {log.eventType || log.action || '—'}
-                          </span>
-                        </td>
-                        <td style={{ fontWeight: 500 }}>{log.businessObjectType || log.businessObject || '—'}</td>
-                        <td style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', minWidth: '200px', maxWidth: '320px', whiteSpace: 'normal', wordBreak: 'break-word', lineHeight: 1.4 }} title={log.description || log.identifier}>
-                          {log.description || log.identifier || '—'}
-                        </td>
-                        <td style={{ fontWeight: 600, color: 'var(--text-primary)', whiteSpace: 'nowrap' }}>
-                          {log.attribute !== null && log.attribute !== undefined ? log.attribute : '—'}
-                        </td>
-                        <td style={{ fontSize: '0.78rem', color: log.oldValue ? 'var(--accent-red)' : 'var(--text-muted)', fontFamily: log.oldValue ? 'monospace' : 'inherit', minWidth: '220px', maxWidth: '380px', whiteSpace: 'normal', wordBreak: 'break-word', lineHeight: 1.4 }} title={log.oldValue ?? ''}>
-                          {log.oldValue !== null && log.oldValue !== undefined ? log.oldValue : 'null'}
-                        </td>
-                        <td style={{ fontSize: '0.78rem', color: log.newValue ? 'var(--accent-green, #10B981)' : 'var(--text-muted)', fontFamily: log.newValue ? 'monospace' : 'inherit', minWidth: '220px', maxWidth: '380px', whiteSpace: 'normal', wordBreak: 'break-word', lineHeight: 1.4 }} title={log.newValue ?? ''}>
-                          {log.newValue !== null && log.newValue !== undefined ? log.newValue : 'null'}
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
+            <div
+              style={{
+                padding: '2.25rem 1.5rem',
+                textAlign: 'center',
+                backgroundColor: 'var(--bg-secondary, #F8FAFC)',
+                border: '1px dashed var(--border-color, #CBD5E1)',
+                borderRadius: '10px',
+                marginTop: '0.25rem'
+              }}
+            >
+              <div
+                style={{
+                  width: '44px',
+                  height: '44px',
+                  borderRadius: '10px',
+                  backgroundColor: 'rgba(37, 99, 235, 0.1)',
+                  color: '#2563EB',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  marginBottom: '0.75rem'
+                }}
+              >
+                <FileClock size={22} />
+              </div>
+              <h4 style={{ margin: '0 0 0.4rem 0', fontSize: '0.98rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+                Background Audit History Export
+              </h4>
+              <p style={{ margin: '0 auto 1rem auto', maxWidth: '580px', fontSize: '0.82rem', color: 'var(--text-secondary)', lineHeight: 1.55 }}>
+                Audit records are streamed directly to CSV on the server so large multi-product extracts never slow down your browser.
+                Configure your products, business objects, date range, and filters above, then click{' '}
+                <strong>Download Audit Report (CSV)</strong>. You can continue working on other pages while it downloads.
+              </p>
+              <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
+                Current scope:{' '}
+                <strong style={{ color: 'var(--text-primary)' }}>{auditScopeSummary.productCount}</strong>{' '}
+                {auditScopeSummary.productCount === 1 ? 'product' : 'products'} ·{' '}
+                <strong style={{ color: 'var(--text-primary)' }}>{auditScopeSummary.boCount}</strong>{' '}
+                {auditScopeSummary.boCount === 1 ? 'business object' : 'business objects'} ·{' '}
+                <span>{auditFromDate} to {auditToDate}</span>
+              </div>
             </div>
           )}
 
@@ -4298,7 +4421,7 @@ export default function Reports({
         {/* -------------------------------------------------------------
             5. PAGINATION & DATASET FOOTER
             ------------------------------------------------------------- */}
-        {activeReportId === 'ROLE_HIERARCHY' && selectedRolePrivilegeCode ? null : activeReportId === 'ROLE_HIERARCHY' && rhViewMode === 'TREE' ? (
+        {activeReportId === 'AUDIT_HISTORY' || (activeReportId === 'ROLE_HIERARCHY' && selectedRolePrivilegeCode) ? null : activeReportId === 'ROLE_HIERARCHY' && rhViewMode === 'TREE' ? (
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '1.25rem', flexWrap: 'wrap', gap: '0.75rem', padding: '0.75rem 1.1rem', backgroundColor: 'var(--bg-secondary)', borderRadius: '8px', border: '1px solid var(--border-color)' }}>
             <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
               Tree View Mode: Inspecting <strong>{rhSelectedRoleForTree || 'Selected Role'}</strong> across live Oracle Fusion inheritance trees (17,255 distinct role relationships).
@@ -5041,6 +5164,14 @@ export default function Reports({
           </div>
         </div>
       )}
+
+      <AuditScopePickerModal
+        isOpen={isAuditScopeModalOpen}
+        products={auditProducts}
+        initialSelections={auditScopeSelections}
+        onClose={() => setIsAuditScopeModalOpen(false)}
+        onApply={(nextSelections) => setAuditScopeSelections(nextSelections)}
+      />
 
     </div>
   );
