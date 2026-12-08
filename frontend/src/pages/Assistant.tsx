@@ -559,6 +559,50 @@ export default function Assistant({
           </h3>
         </div>
 
+        {/* AI Security Insights (Rendered First — before tables) */}
+        {summary && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+          <span style={{ fontSize: '0.75rem', fontWeight: 800, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+            {structured.isAiInvestigation ? 'AI Risk Analysis & Root Cause Insights' : 'Executive Security Insight'}
+          </span>
+          <div style={{ fontSize: '0.9rem', color: 'var(--text-primary)', lineHeight: '1.45', fontWeight: 500, whiteSpace: 'pre-wrap' }}>
+            {renderMarkdownText(summary)}
+          </div>
+          {keyFindings && keyFindings.length > 0 && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', paddingLeft: '0.5rem', marginTop: '0.25rem' }}>
+              {keyFindings.map((finding: string, idx: number) => (
+                <div key={idx} style={{ display: 'flex', gap: '0.5rem', alignItems: 'flex-start', fontSize: '0.85rem' }}>
+                  <CornerDownRight size={14} style={{ color: 'var(--accent-blue)', marginTop: '0.2rem', flexShrink: 0 }} />
+                  <span style={{ color: 'var(--text-secondary)' }}>{renderMarkdownText(finding)}</span>
+                </div>
+              ))}
+            </div>
+          )}
+          {riskHighlights && riskHighlights.length > 0 && (
+            <div style={{
+              marginTop: '0.25rem',
+              padding: '0.75rem 1rem',
+              backgroundColor: 'rgba(239, 68, 68, 0.04)',
+              borderLeft: '3px solid var(--accent-red)',
+              borderRadius: '0 var(--radius-sm) var(--radius-sm) 0',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '0.25rem'
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', color: 'var(--accent-red)', fontWeight: 700, fontSize: '0.75rem', textTransform: 'uppercase' }}>
+                <ShieldAlert size={14} />
+                <span>Risk Warning</span>
+              </div>
+              {riskHighlights.map((highlight: string, idx: number) => (
+                <p key={idx} style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', lineHeight: '1.45', margin: 0 }}>
+                  {highlight}
+                </p>
+              ))}
+            </div>
+          )}
+        </div>
+        )}
+
         {/* Primary Data: User Security Profile Custom Presentation (Cards Render First) */}
         {user && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', marginTop: '0.25rem', marginBottom: '0.5rem' }}>
@@ -787,48 +831,6 @@ export default function Assistant({
             ))}
           </div>
         )}
-
-        {/* AI Security Insights (Rendered Second) */}
-        <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: '0.75rem', marginTop: '0.5rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-          <span style={{ fontSize: '0.75rem', fontWeight: 800, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-            {structured.isAiInvestigation ? 'AI Risk Analysis & Root Cause Insights' : 'Executive Security Insight'}
-          </span>
-          <div style={{ fontSize: '0.9rem', color: 'var(--text-primary)', lineHeight: '1.45', fontWeight: 500, whiteSpace: 'pre-wrap' }}>
-            {renderMarkdownText(summary)}
-          </div>
-          {keyFindings && keyFindings.length > 0 && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', paddingLeft: '0.5rem', marginTop: '0.25rem' }}>
-              {keyFindings.map((finding: string, idx: number) => (
-                <div key={idx} style={{ display: 'flex', gap: '0.5rem', alignItems: 'flex-start', fontSize: '0.85rem' }}>
-                  <CornerDownRight size={14} style={{ color: 'var(--accent-blue)', marginTop: '0.2rem', flexShrink: 0 }} />
-                  <span style={{ color: 'var(--text-secondary)' }}>{renderMarkdownText(finding)}</span>
-                </div>
-              ))}
-            </div>
-          )}
-          {riskHighlights && riskHighlights.length > 0 && (
-            <div style={{
-              marginTop: '0.25rem',
-              padding: '0.75rem 1rem',
-              backgroundColor: 'rgba(239, 68, 68, 0.04)',
-              borderLeft: '3px solid var(--accent-red)',
-              borderRadius: '0 var(--radius-sm) var(--radius-sm) 0',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '0.25rem'
-            }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', color: 'var(--accent-red)', fontWeight: 700, fontSize: '0.75rem', textTransform: 'uppercase' }}>
-                <ShieldAlert size={14} />
-                <span>Risk Warning</span>
-              </div>
-              {riskHighlights.map((highlight: string, idx: number) => (
-                <p key={idx} style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', margin: 0 }}>
-                  {highlight}
-                </p>
-              ))}
-            </div>
-          )}
-        </div>
 
       </div>
     );

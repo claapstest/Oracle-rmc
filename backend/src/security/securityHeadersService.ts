@@ -55,6 +55,7 @@ function resolveAllowedOrigins(): string[] {
 }
 
 const allowedOrigins = resolveAllowedOrigins();
+const isDev = config.nodeEnv !== 'production';
 
 /**
  * Strict CORS middleware: only approved origins can call credentialed APIs.
@@ -71,6 +72,10 @@ export const corsMiddleware: RequestHandler = cors({
     }
 
     if (allowedOrigins.includes(origin)) {
+      return callback(null, origin);
+    }
+
+    if (isDev && origin.endsWith('.ngrok-free.dev')) {
       return callback(null, origin);
     }
 

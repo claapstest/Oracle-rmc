@@ -10,6 +10,7 @@ import { query } from '../db.js';
 import { auditProductCatalogService } from '../services/auditProductCatalogService.js';
 import { topIncidentUsers, topIncidentRoles } from '../services/incidentAnalyticsService.js';
 import { universalDatabaseChatbotService } from '../services/universalDatabaseChatbotService.js';
+import { userAccessReportService } from '../services/userAccessReportService.js';
 import {
   resolveCanonicalMetricId,
   normalizeDateBoundaryFilter,
@@ -120,17 +121,34 @@ export async function getUsersTool(params: {
       });
     }
 
-    const limit = clampChatLimit(params.count, 25, 100);
+    const limit = clampChatLimit(params.count, 250, 1000);
     const offset = Math.max(0, (params.startIndex || 1) - 1);
 
-    const { users, totalCount } = await userRoleRawDbService.getRawUsers({
+    let users: any[];
+    let totalCount: number;
+
+    const directoryResult = await userAccessReportService.getDirectoryUsersFromDatabase({
+      category: params.filterType,
       filterText: params.filter,
-      filterType: params.filterType,
-      roleCategory: params.roleCategory,
-      businessUnit: params.businessUnit,
-      limit,
-      offset
+      startIndex: offset + 1,
+      count: limit
     });
+
+    if (directoryResult && directoryResult.users && directoryResult.users.length > 0) {
+      users = directoryResult.users;
+      totalCount = directoryResult.totalResults;
+    } else {
+      const rawResult = await userRoleRawDbService.getRawUsers({
+        filterText: params.filter,
+        filterType: params.filterType,
+        roleCategory: params.roleCategory,
+        businessUnit: params.businessUnit,
+        limit,
+        offset
+      });
+      users = rawResult.users;
+      totalCount = rawResult.totalCount;
+    }
 
     // Map rows with enterprise risk indicators & recommendations
     const processedData = users.map(u => {
@@ -158,9 +176,22 @@ export async function getUsersTool(params: {
         recommendation = 'View Roles';
       }
 
+      const slimRoles = assigned.map((r: any) => {
+        if (typeof r === 'string') return r;
+        return { roleName: r.roleName || r.displayName || '', roleCode: r.roleCode || '', category: r.category || '' };
+      });
+
+      const cappedRoles = slimRoles.length > 10
+        ? [...slimRoles.slice(0, 10), `... and ${slimRoles.length - 10} more roles`]
+        : slimRoles;
+
       return {
-        ...u,
-        assignedRoles: assigned,
+        userName: u.userName || u.username || '',
+        displayName: u.displayName || u.display_name || '',
+        email: u.email || '',
+        active: u.active !== undefined ? u.active : true,
+        businessUnit: u.businessUnit || '',
+        assignedRoles: cappedRoles,
         roleCount,
         riskLevel,
         recommendation
@@ -2261,17 +2292,17 @@ export const TOOLS_REGISTRY: Record<string, (params: any) => Promise<ToolExecuti
           ? cachedVal
           : 0;
 
-    const totalUsers = pickCount(dbStats?.totalUsers, cachedCounts?.totalUsers);
-    const multipleRoleUsersCount = pickCount(dbStats?.multipleRoleUsers, cachedCounts?.multipleRoleUsersCount);
-    const usersWithoutRolesCount = pickCount(dbStats?.usersWithoutRoles, cachedCounts?.usersWithoutRolesCount);
-    const singleRoleUsersCount = pickCount(dbStats?.singleRoleUsers, cachedCounts?.singleRoleUsersCount);
+    let totalUsers = pickCount(dbStats?.totalUsers, cachedCounts?.totalUsers);
+    let multipleRoleUsersCount = pickCount(dbStats?.multipleRoleUsers, cachedCounts?.multipleRoleUsersCount);
+    let usersWithoutRolesCount = pickCount(dbStats?.usersWithoutRoles, cachedCounts?.usersWithoutRolesCount);
+    let singleRoleUsersCount = pickCount(dbStats?.singleRoleUsers, cachedCounts?.singleRoleUsersCount);
     const dbActiveUsers = (dbStats as any)?.activeUsers;
     const dbInactiveUsers = (dbStats as any)?.inactiveUsers;
-    const activeUsers =
+    let activeUsers =
       typeof dbActiveUsers === 'number' && dbActiveUsers + (typeof dbInactiveUsers === 'number' ? dbInactiveUsers : 0) > 0
         ? dbActiveUsers
         : pickCount(undefined, cachedCounts?.activeUsers);
-    const inactiveUsers =
+    let inactiveUsers =
       typeof dbInactiveUsers === 'number' && (typeof dbActiveUsers === 'number' ? dbActiveUsers : 0) + dbInactiveUsers > 0
         ? dbInactiveUsers
         : pickCount(undefined, cachedCounts?.inactiveUsers);
@@ -2291,10 +2322,25 @@ export const TOOLS_REGISTRY: Record<string, (params: any) => Promise<ToolExecuti
     const rolesWithUsersCount = pickCount(dbRolesWith, cachedCounts?.rolesWithUsersCount);
 
     const dbSecAdmins = (dbStats as any)?.securityAdmins;
-    const securityAdminsCount = pickCount(dbSecAdmins, cachedCounts?.securityAdminsCount);
-    const highRiskUsersCount = pickCount(undefined, cachedCounts?.highRiskUsersCount ?? securityAdminsCount);
-    const activeUsersWithoutRolesCount = pickCount(undefined, cachedCounts?.activeUsersWithoutRolesCount);
+    let securityAdminsCount = pickCount(dbSecAdmins, cachedCounts?.securityAdminsCount);
+    let highRiskUsersCount = pickCount(undefined, cachedCounts?.highRiskUsersCount ?? securityAdminsCount);
+    let activeUsersWithoutRolesCount = pickCount(undefined, cachedCounts?.activeUsersWithoutRolesCount);
     const auditEventsCount = pickCount(dbStats?.totalAuditEvents, (cachedCounts as any)?.totalAuditEvents);
+
+    try {
+      const health = await userAccessReportService.getAccountHealthCounts();
+      if (health) {
+        totalUsers = health.totalUsers;
+        activeUsers = health.activeUsers;
+        inactiveUsers = health.inactiveUsers;
+        usersWithoutRolesCount = health.usersWithoutRolesCount;
+        activeUsersWithoutRolesCount = health.activeUsersWithoutRolesCount;
+        singleRoleUsersCount = health.singleRoleUsersCount;
+        multipleRoleUsersCount = health.multipleRoleUsersCount;
+        securityAdminsCount = health.securityAdminsCount;
+        highRiskUsersCount = health.highRiskUsersCount;
+      }
+    } catch (_) { }
 
     const objCounts: Record<string, number> = {};
     const dateCounts: Record<string, { count: number; inserts: number; updates: number; deletes: number }> = {};

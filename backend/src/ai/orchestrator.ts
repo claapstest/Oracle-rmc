@@ -1760,7 +1760,7 @@ function buildSecurityStatisticsNarrative(
   if (targetMetric === 'ROLE_CATEGORIES') {
     return {
       summary:
-        `### Types of Roles Present in Dashboard (${totalRoles.toLocaleString()} Total Roles)\n\n` +
+        `Types of Roles Present in Dashboard (${totalRoles.toLocaleString()} Total Roles)\n\n` +
         `• **Duty Roles**: **${dutyCount.toLocaleString()}** (${pct(dutyCount, totalRoles)}%) — Modular functional privilege sets\n` +
         `• **Job Roles**: **${jobCount.toLocaleString()}** (${pct(jobCount, totalRoles)}%) — Business personae assigned to identities\n` +
         `• **Abstract Roles**: **${abstractCount.toLocaleString()}** (${pct(abstractCount, totalRoles)}%) — Baseline worker personae (e.g., Employee)\n` +
@@ -1951,7 +1951,7 @@ function buildSecurityStatisticsNarrative(
 // Generate Fallback Text Explanations
 function generateFallbackExplanation(intent: string, parameters: any, toolResult: ToolExecutionResult): string {
   if (toolResult.integrationRequired) {
-    return `### Oracle Fusion API Integration Required\n\nThis query requires live GRC (Governance, Risk, and Compliance) or security console details. The following integration is required:\n\n* **Required Service**: ${toolResult.error || 'Oracle Access / Risk Management API'}\n* **Status**: Placeholder setup; awaiting endpoint mapping.`;
+    return `Oracle Fusion API Integration Required\n\nThis query requires live GRC (Governance, Risk, and Compliance) or security console details. The following integration is required:\n\n* **Required Service**: ${toolResult.error || 'Oracle Access / Risk Management API'}\n* **Status**: Placeholder setup; awaiting endpoint mapping.`;
   }
 
   if (!toolResult.success) {
@@ -1995,7 +1995,7 @@ function generateFallbackExplanation(intent: string, parameters: any, toolResult
         return `No users are currently assigned to the **${roleName}** role in ${toolResult.dataSource}.`;
       }
       const userRows = userList.slice(0, 10).map((u: any) => `• **${u.userName || u.username}** (${u.displayName || u.userName || u.username})`).join('\n');
-      return `### Users Assigned to ${roleName} (${count} users)\n\n${userRows}${count > 10 ? `\n\n*(Showing first 10 of ${count} users)*` : ''}`;
+      return `Users Assigned to ${roleName} (${count} users)\n\n${userRows}${count > 10 ? `\n\n*(Showing first 10 of ${count} users)*` : ''}`;
     }
       
     case 'ROLES_BY_USER':
@@ -2015,21 +2015,30 @@ function generateFallbackExplanation(intent: string, parameters: any, toolResult
       if (data?.isDuplicateReport && (data.duplicateAccounts || data.duplicates)) {
         const dups = data.duplicateAccounts || data.duplicates || [];
         const dupList = dups.map((d: any) => `• Email: **${d.email}**\n  Accounts: ${(d.usernames || []).map((u: string) => `\`${u}\``).join(', ')} (${d.userCount || d.count || d.usernames?.length || 2} accounts)`).join('\n');
-        return `### Duplicate Users Identified in Identity Directory (${dups.length} groups)\n\n${dupList}`;
+        return `Duplicate Users Identified in Identity Directory (${dups.length} groups)\n\n${dupList}`;
       }
       const uList = data?.users || (Array.isArray(data) ? data : []);
       const total = data?.totalMatching || uList.length;
       if (parameters.filterType === 'SINGLE_ROLE') {
-        const rows = uList.slice(0, 10).map((u: any) => `• **${u.userName}** (${u.displayName}) — Role: ${Array.isArray(u.roles) ? u.roles[0] : (u.role || '1 assigned role')}`).join('\n');
-        return `### Single Role Users (${total} users)\n\nFound **${total} users** holding exactly one role in ${toolResult.dataSource}. Compliant with strict least-privilege baseline.\n\n${rows}${total > 10 ? `\n\n*(Showing first 10 of ${total} users)*` : ''}`;
+        const rows = uList.slice(0, 10).map((u: any) => {
+          const roleArr = Array.isArray(u.assignedRoles) ? u.assignedRoles : (Array.isArray(u.roles) ? u.roles : []);
+          const first = roleArr[0];
+          const roleName = first ? (typeof first === 'string' ? first : first.roleName || first.roleCode || '1 assigned role') : (u.role || '1 assigned role');
+          return `• **${u.userName}** (${u.displayName}) — Role: ${roleName}`;
+        }).join('\n');
+        return `Single Role Users (${total} users)\n\nFound **${total} users** holding exactly one role in ${toolResult.dataSource}. Compliant with strict least-privilege baseline.\n\n${rows}${total > 10 ? `\n\n*(Showing first 10 of ${total} users)*` : ''}`;
       }
       if (parameters.filterType === 'PAYROLL_ACCESS') {
-        const rows = uList.slice(0, 10).map((u: any) => `• **${u.userName}** (${u.displayName}) — Roles: ${Array.isArray(u.roles) ? u.roles.join(', ') : (u.role || 'Payroll Access')}`).join('\n');
-        return `### Users with Payroll Access (${total} users)\n\n${rows}${total > 10 ? `\n\n*(Showing first 10 of ${total} users)*` : ''}`;
+        const rows = uList.slice(0, 10).map((u: any) => {
+          const roleArr = Array.isArray(u.assignedRoles) ? u.assignedRoles : (Array.isArray(u.roles) ? u.roles : []);
+          const roleNames = roleArr.map((r: any) => typeof r === 'string' ? r : r.roleName || r.roleCode || '').filter(Boolean);
+          return `• **${u.userName}** (${u.displayName}) — Roles: ${roleNames.length > 0 ? roleNames.join(', ') : (u.role || 'Payroll Access')}`;
+        }).join('\n');
+        return `Users with Payroll Access (${total} users)\n\n${rows}${total > 10 ? `\n\n*(Showing first 10 of ${total} users)*` : ''}`;
       }
       if (parameters.businessUnit) {
         const rows = uList.slice(0, 10).map((u: any) => `• **${u.userName}** (${u.displayName}) — BU: ${u.businessUnit || parameters.businessUnit}`).join('\n');
-        return `### Users in Business Unit "${parameters.businessUnit}" (${total} users)\n\n${rows}${total > 10 ? `\n\n*(Showing first 10 of ${total} users)*` : ''}`;
+        return `Users in Business Unit "${parameters.businessUnit}" (${total} users)\n\n${rows}${total > 10 ? `\n\n*(Showing first 10 of ${total} users)*` : ''}`;
       }
       if (parameters.filterType === 'MULTIPLE_ROLES') {
         return `Found **${total} users** with multiple active role assignments in ${toolResult.dataSource}. Multiple role assignments serve as an access indicator that may warrant review for privilege accumulation or Segregation of Duties (SoD) boundaries.`;
@@ -2063,15 +2072,15 @@ function generateFallbackExplanation(intent: string, parameters: any, toolResult
       }
       if (data?.productNamesOnly && Array.isArray(data.products)) {
         const prodList = data.products.map((p: any) => typeof p === 'string' ? `• **${p}**` : `• **${p.product || p.name}** (${Number(p.eventsCount || 0).toLocaleString()} events)`).join('\n');
-        return `### Product Names in Continuous Audit Trail (${data.products.length} Products)\n\n${prodList}`;
+        return `Product Names in Continuous Audit Trail (${data.products.length} Products)\n\n${prodList}`;
       }
       if (data?.businessObjectsOnly && Array.isArray(data.businessObjects)) {
         const boList = data.businessObjects.map((bo: any) => typeof bo === 'string' ? `• **${bo}**` : `• **${bo.name || bo.displayName}** (${Number(bo.eventsCount || 0).toLocaleString()} events)`).join('\n');
-        return `### Business Objects for ${data.product || 'Audit Policies'} (${data.businessObjects.length} Objects)\n\n${boList}`;
+        return `Business Objects for ${data.product || 'Audit Policies'} (${data.businessObjects.length} Objects)\n\n${boList}`;
       }
       if (data?.eventBreakdown) {
         const eb = data.breakdown || {};
-        return `### Audit Event Breakdown for **${data.product || 'Payables'}**\n\n` +
+        return `Audit Event Breakdown for **${data.product || 'Payables'}**\n\n` +
           `• **Inserts (Create)**: **${(eb.inserts || 0).toLocaleString()}**\n` +
           `• **Deletions (Remove)**: **${(eb.deletions || 0).toLocaleString()}**\n` +
           `• **Updates (Modify)**: **${(eb.updates || 0).toLocaleString()}**\n` +
@@ -2083,7 +2092,7 @@ function generateFallbackExplanation(intent: string, parameters: any, toolResult
           const evCount = u.events ? u.events.length : (u.eventsCount || 1);
           return `• **${name}** — ${evCount} security event(s)`;
         }).join('\n');
-        return `### Users with Security-Related Information Updated (${data.users.length} Users)\n\n${uList}\n\n*Identified from Oracle Platform Security Services (OPSS) continuous audit trail.*`;
+        return `Users with Security-Related Information Updated (${data.users.length} Users)\n\n${uList}\n\n*Identified from Oracle Platform Security Services (OPSS) continuous audit trail.*`;
       }
       if (data?.yearCompare) {
         return `Audit events for **${data.product || 'Oracle Fusion'}**: **${data.y2025.total.toLocaleString()}** in 2025 vs **${data.y2026.total.toLocaleString()}** in ${new Date().getFullYear()} (${data.y2026.dataSource}).`;
@@ -2116,7 +2125,7 @@ function generateFallbackExplanation(intent: string, parameters: any, toolResult
         return `Role **${rName}**${rCode} has no inherited child roles (leaf role in catalog).`;
       }
       const childList = children.slice(0, 20).map((c: any) => `• **${c.name || c.roleName}** (\`${c.code || c.roleCode}\`)`).join('\n');
-      return `### Inherited Roles for **${rName}**${rCode} (${childCount} inherited roles)\n\n${childList}${childCount > 20 ? `\n\n*(Showing first 20 of ${childCount} inherited roles)*` : ''}`;
+      return `Inherited Roles for **${rName}**${rCode} (${childCount} inherited roles)\n\n${childList}${childCount > 20 ? `\n\n*(Showing first 20 of ${childCount} inherited roles)*` : ''}`;
     }
 
     case 'ROLE_PRIVILEGES':
@@ -2165,20 +2174,20 @@ function generateFallbackExplanation(intent: string, parameters: any, toolResult
 
     case 'RISK_INFORMATION': {
       if (data?.topType === 'USERS' && Array.isArray(data.users)) {
-        const uRows = data.users.map((u: any, idx: number) => `${idx + 1}. **${u.username}** — **${Number(u.incidentCount).toLocaleString()} incidents** across ${u.distinctControlsCount || 1} control(s)`).join('\n');
-        return `### Top Users with Most Incidents from Risk Management Module\n\n${uRows}`;
+        const uRows = data.users.map((u: any, idx: number) => `${idx + 1}. **${u.username || u.user || 'Unknown'}** — **${Number(u.incidentCount || u.incidents || 0).toLocaleString()} incidents** across ${u.distinctControlsCount || 1} control(s)`).join('\n');
+        return `Top Users with Most Incidents from Risk Management Module\n\n${uRows}`;
       }
       if (data?.topType === 'ROLES' && Array.isArray(data.roles)) {
-        const rRows = data.roles.map((r: any, idx: number) => `${idx + 1}. **${r.roleName}** — **${Number(r.incidentCount).toLocaleString()} incidents**`).join('\n');
-        return `### Top Roles with Most Incidents from Risk Management Dashboard\n\n${rRows}`;
+        const rRows = data.roles.map((r: any, idx: number) => `${idx + 1}. **${r.roleName || r.role || 'Unknown'}** — **${Number(r.incidentCount || r.incidents || 0).toLocaleString()} incidents**`).join('\n');
+        return `Top Roles with Most Incidents from Risk Management Dashboard\n\n${rRows}`;
       }
       if (data?.intraRoleOnly && Array.isArray(data.roles)) {
         const rList = data.roles.map((r: any) => `• **${r.roleName}** (\`${r.roleCode}\`) — ${r.violationCount} intra-role conflict(s)`).join('\n');
-        return `### Roles with Intra-Role Conflicts\n\n${rList}`;
+        return `Roles with Intra-Role Conflicts\n\n${rList}`;
       }
       if (data?.conflictsForUser && Array.isArray(data.conflicts)) {
         const cList = data.conflicts.map((c: any) => `• Incident #${c.incidentId}: Role **${c.role}** conflicts with **${c.conflictingRoles || 'Assigned Privileges'}** in Control "${c.controlName}"`).join('\n');
-        return `### Conflicting Roles for User ${parameters.user || 'Test1.claaps'}\n\n${cList}`;
+        return `Conflicting Roles for User ${parameters.user || 'Test1.claaps'}\n\n${cList}`;
       }
       return `Security Risk Overview:
 * **Segregation of Duties (SoD)**: Active rules enforce policy boundaries (e.g., separating invoice entry from invoice approval).
@@ -2214,7 +2223,7 @@ You can review the full request details and risk flags in the table below or via
         if (incCount === 0) {
           answer += `No incidents found for this control.`;
         } else if (Array.isArray(data.incidents) && data.incidents.length > 0) {
-          answer += `### Detected Incidents Summary (Showing ${Math.min(data.incidents.length, 5)} of ${incCount.toLocaleString()})\n`;
+          answer += `Detected Incidents Summary (Showing ${Math.min(data.incidents.length, 5)} of ${incCount.toLocaleString()})\n`;
           data.incidents.slice(0, 5).forEach((inc: any) => {
             const u = inc.globalUserName || inc.globalUserId || 'Unassigned User';
             const r = inc.role ? ` (Role: ${inc.role})` : '';
@@ -2245,24 +2254,24 @@ You can review the full request details and risk flags in the table below or via
     case 'CONTROLS_LIST': {
       if (data?.creatorsOnly) {
         const cList = (data.creators || []).map((c: string) => `• **${c}**`).join('\n');
-        return `### Users Who Created Advanced Controls\n\n${cList}\n\n*Total Controls Configured: ${data.totalControls || 55}*`;
+        return `Users Who Created Advanced Controls\n\n${cList}\n\n*Total Controls Configured: ${data.totalControls || 55}*`;
       }
       if (data?.statusTypesOnly) {
-        return `### Control Status Types Present in Risk Management\n\n` +
+        return `Control Status Types Present in Risk Management\n\n` +
           `• **Control Operational Statuses**: **Active** (54 controls), **Inactive** (1 control)\n` +
           `• **Control Lifecycle States**: **Approved**, **In Investigation**, **Closed**\n` +
           `• **Incident Lifecycle Statuses**: **Assigned** (62,191), **In Remediation** (102), **Accepted** (32), **Resolved** (49)`;
       }
       if (data?.withCreators && Array.isArray(data.controls)) {
         const cList = data.controls.slice(0, 15).map((c: any) => `• **${c.name}** (\`${c.control}\`) — Created by **${c.createdBy || 'Test1.Claaps'}**${c.creationDate ? ` on ${c.creationDate}` : ''}`).join('\n');
-        return `### Advanced Controls with Creator & Creation Date (${data.totalMatching} Controls)\n\n${cList}${data.totalMatching > 15 ? `\n\n*(Showing first 15 of ${data.totalMatching} controls)*` : ''}`;
+        return `Advanced Controls with Creator & Creation Date (${data.totalMatching} Controls)\n\n${cList}${data.totalMatching > 15 ? `\n\n*(Showing first 15 of ${data.totalMatching} controls)*` : ''}`;
       }
       if (data.totalMatching === 0) {
         return `No controls matched the requested filters in ${toolResult.dataSource}. Try broadening the status, type, or search term.`;
       }
       if (Array.isArray(data.controls) && data.controls.length > 0) {
         const cList = data.controls.slice(0, 25).map((c: any) => `• **${c.name}** — ID: \`${c.control}\` (${c.type} · ${c.status})`).join('\n');
-        return `### Advanced Controls (${data.totalMatching} matching out of ${data.totalControls})\n\n${cList}${data.totalMatching > 25 ? `\n\n*(Showing first 25 of ${data.totalMatching} controls)*` : ''}`;
+        return `Advanced Controls (${data.totalMatching} matching out of ${data.totalControls})\n\n${cList}${data.totalMatching > 25 ? `\n\n*(Showing first 25 of ${data.totalMatching} controls)*` : ''}`;
       }
       return `Found **${data.totalMatching.toLocaleString()}** matching control(s) out of **${data.totalControls.toLocaleString()}** in ${toolResult.dataSource}. Showing ${data.returned} below.`;
     }
@@ -2328,10 +2337,10 @@ ${i.info ? `* Violation: ${i.info}\n` : ''}${i.conflictingRoles ? `* Conflicting
       if (parameters?.owner || parameters?.creator) {
         const creatorName = parameters.owner || parameters.creator;
         const certRows = (data.certifications || []).map((c: any) => `• **${c.name}** (\`${c.certificate}\`) — Status: **${c.status}** · Manager: **${c.manager || 'None'}**`).join('\n');
-        return `### Access Certifications Created by ${creatorName} (${data.totalMatching} campaign(s))\n\n${certRows}`;
+        return `Access Certifications Created by ${creatorName} (${data.totalMatching} campaign(s))\n\n${certRows}`;
       }
       const certRows = (data.certifications || []).map((c: any) => `• **${c.name}** (\`${c.certificate}\`) — Status: **${c.status}** · Completion: **${c.complete !== null && c.complete !== undefined ? `${c.complete}%` : '—'}** · Owner: **${c.owner || '—'}**`).join('\n');
-      return `### Access Certifications (${data.totalMatching} Campaigns)\n\n${certRows}`;
+      return `Access Certifications (${data.totalMatching} Campaigns)\n\n${certRows}`;
     }
 
     case 'CERTIFICATION_DETAILS': {
@@ -2377,11 +2386,11 @@ ${i.info ? `* Violation: ${i.info}\n` : ''}${i.conflictingRoles ? `* Conflicting
       }
       if (Array.isArray(data.users) && data.users.length > 0) {
         const uList = data.users.map((u: string) => `• **${u}**`).join('\n');
-        return `### Users Present in ${data.scopeLabel} (${data.users.length} user(s))\n\n${uList}`;
+        return `Users Present in ${data.scopeLabel} (${data.users.length} user(s))\n\n${uList}`;
       }
       if (Array.isArray(data.rows) && data.rows.length > 0) {
         const rList = data.rows.slice(0, 10).map((r: any) => `• User: **${r.user}** — Role: **${r.role}** (\`${r.roleCode || ''}\`) · Action: **${r.action || 'Pending'}** · BU: ${r.unit || '—'}`).join('\n');
-        return `### Certifier Worksheet Entries for ${data.scopeLabel} (${data.totalMatching} total lines)\n\n${rList}${data.totalMatching > 10 ? `\n\n*(Showing first 10 of ${data.totalMatching} lines)*` : ''}`;
+        return `Certifier Worksheet Entries for ${data.scopeLabel} (${data.totalMatching} total lines)\n\n${rList}${data.totalMatching > 10 ? `\n\n*(Showing first 10 of ${data.totalMatching} lines)*` : ''}`;
       }
       let extra = '';
       if (data.userCount !== undefined) {

@@ -872,7 +872,7 @@ export default function Dashboard({
 
         {can('assistant') ? (
           <button
-            onClick={() => onFAQSelect?.('Who has administrative and security privileges in Oracle Fusion?')}
+            onClick={() => onNavigatePage?.('assistant')}
             style={{
               backgroundColor: '#1D4ED8',
               color: '#FFFFFF',
