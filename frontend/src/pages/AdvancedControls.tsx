@@ -87,7 +87,7 @@ export default function AdvancedControls({
     return (
       <div style={{ padding: '2rem', maxWidth: '1400px', margin: '0 auto' }} aria-busy="true" aria-label="Loading Advanced Controls">
         <div style={{ height: '35px', width: '260px', marginBottom: '1rem' }} className="skeleton" />
-        <div style={{ height: '20px', width: '450px', marginBottom: '2rem' }} className="skeleton" />
+        <div style={{ height: '20px', width: '450px', maxWidth: '100%', marginBottom: '2rem' }} className="skeleton" />
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '1rem', marginBottom: '2rem' }}>
           <div style={{ height: '90px' }} className="skeleton" />
           <div style={{ height: '90px' }} className="skeleton" />

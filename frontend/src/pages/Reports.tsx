@@ -63,6 +63,7 @@ import {
 import { ReportSelectorDropdown } from '../components/ReportSelectorDropdown';
 import ReportsList from '../components/ReportsList';
 import { TableLoadingState, ContentLoadingState } from '../components/TableLoadingState';
+import { Skeleton10 } from '../components/ui/skeleton-10';
 import { formatControlTypeName, isAccessControl, isTransactionControl } from '../utils/controlTypeMapping';
 import { DomainIncidentStatusCard, type LifecycleStatusKey } from '../components/DomainIncidentStatusCard';
 import {
@@ -1931,7 +1932,7 @@ export default function Reports({
   };
 
   return (
-    <div style={{ padding: '2rem', maxWidth: '1400px', width: '100%', margin: '0 auto', paddingBottom: '4rem' }}>
+    <div className="rp-page" style={{ padding: '2rem', maxWidth: '1400px', width: '100%', margin: '0 auto', paddingBottom: '4rem' }}>
 
       {/* -------------------------------------------------------------
           1. SIGNATURE ENTERPRISE BLUE GRADIENT BANNER (Matches Risk.tsx)
@@ -2008,7 +2009,7 @@ export default function Reports({
         <div className="glass-panel" style={{ borderRadius: '12px', padding: '1.5rem', boxShadow: '0 2px 10px rgba(0,0,0,0.04)' }}>
 
           {/* Selected Report Header Bar */}
-          <div style={{
+          <div className="rp-head" data-domain={activeMeta.section} style={{
             display: 'flex',
             justifyContent: 'space-between',
             alignItems: 'flex-start',
@@ -2020,7 +2021,7 @@ export default function Reports({
           }}>
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
-                <div style={{
+                <div className="rp-head-icon" style={{
                   width: '32px',
                   height: '32px',
                   borderRadius: '6px',
@@ -2049,7 +2050,7 @@ export default function Reports({
             </div>
 
             {/* Global Actions (Refresh & Export) */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+            <div className="rp-head-actions" style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
               {/* Refresh Button */}
               {activeReportId === 'CONTROL_SUMMARY' && (
                 <button
@@ -2411,8 +2412,11 @@ export default function Reports({
             ------------------------------------------------------------- */}
           {activeReportId === 'CONTROL_SUMMARY' && (
             <div>
-              {/* Top KPI Metrics Cards (Matches Risk.tsx Style) */}
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '1rem', marginBottom: '1.5rem' }}>
+              {/* Top KPI Metrics Cards (Matches Risk.tsx Style); skeleton cards while the first load runs */}
+              {controlsLoading && !controlsSummaryReport && controlsData.length === 0 ? (
+                <Skeleton10 count={4} columns="auto" className="ui-sk10--reports" />
+              ) : (
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(220px, 100%), 1fr))', gap: '1rem', marginBottom: '1.5rem' }}>
 
                 {/* Card 1: Total Controls */}
                 <div className="glass-panel" style={{ padding: '1.25rem', borderRadius: '8px', borderLeft: '4px solid var(--accent-gold)' }}>
@@ -2473,6 +2477,7 @@ export default function Reports({
                 </div>
 
               </div>
+              )}
 
               {/* Calculation Status & Provenance Banner */}
               <div style={{
@@ -4411,8 +4416,8 @@ export default function Reports({
 
         </div>
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}>
-          <div style={{ textAlign: 'left', marginBottom: '0.25rem' }}>
+        <div className="rp-catalog" style={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}>
+          <div className="rp-catalog-head" style={{ textAlign: 'left', marginBottom: '0.25rem' }}>
             <h2 style={{ fontSize: '1.25rem', fontWeight: 700, fontFamily: 'var(--font-header)', color: 'var(--text-primary)', margin: '0 0 0.35rem 0' }}>
               Available Reports Catalog
             </h2>
@@ -4421,26 +4426,30 @@ export default function Reports({
             </p>
           </div>
 
-          {REPORT_DOMAIN_ORDER.map((domain) => {
+          {REPORT_DOMAIN_ORDER.map((domain, domainIndex) => {
             const domainReports = REPORT_DEFINITIONS.filter(r => REPORT_DOMAIN_LABELS[r.section] === domain);
+            const domainKey = domainReports[0]?.section;
             return (
-              <div key={domain} style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-                  <span style={{ fontSize: '0.82rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--text-muted)' }}>
+              <div key={domain} className="rp-domain" data-domain={domainKey} style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
+                <div className="rp-domain-head" style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+                  <span className="rp-domain-dot" aria-hidden="true" />
+                  <span className="rp-domain-label" style={{ fontSize: '0.82rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--text-muted)' }}>
                     {domain}
                   </span>
-                  <div style={{ height: '1px', flex: 1, backgroundColor: 'var(--border-color)' }} />
+                  <span className="rp-domain-count">{domainReports.length} {domainReports.length === 1 ? 'report' : 'reports'}</span>
+                  <div className="rp-domain-line" style={{ height: '1px', flex: 1, backgroundColor: 'var(--border-color)' }} />
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: '1.25rem' }}>
-                  {domainReports.map((report) => {
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(340px, 100%), 1fr))', gap: '1.25rem' }}>
+                  {domainReports.map((report, reportIndex) => {
                     const ReportIcon = report.icon;
                     return (
                       <div
                         key={report.id}
-                        className="glass-panel stat-card"
+                        className="glass-panel stat-card rp-card"
                         onClick={() => handleSelectReport(report.id)}
                         style={{
+                          animationDelay: `${0.08 + domainIndex * 0.12 + reportIndex * 0.06}s`,
                           cursor: 'pointer',
                           padding: '1.5rem',
                           borderRadius: '12px',
@@ -4455,7 +4464,7 @@ export default function Reports({
                       >
                         <div>
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '0.85rem' }}>
-                            <div style={{
+                            <div className="rp-icon" style={{
                               width: '42px',
                               height: '42px',
                               borderRadius: '10px',
@@ -4480,7 +4489,7 @@ export default function Reports({
                           </p>
                         </div>
 
-                        <div style={{
+                        <div className="rp-card-foot" style={{
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'space-between',
@@ -4491,7 +4500,7 @@ export default function Reports({
                           color: 'var(--accent-blue)'
                         }}>
                           <span>Generate & View Report</span>
-                          <ArrowRight size={15} />
+                          <span className="rp-open-pill">Open report <ArrowRight size={14} className="rp-open-arrow" /></span>
                         </div>
                       </div>
                     );
