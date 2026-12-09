@@ -412,25 +412,25 @@ export default function Dashboard({
           </div>
         )}
 
-        <div className="fy-rise dashboard-grid-3" style={{ animationDelay: '0.3s' }}>
+        <div className="fy-rise dashboard-grid-3 ui-stat-card-grid" style={{ animationDelay: '0.3s' }}>
           {adminCards.map((card: any) => (
             <div
               key={card.key}
-              className="glass-panel stat-card"
+              className="ui-glass-card ui-admin-card"
               onClick={() => onNavigatePage?.(card.target)}
-              style={{ cursor: 'pointer', transition: 'all 0.2s ease', padding: '1.35rem 1.5rem' }}
+              style={{ cursor: 'pointer', padding: '1.35rem 1.5rem', ['--stat-accent' as string]: card.tileColor }}
               title={card.subtitle}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                 <div style={{ minWidth: 0, flex: 1 }}>
-                  <div className="stat-title" style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--text-primary)' }}>{card.title}</div>
-                  <div className="stat-subtitle">{card.subtitle}</div>
+                  <div className="ui-admin-card-title">{card.title}</div>
+                  <div className="ui-admin-card-sub">{card.subtitle}</div>
                 </div>
                 <div style={{ width: '44px', height: '44px', borderRadius: '12px', backgroundColor: card.tileBg, color: card.tileColor, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                   {card.icon}
                 </div>
               </div>
-              <div style={{ marginTop: '0.9rem', fontSize: '0.8rem', color: 'var(--text-secondary)', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={card.status}>
+              <div style={{ marginTop: '0.9rem', fontSize: '0.85rem', color: '#0F172A', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={card.status}>
                 {card.status}
               </div>
               {card.subStatus && (
