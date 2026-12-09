@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { animate, motion, useReducedMotion } from 'framer-motion';
+import { animate, useReducedMotion } from 'framer-motion';
 import { cn } from '../../lib/utils';
 
 /**
@@ -71,14 +71,12 @@ export function StatCard({
 }: StatCardProps) {
   const ariaLabel = ariaLabelProp ?? (typeof title === 'string' ? title : undefined);
   return (
-    <motion.div
+    <div
       role="region"
       aria-label={ariaLabel}
       title={tooltip}
       className={cn('ui-stat-card', onClick ? 'is-clickable' : undefined, className)}
       style={{ ['--stat-accent' as string]: accent, ...style }}
-      whileHover={{ y: -4 }}
-      transition={{ type: 'spring', stiffness: 320, damping: 24 }}
       onClick={onClick}
     >
       <div className="ui-stat-card-value" style={valueColor ? { color: valueColor } : undefined}>
@@ -97,7 +95,7 @@ export function StatCard({
           )}
         </div>
       )}
-    </motion.div>
+    </div>
   );
 }
 

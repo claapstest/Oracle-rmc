@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 
 interface AskVeyraWidgetProps {
@@ -10,10 +10,20 @@ interface AskVeyraWidgetProps {
 /**
  * Ask VEYRA launcher: a floating icon pinned to the bottom-right of every page.
  * Opening it shows the full Ask VEYRA page over the content area (sidebar and top
- * bar stay visible). The page stays mounted while closed, so the conversation
- * survives page changes and reopening.
+ * bar stay visible). The page is mounted on first open and then stays mounted,
+ * so the conversation survives page changes and reopening. While closed it is
+ * display:none (no layout or paint) and its last rendered element is reused, so
+ * React skips re-rendering it when the app re-renders (sidebar hover, page
+ * changes): a long chat with big tables costs nothing on other pages.
  */
 export default function AskVeyraWidget({ open, onOpenChange, children }: AskVeyraWidgetProps) {
+  const [hasOpened, setHasOpened] = useState(open);
+  if (open && !hasOpened) setHasOpened(true);
+
+  // Same element object while closed => React bails out of re-rendering the page.
+  const frozenChildren = useRef<React.ReactNode>(children);
+  if (open) frozenChildren.current = children;
+
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
@@ -30,7 +40,7 @@ export default function AskVeyraWidget({ open, onOpenChange, children }: AskVeyr
         aria-label="Ask VEYRA"
         aria-hidden={!open}
       >
-        {children}
+        {hasOpened ? (open ? children : frozenChildren.current) : null}
       </section>
 
       <button
