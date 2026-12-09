@@ -1432,51 +1432,6 @@ export default function Reports({
           </div>
         </div>
 
-        {/* Section 1: Parent Grantor Roles */}
-        {rhTreeData.parents && rhTreeData.parents.length > 0 && (
-          <div style={{
-            padding: '0.85rem 1rem',
-            backgroundColor: 'var(--bg-secondary)',
-            borderRadius: '8px',
-            border: '1px solid var(--border-color)'
-          }}>
-            <div style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '0.5rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-              <Layers size={14} style={{ color: 'var(--accent-blue)' }} />
-              <span>Parent Roles that Inherit or Grant this Role ({rhTreeData.parents.length}):</span>
-            </div>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem' }}>
-              {rhTreeData.parents.map((p: any) => (
-                <button
-                  key={`parent-${p.name}`}
-                  type="button"
-                  onClick={() => {
-                    if (rhTreeData?.roleName) {
-                      setRhTreeHistory(prev => [...prev, rhTreeData.roleName]);
-                    }
-                    loadRoleTree(p.name);
-                  }}
-                  className="badge badge-blue"
-                  style={{
-                    cursor: 'pointer',
-                    padding: '0.3rem 0.65rem',
-                    fontSize: '0.76rem',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '0.35rem',
-                    border: '1px solid rgba(37, 99, 235, 0.25)',
-                    transition: 'all 0.15s ease'
-                  }}
-                  title={`Focus parent role: ${p.name}`}
-                >
-                  <span>{p.name}</span>
-                  <span style={{ opacity: 0.7, fontSize: '0.68rem' }}>({p.type || 'ROLE'})</span>
-                  <ArrowRight size={11} />
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-
         {/* Section 2: Recursive Hierarchy Tree */}
         <div style={{
           padding: '1rem',
