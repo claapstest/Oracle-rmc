@@ -24,6 +24,7 @@ import {
   RefreshCw,
   CheckCircle2
 } from 'lucide-react';
+import { StatCard } from '../components/ui/card-10';
 import { api } from '../services/api';
 import { TableExportControl } from '../components/TableExportControl';
 import { EnterpriseExportControl } from '../components/EnterpriseExportControl';
@@ -845,87 +846,67 @@ export default function InvestigationWorkspace({
               </h3>
 
               {isRole ? (
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '0.75rem', marginBottom: '1.25rem' }}>
-                  <div 
-                    className="glass-panel" 
+                <div className="ui-stat-card-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '0.75rem', marginBottom: '1.25rem' }}>
+                  <StatCard
                     onClick={() => setActiveTab('MEMBERS')}
-                    style={{ padding: '0.85rem 1rem', textAlign: 'center', border: '1px solid var(--border-color)', backgroundColor: 'var(--bg-tertiary)', cursor: 'pointer', transition: 'all 0.2s ease', borderRadius: '8px' }}
-                    title="Click to view assigned accounts"
-                  >
-                    <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', fontWeight: 500 }}>Assigned Members</div>
-                    <div style={{ fontSize: '1.6rem', fontWeight: 700, margin: '0.2rem 0', color: 'var(--accent-blue)' }}>
-                      {membersLoading ? (data?.members?.length || '...') : resolvedMemberList.length}
-                    </div>
-                    <span style={{ fontSize: '0.7rem', color: 'var(--accent-blue)' }}>Assigned Accounts (Click to view)</span>
-                  </div>
+                    tooltip="Click to view assigned accounts"
+                    title="Assigned Members"
+                    value={membersLoading ? (data?.members?.length || '...') : resolvedMemberList.length}
+                    icon={<Users />}
+                    accent="var(--accent-blue)"
+                    description="Assigned Accounts (Click to view)"
+                  />
 
-                  <div 
-                    className="glass-panel" 
+                  <StatCard
                     onClick={() => { setPrivilegeInheritanceFilter('DIRECT'); setActiveTab('PRIVILEGES'); }}
-                    style={{ padding: '0.85rem 1rem', textAlign: 'center', border: '1px solid var(--border-color)', backgroundColor: 'var(--bg-tertiary)', cursor: 'pointer', transition: 'all 0.2s ease', borderRadius: '8px' }}
-                    title="Click to view direct privileges"
-                  >
-                    <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', fontWeight: 500 }}>Direct Privileges</div>
-                    <div style={{ fontSize: '1.6rem', fontWeight: 700, margin: '0.2rem 0', color: 'var(--accent-blue)' }}>
-                      {privilegeLoading ? (
-                        <span style={{ fontSize: '0.95rem', color: 'var(--text-muted)' }}>...</span>
-                      ) : (
-                        directPrivilegesCount
-                      )}
-                    </div>
-                    <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>Directly Assigned</span>
-                  </div>
+                    tooltip="Click to view direct privileges"
+                    title="Direct Privileges"
+                    value={privilegeLoading ? (
+                      <span style={{ fontSize: '0.95rem', color: 'var(--text-muted)' }}>...</span>
+                    ) : (
+                      directPrivilegesCount
+                    )}
+                    icon={<KeyRound />}
+                    accent="var(--accent-blue)"
+                    description="Directly Assigned"
+                  />
 
-                  <div 
-                    className="glass-panel" 
+                  <StatCard
                     onClick={() => { setPrivilegeInheritanceFilter('INDIRECT'); setActiveTab('PRIVILEGES'); }}
-                    style={{ padding: '0.85rem 1rem', textAlign: 'center', border: '1px solid var(--border-color)', backgroundColor: 'var(--bg-tertiary)', cursor: 'pointer', transition: 'all 0.2s ease', borderRadius: '8px' }}
-                    title="Click to view indirect privileges"
-                  >
-                    <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', fontWeight: 500 }}>Indirect Privileges</div>
-                    <div style={{ fontSize: '1.6rem', fontWeight: 700, margin: '0.2rem 0', color: '#8B5CF6' }}>
-                      {privilegeLoading ? (
-                        <span style={{ fontSize: '0.95rem', color: 'var(--text-muted)' }}>...</span>
-                      ) : (
-                        indirectPrivilegesCount
-                      )}
-                    </div>
-                    <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>Inherited from Duty Roles</span>
-                  </div>
+                    tooltip="Click to view indirect privileges"
+                    title="Indirect Privileges"
+                    value={privilegeLoading ? (
+                      <span style={{ fontSize: '0.95rem', color: 'var(--text-muted)' }}>...</span>
+                    ) : (
+                      indirectPrivilegesCount
+                    )}
+                    icon={<CornerDownRight />}
+                    accent="#8B5CF6"
+                    description="Inherited from Duty Roles"
+                  />
 
-                  <div 
-                    className="glass-panel" 
+                  <StatCard
                     onClick={() => { setPrivilegeInheritanceFilter('ALL'); setActiveTab('PRIVILEGES'); }}
-                    style={{
-                      padding: '0.85rem 1rem',
-                      textAlign: 'center',
-                      border: '1px solid var(--border-color)',
-                      backgroundColor: 'var(--bg-tertiary)',
-                      cursor: 'pointer',
-                      transition: 'all 0.2s ease',
-                      boxShadow: 'var(--shadow-sm)',
-                      borderRadius: '8px'
-                    }}
-                    title="Click to view all privileges"
-                  >
-                    <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', fontWeight: 500, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.35rem' }}>
-                      <span>Total Privileges</span>
-                      <ArrowRight size={13} style={{ color: 'var(--accent-green)' }} />
-                    </div>
-                    <div style={{ fontSize: '1.6rem', fontWeight: 700, margin: '0.2rem 0', color: 'var(--accent-green)', minHeight: '2rem', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                      {privilegeLoading ? (
-                        <span style={{ fontSize: '0.95rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                          <RefreshCw size={14} className="animate-spin" />
-                          <span>Loading...</span>
-                        </span>
-                      ) : (
-                        totalPrivilegesCount
-                      )}
-                    </div>
-                    <span style={{ fontSize: '0.72rem', color: 'var(--accent-blue)', fontWeight: 600 }}>
-                      {privilegeLoading ? 'Loading from database...' : `View all ${totalPrivilegesCount} permissions →`}
-                    </span>
-                  </div>
+                    tooltip="Click to view all privileges"
+                    title={
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+                        <span>Total Privileges</span>
+                        <ArrowRight size={13} style={{ color: 'var(--text-muted)' }} />
+                      </span>
+                    }
+                    aria-label="Total Privileges"
+                    value={privilegeLoading ? (
+                      <span style={{ fontSize: '0.95rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                        <RefreshCw size={14} className="animate-spin" />
+                        <span>Loading...</span>
+                      </span>
+                    ) : (
+                      totalPrivilegesCount
+                    )}
+                    icon={<Shield />}
+                    accent="var(--accent-green)"
+                    description={privilegeLoading ? 'Loading from database...' : `View all ${totalPrivilegesCount} permissions →`}
+                  />
                 </div>
               ) : (
                 /* User Account Details — Oracle console layout, VEYRA blue theme, live instance data only */

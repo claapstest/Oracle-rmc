@@ -1029,6 +1029,11 @@ export default function App() {
       )}
 
       {/* Crisp White Enterprise Navigation Sidebar */}
+      {/* Desktop: blur the page behind the hover sidebar while it is expanded */}
+      {isSidebarRail && (
+        <div className={`sidebar-rail-backdrop${isRailHoverOpen ? ' is-open' : ''}`} aria-hidden="true" />
+      )}
+
       {isSidebarRail ? (
         <div className="ui-sb-rail-slot">
           <Sidebar open={isRailHoverOpen} setOpen={setIsRailHoverOpen}>
