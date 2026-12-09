@@ -42,6 +42,7 @@ import InvestigationWorkspace from './pages/InvestigationWorkspace';
 import FullInvestigationView from './pages/FullInvestigationView';
 import PiiDataProtection from './pages/PiiDataProtection';
 import Assistant from './pages/Assistant';
+import AskVeyraWidget from './components/AskVeyraWidget';
 
 import { api, getActiveAuthToken, getActiveUserEmail, getActiveUserRole, getActiveUserPermissions, setActiveAuthSession, clearActiveAuthSession, clearClientApiCache } from './services/api';
 import { canAccessPage, type AuthContext } from './utils/authorization';
@@ -96,7 +97,7 @@ function resolveStoredPage(): string {
   try {
     const params = new URLSearchParams(window.location.search);
     const urlPage = params.get('page');
-    if (urlPage && (TOP_LEVEL_PAGE_IDS.has(urlPage) || RISK_CHILD_IDS.has(urlPage))) {
+    if (urlPage && urlPage !== 'assistant' && (TOP_LEVEL_PAGE_IDS.has(urlPage) || RISK_CHILD_IDS.has(urlPage))) {
       return urlPage;
     }
     const stored = sessionStorage.getItem('activePage') || 'dashboard';
@@ -104,6 +105,8 @@ function resolveStoredPage(): string {
     if (stored === 'risk' || stored === 'risk-access-requests') return 'risk-controls';
     // Migrate the retired Overview route to Dashboard
     if (stored === 'overview') return 'dashboard';
+    // Ask VEYRA is now a floating chat widget, not a page
+    if (stored === 'assistant') return 'dashboard';
     if (TOP_LEVEL_PAGE_IDS.has(stored) || RISK_CHILD_IDS.has(stored)) return stored;
   } catch (_) {
     /* fall through to default */
@@ -281,6 +284,7 @@ export default function App() {
   const [reportsNavKey, setReportsNavKey] = useState(0);
   const [initialCertId, setInitialCertId] = useState<string | null>(null);
   const [faqQuestion, setFaqQuestion] = useState('');
+  const [isChatOpen, setIsChatOpen] = useState(false);
 
   // Stack navigation history item definition (for deep entity investigations)
   interface InvestigationHistoryItem {
@@ -479,7 +483,7 @@ export default function App() {
       } else {
         const params = new URLSearchParams(window.location.search);
         const urlPage = params.get('page');
-        if (urlPage && (TOP_LEVEL_PAGE_IDS.has(urlPage) || RISK_CHILD_IDS.has(urlPage))) {
+        if (urlPage && urlPage !== 'assistant' && (TOP_LEVEL_PAGE_IDS.has(urlPage) || RISK_CHILD_IDS.has(urlPage))) {
           setCurrentPage(urlPage);
           sessionStorage.setItem('activePage', urlPage);
         }
@@ -553,6 +557,14 @@ export default function App() {
   }, []);
 
   const handlePageSelect = (pageId: string, filter?: any) => {
+    // Ask VEYRA lives in the floating chat widget: open it instead of navigating.
+    if (pageId === 'assistant') {
+      if (typeof filter === 'string' && filter.trim()) setFaqQuestion(filter);
+      setIsChatOpen(true);
+      return;
+    }
+    // Any other navigation closes the Ask VEYRA overlay.
+    setIsChatOpen(false);
     const rolesCat = pageId === 'roles' ? (typeof filter === 'string' ? filter : 'ALL') : 'ALL';
     const usersFilt = pageId === 'users' ? (typeof filter === 'string' ? filter : 'ALL') : 'ALL';
     const certId = pageId === 'risk-certificates' ? (typeof filter === 'string' ? filter : null) : null;
@@ -869,6 +881,7 @@ export default function App() {
         <nav className="nav-links" aria-label="Primary">
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
             {allNavItems
+              .filter(item => item.id !== 'assistant') // Ask VEYRA opens from the floating icon
               .filter(item => item.isGroup ? riskVisible : canAccessPage(item.id, authCtx))
               .map(item => {
                 // Risk Management parent group: expands/collapses, never navigates
@@ -895,7 +908,7 @@ export default function App() {
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.15rem', marginTop: '0.15rem', marginLeft: '1.35rem', paddingLeft: '0.6rem', borderLeft: '1px solid rgba(255, 255, 255, 0.12)' }} role="group" aria-label="Risk Management pages">
                           {RISK_CHILDREN.filter(child => canAccessPage(child.id, authCtx)).map(child => {
                             const ChildIcon = child.icon;
-                            const isChildActive = currentPage === child.id && !activeInvestigation;
+                            const isChildActive = currentPage === child.id && !activeInvestigation && !isChatOpen;
                             return (
                               <a
                                 key={child.id}
@@ -919,7 +932,7 @@ export default function App() {
                   );
                 }
                 const Icon = item.icon;
-                const isActive = currentPage === item.id && !activeInvestigation;
+                const isActive = item.id === 'assistant' ? isChatOpen : (currentPage === item.id && !activeInvestigation && !isChatOpen);
                 return (
                   <a
                     key={item.id}
@@ -1035,6 +1048,11 @@ export default function App() {
       )}
 
       {/* Crisp White Enterprise Navigation Sidebar */}
+      {/* Desktop: blur the page behind the hover sidebar while it is expanded */}
+      {isSidebarRail && (
+        <div className={`sidebar-rail-backdrop${isRailHoverOpen ? ' is-open' : ''}`} aria-hidden="true" />
+      )}
+
       {isSidebarRail ? (
         <div className="ui-sb-rail-slot">
           <Sidebar open={isRailHoverOpen} setOpen={setIsRailHoverOpen}>
@@ -1085,7 +1103,19 @@ export default function App() {
 
             {/* Breadcrumb Context Indicator with Clickable Navigation */}
             <div className="topbar-breadcrumbs">
-              {activeInvestigation ? (
+              {isChatOpen ? (
+                <>
+                  <span
+                    className="breadcrumb-ancestor"
+                    onClick={() => handlePageSelect('dashboard')}
+                    title="Back to Dashboard"
+                  >
+                    Dashboard
+                  </span>
+                  <span className="breadcrumb-separator">/</span>
+                  <span className="breadcrumb-current">Ask VEYRA</span>
+                </>
+              ) : activeInvestigation ? (
                 <>
                   <span
                     className="breadcrumb-ancestor"
@@ -1206,23 +1236,6 @@ export default function App() {
                     />
                   </div>
                 )}
-                <div style={{
-                  display: currentPage === 'assistant' ? 'flex' : 'none',
-                  height: '100%',
-                  flexDirection: 'column'
-                }}>
-                  <Assistant
-                    currentUser={currentUser}
-                    initialQuestion={faqQuestion}
-                    clearInitialQuestion={() => setFaqQuestion('')}
-                    environmentMode={environmentMode}
-                    onNavigatePage={(pageId, filter) => {
-                      handlePageSelect(pageId, filter);
-                    }}
-                    onInvestigate={(type, id, name, initialTab) => handleInvestigate(type, id, name, initialTab, 'assistant')}
-                    onOpenFullInvestigation={handleOpenQueryInvestigation}
-                  />
-                </div>
                 {currentPage === 'users' && (
                   <div style={{ height: '100%' }}>
                     <UsersPage
@@ -1325,7 +1338,7 @@ export default function App() {
                 )}
                 {currentPage === 'pii-protection' && (
                   <div style={{ height: '100%' }}>
- c                    <PiiDataProtection isActive={currentPage === 'pii-protection'} />
+                    <PiiDataProtection isActive={currentPage === 'pii-protection'} />
                   </div>
                 )}
               </>
@@ -1364,7 +1377,31 @@ export default function App() {
               />
             </div>
           )}
+          {/* Ask VEYRA: launcher icon on every page; opens the full Ask VEYRA page over the content area */}
+          {isLoggedIn && authChecked && canAccessPage('assistant', authCtx) && (
+            <AskVeyraWidget open={isChatOpen} onOpenChange={setIsChatOpen}>
+              <Assistant
+                currentUser={currentUser}
+                initialQuestion={faqQuestion}
+                clearInitialQuestion={() => setFaqQuestion('')}
+                environmentMode={environmentMode}
+                onNavigatePage={(pageId, filter) => {
+                  setIsChatOpen(false);
+                  handlePageSelect(pageId, filter);
+                }}
+                onInvestigate={(type, id, name, initialTab) => {
+                  setIsChatOpen(false);
+                  handleInvestigate(type, id, name, initialTab, currentPage);
+                }}
+                onOpenFullInvestigation={(investigationId, payload) => {
+                  setIsChatOpen(false);
+                  handleOpenQueryInvestigation(investigationId, payload);
+                }}
+              />
+            </AskVeyraWidget>
+          )}
         </div>
+
       </main>
 
       {/* Session Inactivity Timeout Warning Modal matching Mock Screen 3 */}

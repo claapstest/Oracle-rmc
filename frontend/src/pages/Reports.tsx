@@ -39,6 +39,7 @@ import {
   AlignLeft,
   Download
 } from 'lucide-react';
+import { StatCard } from '../components/ui/card-10';
 import { api, clearClientApiCache } from '../services/api';
 import { EnterpriseExportControl } from '../components/EnterpriseExportControl';
 import {
@@ -101,6 +102,10 @@ interface ReportMeta {
   badge: string;
   icon: any;
 }
+
+/** Share of total as a whole percent, for the Control Summary pills; nothing when total is 0. */
+const sharePill = (part: number, total: number): string | undefined =>
+  total > 0 ? `${Math.round((part / total) * 100)}%` : undefined;
 
 const REPORT_DEFINITIONS: ReportMeta[] = [
   {
@@ -2378,66 +2383,46 @@ export default function Reports({
             {controlsLoading && !controlsSummaryReport && controlsData.length === 0 ? (
               <Skeleton10 count={4} columns="auto" className="ui-sk10--reports" />
             ) : (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(220px, 100%), 1fr))', gap: '1rem', marginBottom: '1.5rem' }}>
-              
+            <div className="ui-stat-card-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(220px, 100%), 1fr))', gap: '1rem', marginBottom: '1.5rem' }}>
               {/* Card 1: Total Controls */}
-              <div className="glass-panel" style={{ padding: '1.25rem', borderRadius: '8px', borderLeft: '4px solid var(--accent-gold)' }}>
-                <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '0.4rem', marginBottom: '0.35rem' }}>
-                  <Scale size={16} style={{ color: 'var(--accent-gold)' }} />
-                  Total Controls
-                </div>
-                <div style={{ fontSize: '1.75rem', fontWeight: 700, color: 'var(--text-primary)' }}>
-                  {controlsSummaryReport?.totalControls ?? controlsData.length}
-                </div>
-                <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>
-                  Authoritative Oracle Catalog
-                </div>
-              </div>
+              <StatCard
+                title="Total Controls"
+                value={controlsSummaryReport?.totalControls ?? controlsData.length}
+                icon={<Scale />}
+                accent="var(--accent-gold)"
+                description="Authoritative Oracle Catalog"
+              />
 
               {/* Card 2: Active Controls */}
-              <div className="glass-panel" style={{ padding: '1.25rem', borderRadius: '8px', borderLeft: '4px solid var(--accent-green)' }}>
-                <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '0.4rem', marginBottom: '0.35rem' }}>
-                  <CheckCircle2 size={16} style={{ color: 'var(--accent-green)' }} />
-                  Active Controls
-                </div>
-                <div style={{ fontSize: '1.75rem', fontWeight: 700, color: 'var(--accent-green)' }}>
-                  {controlsSummaryReport?.activeControls ?? controlsData.filter(c => (c.status || '').toUpperCase() === 'ACTIVE').length}
-                </div>
-                <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>
-                  Active policy enforcement
-                </div>
-              </div>
+              <StatCard
+                title="Active Controls"
+                value={controlsSummaryReport?.activeControls ?? controlsData.filter(c => (c.status || '').toUpperCase() === 'ACTIVE').length}
+                pill={sharePill(controlsSummaryReport?.activeControls ?? controlsData.filter(c => (c.status || '').toUpperCase() === 'ACTIVE').length, controlsSummaryReport?.totalControls ?? controlsData.length)}
+                icon={<CheckCircle2 />}
+                accent="var(--accent-green)"
+                description="Active policy enforcement"
+              />
 
               {/* Card 3: Inactive Controls */}
-              <div className="glass-panel" style={{ padding: '1.25rem', borderRadius: '8px', borderLeft: '4px solid #94A3B8' }}>
-                <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '0.4rem', marginBottom: '0.35rem' }}>
-                  <AlertCircle size={16} style={{ color: '#94A3B8' }} />
-                  Inactive Controls
-                </div>
-                <div style={{ fontSize: '1.75rem', fontWeight: 700, color: 'var(--text-primary)' }}>
-                  {controlsSummaryReport 
-                    ? (controlsSummaryReport.totalControls - controlsSummaryReport.activeControls) 
-                    : controlsData.filter(c => (c.status || '').toUpperCase() === 'INACTIVE').length}
-                </div>
-                <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>
-                  Disabled or retired rules
-                </div>
-              </div>
+              <StatCard
+                title="Inactive Controls"
+                value={controlsSummaryReport
+                  ? (controlsSummaryReport.totalControls - controlsSummaryReport.activeControls)
+                  : controlsData.filter(c => (c.status || '').toUpperCase() === 'INACTIVE').length}
+                pill={sharePill(controlsSummaryReport ? (controlsSummaryReport.totalControls - controlsSummaryReport.activeControls) : controlsData.filter(c => (c.status || '').toUpperCase() === 'INACTIVE').length, controlsSummaryReport?.totalControls ?? controlsData.length)}
+                icon={<AlertCircle />}
+                accent="#94A3B8"
+                description="Disabled or retired rules"
+              />
 
               {/* Card 4: Controls With Incidents */}
-              <div className="glass-panel" style={{ padding: '1.25rem', borderRadius: '8px', borderLeft: '4px solid var(--accent-red)' }}>
-                <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '0.4rem', marginBottom: '0.35rem' }}>
-                  <ShieldAlert size={16} style={{ color: (controlsSummaryReport?.controlsWithIncidents || 0) > 0 ? 'var(--accent-red)' : 'var(--text-muted)' }} />
-                  Controls With Incidents
-                </div>
-                <div style={{ fontSize: '1.75rem', fontWeight: 700, color: (controlsSummaryReport?.controlsWithIncidents || 0) > 0 ? 'var(--accent-red)' : 'var(--text-primary)' }}>
-                  {controlsSummaryReport?.controlsWithIncidents ?? controlsData.filter(c => (c.totalIncidentCount || 0) > 0).length}
-                </div>
-                <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>
-                  Detected continuous violations
-                </div>
-              </div>
-
+              <StatCard
+                title="Controls With Incidents"
+                value={controlsSummaryReport?.controlsWithIncidents ?? controlsData.filter(c => (c.totalIncidentCount || 0) > 0).length}
+                icon={<ShieldAlert />}
+                accent={(controlsSummaryReport?.controlsWithIncidents || 0) > 0 ? 'var(--accent-red)' : 'var(--text-muted)'}
+                description="Detected continuous violations"
+              />
             </div>
               )}
 

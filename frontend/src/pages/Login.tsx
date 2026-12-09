@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ShieldCheck, Lock, Mail, AlertCircle, ArrowLeft, Key, Check, X, Eye, EyeOff, Shield, Users, FileText, ShieldAlert, Clock } from 'lucide-react';
 import { api } from '../services/api';
+import { AuthPage } from '../components/ui/auth-page';
 import { normalizeEmail, validateLoginInputs, mapLoginError, isActiveSessionError, type LoginFieldErrors } from '../utils/loginValidation';
 
 interface LoginProps {
@@ -281,55 +282,32 @@ export default function Login({ onLoginSuccess, sessionExpiredNotice }: LoginPro
   };
 
   return (
-    <div className="veyra-login-page">
+    <AuthPage
+      className="veyra-login-page"
+      logo={
+        <span className="veyra-login-logo">
+          <img src="/logo.png" alt="" draggable={false} />
+          <span>CLAAPS VEYRA</span>
+        </span>
+      }
+      brandContent={
+        <div className="veyra-login-brand-copy">
+          <div>
+            <div className="veyra-login-brand-title">Audit Intelligence Platform</div>
+            <div className="veyra-login-brand-sub">Trusted data. Deeper insights. Stronger audits.</div>
+          </div>
+          <div className="veyra-login-brand-features">
+            <div><Shield size={18} /> <span>Secure Access</span></div>
+            <div><Users size={18} /> <span>Role-based Experience</span></div>
+            <div><FileText size={18} /> <span>Audit-Ready Insights</span></div>
+          </div>
+          <blockquote className="veyra-login-brand-quote">
+            &ldquo;From Access to Insight — Powered for Audit.&rdquo;
+          </blockquote>
+        </div>
+      }
+    >
       <style>{`
-        .veyra-login-page {
-          display: flex;
-          min-height: 100vh;
-          width: 100vw;
-          background: #eaf1fb;
-          font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-          box-sizing: border-box;
-        }
-        .veyra-login-brand {
-          flex: 1 1 42%;
-          background: linear-gradient(160deg, #0a2540 0%, #123a6d 55%, #1d4ed8 100%);
-          color: #fff;
-          padding: 3rem 2.5rem;
-          display: flex;
-          flex-direction: column;
-          justify-content: center;
-          gap: 1.75rem;
-          position: relative;
-          overflow: hidden;
-        }
-        .veyra-login-brand::after {
-          content: "";
-          position: absolute;
-          inset: auto -6rem -6rem auto;
-          width: 22rem;
-          height: 22rem;
-          border-radius: 50%;
-          background: rgba(255, 255, 255, 0.08);
-        }
-        .veyra-login-form-wrap {
-          flex: 1 1 58%;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          padding: 2rem 1.5rem;
-          box-sizing: border-box;
-        }
-        .veyra-login-card {
-          background: #fff;
-          border: 1px solid #dbe5f3;
-          border-radius: 12px;
-          box-shadow: 0 20px 40px -18px rgba(10, 37, 64, 0.25);
-          max-width: 430px;
-          width: 100%;
-          padding: 2.25rem 2rem;
-          box-sizing: border-box;
-        }
         .veyra-field-error {
           color: #dc2626;
           font-size: 0.78rem;
@@ -338,42 +316,7 @@ export default function Login({ onLoginSuccess, sessionExpiredNotice }: LoginPro
         .veyra-input-invalid {
           border-color: #dc2626 !important;
         }
-        @media (max-width: 860px) {
-          .veyra-login-brand { display: none; }
-        }
       `}</style>
-
-      {/* Left brand panel — Mock Screen 1 */}
-      <div className="veyra-login-brand">
-        <div style={{ display: 'flex', alignItems: 'center' }}>
-          <span style={{ fontSize: '1.9rem', fontWeight: 800, letterSpacing: '0.04em', color: '#FFFFFF' }}>
-            CLAAPS VEYRA
-          </span>
-        </div>
-        <div>
-          <div style={{ fontSize: '1.25rem', fontWeight: 700 }}>Audit Intelligence Platform</div>
-          <div style={{ color: 'rgba(255,255,255,0.75)', fontSize: '0.9rem', marginTop: '0.35rem' }}>
-            Trusted data. Deeper insights. Stronger audits.
-          </div>
-        </div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', fontSize: '0.92rem' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-            <Shield size={18} /> <span>Secure Access</span>
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-            <Users size={18} /> <span>Role-based Experience</span>
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-            <FileText size={18} /> <span>Audit-Ready Insights</span>
-          </div>
-        </div>
-        <div style={{ color: 'rgba(255,255,255,0.6)', fontSize: '0.78rem', marginTop: '1rem' }}>
-          From Access to Insight — Powered for Audit.
-        </div>
-      </div>
-
-      {/* Right sign-in card */}
-      <div className="veyra-login-form-wrap">
         <div className="veyra-login-card animate-fade-in">
           {view !== 'ACTIVE_SESSION' && (
             <div style={{ marginBottom: '1.5rem' }}>
@@ -844,7 +787,6 @@ export default function Login({ onLoginSuccess, sessionExpiredNotice }: LoginPro
             </form>
           )}
         </div>
-      </div>
-    </div>
+    </AuthPage>
   );
 }

@@ -2556,6 +2556,24 @@ details div.glass-panel div {
   transition: box-shadow .2s ease;
 }
 .sidebar.ui-sb-rail[data-open="true"] { box-shadow: 10px 0 32px -8px rgb(15 23 42 / .22) !important; }
+/* Blurred, dimmed page behind the expanded hover sidebar (below the rail, z-index 60) */
+.sidebar-rail-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+  background: rgba(15, 23, 42, 0.18);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity .2s ease, visibility 0s linear .2s;
+}
+.sidebar-rail-backdrop.is-open {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity .2s ease, visibility 0s;
+}
 .sidebar.ui-sb-rail .nav-link > span { white-space: nowrap; }
 
 /* closed rail: icons only */
@@ -3075,4 +3093,727 @@ details div.glass-panel div {
   .page-container.fy-dash { padding: 14px 8px !important; border-radius: 16px; }
   .fy-dash .fy-controls-one { padding: 8px !important; }
   .fy-dash .fy-x-panel { padding: .8rem !important; }
+}
+
+/* ==========================================================================
+   Ask VEYRA floating chat widget (launcher + panel), shown on every page
+   ========================================================================== */
+.veyra-chat-launcher {
+  position: fixed;
+  right: 1.5rem;
+  bottom: 1.5rem;
+  z-index: 50; /* below the sidebar blur backdrop (55) and page modals */
+  height: 58px;
+  min-width: 58px;
+  padding: 3px; /* the slim blue ring around the white logo chip */
+  border: none;
+  border-radius: 9999px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  color: #ffffff;
+  background: linear-gradient(135deg, #1E40AF 0%, #2563EB 55%, #60A5FA 100%);
+  box-shadow: 0 10px 26px rgba(37, 99, 235, 0.32), 0 2px 6px rgba(15, 23, 42, 0.1);
+  transition: padding 0.3s ease, box-shadow 0.25s ease, transform 0.25s ease;
+}
+.veyra-chat-launcher:focus-visible { outline: 3px solid rgba(37, 99, 235, 0.35); outline-offset: 3px; }
+
+/* White chip holding the CLAAPS VEYRA logo (or the close X when open) */
+.veyra-launcher-chip {
+  position: relative;
+  flex-shrink: 0;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: #ffffff;
+  display: grid;
+  place-items: center;
+}
+.veyra-launcher-logo {
+  position: relative;
+  width: 36px;
+  height: 36px;
+  transition: opacity 0.2s ease, transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.veyra-launcher-logo img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  user-select: none;
+}
+.veyra-launcher-logo-dot {
+  transform-origin: 74% 22%;
+  animation: veyra-dot-hop 3.2s cubic-bezier(0.33, 0, 0.2, 1) infinite;
+}
+@keyframes veyra-dot-hop {
+  0%, 72%, 100% { transform: translateY(0) scale(1); }
+  80% { transform: translateY(-7px) scale(1.08, 0.92); }
+  86% { transform: translateY(0) scale(1.15, 0.85); }
+  92% { transform: translateY(-2px) scale(1); }
+}
+.veyra-launcher-close {
+  position: absolute;
+  color: #2563EB;
+  opacity: 0;
+  transform: scale(0.4) rotate(90deg);
+  transition: opacity 0.2s ease, transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* "Ask VEYRA" label that slides out on hover */
+.veyra-launcher-label {
+  max-width: 0;
+  opacity: 0;
+  white-space: nowrap;
+  font-weight: 700;
+  font-size: 0.95rem;
+  letter-spacing: 0.01em;
+  transition: max-width 0.35s ease, opacity 0.25s ease, margin 0.35s ease;
+}
+.veyra-chat-launcher:not(.is-open):hover {
+  padding-right: 1.1rem;
+  box-shadow: 0 14px 32px rgba(37, 99, 235, 0.42), 0 2px 6px rgba(15, 23, 42, 0.1);
+}
+.veyra-chat-launcher:not(.is-open):hover .veyra-launcher-label {
+  max-width: 120px;
+  opacity: 1;
+  margin-left: 0.7rem;
+}
+
+/* Light shine sweeping across now and then */
+.veyra-chat-launcher::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(110deg, transparent 30%, rgba(255, 255, 255, 0.5) 50%, transparent 70%);
+  transform: translateX(-120%);
+  animation: veyra-launcher-shine 3.6s ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes veyra-launcher-shine {
+  0%, 60% { transform: translateX(-120%); }
+  100% { transform: translateX(120%); }
+}
+
+/* Open state: logo turns into a close X */
+.veyra-chat-launcher.is-open .veyra-launcher-logo { opacity: 0; transform: scale(0.4) rotate(-90deg); }
+.veyra-chat-launcher.is-open .veyra-launcher-close { opacity: 1; transform: none; }
+.veyra-chat-launcher.is-open::after { animation: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .veyra-launcher-logo-dot, .veyra-chat-launcher::after { animation: none; }
+}
+
+/* Full Ask VEYRA page shown over the content area (sidebar + top bar stay visible) */
+.veyra-assistant-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  background: var(--bg-primary, #F8FAFF);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.18s ease, visibility 0s linear 0.18s;
+}
+.veyra-assistant-overlay.is-open {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition: opacity 0.18s ease, visibility 0s;
+}
+/* The page fills the overlay rather than the whole viewport */
+.veyra-assistant-overlay .chat-container { height: 100%; }
+/* Keep the chat input clear of the floating launcher icon */
+.veyra-assistant-overlay .chat-input-bar { margin-right: calc(1.5rem + 58px + 0.75rem) !important; }
+
+@media (max-width: 640px) {
+  .veyra-chat-launcher { right: 1rem; bottom: 1rem; height: 52px; min-width: 52px; }
+  .veyra-launcher-chip { width: 46px; height: 46px; }
+  .veyra-launcher-logo { width: 32px; height: 32px; }
+}
+
+/* ==========================================================================
+   shadcn Textarea + v0 AI chat input (components/ui/textarea, v0-ai-chat)
+   Plain-CSS port of the Tailwind classes (this app has no Tailwind).
+   ========================================================================== */
+.ui-textarea {
+  display: flex;
+  min-height: 80px;
+  width: 100%;
+  border-radius: 6px;
+  border: 1px solid var(--border-color, #E2E8F0);
+  background: #ffffff;
+  padding: 0.5rem 0.75rem;
+  font-size: 0.875rem;
+  font-family: var(--font-main);
+}
+.ui-textarea:focus-visible { outline: none; box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.35); }
+.ui-textarea:disabled { cursor: not-allowed; opacity: 0.5; }
+
+.v0-sr-only, .v0-chat .sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}
+
+/* flex flex-col items-center w-full max-w-4xl mx-auto p-4 space-y-8 */
+.v0-chat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  max-width: 56rem;
+  margin: 0 auto;
+  padding: 1rem;
+  gap: 2rem;
+  text-align: left;
+}
+.v0-chat-title { font-size: 2.25rem; font-weight: 700; color: #000; margin: 0; }
+.v0-chat-inner { width: 100%; }
+
+/* relative bg-neutral-900 rounded-xl border border-neutral-800 */
+.v0-chat-box {
+  position: relative;
+  background: #ffffff;
+  border: 1px solid #E2E8F0;
+  border-radius: 12px;
+  box-shadow: 0 14px 38px -4px rgba(30, 64, 175, 0.3), 0 4px 14px rgba(0, 0, 0, 0.08);
+}
+.v0-chat-box:focus-within { border-color: #93C5FD; }
+.v0-chat-scroll { overflow-y: auto; }
+
+.v0-chat .ui-textarea.v0-chat-textarea {
+  width: 100%;
+  padding: 0.75rem 1rem;
+  resize: none;
+  background: transparent;
+  border: none;
+  color: #0F172A;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  box-shadow: none;
+}
+.v0-chat .ui-textarea.v0-chat-textarea:focus,
+.v0-chat .ui-textarea.v0-chat-textarea:focus-visible { outline: none; box-shadow: none; }
+.v0-chat .ui-textarea.v0-chat-textarea::placeholder { color: #94A3B8; font-size: 0.875rem; }
+
+.v0-chat-toolbar { display: flex; align-items: center; justify-content: space-between; padding: 0.75rem; }
+.v0-chat-toolbar-group { display: flex; align-items: center; gap: 0.5rem; }
+
+/* group p-2 hover:bg-neutral-800 rounded-lg (v0 "Attach") */
+.v0-chat-tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.45rem 0.55rem;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: #2563EB;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+.v0-chat-tool:hover { background: #F1F5F9; }
+.v0-chat-tool-label { display: inline-flex; align-items: center; gap: 0.2rem; font-size: 0.75rem; color: #64748B; }
+
+/* send: border border-zinc-700 rounded-lg; bg-white text-black when there is text */
+.v0-chat-send {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.375rem;
+  border-radius: 8px;
+  border: 1px solid #E2E8F0;
+  background: #F8FAFC;
+  color: #94A3B8;
+  cursor: not-allowed;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.v0-chat-send.is-ready { background: #2563EB; border-color: #2563EB; color: #ffffff; cursor: pointer; }
+.v0-chat-send.is-ready:hover { background: #1D4ED8; border-color: #1D4ED8; }
+
+/* action pills: bg-neutral-900 rounded-full border-neutral-800 text-neutral-400 */
+.v0-chat-actions { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 0.75rem; margin-top: 1rem; }
+.v0-chat-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 1rem;
+  border-radius: 9999px;
+  border: 1px solid #E2E8F0;
+  background: #ffffff;
+  color: #334155;
+  font-size: 0.75rem;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+.v0-chat-action svg { color: #2563EB; }
+.v0-chat-action:hover { background: #EFF6FF; border-color: #BFDBFE; color: #1D4ED8; }
+.v0-chat-action.is-active { background: #2563EB; border-color: #2563EB; color: #ffffff; }
+.v0-chat-action.is-active svg { color: #ffffff; }
+
+/* Inline variant: just the box, used under the chat messages */
+.v0-chat--inline { max-width: none; padding: 0; gap: 0; }
+.v0-chat--inline .v0-chat-toolbar { padding: 0.4rem 0.6rem 0.55rem; }
+
+/* Ask VEYRA placements */
+.assistant-v0-hero { padding: 0; }
+.assistant-v0-inline { margin: 1rem 1.5rem 1.5rem 1.5rem; width: auto; }
+.veyra-assistant-overlay .assistant-v0-inline { margin-right: calc(1.5rem + 58px + 0.75rem); }
+
+@media (max-width: 640px) {
+  .v0-chat-actions { gap: 0.5rem; }
+  .v0-chat-action { padding: 0.4rem 0.75rem; }
+}
+
+/* ==========================================================================
+   Streaming message (components/ui/streaming-message): plain-CSS port of the
+   Tailwind classes. Colours come from the --bjork-* variables set by useAiTone.
+   ========================================================================== */
+@keyframes bjork-sm-caret { 0%, 45% { opacity: 1; } 55%, 100% { opacity: .2; } }
+@keyframes bjork-sm-in {
+  from { opacity: 0; filter: blur(3px); transform: translateY(4px); }
+  to { opacity: 1; filter: blur(0); transform: none; }
+}
+
+.sm-sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}
+.sm-root {
+  width: 100%;
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--bjork-text-medium);
+  overflow-wrap: break-word;
+  white-space: normal;
+}
+.sm-root.is-user { display: flex; justify-content: flex-end; }
+.sm-body { min-width: 0; }
+.sm-body.is-assistant { width: 100%; }
+.sm-body > .sm-block:first-child > * { margin-top: 0; }
+.sm-body > .sm-block:last-child > * { margin-bottom: 0; }
+.sm-user-bubble {
+  max-width: 85%;
+  border-radius: 16px 16px 6px 16px;
+  background: var(--bjork-raised);
+  padding: 0.625rem 0.875rem;
+  color: var(--bjork-text);
+}
+.sm-in { animation: bjork-sm-in 320ms cubic-bezier(0.23, 1, 0.32, 1) both; }
+
+.sm-caret {
+  display: inline-block;
+  margin-left: 2px;
+  width: 7px;
+  height: 15px;
+  transform: translateY(2px);
+  border-radius: 1.5px;
+  background: var(--bjork-accent);
+  animation: bjork-sm-caret 1.05s ease-in-out infinite;
+}
+
+/* Prose (the !important beats the app's global ".main-content p" colour rule) */
+.sm-root .sm-p { margin: 0.75rem 0; color: var(--bjork-text-medium) !important; }
+.sm-p-empty { height: 22px; margin: 0 !important; }
+.sm-heading { color: var(--bjork-text); font-weight: 600; }
+.sm-heading.sm-h1 { margin: 1.5rem 0 0.5rem; font-size: 19px; line-height: 28px; letter-spacing: -0.015em; }
+.sm-heading.sm-h2 { margin: 1.5rem 0 0.5rem; font-size: 16px; line-height: 24px; letter-spacing: -0.01em; }
+.sm-heading.sm-h3 { margin: 1.25rem 0 0.375rem; font-size: 14px; line-height: 22px; }
+.sm-heading:first-child { margin-top: 0; }
+.sm-strong { font-weight: 600; color: var(--bjork-text); }
+.sm-inline-code {
+  border-radius: 5px;
+  border: 1px solid var(--bjork-hair);
+  background: var(--bjork-field-inset);
+  padding: 1px 5px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12.5px;
+  color: var(--bjork-text);
+  overflow-wrap: anywhere;
+}
+.sm-link {
+  border-radius: 3px;
+  font-weight: 500;
+  color: var(--bjork-accent-ink);
+  text-decoration: underline;
+  text-decoration-color: var(--bjork-accent-muted);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  transition: text-decoration-color 0.15s ease;
+}
+.sm-link:hover { text-decoration-color: var(--bjork-accent); }
+.sm-quote { margin: 1rem 0; border-left: 1px solid var(--bjork-border-strong); padding-left: 1rem; color: var(--bjork-text-muted); }
+.sm-hr { margin: 1.5rem 0; border: 0; border-top: 1px solid var(--bjork-border); }
+
+.sm-list { margin: 0.75rem 0; display: grid; gap: 0.375rem; padding-left: 0; list-style: none; }
+.sm-li { position: relative; padding-left: 1.5rem; }
+.sm-li-marker {
+  position: absolute; left: 0; top: 0;
+  display: flex; align-items: center; justify-content: flex-end;
+  height: 22px; width: 18px; padding-right: 6px;
+  color: var(--bjork-text-soft);
+}
+.sm-li-marker.is-ordered { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; font-variant-numeric: tabular-nums; }
+.sm-li-dot { width: 5px; height: 5px; border-radius: 9999px; background: var(--bjork-text-faint); }
+
+.sm-focus-ring:focus-visible { outline: 2px solid var(--bjork-accent); outline-offset: 2px; }
+.sm-press:active { transform: scale(0.97); }
+
+/* Code blocks */
+.sm-well { background: var(--bjork-field-inset); border: 1px solid var(--bjork-border); }
+.sm-code { margin: 1rem 0; overflow: hidden; border-radius: 10px; }
+.sm-code-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 0.75rem;
+  height: 36px; padding: 0 0.25rem 0 0.75rem;
+  border-bottom: 1px solid var(--bjork-border);
+}
+.sm-code-lang {
+  display: flex; align-items: center; gap: 0.5rem; min-width: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 10px; line-height: 1; text-transform: uppercase; letter-spacing: 0.08em;
+  color: var(--bjork-text-soft);
+}
+.sm-code-writing { text-transform: none; letter-spacing: normal; color: var(--bjork-text-faint); }
+.sm-code-copy {
+  display: flex; align-items: center; gap: 0.375rem; height: 28px; padding: 0 0.5rem;
+  border: none; border-radius: 7px; background: transparent; cursor: pointer;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px;
+  color: var(--bjork-text-muted);
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+.sm-code-copy:hover { background: var(--bjork-surface-active); color: var(--bjork-text); }
+.sm-code-copy-icons { position: relative; display: grid; place-items: center; width: 14px; height: 14px; }
+.sm-code-icon { position: absolute; opacity: 1; transition: opacity 0.15s ease, transform 0.15s ease; }
+.sm-code-icon.is-hidden { opacity: 0; transform: scale(0.5); }
+.sm-code-icon-check { color: var(--bjork-accent-ink); }
+.sm-code-copy-label { min-width: 6ch; text-align: left; }
+.sm-code-pre {
+  margin: 0; overflow-x: auto; padding: 0.75rem 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12.5px; line-height: 20px; color: var(--bjork-text-medium);
+  scrollbar-width: thin; background: transparent;
+}
+.sm-code-grid { display: grid; min-width: max-content; }
+.sm-code-line { display: flex; padding-right: 1rem; }
+.sm-code-ln {
+  position: sticky; left: 0; width: 36px; flex-shrink: 0; padding-right: 0.75rem;
+  user-select: none; text-align: right; font-variant-numeric: tabular-nums;
+  background: var(--bjork-field-inset); color: var(--bjork-text-faint);
+}
+.sm-code-text { white-space: pre; }
+.sm-code-text.is-padded { padding-left: 0.875rem; }
+
+/* Tables */
+.sm-table-wrap { margin: 1rem 0; overflow-x: auto; border-radius: 10px; border: 1px solid var(--bjork-border); }
+.sm-table { width: 100%; border-collapse: collapse; text-align: left; font-size: 13px; line-height: 20px; }
+.sm-table thead tr { border-bottom: 1px solid var(--bjork-border); }
+.sm-table th {
+  padding: 0.5rem 0.75rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 10px; font-weight: 400; text-transform: uppercase; letter-spacing: 0.08em;
+  color: var(--bjork-text-soft);
+}
+.sm-table tbody tr { border-bottom: 1px solid var(--bjork-border); }
+.sm-table tbody tr:last-child { border-bottom: 0; }
+.sm-table td { padding: 0.5rem 0.75rem; font-variant-numeric: tabular-nums; }
+
+@media (prefers-reduced-motion: reduce) {
+  .sm-caret, .sm-in { animation: none; }
+}
+
+/* Ask VEYRA answers: match the surrounding message text size */
+.veyra-answer-text { font-size: 0.9rem; line-height: 1.55; }
+
+/* ==========================================================================
+   Auth page (components/ui/auth-page): plain-CSS port of the Tailwind layout,
+   in the CLAAPS VEYRA login colours (navy -> blue brand panel, light blue form side)
+   ========================================================================== */
+.auth-page {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  min-height: 100vh;
+  min-height: 100dvh;
+  width: 100%;
+  background: #eaf1fb;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+@media (min-width: 768px) {
+  .auth-page { height: 100vh; height: 100dvh; overflow: hidden; }
+}
+
+/* Brand panel */
+.auth-page-brand {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 2.5rem;
+  overflow: hidden;
+  color: #ffffff;
+  background: linear-gradient(160deg, #0a2540 0%, #123a6d 55%, #1d4ed8 100%);
+  border-right: 1px solid rgba(255, 255, 255, 0.08);
+}
+.auth-page-brand-fade {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+  background: linear-gradient(to top, rgba(10, 37, 64, 0.85) 0%, rgba(10, 37, 64, 0.25) 45%, transparent 75%);
+}
+.auth-page-brand-logo { position: relative; z-index: 10; }
+.auth-page-brand-content { position: relative; z-index: 10; margin-top: auto; }
+.auth-page-paths { position: absolute; inset: 0; color: rgba(255, 255, 255, 0.7); }
+.auth-page-paths-layer { position: absolute; inset: 0; pointer-events: none; }
+.auth-page-paths-svg { width: 100%; height: 100%; }
+.auth-page-path-flow {
+  stroke-dasharray: 160 840; /* a streak 16% of the line long, pathLength = 1000 */
+  animation-name: auth-page-path-flow;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+@keyframes auth-page-path-flow {
+  from { stroke-dashoffset: 1000; }
+  to { stroke-dashoffset: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .auth-page-path-flow { animation: none; stroke-dasharray: none; }
+}
+
+/* Form side */
+.auth-page-main {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: 1rem;
+  overflow-y: auto;
+}
+/* Soft blue glow in the top-right, painted on the panel itself (no layered/transformed shapes) */
+.auth-page-main {
+  background:
+    radial-gradient(ellipse 55% 65% at 100% 0%, rgba(29, 78, 216, 0.12) 0%, rgba(29, 78, 216, 0.04) 45%, transparent 75%),
+    radial-gradient(ellipse 30% 50% at 92% 10%, rgba(96, 165, 250, 0.12) 0%, transparent 70%),
+    #eaf1fb;
+}
+.auth-page-content { width: 100%; max-width: 24rem; margin: 0 auto; display: flex; flex-direction: column; gap: 1rem; }
+.auth-page-mobile-logo { display: none; }
+
+@media (max-width: 1023px) {
+  .auth-page { grid-template-columns: 1fr; }
+  .auth-page-brand { display: none; }
+  .auth-page-mobile-logo { display: block; }
+}
+
+/* CLAAPS VEYRA login content inside the auth layout */
+.veyra-login-logo { display: inline-flex; align-items: center; gap: 0.6rem; font-size: 1.25rem; font-weight: 800; letter-spacing: 0.04em; }
+.veyra-login-logo img {
+  width: 36px; height: 36px; object-fit: contain; padding: 4px;
+  border-radius: 10px; background: #ffffff; box-shadow: 0 4px 14px rgba(10, 37, 64, 0.25);
+}
+.auth-page-brand .veyra-login-logo { color: #ffffff; }
+.auth-page-mobile-logo .veyra-login-logo { color: #0a2540; }
+
+.veyra-login-brand-copy { display: flex; flex-direction: column; gap: 1.5rem; }
+.veyra-login-brand-title { font-size: 1.5rem; font-weight: 700; letter-spacing: -0.01em; }
+.veyra-login-brand-sub { color: rgba(255, 255, 255, 0.78); font-size: 0.95rem; margin-top: 0.35rem; }
+.veyra-login-brand-features { display: flex; flex-direction: column; gap: 0.85rem; font-size: 0.92rem; }
+.veyra-login-brand-features > div { display: flex; align-items: center; gap: 0.75rem; }
+.veyra-login-brand-quote {
+  margin: 0.5rem 0 0;
+  padding-left: 0.9rem;
+  border-left: 2px solid rgba(255, 255, 255, 0.35);
+  font-size: 0.9rem;
+  font-style: italic;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.8);
+}
+
+/* Sign-in form in a frosted-glass box with a light border */
+.veyra-login-page .auth-page-main {
+  /* soft brand-coloured blobs behind the card give the glass something to blur */
+  background:
+    radial-gradient(circle at 30% 28%, rgba(59, 130, 246, 0.30) 0%, transparent 28%),
+    radial-gradient(circle at 74% 70%, rgba(99, 102, 241, 0.26) 0%, transparent 30%),
+    radial-gradient(circle at 70% 22%, rgba(14, 165, 233, 0.20) 0%, transparent 24%),
+    radial-gradient(circle at 28% 80%, rgba(239, 68, 68, 0.12) 0%, transparent 22%),
+    radial-gradient(ellipse 55% 65% at 100% 0%, rgba(29, 78, 216, 0.12) 0%, transparent 75%),
+    #eaf1fb;
+}
+.veyra-login-page .veyra-login-card {
+  width: 100%;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.62) 0%, rgba(255, 255, 255, 0.38) 100%);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  backdrop-filter: blur(22px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.75);
+  border-radius: 18px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    0 1px 2px rgba(15, 23, 42, 0.04),
+    0 24px 48px -24px rgba(10, 37, 64, 0.28);
+  padding: 2.25rem 2rem;
+  box-sizing: border-box;
+}
+/* Inputs: frosted too, so they sit in the glass instead of looking pasted on */
+.veyra-login-page .veyra-login-card .form-input {
+  background-color: rgba(255, 255, 255, 0.7) !important;
+  border-color: rgba(203, 213, 225, 0.7);
+}
+.veyra-login-page .veyra-login-card .form-input:focus { background-color: rgba(255, 255, 255, 0.92) !important; }
+/* Browsers without backdrop-filter get a solid light card instead */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .veyra-login-page .veyra-login-card { background: rgba(255, 255, 255, 0.94); }
+}
+.veyra-login-page .auth-page-content { max-width: 27rem; }
+@media (max-width: 480px) {
+  .veyra-login-page .veyra-login-card { padding: 1.75rem 1.25rem; }
+}
+.veyra-login-page .veyra-login-card h1 { font-size: 1.6rem !important; letter-spacing: 0.01em; }
+.veyra-login-page .form-input { border-color: #e2e8f0; }
+.veyra-login-page .form-input:focus { border-color: #1d4ed8; box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.15); }
+
+/* ==========================================================================
+   StatCard (21st.dev "card-10"): separate rounded KPI cards with a count-up
+   figure, a title, and a tinted icon circle beside a description line.
+   Component: src/components/ui/card-10.tsx. Colours come from each card's
+   own accent / value colour, so they match what the page used before.
+   ========================================================================== */
+.ui-stat-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 1.25rem 1.35rem 1.1rem;
+  background: #ffffff;
+  border: 1px solid var(--border-color, #E2E8F0);
+  border-radius: 14px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  transition: box-shadow 0.2s ease, border-color 0.2s ease;
+}
+.ui-stat-card:hover {
+  border-color: color-mix(in srgb, var(--stat-accent) 35%, var(--border-color, #E2E8F0));
+  box-shadow: 0 12px 28px -14px rgba(15, 23, 42, 0.22);
+}
+.ui-stat-card.is-clickable { cursor: pointer; }
+.ui-stat-card-value {
+  display: flex;
+  align-items: baseline;
+  min-height: 2.4rem;
+  font-family: var(--font-header, inherit);
+  font-size: 2rem;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: #0F172A;
+}
+.ui-stat-card-suffix { font-size: 1.1rem; margin-left: 0.15rem; color: var(--text-muted); }
+.ui-stat-card-title {
+  margin-top: 0.2rem;
+  font-size: 0.85rem;
+  font-weight: 500;
+  color: #64748B;
+}
+.ui-stat-card-foot {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin-top: auto;
+  padding-top: 0.9rem;
+}
+.ui-stat-card-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  color: var(--stat-accent);
+  background: color-mix(in srgb, var(--stat-accent) 12%, white);
+}
+.ui-stat-card-icon svg { width: 15px; height: 15px; }
+.ui-stat-card-desc {
+  min-width: 0;
+  font-size: 0.75rem;
+  line-height: 1.35;
+  color: #94A3B8;
+}
+/* Option B: colour lives only in the icon chip and the share pill; figures stay ink */
+.ui-stat-card-pill {
+  align-self: center;
+  margin-left: 0.5rem;
+  padding: 0.12rem 0.5rem;
+  border-radius: 999px;
+  font-family: inherit;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0;
+  color: var(--stat-accent);
+  background: color-mix(in srgb, var(--stat-accent) 12%, white);
+}
+/* Glass StatCards, same recipe as the login card: frosted translucent white,
+   light white border, inset highlight. The row gets soft brand-blue blobs
+   behind it and each card a faint wash of its own accent, so there is
+   something for the glass to blur. */
+.ui-stat-card-grid { position: relative; isolation: isolate; }
+.ui-stat-card-grid::before {
+  content: '';
+  position: absolute;
+  inset: -14px -10px;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: 24px;
+  background:
+    radial-gradient(circle at 12% 30%, rgba(59, 130, 246, 0.22) 0%, transparent 32%),
+    radial-gradient(circle at 48% 85%, rgba(99, 102, 241, 0.16) 0%, transparent 30%),
+    radial-gradient(circle at 82% 25%, rgba(14, 165, 233, 0.18) 0%, transparent 30%),
+    radial-gradient(circle at 96% 90%, rgba(29, 78, 216, 0.12) 0%, transparent 28%);
+  filter: blur(6px);
+}
+.ui-stat-card {
+  isolation: isolate;
+  overflow: hidden;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.72) 0%, rgba(255, 255, 255, 0.46) 100%);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  backdrop-filter: blur(22px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  border-radius: 18px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 1px 2px rgba(15, 23, 42, 0.04),
+    0 18px 36px -22px rgba(10, 37, 64, 0.28);
+}
+.ui-stat-card::before {
+  content: '';
+  position: absolute;
+  top: -40%;
+  right: -25%;
+  width: 70%;
+  height: 120%;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--stat-accent) 18%, transparent) 0%, transparent 100%);
+}
+.ui-stat-card:hover {
+  border-color: rgba(255, 255, 255, 0.95);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 1px 2px rgba(15, 23, 42, 0.04),
+    0 24px 44px -22px rgba(10, 37, 64, 0.34);
+}
+.ui-stat-card .ui-stat-card-icon,
+.ui-stat-card .ui-stat-card-pill { background: color-mix(in srgb, var(--stat-accent) 14%, rgba(255, 255, 255, 0.7)); }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .ui-stat-card { background: rgba(255, 255, 255, 0.94); }
 }

@@ -8,13 +8,11 @@ import {
   AlertTriangle,
   CornerDownRight,
   ArrowRight,
-  ArrowUp,
   Shield,
   Users,
   Award,
   FileText,
   ShieldAlert,
-  Search,
   Scale,
   RefreshCw,
   Edit2,
@@ -29,6 +27,19 @@ import {
 import { api, prepareInvestigationTabBridge } from '../services/api';
 import { PaginatedTable, AssignedRolesList } from '../components/InvestigationComponents';
 import { TableExportControl } from '../components/TableExportControl';
+import { VercelV0Chat, V0ToolbarButton } from '../components/ui/v0-ai-chat';
+import { StreamingMessage, useStreamedReveal } from '../components/ui/streaming-message';
+
+/**
+ * Ask VEYRA answer text rendered with the streaming-message UI. Answers arrive whole from the
+ * backend, so a newly arrived answer is revealed token by token on the client (display only).
+ * Single line breaks are kept as line breaks, as the previous pre-line rendering did.
+ */
+function VeyraAnswerText({ text, animate }: { text: string; animate: boolean }) {
+  const source = React.useMemo(() => (text || '').replace(/([^\n])\n(?!\n)/g, '$1  \n'), [text]);
+  const { text: shown, streaming } = useStreamedReveal(source, animate);
+  return <StreamingMessage content={shown} streaming={streaming} className="veyra-answer-text" />;
+}
 import {
   saveSecuritySession,
   loadSecuritySession,
@@ -147,11 +158,25 @@ export default function Assistant({
   const latestAssistantMsgRef = useRef<HTMLDivElement>(null);
   const chatContainerRef = useRef<HTMLDivElement>(null);
   const chatInputRef = useRef<HTMLTextAreaElement>(null);
-  const commandInputRef = useRef<HTMLInputElement>(null);
+
+  // Index of the answer that just replaced the loading bubble: only it plays the streaming reveal
+  const [revealIndex, setRevealIndex] = useState<number | null>(null);
+  const prevLastLoadingRef = useRef(false);
+  const commandInputRef = useRef<HTMLTextAreaElement>(null);
 
   const [showHistoryDropdown, setShowHistoryDropdown] = useState(false);
   const [highlightedMsgIndex, setHighlightedMsgIndex] = useState<number | null>(null);
   const historyDropdownRef = useRef<HTMLDivElement>(null);
+
+  // When the loading bubble turns into an answer, mark that answer for the streaming reveal
+  useEffect(() => {
+    const last = messages[messages.length - 1];
+    const lastLoading = !!last?.loading;
+    if (prevLastLoadingRef.current && last && !lastLoading && last.sender === 'assistant') {
+      setRevealIndex(messages.length - 1);
+    }
+    prevLastLoadingRef.current = lastLoading;
+  }, [messages]);
 
   // Close history dropdown when clicking outside
   useEffect(() => {
@@ -565,9 +590,13 @@ export default function Assistant({
           <span style={{ fontSize: '0.75rem', fontWeight: 800, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
             {structured.isAiInvestigation ? 'AI Risk Analysis & Root Cause Insights' : 'Executive Security Insight'}
           </span>
-          <div style={{ fontSize: '0.9rem', color: 'var(--text-primary)', lineHeight: '1.45', fontWeight: 500, whiteSpace: 'pre-wrap' }}>
-            {renderMarkdownText(summary)}
-          </div>
+          {typeof summary === 'string' ? (
+            <VeyraAnswerText text={summary} animate={revealIndex === index} />
+          ) : (
+            <div style={{ fontSize: '0.9rem', color: 'var(--text-primary)', lineHeight: '1.45', fontWeight: 500, whiteSpace: 'pre-wrap' }}>
+              {renderMarkdownText(summary)}
+            </div>
+          )}
           {keyFindings && keyFindings.length > 0 && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', paddingLeft: '0.5rem', marginTop: '0.25rem' }}>
               {keyFindings.map((finding: string, idx: number) => (
@@ -1329,62 +1358,32 @@ export default function Assistant({
                 Ask questions about your connected enterprise security, access, audit, and risk data.
               </p>
 
-              {/* Prominent White Rounded Search Bar */}
-              <div className="assistant-search-box">
-                <span style={{ color: 'var(--accent-blue)', display: 'flex', alignItems: 'center', marginRight: '0.85rem' }}>
-                  <Search size={22} strokeWidth={2.2} />
-                </span>
-
-                <input
-                  ref={commandInputRef}
-                  type="text"
-                  style={{
-                    flex: 1,
-                    height: '46px',
-                    fontSize: '1rem',
-                    border: 'none',
-                    outline: 'none',
-                    backgroundColor: 'transparent',
-                    color: '#0F172A',
-                    fontFamily: 'var(--font-main)',
-                    minWidth: 0
-                  }}
-                  placeholder='Ask VEYRA anything about your environment (e.g., "Who has the Supplier Manager role?")...'
-                  value={inputValue}
-                  onChange={(e) => setInputValue(e.target.value)}
-                  onKeyDown={(e) => e.key === 'Enter' && handleSend(inputValue)}
-                />
-
-                {/* History Trigger button if previous queries exist */}
+              {/* v0-style chat input */}
+              <VercelV0Chat
+                className="assistant-v0-hero"
+                value={inputValue}
+                onValueChange={setInputValue}
+                onSubmit={(text) => handleSend(text)}
+                onKeyDown={handleKeyDown}
+                textareaRef={commandInputRef}
+                sendDisabled={sending}
+                placeholder='Ask VEYRA anything about your environment (e.g., "Who has the Supplier Manager role?")...'
+                leftSlot={<>
+                  {/* History Trigger button if previous queries exist */}
                 {recentQueries.length > 0 && (
-                  <div ref={historyDropdownRef} style={{ position: 'relative', marginRight: '0.5rem' }}>
-                    <button
+                  <div ref={historyDropdownRef} style={{ position: 'relative' }}>
+                    <V0ToolbarButton
                       onClick={() => setShowHistoryDropdown(prev => !prev)}
-                      style={{
-                        fontSize: '0.75rem',
-                        padding: '0.35rem 0.65rem',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '0.35rem',
-                        cursor: 'pointer',
-                        borderRadius: '20px',
-                        border: '1px solid #E2E8F0',
-                        backgroundColor: '#F8FAFC',
-                        color: '#64748B',
-                        fontWeight: 600
-                      }}
                       title="View questions asked in the past 24 hours"
-                    >
-                      <History size={13} style={{ color: 'var(--accent-blue)' }} />
-                      <span>{recentQueries.length}</span>
-                      <ChevronDown size={12} />
-                    </button>
+                      icon={<History size={15} />}
+                      label={<>History ({recentQueries.length}) <ChevronDown size={12} /></>}
+                    />
 
                     {showHistoryDropdown && (
                       <div style={{
                         position: 'absolute',
                         top: '100%',
-                        right: 0,
+                        left: 0,
                         marginTop: '0.6rem',
                         width: '340px',
                         maxWidth: '90vw',
@@ -1453,31 +1452,17 @@ export default function Assistant({
                     )}
                   </div>
                 )}
-
-                {/* Circular Blue Submit Button with ArrowUp */}
-                <button
-                  onClick={() => handleSend(inputValue)}
-                  disabled={!inputValue.trim() || sending}
-                  style={{
-                    width: '42px',
-                    height: '42px',
-                    borderRadius: '50%',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    backgroundColor: inputValue.trim() ? '#2563EB' : '#E2E8F0',
-                    color: inputValue.trim() ? '#ffffff' : '#94A3B8',
-                    border: 'none',
-                    cursor: inputValue.trim() ? 'pointer' : 'not-allowed',
-                    transition: 'all 0.2s ease',
-                    flexShrink: 0,
-                    boxShadow: inputValue.trim() ? '0 4px 12px rgba(37, 99, 235, 0.4)' : 'none'
-                  }}
-                  title="Send query"
-                >
-                  <ArrowUp size={20} strokeWidth={2.5} />
-                </button>
-              </div>
+                </>}
+                actions={questionCategories.map(cat => {
+                  const Icon = cat.icon;
+                  return {
+                    icon: <Icon size={15} />,
+                    label: cat.category.charAt(0) + cat.category.slice(1).toLowerCase(),
+                    active: selectedCategory === cat.category,
+                    onClick: () => setSelectedCategory(selectedCategory === cat.category ? 'ALL' : cat.category)
+                  };
+                })}
+              />
 
             </div>
 
@@ -2070,9 +2055,7 @@ export default function Assistant({
                     renderErrorCard(msg.toolResult)
                   ) : (
                     <>
-                      <p style={{ whiteSpace: 'pre-line', fontSize: '0.9rem' }}>
-                        {renderMarkdownText(msg.text)}
-                      </p>
+                      <VeyraAnswerText text={msg.text} animate={revealIndex === index} />
                       {/* Rich Structured Data Tables / Visuals */}
                       {msg.toolResult && renderRichData(msg.toolResult, msg.intent || '')}
                     </>
@@ -2162,41 +2145,19 @@ export default function Assistant({
             ))}
           </div>
 
-          {/* Chat message input bar */}
-          <div className="chat-input-bar" style={{ margin: '1rem 1.5rem 1.5rem 1.5rem' }}>
-            <textarea
-              ref={chatInputRef}
-              className="chat-input-textarea"
-              placeholder="Ask a question (e.g. 'Who has the <role name> role?' or 'Which roles are assigned to <username>?')..."
-              value={inputValue}
-              onChange={(e) => setInputValue(e.target.value)}
-              onKeyDown={handleKeyDown}
-              disabled={sending}
-              rows={1}
-            />
-            <button
-              style={{
-                padding: '0.4rem',
-                width: '32px',
-                height: '32px',
-                borderRadius: '50%',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                flexShrink: 0,
-                backgroundColor: inputValue.trim() && !sending ? 'var(--accent-blue)' : '#e2e8f0',
-                color: inputValue.trim() && !sending ? '#ffffff' : '#94a3b8',
-                border: 'none',
-                cursor: inputValue.trim() && !sending ? 'pointer' : 'not-allowed',
-                transition: 'all 0.2s ease',
-                boxShadow: inputValue.trim() && !sending ? '0 2px 6px rgba(53, 99, 233, 0.2)' : 'none'
-              }}
-              onClick={() => handleSend(inputValue)}
-              disabled={sending || !inputValue.trim()}
-            >
-              <ArrowUp size={16} strokeWidth={2.5} />
-            </button>
-          </div>
+          {/* Chat message input bar (v0 style) */}
+          <VercelV0Chat
+            variant="inline"
+            className="assistant-v0-inline"
+            value={inputValue}
+            onValueChange={setInputValue}
+            onSubmit={(text) => handleSend(text)}
+            onKeyDown={handleKeyDown}
+            textareaRef={chatInputRef}
+            disabled={sending}
+            minHeight={48}
+            placeholder="Ask a question (e.g. 'Who has the <role name> role?' or 'Which roles are assigned to <username>?')..."
+          />
 
         </div>
       )}
