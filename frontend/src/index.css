@@ -2572,6 +2572,7 @@ details div.glass-panel div {
 .sidebar-rail-backdrop.is-open {
   opacity: 1;
   visibility: visible;
+  pointer-events: auto; /* catches the pointer outside the rail so it can close */
   transition: opacity .2s ease, visibility 0s;
 }
 .sidebar.ui-sb-rail .nav-link > span { white-space: nowrap; }

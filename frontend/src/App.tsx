@@ -178,6 +178,19 @@ export default function App() {
   useEffect(() => {
     if (isSidebarRail && !isRailHoverOpen) setUserMenuOpen(false);
   }, [isSidebarRail, isRailHoverOpen]);
+  // The hover rail must never stay stuck open (its mouseleave can be missed after
+  // login, browser popups or a page change under a still cursor): reset it on
+  // login / page change and when the window loses focus.
+  useEffect(() => { setIsRailHoverOpen(false); }, [isLoggedIn, currentPage]);
+  useEffect(() => {
+    const close = () => setIsRailHoverOpen(false);
+    window.addEventListener('blur', close);
+    document.documentElement.addEventListener('mouseleave', close);
+    return () => {
+      window.removeEventListener('blur', close);
+      document.documentElement.removeEventListener('mouseleave', close);
+    };
+  }, []);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -1050,7 +1063,14 @@ export default function App() {
       {/* Crisp White Enterprise Navigation Sidebar */}
       {/* Desktop: blur the page behind the hover sidebar while it is expanded */}
       {isSidebarRail && (
-        <div className={`sidebar-rail-backdrop${isRailHoverOpen ? ' is-open' : ''}`} aria-hidden="true" />
+        <div
+          className={`sidebar-rail-backdrop${isRailHoverOpen ? ' is-open' : ''}`}
+          aria-hidden="true"
+          // Anywhere outside the rail is this backdrop: touching it closes the rail.
+          onMouseEnter={() => setIsRailHoverOpen(false)}
+          onMouseMove={() => setIsRailHoverOpen(false)}
+          onMouseDown={() => setIsRailHoverOpen(false)}
+        />
       )}
 
       {isSidebarRail ? (
