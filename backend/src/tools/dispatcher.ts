@@ -368,11 +368,11 @@ export const TOOL_DESCRIPTORS: Record<string, ToolDescriptor> = {
   ROLE_DETAILS: makeDescriptor('ROLE_DETAILS', 'ROLES', 'Fetch detailed metadata for a security role', { validateParams: validateRolesParams }),
   USERS_BY_ROLE: makeDescriptor('USERS_BY_ROLE', 'USERS', 'List users holding one or more roles'),
   AUDIT_HISTORY: makeDescriptor('AUDIT_HISTORY', 'AUDIT', 'Query Oracle Fusion audit trail events from Vault or Fusion API', { timeoutMs: 30_000 }),
-  ROLE_HIERARCHY: makeDescriptor('ROLE_HIERARCHY', 'ROLES', 'Inspect parent/child role inheritance hierarchy'),
-  ROLE_PRIVILEGES: makeDescriptor('ROLE_PRIVILEGES', 'PRIVILEGES', 'List functional privileges granted by a security role'),
+  ROLE_HIERARCHY: makeDescriptor('ROLE_HIERARCHY', 'ROLES', 'Inspect parent/child role inheritance hierarchy', { maxArrayItems: 2000 }),
+  ROLE_PRIVILEGES: makeDescriptor('ROLE_PRIVILEGES', 'PRIVILEGES', 'List functional privileges granted by a security role', { maxArrayItems: 3000, maxResultBytes: 2 * 1024 * 1024 }),
   ROLES_BY_PRIVILEGE: makeDescriptor('ROLES_BY_PRIVILEGE', 'PRIVILEGES', 'Reverse lookup of roles granting a functional privilege'),
   USERS_BY_PRIVILEGE: makeDescriptor('USERS_BY_PRIVILEGE', 'PRIVILEGES', 'Find users holding a functional privilege'),
-  PRIVILEGES_BY_USER: makeDescriptor('PRIVILEGES_BY_USER', 'PRIVILEGES', 'List effective privileges held by a user'),
+  PRIVILEGES_BY_USER: makeDescriptor('PRIVILEGES_BY_USER', 'PRIVILEGES', 'List effective privileges held by a user', { maxArrayItems: 5000, maxResultBytes: 2 * 1024 * 1024 }),
   USER_ACCESS: makeDescriptor('USER_ACCESS', 'PRIVILEGES', 'Inspect privileges associated with a role/access keyword'),
   RISK_INFORMATION: makeDescriptor('RISK_INFORMATION', 'CONTROLS', 'Summarize Oracle Fusion risk incidents'),
   ACCESS_REQUESTS: makeDescriptor('ACCESS_REQUESTS', 'CONTROLS', 'Fetch Oracle Advanced Access Requests', { timeoutMs: 30_000 }),
@@ -389,6 +389,10 @@ export const TOOL_DESCRIPTORS: Record<string, ToolDescriptor> = {
   ACCESS_CERTIFICATIONS: makeDescriptor('ACCESS_CERTIFICATIONS', 'CERTIFICATIONS', 'List Access Certification campaigns (legacy alias)'),
   SECURITY_STATISTICS: makeDescriptor('SECURITY_STATISTICS', 'STATISTICS', 'Deterministic security metrics & population statistics from PostgreSQL', {
     validateParams: validateStatisticsParams
+  }),
+  SECURITY_INSIGHT: makeDescriptor('SECURITY_INSIGHT', 'STATISTICS', 'Targeted security insights (privilege counts, custom roles, incident status, ranked users/roles, module users, security changes, SoD conflicts)', {
+    timeoutMs: 30_000,
+    maxArrayItems: 1100
   }),
   UNIVERSAL_DATABASE_QUERY: makeDescriptor('UNIVERSAL_DATABASE_QUERY', 'SQL', 'Read-only Text-to-SQL database query engine', {
     timeoutMs: 30_000

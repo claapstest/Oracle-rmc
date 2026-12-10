@@ -2590,7 +2590,7 @@ async function answerConversationally(
         { role: 'user', content: message }
       ],
       temperature: 0.4,
-      max_tokens: 400
+      max_tokens: 1200 // room for the model's hidden reasoning before the reply
     });
     const text = String(response?.data?.choices?.[0]?.message?.content || '').trim();
     if (!text) throw new Error('Empty conversational completion');
@@ -2696,19 +2696,229 @@ const ROLE_MODULES: Array<{ module: string; re: RegExp }> = [
   { module: 'Webcat Reporting', re: /\b(?:webcat|web\s+catalog)\b/i },
   { module: 'Setup', re: /\bsetup\b/i },
   { module: 'IC', re: /\b(?:ic|incentive\s+compensation)\b/i },
-  { module: 'Common', re: /(?<!most\s)(?<!more\s)\bcommon\s+(?:module\s+)?roles?\b/i },
+  { module: 'Common', re: /(?<!most\s)(?<!more\s)(?<!least\s)\bcommon\b/i },
 ];
+
+/**
+ * The module a question is about, only when the module word directly qualifies "roles"
+ * ("GRC roles", "HCM duty roles"), so a role name like "HR Specialist role" is not read as the HCM module.
+ */
+function findModuleMention(text: string): { module: string } | null {
+  for (const m of ROLE_MODULES) {
+    const re = new RegExp(m.re.source.replace(/\(\?=\.\*\\broles\?\\b\)/, ''), 'gi');
+    let match: RegExpExecArray | null;
+    while ((match = re.exec(text)) !== null) {
+      const after = text.slice(match.index + match[0].length);
+      if (/^\s+(?:(?:job|duty|abstract|data|module|application)\s+)?roles?\b/i.test(after)) return { module: m.module };
+      if (match[0].length === 0) re.lastIndex++;
+    }
+  }
+  return null;
+}
+
+/** Days covered by phrases like "last 3 days", "this week", "today"; Oracle audit allows at most 30. */
+function parseDayWindow(t: string): number {
+  const m = t.match(/\b(?:last|past|previous)\s+(\d{1,2})\s+days?\b/);
+  if (m) return Math.min(30, Math.max(1, parseInt(m[1], 10)));
+  if (/\btoday\b/.test(t)) return 1;
+  if (/\byesterday\b/.test(t)) return 2;
+  if (/\b(?:last|past|this)\s+(?:30\s+days|month)\b/.test(t)) return 30;
+  if (/\b(?:last|past)\s+(\d)\s+weeks?\b/.test(t)) return Math.min(30, parseInt(t.match(/\b(?:last|past)\s+(\d)\s+weeks?\b/)![1], 10) * 7);
+  return 7;
+}
+
+/**
+ * Accuracy routing: questions that name a specific population or ranking go to SECURITY_INSIGHT (or the
+ * live statistics) instead of a general tool that would ignore the qualifier. Runs after either NLU.
+ */
+function applyAccuracyRules(message: string, intentData: IntentExtraction): IntentExtraction {
+  const t = (message || '').toLowerCase().replace(/\s+/g, ' ').trim();
+  const VALID_INSIGHTS = ['PRIVILEGE_COUNT', 'CUSTOM_ROLES', 'INCIDENT_STATUS', 'INACTIVE_USERS_WITH_ROLES', 'ACTIVE_USERS_WITHOUT_ROLES',
+    'TOP_USERS_BY_ROLES', 'TOP_ROLES_BY_USERS', 'BUSINESS_UNIT_USERS', 'PRIORITY_CONTROLS', 'CERT_COMPLETION', 'USERS_BY_MODULE', 'SECURITY_CHANGES', 'SOD_CONFLICTS'];
+  if (intentData.intent === 'SECURITY_INSIGHT' && !VALID_INSIGHTS.includes(String(intentData.parameters?.insight || ''))) {
+    intentData = { intent: 'UNKNOWN', parameters: {}, explanation: 'LLM chose SECURITY_INSIGHT without a valid insight.' };
+  }
+  const insight = (insightKind: string, extra: Record<string, any> = {}, why = ''): IntentExtraction => ({
+    intent: 'SECURITY_INSIGHT',
+    parameters: { insight: insightKind, ...extra },
+    explanation: why || `Answering with the ${insightKind} insight.`,
+  });
+  const isDefinition = /^(?:what\s+(?:is|are|does)|explain|define|meaning\s+of|tell\s+me\s+about)\b/.test(t) && !/\b(?:our|my|we|any|which|who|how many|list|show)\b/.test(t);
+  const topN = (() => { const m = t.match(/\btop\s+(\d{1,3})\b/); return m ? parseInt(m[1], 10) : undefined; })();
+
+  // Security posture -> live statistics overview
+  if (/\b(?:security\s+(?:posture|health|overview|summary)|overall\s+security|summari[sz]e\s+(?:our|the|my)?\s*security|how\s+secure\s+(?:are\s+we|is\s+our))\b/.test(t)) {
+    return { intent: 'SECURITY_STATISTICS', parameters: { targetMetric: 'OVERVIEW', posture: true }, explanation: 'Live security posture summary.' };
+  }
+
+  // Roles nobody holds / roles that are in use
+  if (/\broles?\b.*\b(?:with\s+no|without(?:\s+any)?|having\s+no|that\s+have\s+no|with\s+zero|not\s+assigned\s+to\s+any)\s+(?:users|members|assignments?|people|one)\b|\b(?:unassigned|unused|empty|orphan(?:ed)?)\s+roles?\b/.test(t)) {
+    return { intent: 'SECURITY_STATISTICS', parameters: { targetMetric: 'ROLES_WITHOUT_USERS' }, explanation: 'Roles with no assigned users.' };
+  }
+  if (/\broles?\b.*\b(?:with|having|that\s+have)\s+(?:at\s+least\s+one\s+|any\s+)?(?:users|members)\b|\broles?\s+(?:in\s+use|that\s+are\s+assigned)\b/.test(t) && !/\b(?:most|top|highest)\b/.test(t)) {
+    return { intent: 'SECURITY_STATISTICS', parameters: { targetMetric: 'ROLES_WITH_USERS' }, explanation: 'Roles with at least one user.' };
+  }
+
+  // Recent security changes / role assignment activity (live Oracle security audit)
+  const productNamed = /\b(?:payables?|ledger|receivables?|inventory|procurement|hcm|human\s+resources?|person|compensation|crm|journal|invoice)\b/.test(t);
+  const recentWords = /\b(?:recent(?:ly)?|latest|last\s+\d+\s+(?:days?|weeks?)|past\s+\d+\s+(?:days?|weeks?)|this\s+(?:week|month)|today|yesterday|lately|new)\b/.test(t);
+  const changeWords = /\b(?:changes?|changed|activity|events?|audit|modifications?)\b/.test(t);
+  const roleAssign = /\b(?:who\s+(?:was|were|got|has\s+been|have\s+been)\s+(?:given|assigned|granted|added)|role\s+(?:assignments?|grants?|removals?|revocations?)|(?:given|assigned|granted|added|removed|revoked)\s+(?:a\s+|any\s+|the\s+)?roles?)\b/.test(t);
+  if (!productNamed && ((recentWords && (changeWords || roleAssign)) || roleAssign && /\b(?:recent|latest|lately|today|yesterday|this\s+week|last|past)\b/.test(t) || /\bwhat\s+(?:has\s+)?changed\b/.test(t))) {
+    const eventFilter = /\b(?:removed|revoked|taken\s+away|removals?|revocations?)\b/.test(t) ? 'ROLE_REMOVE'
+      : roleAssign || /\b(?:given|assigned|granted)\b/.test(t) ? 'ROLE_ADD' : 'ALL';
+    return insight('SECURITY_CHANGES', { days: parseDayWindow(t), eventFilter }, 'Recent security changes from the Oracle security audit log.');
+  }
+
+  // SoD conflicts / toxic combinations (real incident data), but not "what is SoD"
+  if (!isDefinition && /\b(?:sod|segregation\s+of\s+duties|toxic\s+combinations?|conflicts?|conflicting\s+access|violations?)\b/.test(t) && !/\bcontrols?\s+(?:list|catalog)\b/.test(t)) {
+    return insight('SOD_CONFLICTS', topN ? { limit: topN } : {}, 'Users with open SoD conflicts from incident data.');
+  }
+
+  // Open / closed incidents
+  if (/\b(?:open|unresolved|pending|outstanding|active)\s+incidents?\b|\bincidents?\s+(?:are\s+)?(?:still\s+)?(?:open|unresolved|pending|outstanding)\b/.test(t)) {
+    return insight('INCIDENT_STATUS', { status: 'OPEN' }, 'Open vs closed incident counts.');
+  }
+  if (/\b(?:closed|resolved|approved)\s+incidents?\b|\bincidents?\s+(?:are\s+)?(?:closed|resolved)\b|\bincidents?\s+by\s+status\b/.test(t)) {
+    return insight('INCIDENT_STATUS', { status: 'CLOSED' }, 'Closed incident counts.');
+  }
+
+  // Privilege totals (not privileges of a specific role/user)
+  if (/\b(?:how\s+many|number\s+of|total|count\s+of|count)\s+(?:distinct\s+|unique\s+|different\s+)?privileges?\b/.test(t) && !/\b(?:of|for|does|do|has|have|in|by)\s+(?!the\s+catalog|our|my|total)\w/.test(t.replace(/^.*privileges?/, ''))) {
+    return insight('PRIVILEGE_COUNT', {}, 'Distinct privileges in the role catalog.');
+  }
+
+  // Custom (non-Oracle-delivered) roles
+  if (/\b(?:custom|customi[sz]ed|non[-\s]?oracle|client[-\s]?specific|in[-\s]?house)\s+roles?\b/.test(t) && !/\b(?:who|users?|people)\b/.test(t)) {
+    return insight('CUSTOM_ROLES', {}, 'Roles created in this environment (non ORA_ codes).');
+  }
+
+  // Inactive users who still hold roles / active users with no role
+  if (/\binactive\b/.test(t) && /\b(?:users?|accounts?|people)\b/.test(t) && /\b(?:still\s+)?(?:have|has|having|with|holding|hold)\s+(?:any\s+|some\s+|active\s+)?roles?\b/.test(t)) {
+    return insight('INACTIVE_USERS_WITH_ROLES', {}, 'Inactive users who still have roles.');
+  }
+  if (/(?<!in)\bactive\s+(?:users?|accounts?)\s+(?:without|with\s+no|that\s+have\s+no|who\s+have\s+no|having\s+no)\s+roles?\b/.test(t)) {
+    return insight('ACTIVE_USERS_WITHOUT_ROLES', {}, 'Active users without roles.');
+  }
+
+  // Rankings
+  if (/\b(?:users?|who|people|accounts?)\b.*\b(?:most|highest|maximum|max(?:imum)?|largest\s+number\s+of)\s+(?:number\s+of\s+)?roles\b|\btop\s+\d*\s*users?\s+by\s+roles?\b/.test(t)) {
+    return insight('TOP_USERS_BY_ROLES', { limit: topN || 25 }, 'Users ranked by number of roles.');
+  }
+  if (/\b(?:roles?|which\s+role)\b.*\b(?:most|highest|maximum|largest\s+number\s+of)\s+(?:number\s+of\s+)?(?:users|members|people|assignments?)\b|\bmost\s+(?:assigned|popular|used|common)\s+roles?\b|\btop\s+\d*\s*roles?\s+by\s+(?:users|members)\b/.test(t)) {
+    return insight('TOP_ROLES_BY_USERS', { limit: topN || 25 }, 'Roles ranked by number of users.');
+  }
+
+  // Business unit filters
+  if (/\bbusiness\s+units?\b/.test(t) && /\b(?:users?|people|who|employees?|accounts?)\b/.test(t)) {
+    const bu = (t.match(/\bin\s+(?:the\s+)?(.+?)\s+business\s+unit\b/) || t.match(/\bbusiness\s+unit\s+(?:of\s+|named\s+|called\s+)?["']?([\w .&-]+?)["']?\s*\??$/) || [])[1];
+    return insight('BUSINESS_UNIT_USERS', bu ? { businessUnit: bu.trim() } : {}, 'Users filtered by business unit.');
+  }
+
+  // High priority controls
+  if (/\b(?:high|top|critical|highest|priority\s*(?:1|one))[-\s]+(?:priority\s+)?controls?\b|\bcontrols?\b.*\b(?:high|top|highest)\s+priority\b|\bcontrols?\s+by\s+priority\b/.test(t)) {
+    return insight('PRIORITY_CONTROLS', {}, 'Controls ranked by priority.');
+  }
+
+  // Certification completion ranking
+  if (/\bcertif/.test(t) && /\b(?:least|lowest|most|highest|slowest|behind|lagging|furthest\s+along)\b.*\b(?:complete|completed|completion|progress|done)\b|\b(?:least|most)\s+complete\s+certif/.test(t)) {
+    const order = /\b(?:most|highest|furthest\s+along)\b/.test(t) ? 'DESC' : 'ASC';
+    return insight('CERT_COMPLETION', { order }, 'Certifications ranked by completion.');
+  }
+
+  // Users holding roles of a module ("who has GRC roles")
+  if (/\b(?:who|which\s+users|users?|people|anyone|members?)\b/.test(t) && /\b(?:has|have|having|with|holds?|holding|assigned|got)\b/.test(t)) {
+    const mod = findModuleMention(t);
+    if (mod) return insight('USERS_BY_MODULE', { module: mod.module }, `Users holding ${mod.module} roles.`);
+  }
+
+  return intentData;
+}
 
 /**
  * "GRC roles", "show SCM roles", "how many HCM duty roles", "supply chain job roles": list the roles of that
  * Oracle module (optionally of one category). GRC is a module in the catalog, not a role category.
  */
+/**
+ * Inheritance questions: direct vs inherited (indirect) privileges, and which way a role
+ * hierarchy question points ("roles X inherits" vs "roles that inherit X").
+ */
+function detectPrivilegeScope(t: string): 'DIRECT' | 'INDIRECT' | undefined {
+  const indirect = /\b(?:indirect(?:ly)?|inherit(?:s|ed|ing|ance)?|nested|through\s+(?:child|other|sub)[\s-]?roles?|via\s+(?:child|other|sub)[\s-]?roles?)\b/.test(t);
+  const direct = /(?<![a-z])direct(?:ly)?\b/.test(t);
+  if (indirect && direct) return undefined; // "direct vs indirect": full split
+  if (indirect) return 'INDIRECT';
+  if (direct) return 'DIRECT';
+  return undefined;
+}
+
+function extractRoleRef(t: string): string | undefined {
+  const pats = [
+    /(?:does|do|did)\s+(?:the\s+)?(.+?)\s+role\s+(?:have|has|get|gets|grant|grants|inherit|include|contain)/,
+    /(?:does|do)\s+(?:the\s+)?(.+?)\s+(?:have|has|get|gets|grant|grants|inherit)\b/,
+    /\b(?:of|for|in|by)\s+(?:the\s+)?role\s+([a-z0-9_ .&/-]+?)\s*\??$/,
+    /\b(?:of|for|in|by)\s+(?:the\s+)?([a-z0-9_ .&/-]+?)\s+role\b/,
+    /\b(?:inherit|inherits|include|includes|contain|contains)\s+(?:the\s+)?([a-z0-9_ .&/-]+?)(?:\s+role)?\s*\??$/,
+    /\b(?:of|for)\s+(?:the\s+)?([a-z0-9_ .&/-]+?)\s*\??$/,
+  ];
+  for (const re of pats) {
+    const m = t.match(re);
+    const v = m?.[1]?.trim().replace(/\s+(?:have|has|get)$/, '');
+    if (v && v.length > 1 && !/^(?:privileges?|roles?|users?|them|it|this|that|all|any|each|every|our|my)$/.test(v) && !/\bprivileges?\b/.test(v)) return v;
+  }
+  return undefined;
+}
+
+function applyInheritanceRules(message: string, intentData: IntentExtraction): IntentExtraction {
+  const t = (message || '').toLowerCase().replace(/\s+/g, ' ').trim();
+  const params = { ...(intentData.parameters || {}) };
+  const mentionsPriv = /\b(?:privileges?|permissions?|entitlements?|grants?)\b/.test(t);
+  const scope = detectPrivilegeScope(t);
+
+  // Hierarchy direction
+  const upward = /\b(?:which|what)\s+(?:other\s+)?roles?\s+(?:inherit|include|contain|use)s?\b|\broles?\s+(?:that|which)\s+(?:inherit|include|contain)s?\b|\b(?:is|are)\s+(?:it\s+|this\s+role\s+)?inherited\s+by\b|\bparent\s+roles?\b|\bwhere\s+is\b.*\b(?:inherited|used)\b/.test(t);
+  const hierarchyWords = /\b(?:inherit(?:s|ed|ing|ance)?|hierarchy|child\s+roles?|sub[\s-]?roles?|nested\s+roles?|parent\s+roles?)\b/.test(t);
+
+  if (!mentionsPriv && (intentData.intent === 'ROLE_HIERARCHY' || (hierarchyWords && /\broles?\b/.test(t) && !['USERS_BY_ROLE', 'ROLES_BY_USER'].includes(String(intentData.intent))))) {
+    const roleName = params.roleName || params.roleCode || params.role || extractRoleRef(t);
+    if (roleName) {
+      return {
+        intent: 'ROLE_HIERARCHY',
+        parameters: { roleName, direction: upward ? 'UP' : 'DOWN' },
+        explanation: upward ? 'Roles that inherit this role.' : 'Roles this role inherits.',
+      };
+    }
+  }
+
+  if (!mentionsPriv) return intentData;
+
+  if (intentData.intent === 'ROLE_PRIVILEGES' || intentData.intent === 'PRIVILEGES_BY_USER') {
+    if (scope) params.scope = scope; else delete params.scope;
+    return { ...intentData, parameters: params };
+  }
+  if (!scope && !/\binherit/.test(t)) return intentData;
+
+  // "how many indirect privileges does the Buyer role have" etc. mis-routed to a catalog count
+  const userRef = params.username || params.userId;
+  if (userRef && intentData.intent !== 'USERS_BY_PRIVILEGE') {
+    return { intent: 'PRIVILEGES_BY_USER', parameters: { username: userRef, ...(scope ? { scope } : {}) }, explanation: 'Direct/inherited privileges of a user.' };
+  }
+  const roleRef = params.roleName || params.roleCode || extractRoleRef(t);
+  if (roleRef && !['USERS_BY_PRIVILEGE', 'ROLES_BY_PRIVILEGE'].includes(String(intentData.intent))) {
+    return { intent: 'ROLE_PRIVILEGES', parameters: { roleName: roleRef, ...(scope ? { scope } : {}) }, explanation: 'Direct/inherited privileges of a role.' };
+  }
+  if (/\b(?:how\s+many|number\s+of|total|count)\b/.test(t) || intentData.intent === 'SECURITY_STATISTICS') {
+    return { intent: 'SECURITY_INSIGHT', parameters: { insight: 'PRIVILEGE_COUNT', ...(scope ? { scope } : {}) }, explanation: 'Direct vs inherited privilege grants across the catalog.' };
+  }
+  return intentData;
+}
+
 function applyRoleModuleRules(message: string, intentData: IntentExtraction): IntentExtraction {
   const text = (message || '').trim();
   if (!/\broles?\b/i.test(text)) return intentData;
   // Questions about people, privileges or a specific role's details are other intents.
   if (/\b(users?|who|whom|people|persons?|members?|assigned\s+to|privileges?|permissions?|of\s+user|for\s+user|hierarchy|parent|child)\b/i.test(text)) return intentData;
-  const hit = ROLE_MODULES.find(m => m.re.test(text));
+  const hit = findModuleMention(text);
   if (!hit) return intentData;
   const catM = text.match(/\b(job|duty|abstract|data)\s+roles?\b/i);
   const category = catM ? catM[1][0].toUpperCase() + catM[1].slice(1).toLowerCase() : undefined;
@@ -2719,12 +2929,80 @@ function applyRoleModuleRules(message: string, intentData: IntentExtraction): In
   };
 }
 
+// ---------------------------------------------------------------------------------------------------------
+// Follow-up questions: "and how many are inactive?", "what about HCM?", "which of them are active?"
+// The previous question is remembered per chat session for 30 minutes, and a follow-up is rewritten into a
+// standalone question before it is answered, so every routing and accuracy rule still applies.
+// ---------------------------------------------------------------------------------------------------------
+const LAST_TURN_TTL_MS = 30 * 60 * 1000;
+const lastTurnBySession = new Map<string, { question: string; at: number }>();
+
+function sessionKeyOf(context?: any, caller?: ToolCallerContext): string | null {
+  const k = (caller as any)?.sessionId || context?.sessionId || (caller as any)?.userId || context?.userId;
+  return k ? String(k) : null;
+}
+
+export function looksLikeFollowUp(message: string): boolean {
+  const t = (message || '').trim().toLowerCase();
+  if (!t || t.split(/\s+/).length > 14) return false;
+  return /^(?:and|also|plus|what\s+about|how\s+about|same\s+(?:for|but)|now|only|just|then|ok(?:ay)?\s+(?:and|now|what)|which\s+of\s+(?:them|those|these)|of\s+(?:them|those|these)|how\s+many\s+of\s+(?:them|those|these))\b/.test(t) ||
+    /\b(?:them|those|these|they|their)\b/.test(t) && !/\b(?:users?|roles?|controls?|incidents?|certifications?|privileges?)\b.*\b(?:users?|roles?|controls?|incidents?|certifications?|privileges?)\b/.test(t);
+}
+
+async function rewriteFollowUp(previous: string, followUp: string): Promise<string | null> {
+  try {
+    const response = await invokeApprovedLlmCompletion({
+      purpose: 'NLU_INTENT',
+      model: config.togetherModel || config.groqModel || DEFAULT_LLM_MODEL,
+      messages: [
+        {
+          role: 'system',
+          content: 'Rewrite a follow-up question from an Oracle security chat into one standalone question. ' +
+            'Keep every name, role, module, number and filter from both questions that still applies. ' +
+            'Output JSON only: {"question": "..."}.'
+        },
+        { role: 'user', content: `Previous question: "${previous}"\nFollow-up: "${followUp}"` }
+      ],
+      response_format: { type: 'json_object' },
+      temperature: 0,
+      max_tokens: 1200,
+      timeoutMs: 15000
+    } as any);
+    const raw = String((response as any).data?.choices?.[0]?.message?.content || '');
+    const m = raw.match(/\{[\s\S]*\}/);
+    const q = m ? JSON.parse(m[0]).question : null;
+    return typeof q === 'string' && q.trim().length > 3 ? q.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function processUserMessage(
   message: string,
   context?: any,
   caller?: ToolCallerContext
 ): Promise<AIResponse> {
-  return stripSourcesFromResponse(await processUserMessageCore(message, context, caller));
+  const key = sessionKeyOf(context, caller);
+  let question = message;
+  let rewrittenFrom: string | null = null;
+  if (key) {
+    const last = lastTurnBySession.get(key);
+    if (last && Date.now() - last.at < LAST_TURN_TTL_MS && looksLikeFollowUp(message) && !isConversationalTurn(message)) {
+      const standalone = await rewriteFollowUp(last.question, message);
+      if (standalone) {
+        rewrittenFrom = message;
+        question = standalone;
+      }
+    }
+  }
+  const res = stripSourcesFromResponse(await processUserMessageCore(question, context, caller));
+  if (key && res.intent !== 'CONVERSATIONAL') lastTurnBySession.set(key, { question, at: Date.now() });
+  if (lastTurnBySession.size > 5000) {
+    const cutoff = Date.now() - LAST_TURN_TTL_MS;
+    for (const [k, v] of lastTurnBySession) if (v.at < cutoff) lastTurnBySession.delete(k);
+  }
+  if (rewrittenFrom) (res as any).interpretedQuestion = question;
+  return res;
 }
 
 async function processUserMessageCore(
@@ -2757,7 +3035,7 @@ async function callGroqCompletions(payload: any): Promise<any> {
   }
 
   if (!payload.max_tokens) {
-    payload.max_tokens = 800;
+    payload.max_tokens = 2000; // reasoning models think before answering; 800 could truncate the JSON
   }
 
   const firstSys = String(payload.messages?.[0]?.content || '');
@@ -2865,8 +3143,15 @@ async function callGroqCompletions(payload: any): Promise<any> {
             content: `You are the NLU intent classification engine for an Oracle Fusion Security Assistant. 
 Analyze the user query and output a strict JSON object mapping to:
 {
-  "intent": "CONVERSATIONAL" | "APPLICATION_KNOWLEDGE" | "LIST_USERS" | "GET_USER" | "LIST_ROLES" | "GET_ROLE" | "USERS_BY_ROLE" | "ROLES_BY_USER" | "ROLE_SEARCH" | "ROLE_DETAILS" | "ROLE_HIERARCHY" | "ROLE_PRIVILEGES" | "ROLES_BY_PRIVILEGE" | "USERS_BY_PRIVILEGE" | "PRIVILEGES_BY_USER" | "USER_ACCESS" | "AUDIT_HISTORY" | "SECURITY_STATISTICS" | "RISK_INFORMATION" | "ACCESS_REQUESTS" | "ADVANCED_CONTROLS" | "CONTROLS_OVERVIEW" | "CONTROLS_LIST" | "CONTROL_DETAILS" | "INCIDENTS_LIST" | "INCIDENT_DETAILS" | "CERTIFICATIONS_OVERVIEW" | "CERTIFICATIONS_LIST" | "CERTIFICATION_DETAILS" | "CERTIFIER_WORKSHEET" | "UNKNOWN",
+  "intent": "CONVERSATIONAL" | "APPLICATION_KNOWLEDGE" | "LIST_USERS" | "GET_USER" | "LIST_ROLES" | "GET_ROLE" | "USERS_BY_ROLE" | "ROLES_BY_USER" | "ROLE_SEARCH" | "ROLE_DETAILS" | "ROLE_HIERARCHY" | "ROLE_PRIVILEGES" | "ROLES_BY_PRIVILEGE" | "USERS_BY_PRIVILEGE" | "PRIVILEGES_BY_USER" | "USER_ACCESS" | "AUDIT_HISTORY" | "SECURITY_STATISTICS" | "RISK_INFORMATION" | "ACCESS_REQUESTS" | "ADVANCED_CONTROLS" | "CONTROLS_OVERVIEW" | "CONTROLS_LIST" | "CONTROL_DETAILS" | "INCIDENTS_LIST" | "INCIDENT_DETAILS" | "CERTIFICATIONS_OVERVIEW" | "CERTIFICATIONS_LIST" | "CERTIFICATION_DETAILS" | "CERTIFIER_WORKSHEET" | "SECURITY_INSIGHT" | "UNKNOWN",
   "parameters": {
+    "insight": "For SECURITY_INSIGHT only: 'PRIVILEGE_COUNT' | 'CUSTOM_ROLES' | 'INCIDENT_STATUS' | 'INACTIVE_USERS_WITH_ROLES' | 'ACTIVE_USERS_WITHOUT_ROLES' | 'TOP_USERS_BY_ROLES' | 'TOP_ROLES_BY_USERS' | 'BUSINESS_UNIT_USERS' | 'PRIORITY_CONTROLS' | 'CERT_COMPLETION' | 'USERS_BY_MODULE' | 'SECURITY_CHANGES' | 'SOD_CONFLICTS' (string, optional)",
+    "module": "Oracle module for module role questions: GRC, SCM, HCM, CRM, Financials, Procurement, Projects, Public Sector Cloud, Higher Education, BI (string, optional)",
+    "days": "Look-back window in days for SECURITY_CHANGES, 1-30 (number, optional)",
+    "eventFilter": "For SECURITY_CHANGES: 'ROLE_ADD' | 'ROLE_REMOVE' | 'ALL' (string, optional)",
+    "scope": "For ROLE_PRIVILEGES / PRIVILEGES_BY_USER / PRIVILEGE_COUNT: 'DIRECT' (granted by the role itself), 'INDIRECT' (inherited through child roles) or omit for all (string, optional)",
+    "direction": "For ROLE_HIERARCHY: 'DOWN' = roles this role inherits (default), 'UP' = roles that inherit this role (string, optional)",
+    "order": "For CERT_COMPLETION: 'ASC' (least complete) or 'DESC' (most complete) (string, optional)",
     "topic": "'PLATFORM_OVERVIEW' | 'ROLE_ARCHITECTURE' | 'DUTY_ROLES' | 'JOB_ROLES' | 'DATA_ROLES' | 'ABSTRACT_ROLES' | 'SOD_CONTROLS' | 'ADVANCED_CONTROLS' | 'ACCESS_CERTIFICATIONS' | 'AUDIT_VAULT' | 'PRIVACY_PROTECTION' | 'NAVIGATION' | 'SECURITY_POSTURE' (string, optional)",
     "query": "Original user query for knowledge mapping (string, optional)",
     "roles": "Array of role names if multiple roles specified, e.g. ['IT Security Manager', 'AP Manager'] (array of strings, optional)",
@@ -2945,7 +3230,33 @@ Intent definitions:
 - CERTIFICATIONS_LIST: Filtered certification listings — status, due month, search (e.g. "List all access certifications and their due dates", "Which certifications have a due date in October 2026?").
 - CERTIFICATION_DETAILS: One certification header by id or name — owner, manager, due, status, completion (e.g. "Find certification with ID 35006", "Who owns the certification 'CLAAPS_Access_Certification1'?").
 - CERTIFIER_WORKSHEET: Worksheet line items filtered by certification, user, role, manager, business unit, location, action — plus users/roles/BU/location rollups (e.g. "Show the certifier worksheet details for certification 35006", "Show all roles being certified for user 'Karthika.Claaps'", "Are there any users whose role access was revoked?").
+- SECURITY_INSIGHT: Specific populations, rankings and activity that the list/count intents cannot answer: total privileges in the catalog (PRIVILEGE_COUNT), custom/non-Oracle roles (CUSTOM_ROLES), open vs closed incidents (INCIDENT_STATUS with status OPEN/CLOSED), inactive users who still have roles, active users with no roles, users with the most roles (TOP_USERS_BY_ROLES), roles with the most users (TOP_ROLES_BY_USERS), users in a business unit, high priority controls (PRIORITY_CONTROLS), least/most complete certifications (CERT_COMPLETION), who holds roles of a module like GRC/HCM (USERS_BY_MODULE with "module"), recent security changes / who was given a role recently (SECURITY_CHANGES with "days" and "eventFilter"), users with SoD conflicts or toxic combinations (SOD_CONFLICTS).
 - UNKNOWN: Generic conversations or queries outside security boundaries.
+
+Worked examples (question -> JSON). Users type loosely and misspell; map the meaning, not the exact words:
+- "hw many usrs r inactive" -> {"intent":"SECURITY_STATISTICS","parameters":{"targetMetric":"INACTIVE_USERS"}}
+- "how many people dont have any role" -> {"intent":"SECURITY_STATISTICS","parameters":{"targetMetric":"USERS_WITHOUT_ROLES"}}
+- "roles nobody is using" -> {"intent":"SECURITY_STATISTICS","parameters":{"targetMetric":"ROLES_WITHOUT_USERS"}}
+- "how many privileges do we have" -> {"intent":"SECURITY_INSIGHT","parameters":{"insight":"PRIVILEGE_COUNT"}}
+- "privileges of Accounts Payable Manager" -> {"intent":"ROLE_PRIVILEGES","parameters":{"roleName":"Accounts Payable Manager"}}
+- "indirect privileges of the Buyer role" -> {"intent":"ROLE_PRIVILEGES","parameters":{"roleName":"Buyer","scope":"INDIRECT"}}
+- "how many inherited privileges does IT Security Manager have" -> {"intent":"ROLE_PRIVILEGES","parameters":{"roleName":"IT Security Manager","scope":"INDIRECT"}}
+- "which privileges does jsmith get indirectly" -> {"intent":"PRIVILEGES_BY_USER","parameters":{"username":"jsmith","scope":"INDIRECT"}}
+- "which roles does Accounts Payable Manager inherit" -> {"intent":"ROLE_HIERARCHY","parameters":{"roleName":"Accounts Payable Manager","direction":"DOWN"}}
+- "what roles inherit the Employee role" -> {"intent":"ROLE_HIERARCHY","parameters":{"roleName":"Employee","direction":"UP"}}
+- "which accounts are disabled but still have access" -> {"intent":"SECURITY_INSIGHT","parameters":{"insight":"INACTIVE_USERS_WITH_ROLES"}}
+- "who has the most roles" -> {"intent":"SECURITY_INSIGHT","parameters":{"insight":"TOP_USERS_BY_ROLES"}}
+- "most popular role" -> {"intent":"SECURITY_INSIGHT","parameters":{"insight":"TOP_ROLES_BY_USERS"}}
+- "anything changed in security this week" -> {"intent":"SECURITY_INSIGHT","parameters":{"insight":"SECURITY_CHANGES","days":7,"eventFilter":"ALL"}}
+- "who got new roles in the last 3 days" -> {"intent":"SECURITY_INSIGHT","parameters":{"insight":"SECURITY_CHANGES","days":3,"eventFilter":"ROLE_ADD"}}
+- "list the people with sod violations" -> {"intent":"SECURITY_INSIGHT","parameters":{"insight":"SOD_CONFLICTS"}}
+- "what is segregation of duties" -> {"intent":"APPLICATION_KNOWLEDGE","parameters":{"topic":"SOD_CONTROLS"}}
+- "how many incidents are still open" -> {"intent":"SECURITY_INSIGHT","parameters":{"insight":"INCIDENT_STATUS","status":"OPEN"}}
+- "who holds HR roles" -> {"intent":"SECURITY_INSIGHT","parameters":{"insight":"USERS_BY_MODULE","module":"HCM"}}
+- "show supply chain roles" -> {"intent":"LIST_ROLES","parameters":{"module":"SCM"}}
+- "which cert is furthest behind" -> {"intent":"SECURITY_INSIGHT","parameters":{"insight":"CERT_COMPLETION","order":"ASC"}}
+- "what does the IT Security Manager role do" -> {"intent":"ROLE_DETAILS","parameters":{"roleName":"IT Security Manager"}}
+- "roles for ankedia" -> {"intent":"ROLES_BY_USER","parameters":{"username":"ankedia"}}
 
 ${contextPrompt}
 
@@ -2960,8 +3271,15 @@ Only output valid JSON matching the schema. Do not include markdown formatting o
         temperature: 0.1
       });
       
-      const text = response.data.choices[0].message.content;
-      const parsed = JSON.parse(text) as IntentExtraction;
+      const text = String(response.data.choices[0].message.content || '');
+      // Tolerate code fences or stray text around the JSON object.
+      let parsed: IntentExtraction;
+      try {
+        parsed = JSON.parse(text) as IntentExtraction;
+      } catch {
+        const m = text.match(/\{[\s\S]*\}/);
+        parsed = JSON.parse(m ? m[0] : '{}') as IntentExtraction;
+      }
       if (parsed && parsed.intent) {
         intentData = { ...parsed, parameters: parsed.parameters || {} };
       }
@@ -2980,7 +3298,9 @@ Only output valid JSON matching the schema. Do not include markdown formatting o
   }
 
   intentData = applyPersonNumberRules(message, intentData);
+  intentData = applyAccuracyRules(message, intentData);
   intentData = applyRoleModuleRules(message, intentData);
+  intentData = applyInheritanceRules(message, intentData);
 
   if (intentData.intent === 'CONVERSATIONAL') {
     return await answerConversationally(message, callGroqCompletions);
@@ -3212,6 +3532,7 @@ Only output valid JSON matching the schema. Do not include markdown formatting o
     //    This delivers <5ms instant responses, 0 token waste, and 100% verified numbers without LLM hallucination risk.
     const isDeterministicIntent = (
       intentData.intent === 'SECURITY_STATISTICS' ||
+      intentData.intent === 'SECURITY_INSIGHT' ||
       intentData.intent === 'APPLICATION_KNOWLEDGE' ||
       intentData.intent === 'ROLES_BY_PRIVILEGE' ||
       intentData.intent === 'USERS_BY_PRIVILEGE' ||

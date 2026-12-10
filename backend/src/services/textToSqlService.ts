@@ -84,7 +84,7 @@ CRITICAL RULES:
         ],
         response_format: { type: 'json_object' },
         temperature: 0.1,
-        max_tokens: 1000,
+        max_tokens: 3000, // leave room for hidden reasoning before the SQL JSON
         timeoutMs: 25000
       });
 

@@ -49,6 +49,197 @@ function tableHint(shown: number, total: number, noun: string): string {
 }
 
 // ---------------------------------------------------------------------------
+// Targeted insights (SECURITY_INSIGHT)
+// ---------------------------------------------------------------------------
+function ambiguousRoles(data: any): string {
+  const m: any[] = data.matches || [];
+  return `More than one role matches ${b(data.query || data.roleName)}: ` +
+    joinNames(m.slice(0, 6).map(x => `${x.roleName} (\`${x.roleCode}\`)`)) +
+    `. Which one did you mean?` + (m.length >= 8 ? ' Add more of the role name to narrow it down.' : '');
+}
+
+function topCategories(byCategory: Record<string, number>): string {
+  const parts = Object.entries(byCategory || {}).sort((a, b) => b[1] - a[1]).map(([c, n]) => `${fmt(n)} ${String(c).toLowerCase()}`);
+  return parts.length ? ` (${parts.join(', ')})` : '';
+}
+
+function hierarchyNarrative(d: any): string {
+  const role = `${b(d.roleName)} (\`${d.roleCode}\`)`;
+  const total = num(d.totalRelated), direct = num(d.directCount), nested = num(d.nestedCount);
+  if (d.direction === 'UP') {
+    if (total === 0) return `No other role inherits ${role}. Users get it only by being assigned it directly.`;
+    return `${b(plural(total, 'role'))} inherit ${role}${topCategories(d.byCategory)}. ` +
+      `${b(fmt(direct))} include it directly` + (nested ? ` and ${b(fmt(nested))} get it through another role` : '') +
+      `, so anyone assigned one of these roles also receives everything ${d.roleName} grants. They're listed in the table below.`;
+  }
+  if (total === 0) return `${role} doesn't inherit any other roles. Everything it grants comes from its own privileges.`;
+  // Examples: direct children, catalog roles (with a category) first, no repeated names.
+  const directNames: string[] = [...new Set<string>((d.related || []).filter((r: any) => r.relationship === 'Direct')
+    .sort((x: any, y: any) => Number(!x.category) - Number(!y.category))
+    .map((r: any) => String(r.roleName)))].slice(0, 3);
+  return `${role} inherits ${b(plural(total, 'role'))}${topCategories(d.byCategory)}. ` +
+    `${b(fmt(direct))} ${direct === 1 ? 'is' : 'are'} inherited directly` + (directNames.length ? `, such as ${joinNames(directNames)}` : '') +
+    (nested ? `, and the other ${b(fmt(nested))} come in through those roles` : '') +
+    `. The full list is in the table below.`;
+}
+
+function rolePrivilegesNarrative(d: any): string {
+  const s = d.summary || {};
+  const total = num(s.totalPrivileges), direct = num(s.directPrivileges), inherited = num(s.inheritedPrivileges);
+  const role = b(d.roleName);
+  if (total === 0) return `The ${role} role doesn't grant any privileges in the synced data.`;
+  const sources: any[] = Array.isArray(d.topSources) ? d.topSources : [];
+  const srcText = sources.length
+    ? ` Most of the inherited ones come from ${joinNames(sources.slice(0, 3).map(x => `${x.roleName} (${fmt(x.privileges)})`))}.`
+    : '';
+  const fromRoles = num(d.inheritedFromRoleCount);
+  if (d.scope === 'INDIRECT') {
+    if (inherited === 0) return `The ${role} role has no inherited privileges. All ${b(fmt(direct))} of its privileges are granted directly.`;
+    return `The ${role} role inherits ${b(plural(inherited, 'privilege'))}` + (fromRoles ? ` through ${b(plural(fromRoles, 'role'))} in its hierarchy` : '') +
+      `, on top of the ${b(fmt(direct))} it grants directly (${b(fmt(total))} in total).` + srcText + ' The inherited privileges are listed below.';
+  }
+  if (d.scope === 'DIRECT') {
+    return `The ${role} role grants ${b(plural(direct, 'privilege'))} directly. It also inherits ${b(fmt(inherited))} more through its role hierarchy, ` +
+      `so users with this role get ${b(fmt(total))} privileges in total. The direct ones are listed below.`;
+  }
+  return `The ${role} role gives its users ${b(plural(total, 'privilege'))}: ${b(fmt(direct))} granted directly and ${b(fmt(inherited))} inherited` +
+    (fromRoles ? ` through ${b(plural(fromRoles, 'role'))} in its hierarchy` : '') + '.' + srcText +
+    ' The table shows each privilege and, for inherited ones, the role it comes from.';
+}
+
+function userPrivilegesNarrative(d: any): string {
+  const s = d.summary || {};
+  const total = num(s.totalPrivileges), direct = num(s.directPrivileges), inherited = num(s.inheritedPrivileges);
+  const who = d.displayName && d.displayName !== d.username ? `${b(d.displayName)} (\`${d.username}\`)` : b(d.username);
+  const roles = num(d.roleCount);
+  if (roles === 0) return `${who} has no roles assigned, so they don't have any privileges.`;
+  if (total === 0) return `${who} has ${plural(roles, 'role')}, but none of them has synced privilege data yet.`;
+  const missing: string[] = Array.isArray(d.rolesWithoutPrivilegeData) ? d.rolesWithoutPrivilegeData : [];
+  const note = missing.length ? ` ${missing.length === 1 ? 'One role' : `${missing.length} roles`} (${joinNames(missing.slice(0, 3))}) ${missing.length === 1 ? 'has' : 'have'} no synced privilege data, so ${missing.length === 1 ? 'it isn\'t' : 'they aren\'t'} counted.` : '';
+  if (d.scope === 'INDIRECT') {
+    return `${who} gets ${b(plural(inherited, 'privilege'))} indirectly, through roles that their ${plural(roles, 'assigned role')} inherit. ` +
+      `Another ${b(fmt(direct))} come directly from the assigned roles, for ${b(fmt(total))} in total.` + note + ' The inherited ones are listed below with the assigned role they arrive through.';
+  }
+  if (d.scope === 'DIRECT') {
+    return `${who} gets ${b(plural(direct, 'privilege'))} directly from their ${plural(roles, 'assigned role')}, and ${b(fmt(inherited))} more through those roles' hierarchies (${b(fmt(total))} in total).` + note + ' The direct ones are listed below.';
+  }
+  return `${who} has ${b(plural(total, 'effective privilege'))} from ${b(plural(roles, 'assigned role'))}: ${b(fmt(direct))} granted directly by those roles and ${b(fmt(inherited))} inherited through the roles they include.` +
+    note + ' The table shows each privilege and the assigned role it comes through.';
+}
+
+function insightNarrative(d: any): string | null {
+  const rows: any[] = Array.isArray(d?.table?.rows) ? d.table.rows : [];
+  switch (d?.insight) {
+    case 'PRIVILEGE_COUNT':
+      if (d.scope === 'INDIRECT' || d.scope === 'INHERITED') {
+        return `${b(plural(num(d.rolesInheriting), 'role'))} inherit privileges from other roles. Together they carry ${b(fmt(d.inheritedGrants))} inherited privilege grants, ` +
+          `compared with ${b(fmt(d.directGrants))} granted directly (${fmt(d.grants)} grants in total across ${fmt(d.privileges)} distinct privileges). ` +
+          `Ask about a specific role or user to see exactly which privileges they inherit and where they come from.`;
+      }
+      if (d.scope === 'DIRECT') {
+        return `Roles grant ${b(fmt(d.directGrants))} privileges directly, and another ${b(fmt(d.inheritedGrants))} through inheritance (${fmt(d.grants)} grants in total across ${fmt(d.privileges)} distinct privileges).`;
+      }
+      return `Your role catalog grants ${b(plural(num(d.privileges), 'distinct privilege'))} across ${b(plural(num(d.rolesWithPrivileges), 'role'))}. ` +
+        `Counting every role-to-privilege link there are ${fmt(d.grants)} grants: ${fmt(d.directGrants)} given directly and ${fmt(d.inheritedGrants)} inherited through child roles.`;
+
+    case 'CUSTOM_ROLES': {
+      const cats = Object.entries(d.byCategory || {}).sort((x: any, y: any) => y[1] - x[1])
+        .map(([c, v]) => `${b(fmt(v))} ${String(c).toLowerCase()}`).join(', ');
+      return `There are ${b(plural(num(d.total), 'custom role'))}, meaning roles created in your environment rather than delivered by Oracle (their codes don't start with ORA_). ` +
+        `That's ${pct(num(d.total), num(d.catalogTotal))} of your ${fmt(d.catalogTotal)} roles.` + (cats ? ` By type: ${cats}.` : '') + tableHint(rows.length, num(d.total), 'custom roles');
+    }
+
+    case 'INCIDENT_STATUS': {
+      const parts = (d.byStatus || []).map((s: any) => `${b(fmt(s.count))} ${String(s.status).toLowerCase()}`).join(', ');
+      return d.focus === 'CLOSED'
+        ? `${b(plural(num(d.closed), 'incident'))} ${num(d.closed) === 1 ? 'is' : 'are'} closed or approved, out of ${fmt(d.total)} in total. By status: ${parts}.`
+        : `${b(plural(num(d.open), 'incident'))} ${num(d.open) === 1 ? 'is' : 'are'} still open (assigned or in remediation), out of ${fmt(d.total)} in total. ${b(fmt(d.closed))} are closed or approved. By status: ${parts}.`;
+    }
+
+    case 'INACTIVE_USERS_WITH_ROLES':
+      return num(d.total) === 0
+        ? 'Good news: no inactive user still has a role assigned.'
+        : `${b(plural(num(d.total), 'inactive user'))} still ${num(d.total) === 1 ? 'has' : 'have'} roles assigned. Those accounts can't sign in, but the access is still there and is worth cleaning up.` + tableHint(rows.length, num(d.total), 'users');
+
+    case 'ACTIVE_USERS_WITHOUT_ROLES':
+      return num(d.total) === 0
+        ? 'Every active user has at least one role.'
+        : `${b(plural(num(d.total), 'active user'))} ${num(d.total) === 1 ? "doesn't" : "don't"} have any role. They can sign in but can't do much until a role is assigned.` + tableHint(rows.length, num(d.total), 'users');
+
+    case 'TOP_USERS_BY_ROLES': {
+      const top = rows[0];
+      if (!top) return null;
+      return `${b(top.displayName)} (\`${top.userName}\`) holds the most roles, with ${b(plural(num(top.roles), 'role'))}.` +
+        (rows[1] ? ` Next are ${b(rows[1].displayName)} with ${fmt(rows[1].roles)}` + (rows[2] ? ` and ${b(rows[2].displayName)} with ${fmt(rows[2].roles)}.` : '.') : '') +
+        ` The table ranks the top ${fmt(rows.length)} users.`;
+    }
+
+    case 'TOP_ROLES_BY_USERS': {
+      const top = rows[0];
+      if (!top) return null;
+      return `${b(top.roleName)} has the most users, with ${b(plural(num(top.users), 'user'))}.` +
+        (rows[1] ? ` Next are ${b(rows[1].roleName)} (${fmt(rows[1].users)})` + (rows[2] ? ` and ${b(rows[2].roleName)} (${fmt(rows[2].users)}).` : '.') : '') +
+        ` The table ranks the top ${fmt(rows.length)} roles.`;
+    }
+
+    case 'BUSINESS_UNIT_USERS':
+      if (d.noBusinessUnitData) {
+        return `I can't filter by business unit yet: none of your ${fmt(d.totalUsers)} synced users has a business unit recorded. ` +
+          `Oracle's user sync doesn't include it today, so I'd rather say so than show you an unfiltered list.`;
+      }
+      return num(d.total) === 0
+        ? `I couldn't find any users in a business unit matching ${b(d.businessUnit)}.`
+        : `I found ${b(plural(num(d.total), 'user'))} in business unit ${b(d.businessUnit)}.` + tableHint(rows.length, num(d.total), 'users');
+
+    case 'PRIORITY_CONTROLS': {
+      const pr = Object.entries(d.byPriority || {}).sort().map(([p, v]) => `priority ${p}: ${fmt(v)}`).join(', ');
+      return `${b(plural(num(d.total), 'control'))} ${num(d.total) === 1 ? 'is' : 'are'} high priority (priority 1 or 2), out of ${fmt(d.totalControls)} controls. ` +
+        (pr ? `Across all controls: ${pr}. ` : '') + 'The table lists them with the busiest first.';
+    }
+
+    case 'CERT_COMPLETION': {
+      const l = d.leader;
+      if (!l) return `None of your ${fmt(d.total)} certification campaigns has a completion percentage recorded yet.`;
+      return `${b(l.name)} is the ${d.order === 'DESC' ? 'most' : 'least'} complete certification at ${b(`${Number(l.complete)}%`)}` +
+        `${l.due ? `, due ${l.due}` : ''}. The table ranks all ${fmt(d.ranked)} campaigns by completion.`;
+    }
+
+    case 'USERS_BY_MODULE':
+      return num(d.total) === 0
+        ? `Nobody holds a ${d.module} role at the moment, based on the latest sync.`
+        : `${b(plural(num(d.total), 'user'))} ${num(d.total) === 1 ? 'holds' : 'hold'} at least one ${b(d.module)} role.` +
+          (num(d.inactive) === 0 ? (num(d.total) === 1 ? ' Their account is active.' : ' All of them are active.')
+            : num(d.active) === 0 ? ' All of them are inactive.'
+            : ` ${b(fmt(d.active))} of them ${num(d.active) === 1 ? 'is' : 'are'} active and ${b(fmt(d.inactive))} ${num(d.inactive) === 1 ? 'is' : 'are'} inactive.`) +
+          tableHint(rows.length, num(d.total), 'users');
+
+    case 'SECURITY_CHANGES': {
+      if (d.unavailable) return `I couldn't reach Oracle's security audit log just now (${d.message}). Please try again in a moment.`;
+      const window = num(d.days) === 1 ? 'today' : `in the last ${fmt(d.days)} days`;
+      if (num(d.total) === 0) return `I don't see any ${d.eventFilter === 'ROLE_ADD' ? 'role assignments' : d.eventFilter === 'ROLE_REMOVE' ? 'role removals' : 'security changes'} ${window}.`;
+      const types = (d.byType || []).slice(0, 4).map((t: any) => `${b(fmt(t.count))} ${String(t.type).toLowerCase()}`).join(', ');
+      const actor = d.topActors?.[0];
+      const role = d.topRoles?.[0];
+      const noun = d.eventFilter === 'ROLE_ADD' ? 'role assignment' : d.eventFilter === 'ROLE_REMOVE' ? 'role removal' : 'security change';
+      const showTypes = d.eventFilter === 'ALL' || !d.eventFilter;
+      return `I found ${b(plural(num(d.total), noun))} ${window}` + (showTypes && types ? `: ${types}.` : '.') +
+        (actor ? ` ${b(actor.user)} made the most changes (${fmt(actor.count)}).` : '') +
+        (role ? ` The role changed most often was \`${role.role}\` (${fmt(role.count)} times).` : '') +
+        tableHint(rows.length, num(d.total), 'changes');
+    }
+
+    case 'SOD_CONFLICTS': {
+      const c = d.topControls?.[0];
+      return `${b(plural(num(d.users), 'user'))} ${num(d.users) === 1 ? 'has' : 'have'} open segregation-of-duties conflicts, across ${b(plural(num(d.openIncidents), 'open incident'))} on ${fmt(d.controls)} controls.` +
+        (rows[0] ? ` ${b(rows[0].user)} has the most, with ${fmt(rows[0].openIncidents)} open incidents on ${fmt(rows[0].controlsViolated)} controls.` : '') +
+        (c ? ` The control raising the most is ${b(c.name || c.controlId)} (control ${c.controlId}, ${fmt(c.incidents)} open incidents).` : '') +
+        ` The table ranks the top ${fmt(rows.length)} users.`;
+    }
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------------------
 // Security statistics (counts)
 // ---------------------------------------------------------------------------
 function statisticsNarrative(s: any, targetMetric?: string, category?: string, lifecycleStatus?: string): string | null {
@@ -157,6 +348,23 @@ function statisticsNarrative(s: any, targetMetric?: string, category?: string, l
     if (activeCtl || inactiveCtl) t += ` ${b(fmt(activeCtl))} of them ${activeCtl === 1 ? 'is' : 'are'} active and ${b(fmt(inactiveCtl))} ${inactiveCtl === 1 ? 'is' : 'are'} inactive.`;
     return t;
   }
+  if (tm === 'ROLES_WITHOUT_USERS' || tm === 'ROLES_WITH_USERS') {
+    const without = num(s.rolesWithoutUsersCount), withU = num(s.rolesWithUsersCount);
+    if (totalRoles === 0) return null;
+    return tm === 'ROLES_WITHOUT_USERS'
+      ? `${b(plural(without, 'role'))} ${without === 1 ? "isn't" : "aren't"} assigned to anyone right now, which is ${pct(without, totalRoles)} of your ${fmt(totalRoles)} roles. Only ${b(fmt(withU))} roles have at least one user. In Oracle, duty roles normally reach users through job roles rather than direct assignment, so a high number here is expected.`
+      : `${b(plural(withU, 'role'))} ${withU === 1 ? 'has' : 'have'} at least one user assigned, out of ${fmt(totalRoles)} roles. The other ${b(fmt(without))} aren't assigned to anyone directly.`;
+  }
+  if (tm === 'OVERVIEW' || tm === '') {
+    if (totalUsers === 0 && totalRoles === 0) return null;
+    const openInc = num(s.assignedIncidents) + num(s.remediateIncidents);
+    let t = `Here's where things stand. You have ${b(plural(totalUsers, 'user'))}: ${b(fmt(active))} active and ${b(fmt(inactive))} inactive.`;
+    if (none) t += ` ${b(fmt(none))} users have no role at all and ${b(fmt(multi))} hold more than one.`;
+    if (totalRoles) t += ` Your catalog has ${b(plural(totalRoles, 'role'))} (${fmt(duty)} duty, ${fmt(job)} job, ${fmt(abstract)} abstract, ${fmt(data)} data).`;
+    if (totalControls) t += ` ${b(plural(totalControls, 'Advanced Control'))} ${totalControls === 1 ? 'is' : 'are'} monitoring access${totalIncidents ? `, and they have raised ${b(plural(totalIncidents, 'incident'))}` : ''}${openInc ? `, ${b(fmt(openInc))} of which ${openInc === 1 ? 'is' : 'are'} still open` : ''}.`;
+    if (openInc > 0 && totalIncidents > 0 && openInc / totalIncidents > 0.5) t += ' The open incident backlog is the biggest thing to work on.';
+    return t;
+  }
   if (tm === 'ACCESS_CONTROLS') return `You have ${b(plural(accessCtl, 'access control'))}, out of ${fmt(totalControls)} controls in total.`;
   if (tm === 'TRANSACTION_CONTROLS') return `You have ${b(plural(txCtl, 'transaction control'))}, out of ${fmt(totalControls)} controls in total.`;
 
@@ -229,7 +437,16 @@ export function composeNarrative(intent: string, parameters: any, toolResult: To
     }
 
     case 'LIST_USERS': {
-      if (data.isDuplicateReport) return null;
+      if (data.isDuplicateReport) {
+        const groups: any[] = data.duplicateAccounts || data.duplicates || [];
+        if (groups.length === 0) return 'Good news: I found no email address shared by more than one user account.';
+        const accounts = groups.reduce((s, g) => s + num(g.userCount || g.count || (Array.isArray(g.usernames) ? g.usernames.length : 0)), 0);
+        const biggest = [...groups].sort((x, y) => num(y.userCount || y.count || y.usernames?.length) - num(x.userCount || x.count || x.usernames?.length))[0];
+        const bigN = num(biggest?.userCount || biggest?.count || biggest?.usernames?.length);
+        return `I found ${b(plural(groups.length, 'email address', 'email addresses'))} shared by more than one account, covering ${b(plural(accounts, 'account'))} in total.` +
+          (biggest ? ` The largest group is ${b(biggest.email)}, used by ${fmt(bigN)} accounts.` : '') +
+          ' Shared emails usually mean test or service accounts, or duplicates worth merging.';
+      }
       const ft = String(p.filterType || 'NONE').toUpperCase();
       const total = num(data.totalMatching ?? data.totalCount);
       const shown = Array.isArray(data.users) ? data.users.length : 0;
@@ -290,6 +507,9 @@ export function composeNarrative(intent: string, parameters: any, toolResult: To
     }
 
     case 'ROLE_PRIVILEGES': {
+      if (data.ambiguous && Array.isArray(data.matches)) return ambiguousRoles(data);
+      if (data.notFound) return `I couldn't find a role matching ${b(data.roleName)}. Try the full role name or its code.`;
+      if (data.summary && Array.isArray(data.privileges) && data.scope) return rolePrivilegesNarrative(data);
       const privs = Array.isArray(data.privileges) ? data.privileges : null;
       if (!privs || !data.roleName) return null;
       if (privs.length === 0) return `The ${b(data.roleName)} role doesn't grant any privileges in the synced data.`;
@@ -317,11 +537,53 @@ export function composeNarrative(intent: string, parameters: any, toolResult: To
     }
 
     case 'PRIVILEGES_BY_USER': {
+      if (data.summary && data.scope) return userPrivilegesNarrative(data);
       const privs = Array.isArray(data.privileges) ? data.privileges : [];
       const count = num(data.total ?? privs.length);
       const who = data.displayName ? `${b(data.displayName)} (\`${data.username}\`)` : b(data.username || p.username || '');
       if (count === 0) return `${who} doesn't have any privileges in the synced data. They may not have any roles assigned.`;
       return `${who} has ${b(plural(count, 'privilege'))}, all coming through their assigned roles.` + tableHint(privs.length, count, 'privileges');
+    }
+
+    case 'SECURITY_INSIGHT':
+      return insightNarrative(data);
+
+    case 'ROLE_HIERARCHY': {
+      if (data.ambiguous && Array.isArray(data.matches)) return ambiguousRoles(data);
+      if (data.notFound) return `I couldn't find a role matching ${b(data.roleName)}. Try the full role name or its code.`;
+      if (!Array.isArray(data.related)) return null;
+      return hierarchyNarrative(data);
+    }
+
+    case 'GET_ROLE':
+    case 'ROLE_DETAILS': {
+      const roles: any[] = Array.isArray(data.roles) ? data.roles : [];
+      const ref = String(p.roleName || p.roleCode || p.role || p.keyword || p.filter || '').trim();
+      if (roles.length === 0) return `I couldn't find a role matching ${b(ref)}. Try the full role name or its code.`;
+      const q = ref.toLowerCase();
+      const exact = roles.find(r => String(r.displayName || r.roleName || '').toLowerCase() === q || String(r.roleCode || r.id || '').toLowerCase() === q);
+      // "AP Manager" -> Accounts Payable Manager plus custom copies of it: describe the single
+      // Oracle-seeded role and name the copies, instead of asking the user to choose.
+      const seeded = roles.filter(x => /^ORA_/i.test(String(x.roleCode || x.id || '')));
+      const seededPick = !exact && roles.length > 1 && roles.length <= 5 && seeded.length === 1 ? seeded[0] : null;
+      const r = exact || (roles.length === 1 ? roles[0] : seededPick);
+      const others = seededPick ? roles.filter(x => x !== seededPick).map(x => x.displayName || x.roleName || x.roleCode) : [];
+      if (!r) {
+        const names = roles.slice(0, 5).map(x => x.displayName || x.roleName || x.roleCode);
+        return `${b(plural(num(data.totalResults ?? roles.length), 'role'))} match ${b(ref)}, including ${joinNames(names)}. Tell me which one you mean and I'll explain what it does.` +
+          tableHint(roles.length, num(data.totalResults ?? roles.length), 'roles');
+      }
+      const name = r.displayName || r.roleName || r.roleCode;
+      const code = r.roleCode || r.id;
+      const cat = r.category ? `${String(r.category).toLowerCase()} role` : 'role';
+      const desc = String(r.description || '').trim();
+      const privs = Array.isArray(r.privileges) ? r.privileges.length : num(r.privilegeCount);
+      const members = num(r.memberCount ?? r.userCount ?? (Array.isArray(r.members) ? r.members.length : 0));
+      return `${b(name)} (\`${code}\`) is a ${cat}${r.module ? ` in ${b(r.module)}` : ''}.` +
+        (desc ? ` ${desc.replace(/\s+/g, ' ').replace(/([^.])$/, '$1.')}` : ' Oracle doesn\'t provide a description for it.') +
+        ` It's assigned to ${b(plural(members, 'user'))}` + (privs ? ` and grants ${b(plural(privs, 'privilege'))}.` : '.') +
+        ' Ask for its privileges to see exactly what it allows.' +
+        (others.length ? ` Your environment also has ${others.length === 1 ? 'a custom copy' : `${others.length} custom copies`} of it: ${joinNames(others)}.` : '');
     }
 
     case 'LIST_ROLES':
@@ -368,6 +630,14 @@ export function composeNarrative(intent: string, parameters: any, toolResult: To
         }
         return `${b(fmt(matching))} of your ${fmt(total)} access certification campaigns ${matching === 1 ? 'is' : 'are'} ${label}.` +
           (breakdown ? ` By status: ${breakdown}.` : '') + tableHint(certs.length, matching, 'campaigns');
+      }
+      if (p.dueMonth) {
+        const [yy, mm] = String(p.dueMonth).split('-');
+        const monthName = new Date(Number(yy), Number(mm) - 1, 1).toLocaleString('en-US', { month: 'long', year: 'numeric' });
+        if (matching === 0) return `None of your ${fmt(total)} certification campaigns are due in ${monthName}.`;
+        return (matching === total
+          ? `All ${b(plural(total, 'campaign'))} are due in ${b(monthName)}.`
+          : `${b(fmt(matching))} of your ${fmt(total)} campaigns ${matching === 1 ? 'is' : 'are'} due in ${b(monthName)}.`) + tableHint(certs.length, matching, 'campaigns');
       }
       if (matching === 0) return null;
       return (matching === total

@@ -33,7 +33,7 @@ export class UniversalDatabaseChatbotService {
     const linkedSchema = await schemaLinkingService.linkSchema(resolvedQuery);
 
     // 3. General-Purpose Text-to-SQL Generation
-    const sqlPlan = await textToSqlService.generateSqlPlan(resolvedQuery, linkedSchema, historySummary);
+    let sqlPlan = await textToSqlService.generateSqlPlan(resolvedQuery, linkedSchema, historySummary);
 
     // If query was ambiguous or impossible to map to accessible tables
     if (sqlPlan.isAmbiguous || !sqlPlan.sql) {
@@ -81,7 +81,29 @@ export class UniversalDatabaseChatbotService {
     }
 
     // 4. Strict AST Parsing, Table Allowlists & Security Validation
-    const validation = await sqlValidatorService.validateAndSanitizeSql(sqlPlan.sql);
+    let validation = await sqlValidatorService.validateAndSanitizeSql(sqlPlan.sql);
+
+    // Self-repair: the model's first SQL is sometimes malformed. Give it the validator's reason once.
+    if (!validation.isValid) {
+      const firstReason = validation.rejectionReason || 'invalid SQL';
+      try {
+        const retryPlan = await textToSqlService.generateSqlPlan(
+          resolvedQuery,
+          linkedSchema,
+          `${historySummary || ''}\nYour previous SQL for this question was rejected by the validator: ${String(firstReason).slice(0, 300)}. ` +
+            'Return one simple, valid PostgreSQL SELECT statement using only the listed tables and columns (no comments, no semicolons, no multiple statements).'
+        );
+        if (retryPlan.sql && !retryPlan.isAmbiguous) {
+          const retryValidation = await sqlValidatorService.validateAndSanitizeSql(retryPlan.sql);
+          if (retryValidation.isValid) {
+            sqlPlan = retryPlan;
+            validation = retryValidation;
+          }
+        }
+      } catch (retryErr) {
+        console.warn('[UniversalChatbot] SQL self-repair failed:', (retryErr as Error).message);
+      }
+    }
     if (!validation.isValid) {
       const rejection = validation.rejectionReason || 'Security rejection: unauthorized query structure.';
       console.warn(`[UniversalChatbot] Query rejected by security layer: ${rejection}`);
@@ -111,7 +133,8 @@ export class UniversalDatabaseChatbotService {
       observabilityTraceService.logTrace(trace);
 
       return {
-        message: `Query rejected by database security policy: ${rejection}`,
+        // Validator details stay in the logs and trace; the user gets a plain-language reply.
+        message: "I couldn't turn that question into a safe database lookup. Could you rephrase it a little more specifically, for example naming the user, role, privilege or control you mean?",
         intent: 'UNIVERSAL_DATABASE_QUERY',
         parameters: { query: userQuery, queryTemplateId: computeQueryTemplateId(sqlPlan.sql) },
         toolResult: {
@@ -124,10 +147,10 @@ export class UniversalDatabaseChatbotService {
           error: rejection
         },
         structuredData: {
-          title: 'Database Security Rejection',
-          summary: rejection,
-          keyFindings: ['The query requested unauthorized operations, unapproved tables, or sensitive columns.'],
-          riskHighlights: [rejection]
+          title: 'Could not answer that one',
+          summary: "I couldn't turn that question into a safe database lookup. Could you rephrase it a little more specifically, for example naming the user, role, privilege or control you mean?",
+          keyFindings: [],
+          riskHighlights: []
         }
       };
     }

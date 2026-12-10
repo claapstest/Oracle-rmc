@@ -231,6 +231,43 @@ function installDatasetStubs(ds: BaselineDataset, truth: ComputedBaselineTruth) 
   (userRoleRawDbService as any).getRawUsersByExactRole = async (roleName: string) =>
     (userRoleRawDbService as any).getRawUsersByExactRoles([roleName], 'AND');
 
+  // Inheritance data (role privilege summary, inheritance edges, role info) over the same dataset.
+  const fixtureChildren = (code: string): any[] => {
+    const h = Object.values(ds.roleHierarchies as Record<string, any>).find((x: any) => x.roleCode === code);
+    return h ? h.children || [] : [];
+  };
+  (userRoleRawDbService as any).getInheritedRoleRelations = async (roleCode: string, direction: 'DOWN' | 'UP') => {
+    if (activeCondition === 'DB_OUTAGE') throw new Error('connect ECONNREFUSED 127.0.0.1:5433');
+    if (direction === 'DOWN') return fixtureChildren(roleCode).map((c: any) => ({ roleCode: c.roleCode, isDirect: true }));
+    return Object.values(ds.roleHierarchies as Record<string, any>)
+      .filter((h: any) => (h.children || []).some((c: any) => c.roleCode === roleCode))
+      .map((h: any) => ({ roleCode: h.roleCode, isDirect: true }));
+  };
+  (userRoleRawDbService as any).getRoleInfoByCodes = async (codes: string[]) => {
+    const all = new Map<string, any>();
+    for (const r of datasetRoleNames()) all.set(r.roleCode, { roleCode: r.roleCode, roleName: r.roleName, category: r.category, module: null });
+    for (const h of Object.values(ds.roleHierarchies as Record<string, any>)) for (const c of (h.children || [])) {
+      if (!all.has(c.roleCode)) all.set(c.roleCode, { roleCode: c.roleCode, roleName: c.roleName, category: c.category || null, module: null });
+    }
+    return (codes || []).map((c) => all.get(c)).filter(Boolean);
+  };
+  (userRoleRawDbService as any).getRolePrivilegeDetails = async (codes: string[]) => {
+    if (activeCondition === 'DB_OUTAGE') throw new Error('connect ECONNREFUSED 127.0.0.1:5433');
+    return (codes || []).map((code) => {
+      const childCodes = fixtureChildren(code).map((c: any) => c.roleCode);
+      const details: any[] = [];
+      for (const p of ds.privileges as any[]) {
+        const roleCodes = (p.roles || []).map((r: any) => r.roleCode);
+        if (roleCodes.includes(code)) details.push({ type: 'DIRECT', privilegeCode: p.privilegeCode, privilegeName: p.privilegeName, sourceRoles: code });
+        else {
+          const via = childCodes.filter((c: string) => roleCodes.includes(c));
+          if (via.length) details.push({ type: 'INDIRECT', privilegeCode: p.privilegeCode, privilegeName: p.privilegeName, sourceRoles: via.join(', ') });
+        }
+      }
+      return { roleCode: code, details };
+    }).filter((r) => r.details.length > 0);
+  };
+
   // 2. Control & Incident DB Service + Control Catalog Service
   (controlRawDbService as any).getAllControlIncidentsSummary = async () => {
     return ds.controls.map((c) => ({

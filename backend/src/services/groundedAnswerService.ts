@@ -221,17 +221,14 @@ export class GroundedAnswerService {
       label: k.replace(/_/g, ' ').toUpperCase()
     }));
 
-    const summary = `Found **${rows.length.toLocaleString()} record${rows.length === 1 ? '' : 's'}** matching your criteria in ${queryResult.databaseSource}.`;
+    const summary = `I found **${rows.length.toLocaleString()} matching record${rows.length === 1 ? '' : 's'}**. They're in the table below.`;
 
     return {
       message: summary,
       structuredData: {
         title: 'Database Query Results',
         summary,
-        keyFindings: [
-          `Retrieved ${rows.length} rows (${queryResult.executionTimeMs}ms execution time).`,
-          `Authoritative Source: ${queryResult.sourceOfTruth}`
-        ],
+        keyFindings: [],
         riskHighlights: verification.dataQualityIssues,
         table: {
           columns,
@@ -285,12 +282,23 @@ ANTI-HALLUCINATION RULES:
       ],
       response_format: { type: 'json_object' },
       temperature: 0.1,
-      max_tokens: 1000,
+      // Reasoning models spend part of the budget thinking first; 1000 tokens left the JSON truncated.
+      max_tokens: 3000,
       timeoutMs: 25000
     });
 
-    const parsed = JSON.parse(response.data.choices[0]?.message?.content || '{}');
-    const summary = parsed.summary || `Analysis completed across ${rows.length} records.`;
+    // Tolerate code fences or text around the JSON object.
+    const rawContent = String(response.data.choices[0]?.message?.content || '');
+    let parsed: any = {};
+    try {
+      parsed = JSON.parse(rawContent);
+    } catch {
+      const m = rawContent.match(/\{[\s\S]*\}/);
+      try { parsed = m ? JSON.parse(m[0]) : {}; } catch { parsed = {}; }
+    }
+    const summary = (typeof parsed.summary === 'string' && parsed.summary.trim())
+      ? parsed.summary.trim()
+      : `I found ${rows.length.toLocaleString()} matching record${rows.length === 1 ? '' : 's'}. They're in the table below.`;
     const columns = Object.keys(rows[0]).map(k => ({ key: k, label: k.replace(/_/g, ' ').toUpperCase() }));
 
     return {

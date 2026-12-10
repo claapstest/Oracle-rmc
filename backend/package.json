@@ -15,6 +15,7 @@
     "test:story19": "node scripts/test_story_019_reports_db.cjs",
     "test:chat-contract": "tsx test/chat_contract.test.ts",
     "test:golden": "tsx test/golden_eval.test.ts",
+    "test:ask-veyra-accuracy": "tsx test/ask_veyra_accuracy.test.ts",
     "test:sync-baseline": "tsx test/sync_read_baseline.test.ts",
     "test:schema-map": "tsx test/schema_dependency_map.test.ts",
     "test:oracle-completeness": "tsx test/oracle_api_completeness.test.ts",

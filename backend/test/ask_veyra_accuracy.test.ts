@@ -1,0 +1,171 @@
+/**
+ * Ask VEYRA live accuracy regression.
+ *
+ * Runs real questions through processUserMessage() against the synced Postgres data and the
+ * configured LLM, then checks that:
+ *   - each question is routed to the right intent / insight (and parameters where it matters),
+ *   - the numbers in the answer equal an independent SQL count over the same tables,
+ *   - follow-up questions are rewritten using the previous turn,
+ *   - answers never mention the internal data source.
+ *
+ * Expected numbers are computed at run time, never hard-coded, so the test stays valid after
+ * every sync. Needs DATABASE_URL and the LLM key; audit-change checks also need the live
+ * Oracle connection (they are reported as SKIP when Oracle is unreachable).
+ *
+ *   npm run test:ask-veyra-accuracy
+ */
+import 'dotenv/config';
+import { query, pool } from '../src/db.js';
+import { processUserMessage } from '../src/ai/orchestrator.js';
+import { userRoleRawDbService } from '../src/services/userRoleRawDbService.js';
+import { userAccessReportService } from '../src/services/userAccessReportService.js';
+
+const caller: any = {
+  userId: 'accuracy-test', username: 'accuracy-test', role: 'ADMIN', roles: ['ADMIN'],
+  privileges: ['ALL', 'ASK_VEYRA'], permissions: ['ALL', 'ASK_VEYRA'],
+};
+
+const fmt = (n: number) => Number(n).toLocaleString('en-US');
+const HOST = () => userRoleRawDbService.getHost();
+const HOST_CLAUSE = `(environment_host = $1 OR environment_host = 'eiiv-dev14.fa.us6.oraclecloud.com')`;
+const count = async (sql: string): Promise<number> => Number((await query<any>(sql, [HOST()])).rows[0]?.c ?? 0);
+
+type Check = (r: any) => string | null; // null = ok, otherwise the failure reason
+interface Case { q: string; session?: string; checks: Check[]; live?: boolean }
+
+const intent = (want: string): Check => r => r.intent === want ? null : `intent ${r.intent}, expected ${want}`;
+const notIntent = (bad: string): Check => r => r.intent !== bad ? null : `intent should not be ${bad}`;
+const param = (key: string, want: string | RegExp): Check => r => {
+  const v = String(r.parameters?.[key] ?? '');
+  const ok = want instanceof RegExp ? want.test(v) : v.toLowerCase() === want.toLowerCase();
+  return ok ? null : `parameters.${key}="${v}", expected ${want}`;
+};
+const says = (text: string | (() => Promise<string> | string)): Check => {
+  const c: any = async (r: any) => {
+    const t = typeof text === 'function' ? await text() : text;
+    return String(r.message || '').includes(t) ? null : `answer does not contain "${t}"`;
+  };
+  return c;
+};
+const saysNumber = (n: () => Promise<number>) => says(async () => fmt(await n()));
+// Active/inactive user counts follow the dashboard (account health report), which can be newer
+// than the raw user sync; either source is accepted, but the number must be one of them.
+const saysAnyNumber = (label: string, sources: Array<() => Promise<number | undefined>>): Check => (async (r: any) => {
+  const values: string[] = [];
+  for (const src of sources) {
+    const v = await src().catch(() => undefined);
+    if (typeof v === 'number') values.push(fmt(v));
+  }
+  return values.some(v => String(r.message || '').includes(v)) ? null : `answer does not contain ${label} (${values.join(' or ')})`;
+}) as any;
+const health = () => userAccessReportService.getAccountHealthCounts().catch(() => null) as Promise<any>;
+const rewritten: Check = r => r.interpretedQuestion ? null : 'follow-up was not rewritten from the previous turn';
+const succeeded: Check = r => r.toolResult?.success === false ? `tool failed: ${r.toolResult?.error || r.message}` : null;
+
+const cases: Case[] = [
+  { q: 'how many active users', session: 'fu-1', checks: [succeeded,
+    saysAnyNumber('the active user count', [async () => (await health())?.activeUsers,
+      () => count(`SELECT COUNT(*) c FROM oracle_raw_users WHERE ${HOST_CLAUSE} AND is_active = true`)])] },
+  { q: 'and inactive?', session: 'fu-1', checks: [rewritten,
+    saysAnyNumber('the inactive user count', [async () => (await health())?.inactiveUsers,
+      () => count(`SELECT COUNT(*) c FROM oracle_raw_users WHERE ${HOST_CLAUSE} AND is_active = false`)])] },
+
+  { q: 'which accounts are disabled but still have access', checks: [intent('SECURITY_INSIGHT'), param('insight', 'INACTIVE_USERS_WITH_ROLES'),
+    saysNumber(() => count(`SELECT COUNT(*) c FROM oracle_raw_users WHERE ${HOST_CLAUSE} AND NOT is_active AND COALESCE(assigned_roles_count,0) > 0`))] },
+  { q: 'how many privileges are there', checks: [intent('SECURITY_INSIGHT'), param('insight', 'PRIVILEGE_COUNT'),
+    saysNumber(() => count(`SELECT COUNT(DISTINCT e->>'privilegeCode') c FROM oracle_role_privilege_summary s, jsonb_array_elements(s.details) e WHERE ${HOST_CLAUSE}`))] },
+  { q: 'how many custom roles do we have', checks: [intent('SECURITY_INSIGHT'), param('insight', 'CUSTOM_ROLES'),
+    saysNumber(() => count(`SELECT COUNT(*) c FROM oracle_raw_roles WHERE ${HOST_CLAUSE} AND left(upper(role_code), 4) <> 'ORA_'`))] },
+  { q: 'how many open incidents are there', checks: [intent('SECURITY_INSIGHT'), param('insight', 'INCIDENT_STATUS'),
+    saysNumber(() => count(`SELECT COUNT(*) c FROM oracle_incident_rows WHERE ${HOST_CLAUSE} AND upper(status) IN ('ASSIGNED','REMEDIATION')`))] },
+  { q: 'list the people with sod violations', checks: [intent('SECURITY_INSIGHT'), param('insight', 'SOD_CONFLICTS'),
+    saysNumber(() => count(`SELECT COUNT(DISTINCT trim(global_user)) c FROM oracle_incident_rows WHERE ${HOST_CLAUSE} AND upper(status) IN ('ASSIGNED','REMEDIATION') AND trim(coalesce(global_user,'')) <> ''`))] },
+  { q: 'most popular role', checks: [intent('SECURITY_INSIGHT'), param('insight', 'TOP_ROLES_BY_USERS'),
+    says(async () => (await query<any>(`SELECT role_name FROM oracle_raw_roles WHERE ${HOST_CLAUSE} ORDER BY COALESCE(member_count,0) DESC, role_name LIMIT 1`, [HOST()])).rows[0].role_name)] },
+  { q: 'roles with no users', checks: [intent('SECURITY_STATISTICS'), param('targetMetric', 'ROLES_WITHOUT_USERS'), succeeded] },
+  { q: 'who has grc roles', checks: [intent('SECURITY_INSIGHT'), param('insight', 'USERS_BY_MODULE'), param('module', /grc/i)] },
+  { q: 'list GRC roles', checks: [intent('LIST_ROLES'), param('module', /grc/i),
+    saysNumber(() => count(`SELECT COUNT(*) c FROM oracle_raw_roles WHERE ${HOST_CLAUSE} AND upper(module) = 'GRC'`))] },
+  { q: 'what are the most common roles', checks: [notIntent('LIST_ROLES'), r => /\bcommon\b/i.test(String(r.parameters?.module || '')) ? 'read "most common" as the Common module' : null] },
+
+  { q: 'what does the AP manager role do', checks: [intent('ROLE_DETAILS'), says('ORA_AP_ACCOUNTS_PAYABLE_MANAGER_JOB')] },
+  { q: 'what does the IT Security Manager role do', checks: [intent('ROLE_DETAILS'), says('ORA_FND_IT_SECURITY_MANAGER_JOB')] },
+  { q: 'what is segregation of duties', checks: [notIntent('SECURITY_INSIGHT')] },
+  { q: 'list duplicate users', checks: [intent('LIST_USERS'), succeeded] },
+
+  // Inheritance: direct vs inherited privileges and hierarchy direction
+  { q: 'what are the indirect privileges of IT Security Manager', checks: [intent('ROLE_PRIVILEGES'), param('scope', 'INDIRECT'),
+    saysNumber(() => summaryCount('ORA_FND_IT_SECURITY_MANAGER_JOB', 'INDIRECT')), saysNumber(() => summaryCount('ORA_FND_IT_SECURITY_MANAGER_JOB', 'DIRECT'))] },
+  { q: 'how many indirect privileges does the Buyer role have', checks: [intent('ROLE_PRIVILEGES'), param('scope', 'INDIRECT'),
+    saysNumber(() => summaryCount('ORA_PO_BUYER_JOB', 'INDIRECT'))] },
+  { q: 'direct vs indirect privileges for Accounts Payable Manager', checks: [intent('ROLE_PRIVILEGES'),
+    saysNumber(() => summaryCount('ORA_AP_ACCOUNTS_PAYABLE_MANAGER_JOB', 'DIRECT')), saysNumber(() => summaryCount('ORA_AP_ACCOUNTS_PAYABLE_MANAGER_JOB', 'INDIRECT'))] },
+  { q: 'which roles does Accounts Payable Manager inherit', checks: [intent('ROLE_HIERARCHY'), param('direction', 'DOWN'),
+    saysNumber(() => count(`SELECT COUNT(DISTINCT child_role_code) c FROM oracle_inherited_role_edges WHERE ${HOST_CLAUSE} AND parent_role_code = 'ORA_AP_ACCOUNTS_PAYABLE_MANAGER_JOB'`))] },
+  { q: 'what roles inherit the Employee role', checks: [intent('ROLE_HIERARCHY'), param('direction', 'UP'),
+    saysNumber(() => count(`SELECT COUNT(DISTINCT parent_role_code) c FROM oracle_inherited_role_edges WHERE ${HOST_CLAUSE} AND child_role_code = 'ORA_PER_EMPLOYEE_ABSTRACT'`))] },
+  { q: 'how many indirect privileges are there', checks: [intent('SECURITY_INSIGHT'), param('insight', 'PRIVILEGE_COUNT'),
+    saysNumber(() => count(`SELECT COALESCE(SUM(indirect_count),0) c FROM oracle_role_privilege_summary WHERE ${HOST_CLAUSE}`))] },
+
+  { q: 'anything changed in security this week', live: true, checks: [intent('SECURITY_INSIGHT'), param('insight', 'SECURITY_CHANGES')] },
+];
+
+// Privileges a role grants, by type, counted straight from the summary details.
+const summaryCount = (roleCode: string, type: 'DIRECT' | 'INDIRECT') => count(
+  `SELECT COUNT(DISTINCT e->>'privilegeCode') c FROM oracle_role_privilege_summary s, jsonb_array_elements(s.details) e
+    WHERE ${HOST_CLAUSE} AND s.role_code = '${roleCode}' AND upper(e->>'type') = '${type}'`);
+
+// A real user with several roles, for the effective-privileges check (expected = distinct
+// privileges over the role codes assigned to them).
+async function userPrivilegeCase(): Promise<Case | null> {
+  const u = (await query<any>(
+    `SELECT username FROM oracle_raw_users WHERE ${HOST_CLAUSE} AND is_active AND COALESCE(assigned_roles_count,0) >= 3
+        AND username ~ '^[A-Za-z0-9._@-]+$' AND NOT is_encrypted ORDER BY assigned_roles_count DESC, username LIMIT 1`, [HOST()])).rows[0];
+  if (!u) return null;
+  const expected = () => count(
+    `SELECT COUNT(DISTINCT e->>'privilegeCode') c
+       FROM oracle_raw_users usr, jsonb_array_elements(usr.raw_user->'roles') r,
+            oracle_role_privilege_summary s, jsonb_array_elements(s.details) e
+      WHERE (usr.environment_host = $1 OR usr.environment_host = 'eiiv-dev14.fa.us6.oraclecloud.com')
+        AND usr.username = '${u.username.replace(/'/g, "''")}' AND s.role_code = r->>'value'`);
+  return { q: `what privileges does ${u.username} have`, checks: [intent('PRIVILEGES_BY_USER'), saysNumber(expected)] };
+}
+
+const NO_SOURCE = /PostgreSQL|Authoritative Repository/i;
+
+(async () => {
+  let pass = 0, fail = 0, skip = 0;
+  const userCase = await userPrivilegeCase().catch(() => null);
+  if (userCase) cases.push(userCase);
+  for (const c of cases) {
+    const started = Date.now();
+    let r: any;
+    try {
+      r = await processUserMessage(c.q, undefined, { ...caller, sessionId: c.session || `acc-${Math.random()}` });
+    } catch (e: any) {
+      console.log(`FAIL  ${c.q}\n      threw: ${e.message}`);
+      fail++;
+      continue;
+    }
+    const problems: string[] = [];
+    for (const check of c.checks) {
+      const p = await check(r);
+      if (p) problems.push(p);
+    }
+    if (NO_SOURCE.test(String(r.message || ''))) problems.push('answer mentions the internal data source');
+    const ms = Date.now() - started;
+    if (problems.length && c.live && r.toolResult?.success === false) {
+      console.log(`SKIP  ${c.q}  (live Oracle unavailable: ${r.toolResult?.error || 'no data'})`);
+      skip++;
+    } else if (problems.length) {
+      console.log(`FAIL  ${c.q}  [${ms}ms]\n      ${problems.join('\n      ')}\n      answer: ${String(r.message).slice(0, 240).replace(/\n/g, ' ')}`);
+      fail++;
+    } else {
+      console.log(`PASS  ${c.q}  [${ms}ms]`);
+      pass++;
+    }
+  }
+  console.log(`\nAsk VEYRA accuracy: ${pass} passed, ${fail} failed, ${skip} skipped of ${cases.length}`);
+  await pool.end().catch(() => undefined);
+  process.exit(fail ? 1 : 0);
+})();

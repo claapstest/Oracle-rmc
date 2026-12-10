@@ -713,6 +713,25 @@ export class UserRoleRawDbService {
   }
 
   /**
+   * Users whose username, email or display name starts with / contains the given text, for when an exact
+   * lookup fails ("ankedia" -> ankedia@deloitte.com). Prefix matches rank first.
+   */
+  public async findUserCandidates(text: string, limit = 6): Promise<Array<{ username: string; displayName: string; email: string; active: boolean }>> {
+    const q = (text || '').trim();
+    if (q.length < 3) return [];
+    const res = await query<{ username: string; display_name: string; email: string; is_active: boolean }>(
+      `SELECT username, display_name, email, is_active FROM oracle_raw_users
+        WHERE (environment_host = $1 OR environment_host = 'eiiv-dev14.fa.us6.oraclecloud.com')
+          AND (username ILIKE $2 || '%' OR email ILIKE $2 || '%' OR display_name ILIKE '%' || $2 || '%'
+               OR REPLACE(LOWER(display_name), ' ', '.') = LOWER($2))
+        ORDER BY (username ILIKE $2 || '%' OR email ILIKE $2 || '%') DESC, username
+        LIMIT $3`,
+      [this.getHost(), q.replace(/[%_]/g, (m) => `\\${m}`), limit]
+    );
+    return res.rows.map(r => ({ username: r.username, displayName: r.display_name || r.username, email: r.email || '', active: r.is_active === true }));
+  }
+
+  /**
    * Retrieves a single raw role by role code or role name from PostgreSQL
    */
   public async getRawRole(roleCodeOrName: string): Promise<any | null> {
@@ -802,6 +821,57 @@ export class UserRoleRawDbService {
       .map(map);
     if (candidates.length === 1) return { exact: candidates[0], candidates: [] };
     return { exact: null, candidates };
+  }
+
+  /**
+   * Privilege summary rows (DIRECT / INDIRECT details) for the given role codes.
+   */
+  public async getRolePrivilegeDetails(roleCodes: string[]): Promise<Array<{ roleCode: string; details: any[] }>> {
+    const codes = [...new Set((roleCodes || []).filter(Boolean))];
+    if (codes.length === 0) return [];
+    const res = await query<any>(
+      `SELECT DISTINCT ON (role_code) role_code, details FROM oracle_role_privilege_summary
+        WHERE (environment_host = $1 OR environment_host = 'eiiv-dev14.fa.us6.oraclecloud.com') AND role_code = ANY($2)
+        ORDER BY role_code, last_synced_at DESC NULLS LAST`,
+      [this.getHost(), codes]
+    );
+    return res.rows.map(r => ({ roleCode: r.role_code, details: Array.isArray(r.details) ? r.details : [] }));
+  }
+
+  /**
+   * Roles related to a role through inheritance. DOWN: roles it inherits; UP: roles that inherit it.
+   * The edge table is the flattened closure, so a relation is "direct" when no other related role
+   * sits between them.
+   */
+  public async getInheritedRoleRelations(roleCode: string, direction: 'DOWN' | 'UP'): Promise<Array<{ roleCode: string; isDirect: boolean }>> {
+    const [self, other] = direction === 'DOWN' ? ['parent_role_code', 'child_role_code'] : ['child_role_code', 'parent_role_code'];
+    const hc = (c: string) => `(${c} = $1 OR ${c} = 'eiiv-dev14.fa.us6.oraclecloud.com')`;
+    const res = await query<any>(
+      `WITH rel AS (
+         SELECT DISTINCT ${other} AS code FROM oracle_inherited_role_edges
+          WHERE ${hc('environment_host')} AND ${self} = $2 AND ${other} <> $2
+       )
+       SELECT rel.code,
+              NOT EXISTS (
+                SELECT 1 FROM oracle_inherited_role_edges e JOIN rel mid ON e.${self} = mid.code
+                 WHERE ${hc('e.environment_host')} AND e.${other} = rel.code AND mid.code <> rel.code
+              ) AS is_direct
+         FROM rel`,
+      [this.getHost(), roleCode]
+    );
+    return res.rows.map(r => ({ roleCode: r.code, isDirect: r.is_direct === true }));
+  }
+
+  /** Name, category and module for role codes (codes missing from the catalog are omitted). */
+  public async getRoleInfoByCodes(roleCodes: string[]): Promise<Array<{ roleCode: string; roleName: string; category: string | null; module: string | null }>> {
+    const codes = [...new Set((roleCodes || []).filter(Boolean))];
+    if (codes.length === 0) return [];
+    const res = await query<any>(
+      `SELECT role_code, role_name, category, module FROM oracle_raw_roles
+        WHERE (environment_host = $1 OR environment_host = 'eiiv-dev14.fa.us6.oraclecloud.com') AND role_code = ANY($2)`,
+      [this.getHost(), codes]
+    );
+    return res.rows.map(r => ({ roleCode: r.role_code, roleName: r.role_name, category: r.category ?? null, module: r.module ?? null }));
   }
 
   /**

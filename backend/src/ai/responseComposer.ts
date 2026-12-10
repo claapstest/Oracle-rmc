@@ -23,6 +23,23 @@ export function buildStructuredResponse(
 
   switch (intent) {
     case 'LIST_USERS': {
+      if (data?.isDuplicateReport) {
+        const groups: any[] = data.duplicateAccounts || data.duplicates || [];
+        title = 'Accounts Sharing an Email Address';
+        totalCount = groups.length;
+        matchingCount = groups.length;
+        table = {
+          type: 'duplicate_users',
+          columns: ['Email', 'Accounts', 'Usernames'],
+          rows: groups.map((g: any, i: number) => ({
+            id: g.email || `g${i}`,
+            email: g.email,
+            accounts: Number(g.userCount || g.count || (Array.isArray(g.usernames) ? g.usernames.length : 0)),
+            usernames: (g.usernames || []).join(', '),
+          })),
+        };
+        break;
+      }
       const filterType = parameters.filterType || 'NONE';
       title = filterType === 'MULTIPLE_ROLES' ? 'Users with Multiple Roles' :
               filterType === 'NO_ROLES' ? 'Users Without Roles' :
@@ -283,6 +300,14 @@ export function buildStructuredResponse(
       break;
     }
 
+    case 'SECURITY_INSIGHT': {
+      title = data?.title || 'Security Insight';
+      table = data?.table;
+      totalCount = typeof data?.total === 'number' ? data.total : (data?.table?.rows?.length || 0);
+      matchingCount = data?.table?.rows?.length ?? totalCount;
+      break;
+    }
+
     case 'APPLICATION_KNOWLEDGE': {
       title = data?.title || 'VEYRA Platform Intelligence';
       table = data?.table;
@@ -355,7 +380,34 @@ export function buildStructuredResponse(
     }
 
     case 'ROLE_HIERARCHY': {
-      title = `Hierarchy: ${data.roleName || parameters.roleName}`;
+      if (data?.ambiguous && Array.isArray(data.matches)) {
+        title = `Select Role: "${parameters.roleName}"`;
+        actions = data.matches.map((m: any) => ({ label: m.roleName, actionType: 'PROMPT', params: { query: `show the roles inherited by ${m.roleCode}` } }));
+        table = {
+          type: 'roles',
+          columns: ['Role Name', 'Role Code', 'Category'],
+          rows: data.matches.map((m: any) => ({ id: m.roleCode, displayName: m.roleName, roleCode: m.roleCode, category: m.category }))
+        };
+        break;
+      }
+      const up = data?.direction === 'UP';
+      title = up ? `Roles that inherit ${data.roleName || parameters.roleName}` : `Roles inherited by ${data.roleName || parameters.roleName}`;
+      if (Array.isArray(data?.related)) {
+        totalCount = data.totalRelated ?? data.related.length;
+        matchingCount = data.related.length;
+        table = {
+          type: 'role_hierarchy',
+          columns: ['Role Name', 'Role Code', 'Category', 'Module', 'Relationship'],
+          rows: data.related.map((r: any) => ({
+            id: r.roleCode,
+            roleName: r.roleName,
+            roleCode: r.roleCode,
+            category: r.category || '—',
+            module: r.module || '—',
+            relationship: r.relationship === 'Direct' ? (up ? 'Inherits it directly' : 'Directly inherited') : (up ? 'Through another role' : 'Nested (through another role)')
+          }))
+        };
+      }
       actions = [
         { 
           label: 'Deep Investigation Workspace', 
@@ -391,7 +443,7 @@ export function buildStructuredResponse(
         };
         break;
       }
-      title = `Privilege Entitlements: ${data.roleName || parameters.roleName}`;
+      title = `${data.scope === 'INDIRECT' ? 'Inherited Privileges' : data.scope === 'DIRECT' ? 'Direct Privileges' : 'Privilege Entitlements'}: ${data.roleName || parameters.roleName}`;
       const privArray = Array.isArray(data.privileges) ? data.privileges : [];
       totalCount = data?.summary?.totalPrivileges ?? privArray.length;
       matchingCount = privArray.length;
@@ -403,7 +455,8 @@ export function buildStructuredResponse(
           name: p.name || p.code,
           privilegeName: p.name || p.code,
           code: p.code,
-          inheritedFrom: p.inheritedFrom || data.roleName || parameters.roleName || 'Direct'
+          type: p.type,
+          inheritedFrom: p.type ? (p.type === 'Direct' ? '' : p.inheritedFrom) : (p.inheritedFrom || data.roleName || parameters.roleName || 'Direct')
         }))
       };
       actions = [
@@ -485,7 +538,7 @@ export function buildStructuredResponse(
     case 'PRIVILEGES_BY_USER': {
       const username = data?.username || parameters.username || 'User';
       const dispName = data?.displayName ? ` (${data.displayName})` : '';
-      title = `Effective Privileges: ${username}${dispName}`;
+      title = `${data?.scope === 'INDIRECT' ? 'Inherited Privileges' : data?.scope === 'DIRECT' ? 'Direct Privileges' : 'Effective Privileges'}: ${username}${dispName}`;
       const privList = Array.isArray(data?.privileges) ? data.privileges : [];
       totalCount = data?.total !== undefined ? data.total : privList.length;
       matchingCount = privList.length;

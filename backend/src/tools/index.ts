@@ -11,6 +11,8 @@ import { auditProductCatalogService } from '../services/auditProductCatalogServi
 import { topIncidentUsers, topIncidentRoles } from '../services/incidentAnalyticsService.js';
 import { universalDatabaseChatbotService } from '../services/universalDatabaseChatbotService.js';
 import { userAccessReportService } from '../services/userAccessReportService.js';
+import { securityInsightTool } from './insightTool.js';
+import { rolePrivilegesTool, roleHierarchyTool, userPrivilegesTool } from './roleAccessTool.js';
 import {
   resolveCanonicalMetricId,
   normalizeDateBoundaryFilter,
@@ -233,6 +235,21 @@ export async function getUserTool(params: { userId: string; roleCategory?: strin
       data = await oracleService.getUser(params.userId);
     }
     if (!data) {
+      // Partial names ("ankedia", "michelle"): use the single close match, or ask which one was meant.
+      const candidates = await userRoleRawDbService.findUserCandidates(params.userId).catch(() => []);
+      if (candidates.length === 1) {
+        data = await userRoleRawDbService.getRawUser(candidates[0].username);
+      } else if (candidates.length > 1) {
+        const list = candidates.map((c, i) => `${i + 1}. **${c.displayName}** (\`${c.username}\`)${c.active ? '' : ' · inactive'}`).join('\n');
+        return createResult('getUser', params, false, {
+          ambiguous: true,
+          query: params.userId,
+          matches: candidates,
+          message: `More than one user matches "${params.userId}". Please pick one:\n${list}`,
+        });
+      }
+    }
+    if (!data) {
       return createResult('getUser', params, true, { message: `User "${params.userId}" was not found.` });
     }
 
@@ -321,6 +338,35 @@ export async function getRolesTool(params: { filter?: string; category?: string;
     return res;
   } catch (err) {
     return createResult('getRoles', params, false, null, (err as Error).message);
+  }
+}
+
+/**
+ * Single-role lookup (GET_ROLE / ROLE_DETAILS). A plain substring search misses short names
+ * such as "AP Manager" (the role is "Accounts Payable Manager"), so when it finds nothing the
+ * reference is resolved word-by-word against the catalog (abbreviations match code segments).
+ */
+export async function getRoleDetailsTool(params: { roleName?: string; roleCode?: string; role?: string; filter?: string }): Promise<ToolExecutionResult> {
+  const ref = String(params?.roleName || params?.roleCode || params?.role || params?.filter || '').trim();
+  const direct = await getRolesTool({ filter: ref });
+  if (!ref || !direct.success || ((direct.data as any)?.roles || []).length > 0) return direct;
+  try {
+    const r = await userRoleRawDbService.resolveRoleReference(ref);
+    const picks = r.exact ? [r.exact] : r.candidates;
+    if (picks.length === 0) return direct;
+    const roles: any[] = [];
+    for (const c of picks) {
+      const one = await getRolesTool({ filter: c.roleCode, count: 5 });
+      const hit = ((one.data as any)?.roles || []).find((x: any) => String(x.roleCode || x.id || '').toLowerCase() === c.roleCode.toLowerCase());
+      if (hit) roles.push(hit);
+    }
+    if (roles.length === 0) return direct;
+    const data = { roles, totalResults: roles.length, totalCount: roles.length, startIndex: 1, count: roles.length, resolvedFrom: ref };
+    const res = createResult('getRoles', params, true, data);
+    res.dataSource = direct.dataSource;
+    return res;
+  } catch {
+    return direct;
   }
 }
 
@@ -543,8 +589,10 @@ export async function getAuditHistoryTool(params: {
     let toDate = normDate(params.toDate);
 
     if (params.lastWeek || params.withinOneWeek || (!fromDate && !toDate && (params as any).recentOneWeek)) {
-      fromDate = '2026-10-17';
-      toDate = '2026-10-24';
+      // The last 7 days up to today (this used to be pinned to 17-24 Oct 2026).
+      const isoDay = (d: Date) => d.toISOString().slice(0, 10);
+      fromDate = isoDay(new Date(Date.now() - 6 * 86400000));
+      toDate = isoDay(new Date());
     }
 
     let bo = params.businessObjectType;
@@ -1764,7 +1812,25 @@ export async function getApplicationKnowledgeTool(params: { topic?: string; quer
     }
   }
 
-  const rawCachedCounts = (oracleService as any).getCachedCounts ? (oracleService as any).getCachedCounts() : null;
+  // Live database counts first (the in-memory cache is not refreshed by every sync); cache only as fallback.
+  let rawCachedCounts: any = null;
+  try {
+    const s: any = await userRoleRawDbService.getSecurityStatistics();
+    if (s && (Number(s.totalUsers) > 0 || Number(s.totalRoles) > 0)) {
+      rawCachedCounts = {
+        totalUsers: Number(s.totalUsers) || 0,
+        activeUsers: Number(s.activeUsers) || 0,
+        inactiveUsers: Number(s.inactiveUsers) || 0,
+        totalRoles: Number(s.totalRoles) || 0,
+        jobRolesCount: Number(s.jobRoles) || 0,
+        dutyRolesCount: Number(s.dutyRoles) || 0,
+        dataRolesCount: Number(s.dataRoles) || 0,
+        abstractRolesCount: Number(s.abstractRoles) || 0,
+        grcRolesCount: Number(s.grcRoles) || 0,
+      };
+    }
+  } catch (_) { /* fall back to the cache below */ }
+  if (!rawCachedCounts) rawCachedCounts = (oracleService as any).getCachedCounts ? (oracleService as any).getCachedCounts() : null;
   const counts = rawCachedCounts
     ? {
         totalUsers: rawCachedCounts.totalUsers ?? 0,
@@ -2251,15 +2317,26 @@ export const TOOLS_REGISTRY: Record<string, (params: any) => Promise<ToolExecuti
   ROLES_BY_USER: (params: { userId?: string; username?: string; roleCategory?: string }) => getUserTool({ userId: params.userId || params.username || '', roleCategory: params.roleCategory }), // user object contains assigned roles
   LIST_ROLES: (params: any) => getRolesTool(roleListParams(params, params?.filter || params?.keyword)),
   ROLE_SEARCH: (params: any) => getRolesTool(roleListParams(params, params?.keyword || params?.filter)),
-  GET_ROLE: (params: { roleName: string }) => getRolesTool({ filter: params.roleName }),
-  ROLE_DETAILS: (params: { roleName: string }) => getRolesTool({ filter: params.roleName }),
+  GET_ROLE: (params: { roleName: string }) => getRoleDetailsTool(params),
+  ROLE_DETAILS: (params: { roleName: string }) => getRoleDetailsTool(params),
   USERS_BY_ROLE: getUsersByRoleTool,
   AUDIT_HISTORY: getAuditHistoryTool,
-  ROLE_HIERARCHY: getRoleHierarchyTool,
-  ROLE_PRIVILEGES: getPrivilegesForRoleTool,
+  // Inheritance and direct/inherited privileges come from the synced summary and edge tables;
+  // the older live paths are only a fallback when that data is missing.
+  ROLE_HIERARCHY: async (params: any) => {
+    const r = await roleHierarchyTool(params);
+    return r.success ? r : getRoleHierarchyTool(params);
+  },
+  ROLE_PRIVILEGES: async (params: any) => {
+    const r = await rolePrivilegesTool(params);
+    return r.success ? r : getPrivilegesForRoleTool(params);
+  },
   ROLES_BY_PRIVILEGE: (params: { privilegeName: string }) => getRolesByPrivilegeTool(params),
   USERS_BY_PRIVILEGE: getUsersByPrivilegeTool,
-  PRIVILEGES_BY_USER: getPrivilegesByUserTool,
+  PRIVILEGES_BY_USER: async (params: any) => {
+    const r = await userPrivilegesTool(params);
+    return r.success || r.data?.ambiguous ? r : getPrivilegesByUserTool(params);
+  },
   USER_ACCESS: (params: { privilegeOrAccess: string }) => getPrivilegesForRoleTool({ roleName: params.privilegeOrAccess }),
   RISK_INFORMATION: getRiskIncidentsTool,
   ACCESS_REQUESTS: getAccessRequestsTool,
@@ -2577,6 +2654,7 @@ export const TOOLS_REGISTRY: Record<string, (params: any) => Promise<ToolExecuti
       'success'
     );
   },
+  SECURITY_INSIGHT: (params: any) => securityInsightTool(params),
   UNIVERSAL_DATABASE_QUERY: async (params: { query?: string; message?: string } = {}): Promise<ToolExecutionResult> => {
     const q = params.query || params.message || '';
     const res = await universalDatabaseChatbotService.processQuery(q);
