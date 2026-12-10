@@ -774,9 +774,32 @@ export default function Dashboard({
         <FyAccountHealth stats={stats} onNavigatePage={onNavigatePage} />
       </div>
 
-      {/* Advanced Controls summary (cards + posture/incident charts, no table) */}
+      {/* Risk Management & Controls — Docked Card Top-Banner */}
       <div className="fy-rise fy-card fy-controls-one" style={{ animationDelay: '0.58s' }}>
-        <AdvancedControlsPage environmentMode={environmentMode} hideHeader hideControlsTable useDonutChart useTanstackBars compactSwitch />
+        <div className="fy-controls-banner">
+          <div className="fy-controls-banner-left">
+            <div className="fy-controls-banner-icon" aria-hidden="true">
+              <ShieldAlert size={20} />
+            </div>
+            <div className="fy-controls-banner-text">
+              <h2 className="fy-controls-banner-title">Risk Management &amp; Controls</h2>
+              <p className="fy-controls-banner-sub">Access controls, posture &amp; incident metrics</p>
+            </div>
+          </div>
+          {onNavigatePage && can('risk-controls') && (
+            <button
+              type="button"
+              className="fy-controls-view-all"
+              onClick={() => onNavigatePage('risk-controls')}
+            >
+              <span>View All</span>
+              <ArrowRight size={15} />
+            </button>
+          )}
+        </div>
+        <div className="fy-controls-body">
+          <AdvancedControlsPage environmentMode={environmentMode} hideHeader hideControlsTable useDonutChart useTanstackBars compactSwitch />
+        </div>
       </div>
 
       {/* Trust & Governance Badges Footer */}
