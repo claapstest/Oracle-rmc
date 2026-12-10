@@ -2081,6 +2081,8 @@ export const TOOLS_REGISTRY: Record<string, (params: any) => Promise<ToolExecuti
     let remediateIncidents = 102;
     let acceptedIncidents = 32;
     let resolvedIncidents = 49;
+    let accessIncidentBreakdown = { assigned: 0, accepted: 0, remediate: 0, resolved: 0 };
+    let transactionIncidentBreakdown = { assigned: 0, accepted: 0, remediate: 0, resolved: 0 };
     let totalControls = 55;
     let accessControls = 34;
     let transactionControls = 21;
@@ -2093,6 +2095,8 @@ export const TOOLS_REGISTRY: Record<string, (params: any) => Promise<ToolExecuti
         totalControls = summaries.length;
         let tot = 0, acc = 0, tx = 0, accCtrl = 0, txCtrl = 0;
         let asg = 0, acp = 0, rem = 0, res = 0;
+        const accBd = { assigned: 0, accepted: 0, remediate: 0, resolved: 0 };
+        const txBd = { assigned: 0, accepted: 0, remediate: 0, resolved: 0 };
         const rawControls = await controlRawDbService.getAllRawControls().catch(() => []);
         const rawMap = new Map();
         rawControls.forEach((r: any) => rawMap.set(String(r.Id || r.id), r));
@@ -2110,10 +2114,19 @@ export const TOOLS_REGISTRY: Record<string, (params: any) => Promise<ToolExecuti
             txCtrl++;
             tx += inc;
           }
-          asg += Number(s.assigned_incidents || 0);
-          acp += Number(s.accepted_incidents || 0);
-          rem += Number(s.remediate_incidents || 0);
-          res += Number(s.resolved_incidents || 0);
+          const asgN = Number(s.assigned_incidents || 0);
+          const acpN = Number(s.accepted_incidents || 0);
+          const remN = Number(s.remediate_incidents || 0);
+          const resN = Number(s.resolved_incidents || 0);
+          asg += asgN;
+          acp += acpN;
+          rem += remN;
+          res += resN;
+          const bd = isAccess ? accBd : txBd;
+          bd.assigned += asgN;
+          bd.accepted += acpN;
+          bd.remediate += remN;
+          bd.resolved += resN;
         }
         if (tot > 0) {
           totalIncidents = tot;
@@ -2125,6 +2138,8 @@ export const TOOLS_REGISTRY: Record<string, (params: any) => Promise<ToolExecuti
           acceptedIncidents = acp;
           remediateIncidents = rem;
           resolvedIncidents = res;
+          accessIncidentBreakdown = accBd;
+          transactionIncidentBreakdown = txBd;
         }
       }
     } catch (_) {}
@@ -2268,6 +2283,8 @@ export const TOOLS_REGISTRY: Record<string, (params: any) => Promise<ToolExecuti
       remediateIncidents,
       acceptedIncidents,
       resolvedIncidents,
+      accessIncidentBreakdown,
+      transactionIncidentBreakdown,
       totalControls,
       accessControls,
       transactionControls,

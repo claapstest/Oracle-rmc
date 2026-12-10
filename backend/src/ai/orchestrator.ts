@@ -1622,12 +1622,19 @@ function generateFallbackExplanation(intent: string, parameters: any, toolResult
         return `Total incidents across all controls: **${totalIncidents.toLocaleString()}**\n\n**Additional Breakdown:**\n• Incidents belonging to **Access Controls**: **${accessIncidents.toLocaleString()}** (${((accessIncidents / totalIncidents) * 100).toFixed(1)}% across ${accessControls} controls)\n• Incidents belonging to **Transaction Controls**: **${transactionIncidents.toLocaleString()}** (${((transactionIncidents / totalIncidents) * 100).toFixed(1)}% across ${transactionControls} controls)\n• Lifecycle distribution: **${assignedIncidents.toLocaleString()}** Assigned · **${remediateIncidents.toLocaleString()}** In Remediation · **${acceptedIncidents.toLocaleString()}** Accepted · **${resolvedIncidents.toLocaleString()}** Resolved`;
       }
 
+      const fmtBd = (bd: any) => {
+        if (!bd || typeof bd !== 'object') return '';
+        const a = Number(bd.assigned || 0), acp = Number(bd.accepted || 0), rem = Number(bd.remediate || 0), res = Number(bd.resolved || 0);
+        if (a + acp + rem + res === 0) return '';
+        return `• Lifecycle status: **${a.toLocaleString()}** Assigned · **${acp.toLocaleString()}** Accepted · **${rem.toLocaleString()}** Remediate · **${res.toLocaleString()}** Resolved\n`;
+      };
+
       if (targetMetric === 'ACCESS_INCIDENTS') {
-        return `Incidents belonging to Access Controls: **${accessIncidents.toLocaleString()}**\n\n**Additional Breakdown:**\n• Share of total incidents: **${((accessIncidents / totalIncidents) * 100).toFixed(1)}%** (${accessIncidents.toLocaleString()} of ${totalIncidents.toLocaleString()})\n• Active controls monitored: **${accessControls} Access Controls**\n• Incidents belonging to Transaction Controls: **${transactionIncidents.toLocaleString()}**`;
+        return `Incidents belonging to Access Controls: **${accessIncidents.toLocaleString()}**\n\n**Additional Breakdown:**\n${fmtBd(data?.accessIncidentBreakdown)}• Share of total incidents: **${((accessIncidents / totalIncidents) * 100).toFixed(1)}%** (${accessIncidents.toLocaleString()} of ${totalIncidents.toLocaleString()})\n• Active controls monitored: **${accessControls} Access Controls**\n• Incidents belonging to Transaction Controls: **${transactionIncidents.toLocaleString()}**`;
       }
 
       if (targetMetric === 'TRANSACTION_INCIDENTS') {
-        return `Incidents belonging to Transaction Controls: **${transactionIncidents.toLocaleString()}**\n\n**Additional Breakdown:**\n• Share of total incidents: **${((transactionIncidents / totalIncidents) * 100).toFixed(1)}%** (${transactionIncidents.toLocaleString()} of ${totalIncidents.toLocaleString()})\n• Active controls monitored: **${transactionControls} Transaction Controls**\n• Incidents belonging to Access Controls: **${accessIncidents.toLocaleString()}**`;
+        return `Incidents belonging to Transaction Controls: **${transactionIncidents.toLocaleString()}**\n\n**Additional Breakdown:**\n${fmtBd(data?.transactionIncidentBreakdown)}• Share of total incidents: **${((transactionIncidents / totalIncidents) * 100).toFixed(1)}%** (${transactionIncidents.toLocaleString()} of ${totalIncidents.toLocaleString()})\n• Active controls monitored: **${transactionControls} Transaction Controls**\n• Incidents belonging to Access Controls: **${accessIncidents.toLocaleString()}**`;
       }
 
       if (targetMetric === 'ASSIGNED_INCIDENTS') {
