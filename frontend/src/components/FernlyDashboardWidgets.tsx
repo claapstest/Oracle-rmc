@@ -456,7 +456,7 @@ export function FyAccountHealth({ stats, onNavigatePage }: { stats: any; onNavig
     { label: 'Multiple Role Users', count: multipleRoles, desc: 'Accounts holding >1 active security role', page: 'users', filter: 'MULTIPLE_ROLES', tone: 'info', Icon: Users },
     { label: 'Inactive Users', count: inactive, desc: 'Dormant or de-provisioned accounts', page: 'users', filter: 'INACTIVE', tone: 'risk', Icon: UserX },
     { label: 'Security Administrators', count: securityAdmins, desc: 'Privileged accounts with security management access', page: 'users', filter: 'ADMIN_ROLES', tone: 'ok', Icon: ShieldAlert },
-    { label: 'Roles Without Privileges', count: rolesWithoutPrivileges, desc: 'Catalog roles with zero assigned privileges', page: 'reports', filter: 'ROLE_HIERARCHY', tone: 'warn', Icon: Lock },
+    { label: 'Roles Without Privileges', count: rolesWithoutPrivileges, desc: 'Catalog roles with zero assigned privileges', page: 'roles', filter: 'WITHOUT_PRIVILEGES', tone: 'warn', Icon: Lock },
   ];
   const select = (key: string) => {
     if (active === key) {

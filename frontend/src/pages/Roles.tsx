@@ -32,6 +32,7 @@ const normalizeCategory = (cat?: string): string => {
   const norm = cat.trim().toUpperCase().replace(/[\s-]+/g, '_');
   if (norm === 'ALL' || norm === '') return 'ALL';
   if (norm.includes('UNASSIGNED') || norm.includes('WITHOUT_USERS') || norm.includes('NO_USERS') || norm.includes('ZERO_USERS')) return 'UNASSIGNED';
+  if (norm.includes('WITHOUT_PRIVILEGE') || norm.includes('NO_PRIVILEGE') || norm.includes('ZERO_PRIVILEGE')) return 'WITHOUT_PRIVILEGES';
   if (norm.includes('JOB')) return 'JOB';
   if (norm.includes('DUTY')) return 'DUTY';
   if (norm.includes('DATA')) return 'DATA';
@@ -176,7 +177,8 @@ export default function Roles({
     DUTY: 'Duty Roles',
     DATA: 'Data Roles',
     ABSTRACT: 'Abstract Roles',
-    UNASSIGNED: 'Roles Without Users'
+    UNASSIGNED: 'Roles Without Users',
+    WITHOUT_PRIVILEGES: 'Roles Without Privileges'
   };
   const activeCategoryName = categoryFilter !== 'ALL' ? (categoryLabelMap[categoryFilter] || 'Roles') : 'Roles';
 
@@ -451,6 +453,7 @@ export default function Roles({
             <option value="DUTY">Duty Roles</option>
             <option value="DATA">Data Roles</option>
             <option value="ABSTRACT">Abstract Roles</option>
+            <option value="WITHOUT_PRIVILEGES">Roles Without Privileges</option>
           </select>
 
           <select
