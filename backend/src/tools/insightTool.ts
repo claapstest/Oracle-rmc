@@ -6,6 +6,7 @@
 import { query } from '../db.js';
 import { oracleService } from '../services/oracleService.js';
 import { userRoleRawDbService } from '../services/userRoleRawDbService.js';
+import { userAccessReportService } from '../services/userAccessReportService.js';
 import type { ToolExecutionResult } from './index.js';
 
 export type InsightKind =
@@ -17,6 +18,7 @@ export type InsightKind =
   | 'TOP_USERS_BY_ROLES'
   | 'TOP_ROLES_BY_USERS'
   | 'BUSINESS_UNIT_USERS'
+  | 'USERS_BY_ATTRIBUTE'
   | 'PRIORITY_CONTROLS'
   | 'CERT_COMPLETION'
   | 'USERS_BY_MODULE'
@@ -33,6 +35,13 @@ export interface InsightParams {
   limit?: number;
   status?: 'OPEN' | 'CLOSED' | 'ALL';
   scope?: string;
+  /** USERS_BY_ATTRIBUTE: which HR field, and the value to match (omit for a breakdown). */
+  attribute?: string;
+  value?: string;
+  department?: string;
+  job?: string;
+  location?: string;
+  manager?: string;
 }
 
 const FALLBACK_HOST = 'eiiv-dev14.fa.us6.oraclecloud.com';
@@ -198,23 +207,74 @@ async function topRolesByUsers(p: InsightParams) {
   };
 }
 
-async function businessUnitUsers(p: InsightParams) {
-  const cov = await query(
-    `SELECT COUNT(*)::int total, COUNT(*) FILTER (WHERE NULLIF(TRIM(business_unit),'') IS NOT NULL)::int with_bu FROM oracle_raw_users WHERE ${HOST_CLAUSE}`,
-    [host()]
-  );
-  const total = n(cov.rows[0]?.total), withBu = n(cov.rows[0]?.with_bu);
-  if (withBu === 0) {
-    return { title: 'Users by Business Unit', noBusinessUnitData: true, totalUsers: total, businessUnit: p.businessUnit || null, total: 0 };
+const PROFILE_ATTRS: Record<string, { field: string; label: string; plural: string }> = {
+  BUSINESS_UNIT: { field: 'businessUnit', label: 'Business Unit', plural: 'business units' },
+  DEPARTMENT: { field: 'department', label: 'Department', plural: 'departments' },
+  JOB: { field: 'job', label: 'Job', plural: 'jobs' },
+  LOCATION: { field: 'location', label: 'Location', plural: 'locations' },
+  MANAGER: { field: 'manager', label: 'Manager', plural: 'managers' },
+};
+const PROFILE_COLUMNS = ['Display Name', 'User Name', 'Active', 'Business Unit', 'Department', 'Job', 'Location', 'Manager', 'Roles'];
+
+/**
+ * Users by an HR profile field (business unit, department, job, location, manager), from the
+ * Oracle User Access report. With a value: the matching users (exact value first, otherwise
+ * "contains"). Without one: how users break down across that field.
+ */
+async function usersByAttribute(p: InsightParams) {
+  const attrKey = String(p.attribute || (p.department ? 'DEPARTMENT' : p.job ? 'JOB' : p.location ? 'LOCATION' : p.manager ? 'MANAGER' : 'BUSINESS_UNIT'))
+    .toUpperCase().replace(/[\s-]+/g, '_');
+  const attr = PROFILE_ATTRS[attrKey] || PROFILE_ATTRS.BUSINESS_UNIT;
+  const value = String(p.value ?? p.businessUnit ?? p.department ?? p.job ?? p.location ?? p.manager ?? '').trim();
+  const all = await userAccessReportService.getAllDirectoryUsers();
+  const withValue = all.filter((u: any) => u[attr.field]);
+  const base = { attribute: attrKey, label: attr.label, pluralLabel: attr.plural, totalUsers: all.length, usersWithValue: withValue.length };
+
+  if (!value) {
+    const groups = new Map<string, { users: number; active: number }>();
+    for (const u of withValue) {
+      const g = groups.get(u[attr.field]) || { users: 0, active: 0 };
+      g.users++; if (u.active) g.active++;
+      groups.set(u[attr.field], g);
+    }
+    const rows = [...groups.entries()].sort((a, b) => b[1].users - a[1].users)
+      .map(([v, g]) => ({ id: v, [attr.field]: v, users: g.users, active: g.active, inactive: g.users - g.active }));
+    return {
+      ...base, mode: 'BREAKDOWN', title: `Users by ${attr.label}`, groupCount: rows.length,
+      top: rows.slice(0, 5).map(r => ({ value: r[attr.field], users: r.users })),
+      table: { type: 'insight_breakdown', columns: [attr.label, 'Users', 'Active', 'Inactive'], rows },
+    };
   }
-  const bu = String(p.businessUnit || '').trim();
-  const r = await query(
-    `SELECT username, display_name, is_active, assigned_roles_count FROM oracle_raw_users
-      WHERE ${HOST_CLAUSE} AND business_unit ILIKE $2 ORDER BY username`,
-    [host(), `%${bu}%`]
-  );
-  return { title: `Users in Business Unit "${bu}"`, businessUnit: bu, totalUsers: total, total: r.rows.length, table: { type: 'insight_users', columns: USER_COLUMNS, rows: userRows(r.rows) } };
+
+  const v = value.toLowerCase();
+  // Exact name first, also with the suffix the question may have dropped ("US" -> "US BU").
+  const exactNames = [v, `${v} bu`, `${v} business unit`, `${v} department`].filter((x, i, a) => a.indexOf(x) === i);
+  let exact: any[] = [];
+  for (const name of exactNames) {
+    exact = withValue.filter((u: any) => String(u[attr.field]).toLowerCase() === name);
+    if (exact.length) break;
+  }
+  const matched = exact.length ? exact : withValue.filter((u: any) => String(u[attr.field]).toLowerCase().includes(v));
+  const matchedValues = [...new Set(matched.map((u: any) => u[attr.field]))];
+  const rows = matched.sort((a: any, b: any) => String(a.displayName).localeCompare(String(b.displayName))).map((u: any) => ({
+    id: u.userName,
+    displayName: u.displayName || u.userName,
+    userName: u.userName,
+    active: u.active === true,
+    businessUnit: u.businessUnit || '—',
+    department: u.department || '—',
+    job: u.job || '—',
+    location: u.location || '—',
+    manager: u.manager || '—',
+    roles: Array.isArray(u.assignedRoles) ? u.assignedRoles.length : 0,
+  }));
+  return {
+    ...base, mode: 'LIST', title: `Users with ${attr.label} "${value}"`, value, matchedValues,
+    total: rows.length, active: rows.filter(r => r.active).length,
+    table: { type: 'insight_users', columns: PROFILE_COLUMNS, rows },
+  };
 }
+
 
 async function priorityControls() {
   const r = await query(
@@ -434,7 +494,8 @@ export async function securityInsightTool(params: InsightParams): Promise<ToolEx
       case 'ACTIVE_USERS_WITHOUT_ROLES': data = await activeUsersWithoutRoles(); break;
       case 'TOP_USERS_BY_ROLES': data = await topUsersByRoles(p); break;
       case 'TOP_ROLES_BY_USERS': data = await topRolesByUsers(p); break;
-      case 'BUSINESS_UNIT_USERS': data = await businessUnitUsers(p); break;
+      case 'BUSINESS_UNIT_USERS': data = await usersByAttribute({ ...p, attribute: p.attribute || 'BUSINESS_UNIT' }); break;
+      case 'USERS_BY_ATTRIBUTE': data = await usersByAttribute(p); break;
       case 'PRIORITY_CONTROLS': data = await priorityControls(); break;
       case 'CERT_COMPLETION': data = await certCompletion(p); break;
       case 'USERS_BY_MODULE': data = await usersByModule(p); break;

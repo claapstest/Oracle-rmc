@@ -107,6 +107,14 @@ const cases: Case[] = [
   { q: 'how many indirect privileges are there', checks: [intent('SECURITY_INSIGHT'), param('insight', 'PRIVILEGE_COUNT'),
     saysNumber(() => count(`SELECT COALESCE(SUM(indirect_count),0) c FROM oracle_role_privilege_summary WHERE ${HOST_CLAUSE}`))] },
 
+  // HR profile (User Access report): business unit, department, manager
+  { q: 'users by business unit', checks: [intent('SECURITY_INSIGHT'), param('insight', 'USERS_BY_ATTRIBUTE'), param('attribute', 'BUSINESS_UNIT'),
+    saysNumber(() => count(`SELECT COUNT(DISTINCT trim(business_unit)) c FROM oracle_raw_user_access WHERE ${HOST_CLAUSE} AND trim(coalesce(business_unit,'')) <> ''`))] },
+  { q: 'business unit wise user count', checks: [param('insight', 'USERS_BY_ATTRIBUTE'), r => r.parameters?.value ? `read a value "${r.parameters.value}" from a breakdown question` : null] },
+  { q: 'show users in US BU', checks: [param('insight', 'USERS_BY_ATTRIBUTE'),
+    saysNumber(() => count(`SELECT COUNT(DISTINCT lower(username)) c FROM oracle_raw_user_access WHERE ${HOST_CLAUSE} AND lower(trim(business_unit)) = 'us bu'`))] },
+  { q: 'how many job roles are there', checks: [notIntent('SECURITY_INSIGHT')] },
+
   { q: 'anything changed in security this week', live: true, checks: [intent('SECURITY_INSIGHT'), param('insight', 'SECURITY_CHANGES')] },
 ];
 
@@ -131,12 +139,24 @@ async function userPrivilegeCase(): Promise<Case | null> {
   return { q: `what privileges does ${u.username} have`, checks: [intent('PRIVILEGES_BY_USER'), saysNumber(expected)] };
 }
 
+// A real user with a business unit and manager on file.
+async function userProfileCase(): Promise<Case | null> {
+  const u = (await query<any>(
+    `SELECT username, max(trim(business_unit)) bu, max(trim(manager)) mgr FROM oracle_raw_user_access
+      WHERE ${HOST_CLAUSE} AND trim(coalesce(business_unit,'')) <> '' AND trim(coalesce(manager,'')) <> ''
+        AND username ~ '^[A-Za-z0-9._@-]+$' GROUP BY username ORDER BY username LIMIT 1`, [HOST()])).rows[0];
+  if (!u) return null;
+  return { q: `what is the business unit of ${u.username}`, checks: [intent('GET_USER'), says(u.bu), says(u.mgr)] };
+}
+
 const NO_SOURCE = /PostgreSQL|Authoritative Repository/i;
 
 (async () => {
   let pass = 0, fail = 0, skip = 0;
   const userCase = await userPrivilegeCase().catch(() => null);
   if (userCase) cases.push(userCase);
+  const profileCase = await userProfileCase().catch(() => null);
+  if (profileCase) cases.push(profileCase);
   for (const c of cases) {
     const started = Date.now();
     let r: any;

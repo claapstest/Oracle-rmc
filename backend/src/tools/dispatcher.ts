@@ -358,7 +358,7 @@ function makeDescriptor(
 
 export const TOOL_DESCRIPTORS: Record<string, ToolDescriptor> = {
   APPLICATION_KNOWLEDGE: makeDescriptor('APPLICATION_KNOWLEDGE', 'KNOWLEDGE', 'Platform RBAC, SoD, and governance conceptual overview'),
-  LIST_USERS: makeDescriptor('LIST_USERS', 'USERS', 'List or filter Oracle Fusion identity users', { validateParams: validateUsersParams }),
+  LIST_USERS: makeDescriptor('LIST_USERS', 'USERS', 'List or filter Oracle Fusion identity users', { validateParams: validateUsersParams, maxArrayItems: 5000, maxResultBytes: 4 * 1024 * 1024 }),
   GET_USER: makeDescriptor('GET_USER', 'USERS', 'Fetch single user security profile and assigned roles', { validateParams: validateUsersParams }),
   ROLES_BY_USER: makeDescriptor('ROLES_BY_USER', 'USERS', 'Fetch roles assigned to a specific user', { validateParams: validateUsersParams }),
   // Role lists return slim rows (~250 bytes), so a whole module (largest: SCM, 779 roles) fits in one answer.
@@ -392,7 +392,8 @@ export const TOOL_DESCRIPTORS: Record<string, ToolDescriptor> = {
   }),
   SECURITY_INSIGHT: makeDescriptor('SECURITY_INSIGHT', 'STATISTICS', 'Targeted security insights (privilege counts, custom roles, incident status, ranked users/roles, module users, security changes, SoD conflicts)', {
     timeoutMs: 30_000,
-    maxArrayItems: 1100
+    maxArrayItems: 5000,
+    maxResultBytes: 4 * 1024 * 1024
   }),
   UNIVERSAL_DATABASE_QUERY: makeDescriptor('UNIVERSAL_DATABASE_QUERY', 'SQL', 'Read-only Text-to-SQL database query engine', {
     timeoutMs: 30_000

@@ -52,12 +52,17 @@ export function buildStructuredResponse(
 
       table = {
         type: 'users',
-        columns: ['Display Name', 'Username', 'Status', 'Assigned Roles', 'Risk Level', 'Actions'],
+        columns: ['Display Name', 'Username', 'Status', 'Business Unit', 'Department', 'Job', 'Location', 'Manager', 'Assigned Roles', 'Risk Level', 'Actions'],
         rows: userArray.map((u: any) => ({
           id: u.userName,
           displayName: u.displayName,
           userName: u.userName,
           active: u.active,
+          businessUnit: u.businessUnit || '',
+          department: u.department || '',
+          job: u.job || '',
+          location: u.location || '',
+          manager: u.manager || '',
           roleCount: u.roleCount !== undefined ? u.roleCount : (u.assignedRoles?.length || 0),
           riskLevel: u.riskLevel || 'Low',
           recommendation: u.recommendation || 'View Details'
@@ -94,12 +99,17 @@ export function buildStructuredResponse(
       matchingCount = totalCount;
       table = {
         type: 'users',
-        columns: ['Display Name', 'Username', 'Status', 'Assigned Roles', 'Risk Level', 'Actions'],
+        columns: ['Display Name', 'Username', 'Status', 'Business Unit', 'Department', 'Job', 'Location', 'Manager', 'Assigned Roles', 'Risk Level', 'Actions'],
         rows: memberArray.map((u: any) => ({
           id: u.userName,
           displayName: u.displayName,
           userName: u.userName,
           active: u.active,
+          businessUnit: u.businessUnit || '',
+          department: u.department || '',
+          job: u.job || '',
+          location: u.location || '',
+          manager: u.manager || '',
           roleCount: u.roleCount !== undefined ? u.roleCount : (u.assignedRoles?.length || 0),
           riskLevel: u.riskLevel || 'Not assessed',
           recommendation: 'View Details'
@@ -128,6 +138,10 @@ export function buildStructuredResponse(
             { id: '1', attribute: 'Display Name', value: targetUser.displayName },
             { id: '2', attribute: 'Username', value: targetUser.userName },
             { id: '3', attribute: 'Status', value: targetUser.active ? 'Active' : 'Inactive' },
+            ...([
+              ['Person Number', targetUser.personNumber], ['Business Unit', targetUser.businessUnit], ['Department', targetUser.department],
+              ['Job', targetUser.job], ['Location', targetUser.location], ['Manager', targetUser.manager],
+            ] as Array<[string, any]>).map(([attribute, value], i) => ({ id: `p${i}`, attribute, value: value || '—' })),
             { 
               id: '4', 
               attribute: catFilter ? `${catName} Roles Configured` : 'Roles Configured', 

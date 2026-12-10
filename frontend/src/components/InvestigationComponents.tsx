@@ -152,6 +152,26 @@ function getTableColumns(
         align: 'center',
         render: (row) => <StatusBadge active={row.active} />
       },
+      // HR profile columns from the User Access report, shown when the rows carry them.
+      ...([
+        ['businessUnit', 'BUSINESS UNIT'],
+        ['department', 'DEPARTMENT'],
+        ['job', 'JOB'],
+        ['location', 'LOCATION'],
+        ['manager', 'MANAGER'],
+      ] as const)
+        .filter(([key]) => rows.some((r) => r && r[key] && r[key] !== '—'))
+        .map(([key, header]) => ({
+          key,
+          header,
+          width: '12%',
+          align: 'left' as const,
+          render: (row: any) => (
+            <span style={{ fontSize: '0.8rem', color: row[key] ? 'var(--text-primary)' : 'var(--text-secondary)', wordBreak: 'break-word' as const }}>
+              {row[key] || '—'}
+            </span>
+          )
+        })),
       {
         key: 'assignedRoles',
         header: 'ASSIGNED ROLES',

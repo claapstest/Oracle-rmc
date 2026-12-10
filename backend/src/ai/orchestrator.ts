@@ -1,3 +1,5 @@
+import { userAccessReportService } from '../services/userAccessReportService.js';
+import { userRoleRawDbService } from '../services/userRoleRawDbService.js';
 import { config, DEFAULT_LLM_MODEL } from '../config.js';
 import {
   invokeApprovedLlmCompletion,
@@ -2731,10 +2733,80 @@ function parseDayWindow(t: string): number {
  * Accuracy routing: questions that name a specific population or ranking go to SECURITY_INSIGHT (or the
  * live statistics) instead of a general tool that would ignore the qualifier. Runs after either NLU.
  */
+const PROFILE_WORDS: Array<[RegExp, string, string]> = [
+  [/\bbusiness[\s-]*units?\b|\bbu\b/, 'BUSINESS_UNIT', 'businessUnit'],
+  [/\bdepartments?\b|\bdept\b/, 'DEPARTMENT', 'department'],
+  [/\blocations?\b|\boffices?\b|\bsites?\b/, 'LOCATION', 'location'],
+  [/\bjob\s*(?:titles?|names?)?\b|\bjobs\b|\bpositions?\b/, 'JOB', 'job'],
+  [/\b(?:line\s+)?managers?\b|\bsupervisors?\b|\breports?\s+to\b|\bdirect\s+reports?\b|\bmanaged\s+by\b/, 'MANAGER', 'manager'],
+];
+
+/** Restore the original casing of a phrase found in the lower-cased text. */
+function originalCase(original: string, lowered: string): string {
+  const i = original.toLowerCase().indexOf(lowered);
+  return i >= 0 ? original.slice(i, i + lowered.length).trim() : lowered.trim();
+}
+
+/**
+ * Business unit / department / job / location / manager questions:
+ *  - "what is Jane's business unit", "which department is jdoe in"   -> GET_USER targetField
+ *  - "users in the US BU business unit", "who reports to Jane Doe"    -> USERS_BY_ATTRIBUTE value
+ *  - "users by department", "how many business units are there"        -> USERS_BY_ATTRIBUTE breakdown
+ */
+function detectProfileQuestion(t: string, original: string): IntentExtraction | null {
+  const hit = PROFILE_WORDS.find(([re]) => re.test(t));
+  if (!hit) return null;
+  const [, attribute, field] = hit;
+  // Role questions ("job roles", "IT Security Manager role") are not about the HR profile.
+  if (/\broles?\b/.test(t)) return null;
+  // Certifier worksheets, controls, incidents and audit have their own business-unit filters.
+  if (/\b(?:certif|worksheet|campaign|incidents?|controls?|audit|privileges?)\b/.test(t)) return null;
+  const strip = (v: string) => v.replace(/^(?:the|a|an)\s+/, '').replace(/\s+(?:business[\s-]*units?|bu|departments?|dept|locations?|office|site|team)$/, '').replace(/[?.!'"]+$/g, '').trim();
+
+  // Manager: "who reports to X", "direct reports of X", "users managed by X", "X's team"
+  const mgr = t.match(/\b(?:reports?\s+to|reporting\s+to|managed\s+by|direct\s+reports\s+(?:of|for)|team\s+of|under\s+manager)\s+(.+?)\s*\??$/);
+  if (mgr && !/\bwho\s+is\b.*\bmanager\b/.test(t)) {
+    return { intent: 'SECURITY_INSIGHT', parameters: { insight: 'USERS_BY_ATTRIBUTE', attribute: 'MANAGER', value: originalCase(original, strip(mgr[1])) }, explanation: 'Users reporting to a manager.' };
+  }
+
+  // A single user's field: "what is X's department", "business unit of X", "which BU is X in", "who is X's manager"
+  const fieldRe = '(?:business[\\s-]*unit|bu|department|dept|job(?:\\s*title)?|position|location|office|manager|line\\s+manager|supervisor)';
+  const ofUser = t.match(new RegExp(`\\b(?:what|which|who)(?:'s|\\s+is|\\s+are)?\\s+(?:the\\s+)?${fieldRe}\\s+(?:of|for)\\s+(?:user\\s+)?(.+?)\\s*\\??$`))
+    || t.match(new RegExp(`\\b(?:what|which|who)(?:'s|\\s+is)?\\s+(?:user\\s+)?([\\w.@-]+(?:\\s+[\\w.@-]+)?)'s\\s+${fieldRe}\\b`))
+    || t.match(new RegExp(`\\b(?:which|what)\\s+${fieldRe}\\s+(?:is|does|do)\\s+(?:user\\s+)?(.+?)\\s+(?:in|belong(?:\\s+to)?|work\\s+(?:in|at|for)|based\\s+in|report\\s+to)\\b`));
+  if (ofUser && !/\b(?:users?|people|employees|everyone|all)\b/.test(ofUser[1])) {
+    return { intent: 'GET_USER', parameters: { userId: originalCase(original, ofUser[1].replace(/[?'"]+$/g, '').trim()), targetField: field }, explanation: `The ${field} of one user.` };
+  }
+
+  const aboutUsers = /\b(?:users?|people|employees?|staff|accounts?|who|members?|persons?|workers?|headcount|everyone)\b/.test(t);
+  const breakdown = /\b(?:by|per|each|every|wise|breakdown|break\s+down|distribution|split|grouped|group\s+by|across|summary|counts?|totals?|list\s+(?:of\s+)?(?:all\s+)?(?:the\s+)?(?:business\s+units|departments|locations|jobs|managers)|how\s+many\s+(?:business\s+units|departments|locations|jobs|managers)|which\s+(?:business\s+units|departments|locations)\s+(?:have|has)\s+the\s+most)\b/.test(t);
+  if (!aboutUsers && !breakdown && !/\b(?:all|list|show)\b/.test(t)) return null;
+
+  // A named value: "in the X business unit", "in business unit X", "in X department", "located in X", "with job X"
+  const valuePats: RegExp[] = [
+    /\b(?:in|from|of|at|under|within|for)\s+(?:the\s+)?(.+?)\s+(?:business[\s-]*unit|bu|department|dept|location|office|site)\b/,
+    /\b(?:business[\s-]*unit|bu|department|dept|location|office|site|job(?:\s*title)?|position)\s+(?:is\s+|of\s+|named\s+|called\s+|=\s*)?["']?(.+?)["']?\s*\??$/,
+    /\b(?:located|based|working|work)\s+(?:in|at)\s+(?:the\s+)?(.+?)\s*\??$/,
+    /\b(?:with|having)\s+(?:the\s+)?job\s+(?:title\s+)?(?:of\s+)?(.+?)\s*\??$/,
+  ];
+  let value = '';
+  for (const re of valuePats) {
+    const m = t.match(re);
+    const v = m?.[1] ? strip(m[1]) : '';
+    if (v && !/^(?:each|every|all|any|which|what|their|its|my|our|the|a|this|that|same|different|other|by|per)$/.test(v) && !/\b(?:each|every|which|how many|their|wise|count|counts|total|totals|summary|breakdown|number|distribution|users?)\b/.test(v)) { value = originalCase(original, v); break; }
+  }
+  if (!value && !breakdown && !/\b(?:all|list|show|which|what)\b/.test(t)) return null;
+  return {
+    intent: 'SECURITY_INSIGHT',
+    parameters: { insight: 'USERS_BY_ATTRIBUTE', attribute, ...(value ? { value } : {}) },
+    explanation: value ? `Users with ${attribute.toLowerCase()} "${value}".` : `Users broken down by ${attribute.toLowerCase()}.`,
+  };
+}
+
 function applyAccuracyRules(message: string, intentData: IntentExtraction): IntentExtraction {
   const t = (message || '').toLowerCase().replace(/\s+/g, ' ').trim();
   const VALID_INSIGHTS = ['PRIVILEGE_COUNT', 'CUSTOM_ROLES', 'INCIDENT_STATUS', 'INACTIVE_USERS_WITH_ROLES', 'ACTIVE_USERS_WITHOUT_ROLES',
-    'TOP_USERS_BY_ROLES', 'TOP_ROLES_BY_USERS', 'BUSINESS_UNIT_USERS', 'PRIORITY_CONTROLS', 'CERT_COMPLETION', 'USERS_BY_MODULE', 'SECURITY_CHANGES', 'SOD_CONFLICTS'];
+    'TOP_USERS_BY_ROLES', 'TOP_ROLES_BY_USERS', 'BUSINESS_UNIT_USERS', 'USERS_BY_ATTRIBUTE', 'PRIORITY_CONTROLS', 'CERT_COMPLETION', 'USERS_BY_MODULE', 'SECURITY_CHANGES', 'SOD_CONFLICTS'];
   if (intentData.intent === 'SECURITY_INSIGHT' && !VALID_INSIGHTS.includes(String(intentData.parameters?.insight || ''))) {
     intentData = { intent: 'UNKNOWN', parameters: {}, explanation: 'LLM chose SECURITY_INSIGHT without a valid insight.' };
   }
@@ -2811,11 +2883,9 @@ function applyAccuracyRules(message: string, intentData: IntentExtraction): Inte
     return insight('TOP_ROLES_BY_USERS', { limit: topN || 25 }, 'Roles ranked by number of users.');
   }
 
-  // Business unit filters
-  if (/\bbusiness\s+units?\b/.test(t) && /\b(?:users?|people|who|employees?|accounts?)\b/.test(t)) {
-    const bu = (t.match(/\bin\s+(?:the\s+)?(.+?)\s+business\s+unit\b/) || t.match(/\bbusiness\s+unit\s+(?:of\s+|named\s+|called\s+)?["']?([\w .&-]+?)["']?\s*\??$/) || [])[1];
-    return insight('BUSINESS_UNIT_USERS', bu ? { businessUnit: bu.trim() } : {}, 'Users filtered by business unit.');
-  }
+  // HR profile questions (business unit, department, job, location, manager) from the User Access report
+  const profile = detectProfileQuestion(t, String(message || ''));
+  if (profile) return profile;
 
   // High priority controls
   if (/\b(?:high|top|critical|highest|priority\s*(?:1|one))[-\s]+(?:priority\s+)?controls?\b|\bcontrols?\b.*\b(?:high|top|highest)\s+priority\b|\bcontrols?\s+by\s+priority\b/.test(t)) {
@@ -3147,10 +3217,12 @@ Analyze the user query and output a strict JSON object mapping to:
 {
   "intent": "CONVERSATIONAL" | "APPLICATION_KNOWLEDGE" | "LIST_USERS" | "GET_USER" | "LIST_ROLES" | "GET_ROLE" | "USERS_BY_ROLE" | "ROLES_BY_USER" | "ROLE_SEARCH" | "ROLE_DETAILS" | "ROLE_HIERARCHY" | "ROLE_PRIVILEGES" | "ROLES_BY_PRIVILEGE" | "USERS_BY_PRIVILEGE" | "PRIVILEGES_BY_USER" | "USER_ACCESS" | "AUDIT_HISTORY" | "SECURITY_STATISTICS" | "RISK_INFORMATION" | "ACCESS_REQUESTS" | "ADVANCED_CONTROLS" | "CONTROLS_OVERVIEW" | "CONTROLS_LIST" | "CONTROL_DETAILS" | "INCIDENTS_LIST" | "INCIDENT_DETAILS" | "CERTIFICATIONS_OVERVIEW" | "CERTIFICATIONS_LIST" | "CERTIFICATION_DETAILS" | "CERTIFIER_WORKSHEET" | "SECURITY_INSIGHT" | "UNKNOWN",
   "parameters": {
-    "insight": "For SECURITY_INSIGHT only: 'PRIVILEGE_COUNT' | 'CUSTOM_ROLES' | 'INCIDENT_STATUS' | 'INACTIVE_USERS_WITH_ROLES' | 'ACTIVE_USERS_WITHOUT_ROLES' | 'TOP_USERS_BY_ROLES' | 'TOP_ROLES_BY_USERS' | 'BUSINESS_UNIT_USERS' | 'PRIORITY_CONTROLS' | 'CERT_COMPLETION' | 'USERS_BY_MODULE' | 'SECURITY_CHANGES' | 'SOD_CONFLICTS' (string, optional)",
+    "insight": "For SECURITY_INSIGHT only: 'PRIVILEGE_COUNT' | 'CUSTOM_ROLES' | 'INCIDENT_STATUS' | 'INACTIVE_USERS_WITH_ROLES' | 'ACTIVE_USERS_WITHOUT_ROLES' | 'TOP_USERS_BY_ROLES' | 'TOP_ROLES_BY_USERS' | 'BUSINESS_UNIT_USERS' | 'USERS_BY_ATTRIBUTE' | 'PRIORITY_CONTROLS' | 'CERT_COMPLETION' | 'USERS_BY_MODULE' | 'SECURITY_CHANGES' | 'SOD_CONFLICTS' (string, optional)",
     "module": "Oracle module for module role questions: GRC, SCM, HCM, CRM, Financials, Procurement, Projects, Public Sector Cloud, Higher Education, BI (string, optional)",
     "days": "Look-back window in days for SECURITY_CHANGES, 1-30 (number, optional)",
     "eventFilter": "For SECURITY_CHANGES: 'ROLE_ADD' | 'ROLE_REMOVE' | 'ALL' (string, optional)",
+    "attribute": "For USERS_BY_ATTRIBUTE: 'BUSINESS_UNIT' | 'DEPARTMENT' | 'JOB' | 'LOCATION' | 'MANAGER' (string, optional)",
+    "value": "For USERS_BY_ATTRIBUTE: the business unit / department / job / location / manager name to match; omit for a breakdown of all values (string, optional)",
     "scope": "For ROLE_PRIVILEGES / PRIVILEGES_BY_USER / PRIVILEGE_COUNT: 'DIRECT' (granted by the role itself), 'INDIRECT' (inherited through child roles) or omit for all (string, optional)",
     "direction": "For ROLE_HIERARCHY: 'DOWN' = roles this role inherits (default), 'UP' = roles that inherit this role (string, optional)",
     "order": "For CERT_COMPLETION: 'ASC' (least complete) or 'DESC' (most complete) (string, optional)",
@@ -3232,7 +3304,7 @@ Intent definitions:
 - CERTIFICATIONS_LIST: Filtered certification listings — status, due month, search (e.g. "List all access certifications and their due dates", "Which certifications have a due date in October 2026?").
 - CERTIFICATION_DETAILS: One certification header by id or name — owner, manager, due, status, completion (e.g. "Find certification with ID 35006", "Who owns the certification 'CLAAPS_Access_Certification1'?").
 - CERTIFIER_WORKSHEET: Worksheet line items filtered by certification, user, role, manager, business unit, location, action — plus users/roles/BU/location rollups (e.g. "Show the certifier worksheet details for certification 35006", "Show all roles being certified for user 'Karthika.Claaps'", "Are there any users whose role access was revoked?").
-- SECURITY_INSIGHT: Specific populations, rankings and activity that the list/count intents cannot answer: total privileges in the catalog (PRIVILEGE_COUNT), custom/non-Oracle roles (CUSTOM_ROLES), open vs closed incidents (INCIDENT_STATUS with status OPEN/CLOSED), inactive users who still have roles, active users with no roles, users with the most roles (TOP_USERS_BY_ROLES), roles with the most users (TOP_ROLES_BY_USERS), users in a business unit, high priority controls (PRIORITY_CONTROLS), least/most complete certifications (CERT_COMPLETION), who holds roles of a module like GRC/HCM (USERS_BY_MODULE with "module"), recent security changes / who was given a role recently (SECURITY_CHANGES with "days" and "eventFilter"), users with SoD conflicts or toxic combinations (SOD_CONFLICTS).
+- SECURITY_INSIGHT: Specific populations, rankings and activity that the list/count intents cannot answer: total privileges in the catalog (PRIVILEGE_COUNT), custom/non-Oracle roles (CUSTOM_ROLES), open vs closed incidents (INCIDENT_STATUS with status OPEN/CLOSED), inactive users who still have roles, active users with no roles, users with the most roles (TOP_USERS_BY_ROLES), roles with the most users (TOP_ROLES_BY_USERS), users by HR profile: business unit, department, job, location or manager, either one value ("users in US BU", "who reports to Jane Doe") or a breakdown ("users by department") (USERS_BY_ATTRIBUTE with "attribute" and optional "value"), high priority controls (PRIORITY_CONTROLS), least/most complete certifications (CERT_COMPLETION), who holds roles of a module like GRC/HCM (USERS_BY_MODULE with "module"), recent security changes / who was given a role recently (SECURITY_CHANGES with "days" and "eventFilter"), users with SoD conflicts or toxic combinations (SOD_CONFLICTS).
 - UNKNOWN: Generic conversations or queries outside security boundaries.
 
 Worked examples (question -> JSON). Users type loosely and misspell; map the meaning, not the exact words:
@@ -3246,6 +3318,11 @@ Worked examples (question -> JSON). Users type loosely and misspell; map the mea
 - "which privileges does jsmith get indirectly" -> {"intent":"PRIVILEGES_BY_USER","parameters":{"username":"jsmith","scope":"INDIRECT"}}
 - "which roles does Accounts Payable Manager inherit" -> {"intent":"ROLE_HIERARCHY","parameters":{"roleName":"Accounts Payable Manager","direction":"DOWN"}}
 - "what roles inherit the Employee role" -> {"intent":"ROLE_HIERARCHY","parameters":{"roleName":"Employee","direction":"UP"}}
+- "show users in the US BU business unit" -> {"intent":"SECURITY_INSIGHT","parameters":{"insight":"USERS_BY_ATTRIBUTE","attribute":"BUSINESS_UNIT","value":"US BU"}}
+- "users by business unit" -> {"intent":"SECURITY_INSIGHT","parameters":{"insight":"USERS_BY_ATTRIBUTE","attribute":"BUSINESS_UNIT"}}
+- "who works in the finance department" -> {"intent":"SECURITY_INSIGHT","parameters":{"insight":"USERS_BY_ATTRIBUTE","attribute":"DEPARTMENT","value":"finance"}}
+- "who reports to Jane Doe" -> {"intent":"SECURITY_INSIGHT","parameters":{"insight":"USERS_BY_ATTRIBUTE","attribute":"MANAGER","value":"Jane Doe"}}
+- "what is the business unit of Priya.claaps" -> {"intent":"GET_USER","parameters":{"userId":"Priya.claaps","targetField":"businessUnit"}}
 - "which accounts are disabled but still have access" -> {"intent":"SECURITY_INSIGHT","parameters":{"insight":"INACTIVE_USERS_WITH_ROLES"}}
 - "who has the most roles" -> {"intent":"SECURITY_INSIGHT","parameters":{"insight":"TOP_USERS_BY_ROLES"}}
 - "most popular role" -> {"intent":"SECURITY_INSIGHT","parameters":{"insight":"TOP_ROLES_BY_USERS"}}
@@ -3303,6 +3380,19 @@ Only output valid JSON matching the schema. Do not include markdown formatting o
   intentData = applyAccuracyRules(message, intentData);
   intentData = applyRoleModuleRules(message, intentData);
   intentData = applyInheritanceRules(message, intentData);
+
+  // "tell me about jdoe": a single token read as a role name may really be a username.
+  if ((intentData.intent === 'ROLE_DETAILS' || intentData.intent === 'GET_ROLE') && intentData.parameters?.roleName) {
+    const ref = String(intentData.parameters.roleName).trim();
+    if (ref && !/\s/.test(ref) && !/^ORA_/i.test(ref)) {
+      try {
+        const role = await userRoleRawDbService.resolveRoleReference(ref);
+        if (!role.exact && role.candidates.length === 0 && await userRoleRawDbService.getRawUser(ref)) {
+          intentData = { intent: 'GET_USER', parameters: { userId: ref }, explanation: `"${ref}" is a user, not a role.` };
+        }
+      } catch (_) { /* keep the role lookup */ }
+    }
+  }
 
   if (intentData.intent === 'CONVERSATIONAL') {
     return await answerConversationally(message, callGroqCompletions);
@@ -3463,6 +3553,10 @@ Only output valid JSON matching the schema. Do not include markdown formatting o
       params: intentData.parameters,
       caller
     });
+    // Every user list carries the HR profile (business unit, department, job, location, manager).
+    if (toolResult?.success && Array.isArray((toolResult.data as any)?.users)) {
+      await userAccessReportService.attachProfiles((toolResult.data as any).users).catch(() => undefined);
+    }
   }
 
   // Step 3: Generate Natural Language Answer

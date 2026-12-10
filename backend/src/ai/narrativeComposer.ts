@@ -51,6 +51,19 @@ function tableHint(shown: number, total: number, noun: string): string {
 // ---------------------------------------------------------------------------
 // Targeted insights (SECURITY_INSIGHT)
 // ---------------------------------------------------------------------------
+/** " They work in the Finance department of US BU, as Accountant in London, reporting to Jane Doe." */
+function profileSentence(u: any, skip?: string): string {
+  const has = (f: string) => f !== skip && u?.[f];
+  const parts: string[] = [];
+  if (has('job')) parts.push(`as ${b(u.job)}`);
+  if (has('department')) parts.push(`in the ${b(u.department)} department`);
+  if (has('businessUnit')) parts.push(`in business unit ${b(u.businessUnit)}`);
+  if (has('location')) parts.push(`based in ${b(u.location)}`);
+  let t = parts.length ? ` They work ${parts.join(', ')}` : '';
+  if (has('manager')) t += `${t ? ',' : ' They'} report${t ? 'ing' : ''} to ${b(u.manager)}`;
+  return t ? `${t}.` : '';
+}
+
 function ambiguousRoles(data: any): string {
   const m: any[] = data.matches || [];
   return `More than one role matches ${b(data.query || data.roleName)}: ` +
@@ -183,13 +196,34 @@ function insightNarrative(d: any): string | null {
     }
 
     case 'BUSINESS_UNIT_USERS':
-      if (d.noBusinessUnitData) {
-        return `I can't filter by business unit yet: none of your ${fmt(d.totalUsers)} synced users has a business unit recorded. ` +
-          `Oracle's user sync doesn't include it today, so I'd rather say so than show you an unfiltered list.`;
+    case 'USERS_BY_ATTRIBUTE': {
+      const label = String(d.label || 'Business Unit');
+      const lower = label.toLowerCase();
+      const plur = String(d.pluralLabel || `${lower}s`);
+      const missing = num(d.totalUsers) - num(d.usersWithValue);
+      if (d.mode === 'BREAKDOWN') {
+        if (!num(d.groupCount)) return `None of your ${fmt(d.totalUsers)} users has a ${lower} recorded in Oracle.`;
+        const top: any[] = Array.isArray(d.top) ? d.top : [];
+        return `Your ${fmt(d.totalUsers)} users are spread across ${b(plural(num(d.groupCount), lower, plur))}. ` +
+          (top.length ? `The largest ${top.length === 1 ? 'is' : 'are'} ${joinNames(top.slice(0, 3).map(t => `${t.value} (${fmt(t.users)})`))}. ` : '') +
+          (missing > 0 ? `${b(fmt(missing))} users have no ${lower} recorded. ` : '') +
+          `Every ${lower} is in the table below with its active and inactive counts.`;
       }
-      return num(d.total) === 0
-        ? `I couldn't find any users in a business unit matching ${b(d.businessUnit)}.`
-        : `I found ${b(plural(num(d.total), 'user'))} in business unit ${b(d.businessUnit)}.` + tableHint(rows.length, num(d.total), 'users');
+      const total = num(d.total);
+      if (total === 0) return `I couldn't find any users with a ${lower} matching ${b(d.value)}. Ask for "users by ${lower}" to see every value Oracle has.`;
+      const vals: string[] = Array.isArray(d.matchedValues) ? d.matchedValues : [];
+      const active0 = num(d.active);
+      const statusLine = active0 === total ? (total === 1 ? 'They are active.' : 'All of them are active.') : `${b(fmt(active0))} active and ${b(fmt(total - active0))} inactive.`;
+      if (d.attribute === 'MANAGER') {
+        const mgr = vals.length === 1 ? b(vals[0]) : `managers matching ${b(d.value)} (${joinNames(vals.slice(0, 5))})`;
+        return `${b(plural(total, 'user'))} ${total === 1 ? 'reports' : 'report'} to ${mgr}. ${statusLine} The table shows each one with their business unit, department, job and location.`;
+      }
+      const where = vals.length === 1 ? `${lower} ${b(vals[0])}` : `${plural(vals.length, lower, plur)} matching ${b(d.value)} (${joinNames(vals.slice(0, 5))}${vals.length > 5 ? ', and more' : ''})`;
+      const active = num(d.active);
+      return `${b(plural(total, 'user'))} ${total === 1 ? 'is' : 'are'} in ${where}. ` +
+        (active === total ? (total === 1 ? 'They are active.' : 'All of them are active.') : `${b(fmt(active))} active and ${b(fmt(total - active))} inactive.`) +
+        ' The table shows each one with their business unit, department, job, location, manager and role count.';
+    }
 
     case 'PRIORITY_CONTROLS': {
       const pr = Object.entries(d.byPriority || {}).sort().map(([p, v]) => `priority ${p}: ${fmt(v)}`).join(', ');
@@ -402,6 +436,15 @@ export function composeNarrative(intent: string, parameters: any, toolResult: To
 
     case 'ROLES_BY_USER':
     case 'GET_USER': {
+      // "What is X's business unit / department / job / location / manager?"
+      const profileField = ({ businessunit: 'businessUnit', bu: 'businessUnit', department: 'department', job: 'job', jobtitle: 'job', location: 'location', manager: 'manager', linemanager: 'manager' } as Record<string, string>)[String(p.targetField || '').toLowerCase().replace(/[\s_-]+/g, '')];
+      if (profileField && (data.displayName || data.userName)) {
+        const who = `${b(data.displayName || data.userName)}${data.userName && data.userName !== data.displayName ? ` (\`${data.userName}\`)` : ''}`;
+        const label = ({ businessUnit: 'business unit', department: 'department', job: 'job', location: 'location', manager: 'manager' } as Record<string, string>)[profileField];
+        const val = data[profileField];
+        return val ? `${who}'s ${label} is ${b(val)}.` + profileSentence(data, profileField)
+          : `Oracle doesn't have a ${label} recorded for ${who}.` + profileSentence(data, profileField);
+      }
       if (p.targetField) return null; // single-field lookups (e.g. person number) keep their exact wording
       if (data.message || !(data.displayName || data.userName)) {
         const asked = String(p.userId || p.username || '');
@@ -414,9 +457,9 @@ export function composeNarrative(intent: string, parameters: any, toolResult: To
       const roles: any[] = Array.isArray(data.assignedRoles) ? data.assignedRoles : (Array.isArray(data.roles) ? data.roles : []);
       const names = roles.map(roleNameOf).filter(Boolean);
       const catLabel = p.roleCategory ? `${String(p.roleCategory).toLowerCase()} ` : '';
-      const status = data.active === false
+      const status = (data.active === false
         ? ' Their account is currently inactive, so none of this access is in active use.'
-        : data.active === true ? ' Their account is active.' : '';
+        : data.active === true ? ' Their account is active.' : '') + profileSentence(data);
       // When the user was looked up by person number, say which account that number belongs to.
       const askedId = String(p.userId || p.username || '').trim();
       const pn = data.personNumber ? String(data.personNumber) : '';

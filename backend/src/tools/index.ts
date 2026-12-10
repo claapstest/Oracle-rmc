@@ -112,6 +112,10 @@ export async function getUsersTool(params: {
   count?: number;
   roleCategory?: string;
   businessUnit?: string;
+  department?: string;
+  job?: string;
+  location?: string;
+  manager?: string;
 } = {}): Promise<ToolExecutionResult> {
   try {
     if (params.filterType === 'DUPLICATE_USERS') {
@@ -123,7 +127,9 @@ export async function getUsersTool(params: {
       });
     }
 
-    const limit = clampChatLimit(params.count, 250, 1000);
+    // Return every matching user (the table paginates); large lists drop per-row role detail
+    // further down to stay within the payload limit.
+    const limit = clampChatLimit(params.count, 5000, 5000);
     const offset = Math.max(0, (params.startIndex || 1) - 1);
 
     let users: any[];
@@ -132,11 +138,17 @@ export async function getUsersTool(params: {
     const directoryResult = await userAccessReportService.getDirectoryUsersFromDatabase({
       category: params.filterType,
       filterText: params.filter,
+      businessUnit: params.businessUnit,
+      department: params.department,
+      job: params.job,
+      location: params.location,
+      manager: params.manager,
       startIndex: offset + 1,
       count: limit
     });
 
-    if (directoryResult && directoryResult.users && directoryResult.users.length > 0) {
+    const attrFiltered = Boolean(params.businessUnit || params.department || params.job || params.location || params.manager);
+    if (directoryResult && directoryResult.users && (directoryResult.users.length > 0 || attrFiltered)) {
       users = directoryResult.users;
       totalCount = directoryResult.totalResults;
     } else {
@@ -193,7 +205,12 @@ export async function getUsersTool(params: {
         email: u.email || '',
         active: u.active !== undefined ? u.active : true,
         businessUnit: u.businessUnit || '',
-        assignedRoles: cappedRoles,
+        department: u.department || '',
+        job: u.job || '',
+        location: u.location || '',
+        manager: u.manager || '',
+        personNumber: u.personNumber || '',
+        assignedRoles: users.length > 300 ? [] : cappedRoles,
         roleCount,
         riskLevel,
         recommendation
@@ -205,7 +222,10 @@ export async function getUsersTool(params: {
       totalAnalyzed: 3000,
       totalMatching: totalCount,
       totalCount,
-      filterType: params.filterType || 'NONE'
+      filterType: params.filterType || 'NONE',
+      attributeFilters: Object.fromEntries(Object.entries({
+        businessUnit: params.businessUnit, department: params.department, job: params.job, location: params.location, manager: params.manager,
+      }).filter(([, v]) => v))
     };
 
     const res = createResult('getUsers', params, true, resultPayload);
@@ -252,6 +272,17 @@ export async function getUserTool(params: { userId: string; roleCategory?: strin
     if (!data) {
       return createResult('getUser', params, true, { message: `User "${params.userId}" was not found.` });
     }
+
+    // HR profile (business unit, department, job, location, manager) lives in the User Access
+    // report, not in the SCIM user record.
+    try {
+      const prof = await userAccessReportService.getDirectoryUserByUsername(data.userName || data.username || params.userId);
+      if (prof) {
+        for (const f of ['businessUnit', 'department', 'job', 'location', 'manager', 'personNumber']) {
+          if (!data[f] && prof[f]) data[f] = prof[f];
+        }
+      }
+    } catch (_) { /* profile is optional */ }
 
     // Role category filtering (DUTY, ABSTRACT, JOB, DATA, GRC)
     if (params.roleCategory && params.roleCategory.toUpperCase() !== 'ALL') {

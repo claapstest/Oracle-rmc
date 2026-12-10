@@ -69,6 +69,12 @@ export function isAppIdAccount(username?: string | null, userCategory?: string |
 
 export interface DirectoryUsersQuery {
   filterText?: string;
+  /** Case-insensitive "contains" filters on the HR profile fields. */
+  businessUnit?: string;
+  department?: string;
+  job?: string;
+  location?: string;
+  manager?: string;
   category?: string;
   status?: string;
   startIndex?: number;
@@ -1040,6 +1046,10 @@ export class UserAccessReportService {
     }
 
     if (this.cachedDirectorySourceRef !== reportRes.data) {
+      const clean = (v: any): string | null => {
+        const t = v === undefined || v === null ? '' : String(v).trim();
+        return t ? t : null;
+      };
       const userMap = new Map<string, any>();
       for (const r of reportRes.data) {
         const key = r.username;
@@ -1056,15 +1066,22 @@ export class UserAccessReportService {
             phone: null,
             active: Boolean(r.active),
             personId: r.personId || null,
-            personNumber: r.personNumber || null,
-            department: r.department || null,
-            job: r.job || null,
-            businessUnit: r.businessUnit || null,
-            location: r.location || null,
-            manager: r.manager || null,
+            personNumber: clean(r.personNumber),
+            department: clean(r.department),
+            job: clean(r.job),
+            businessUnit: clean(r.businessUnit),
+            location: clean(r.location),
+            manager: clean(r.manager),
             assignedRoles: [] as Array<{ roleName: string; roleCode: string; autoProvisioned: 'Yes' | 'No' | null }>
           };
           userMap.set(key, u);
+        } else {
+          // The report has one row per role; profile fields can be blank on some rows, so
+          // take the first non-empty value from any of the user's rows.
+          for (const f of ['personNumber', 'department', 'job', 'businessUnit', 'location', 'manager'] as const) {
+            if (!u[f]) u[f] = clean((r as any)[f]);
+          }
+          if (!u.personId && r.personId) u.personId = r.personId;
         }
         if (r.roleName || r.roleCode) {
           u.assignedRoles.push({
@@ -1235,6 +1252,33 @@ export class UserAccessReportService {
     };
   }
 
+  /**
+   * Adds business unit, department, job, location, manager and person number to user objects
+   * (matched by username, case-insensitive) where they are missing. Returns the same array.
+   */
+  public async attachProfiles<T extends Record<string, any>>(users: T[]): Promise<T[]> {
+    if (!Array.isArray(users) || users.length === 0) return users;
+    const dir = await this.getDirectoryUsersCached().catch(() => null);
+    if (!dir || dir.length === 0) return users;
+    const byName = new Map<string, any>();
+    for (const d of dir) if (d?.userName) byName.set(String(d.userName).toLowerCase(), d);
+    for (const u of users as any[]) {
+      if (!u || typeof u !== 'object') continue;
+      const key = String(u.userName || u.username || u.user || '').toLowerCase();
+      const prof = key ? byName.get(key) : null;
+      if (!prof) continue;
+      for (const f of ['businessUnit', 'department', 'job', 'location', 'manager', 'personNumber']) {
+        if (!u[f] && prof[f]) u[f] = prof[f];
+      }
+    }
+    return users;
+  }
+
+  /** Every directory user (one per username, with HR profile and roles). */
+  public async getAllDirectoryUsers(): Promise<any[]> {
+    return (await this.getDirectoryUsersCached()) || [];
+  }
+
   public async getDirectoryUsersFromDatabase(params: DirectoryUsersQuery = {}) {
     const directoryUsers = await this.getDirectoryUsersCached();
     if (!directoryUsers) {
@@ -1289,6 +1333,18 @@ export class UserAccessReportService {
       filtered = filtered.filter((u) => u.active);
     } else if (normStatus === 'INACTIVE') {
       filtered = filtered.filter((u) => !u.active);
+    }
+
+    const attrFilters: Array<[string, string | undefined]> = [
+      ['businessUnit', params.businessUnit], ['department', params.department], ['job', params.job],
+      ['location', params.location], ['manager', params.manager],
+    ];
+    for (const [field, value] of attrFilters) {
+      const term = (value || '').trim().toLowerCase();
+      if (!term) continue;
+      // Exact value first ("US BU" should not also pull in "DNU US BU"); otherwise contains.
+      const exact = filtered.filter((u) => String(u[field] || '').toLowerCase() === term);
+      filtered = exact.length ? exact : filtered.filter((u) => String(u[field] || '').toLowerCase().includes(term));
     }
 
     if (params.filterText && params.filterText.trim()) {
