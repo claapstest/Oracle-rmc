@@ -17,6 +17,7 @@ import { controlRawDbService, IncidentQueryFilters, MAX_BULK_INCIDENT_PAGE_SIZE 
 import { accessCertRawDbService } from './accessCertRawDbService.js';
 import { otbiClient } from '../oracle/otbiClient.js';
 import { executeWithRetry } from '../oracle/resilienceService.js';
+import { rolePrivilegeSummaryService } from './rolePrivilegeSummaryService.js';
 export { classifyRoleRecord };
 
 function getRolesCachePath(): string {
@@ -161,6 +162,14 @@ export function normalizeCategoryFilter(cat?: string): string | null {
   ) {
     return 'UNASSIGNED';
   }
+  if (
+    upper.includes('WITHOUT_PRIVILEGE') ||
+    upper.includes('NO_PRIVILEGE') ||
+    upper.includes('ZERO_PRIVILEGE') ||
+    upper === 'ROLES_WITHOUT_PRIVILEGES'
+  ) {
+    return 'WITHOUT_PRIVILEGES';
+  }
   if (upper.includes('DUTY')) return 'Duty';
   if (upper.includes('GRC')) return 'GRC';
   if (upper.includes('DATA')) return 'Data';
@@ -205,7 +214,7 @@ const ENTERPRISE_ROLE_ALIASES: Record<string, string[]> = {
   grc: ['governance risk compliance']
 };
 
-export function searchAndRankRoles(roles: Role[], query?: string, category?: string, module?: string): Role[] {
+export function searchAndRankRoles(roles: Role[], query?: string, category?: string, module?: string, rolesWithPrivileges?: Set<string>): Role[] {
   let filtered = roles;
 
   // 1. Category Filter
@@ -215,6 +224,15 @@ export function searchAndRankRoles(roles: Role[], query?: string, category?: str
       const count = (Array.isArray(r.members) ? r.members.length : 0) || r.memberCount || r.userCount || (typeof (r as any).assignedMembers === 'number' ? (r as any).assignedMembers : 0) || 0;
       return count === 0;
     });
+  } else if (normalizedCat === 'WITHOUT_PRIVILEGES') {
+    if (rolesWithPrivileges && rolesWithPrivileges.size > 0) {
+      filtered = filtered.filter(r => {
+        const code = String(r.roleCode || r.id || '').trim().toLowerCase();
+        return code ? !rolesWithPrivileges.has(code) : true;
+      });
+    } else {
+      filtered = filtered.filter(r => !(Array.isArray(r.privileges) && r.privileges.length > 0));
+    }
   } else if (normalizedCat) {
     filtered = filtered.filter(r => (r.category || '').toLowerCase() === normalizedCat.toLowerCase());
   }
@@ -1868,11 +1886,28 @@ class OracleService {
       )
     ).sort();
 
+    const normalizedCat = normalizeCategoryFilter(category);
+    let rolesWithPrivileges: Set<string> | undefined;
+    if (normalizedCat === 'WITHOUT_PRIVILEGES') {
+      try {
+        const privSummary = await rolePrivilegeSummaryService.getSummaryFromDb();
+        if (privSummary && privSummary.items.length > 0) {
+          rolesWithPrivileges = new Set(
+            privSummary.items
+              .filter(item => item.totalCount > 0)
+              .map(item => item.roleCode.trim().toLowerCase())
+          );
+        }
+      } catch (e: any) {
+        console.warn('[OracleService] Unable to load role privilege summary for WITHOUT_PRIVILEGES filter:', e?.message || e);
+      }
+    }
+
     // Authoritative Dataset:
     // When authoritative dataset is available, serve directly from it to guarantee
     // 100% consistency between Overview Dashboard role counts and Roles Catalog records.
     if (this.authoritativeRoles.length > 0) {
-      const results = searchAndRankRoles(this.authoritativeRoles, filterText, category, module);
+      const results = searchAndRankRoles(this.authoritativeRoles, filterText, category, module, rolesWithPrivileges);
       const totalResults = results.length;
       const sliced = results.slice(startIndex - 1, startIndex - 1 + count);
       return {
@@ -1887,7 +1922,7 @@ class OracleService {
     this.assertLiveInstance('Roles list');
 
     if (this.isDemoMode()) {
-      const results = searchAndRankRoles(mockRoles, filterText, category, module);
+      const results = searchAndRankRoles(mockRoles, filterText, category, module, rolesWithPrivileges);
       const totalResults = results.length;
       const sliced = results.slice(startIndex - 1, startIndex - 1 + count);
       return {
@@ -1910,8 +1945,7 @@ class OracleService {
         scimFilter = `displayName co "${filterText.trim()}" or name co "${filterText.trim()}"`;
       }
     }
-    const normalizedCat = normalizeCategoryFilter(category);
-    if (normalizedCat && normalizedCat !== 'UNASSIGNED') {
+    if (normalizedCat && normalizedCat !== 'UNASSIGNED' && normalizedCat !== 'WITHOUT_PRIVILEGES') {
       const catFilter = `category eq "${normalizedCat.toUpperCase()}"`;
       scimFilter = scimFilter ? `(${scimFilter}) and ${catFilter}` : catFilter;
     }
@@ -1962,7 +1996,7 @@ class OracleService {
       };
     });
 
-    const roles = searchAndRankRoles(rawRoles, filterText, category, module);
+    const roles = searchAndRankRoles(rawRoles, filterText, category, module, rolesWithPrivileges);
     const totalResults = scimResponse?.totalResults !== undefined ? scimResponse.totalResults : (this.cachedTotalRoles || roles.length);
 
     const result = {
