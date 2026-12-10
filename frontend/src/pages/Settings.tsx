@@ -984,7 +984,7 @@ export default function Settings({ environmentMode, setEnvironmentMode }: Settin
                       <button
                         key={domain}
                         type="button"
-                        className={!palette && domain === 'roles' ? 'btn btn-primary' : 'btn btn-secondary'}
+                        className="btn btn-secondary"
                         onClick={() => handleStartSync(domain, label)}
                         disabled={syncingGlobal}
                         aria-busy={isThisSyncing}
