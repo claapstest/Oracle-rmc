@@ -1,4 +1,5 @@
 import { oracleService, classifyRoleRecord } from '../services/oracleService.js';
+import { roleHierarchyService } from '../services/roleHierarchyService.js';
 import { rolePrivilegeCatalogService } from '../services/rolePrivilegeCatalogService.js';
 import { privilegeRoleCatalogService } from '../services/privilegeRoleCatalogService.js';
 import { controlRawDbService } from '../services/controlRawDbService.js';
@@ -849,7 +850,56 @@ export async function getPrivilegesForRoleTool(params: { roleName: string }): Pr
         };
       }
     }
-    return createResult('getPrivilegesForRole', params, data.success, data, data.message);
+
+    // Enrich with authoritative Direct vs Indirect (inherited) privilege counts from roleHierarchyService
+    const resolvedCode = data?.roleCode || data?.role?.code || (await userRoleRawDbService.getRawRole(params.roleName).catch(() => null))?.roleCode || params.roleName;
+    if (resolvedCode) {
+      try {
+        const privDetail = await roleHierarchyService.getCompletePrivilegeCount(String(resolvedCode));
+        if (privDetail && privDetail.success && (privDetail.totalCount > 0 || privDetail.directCount > 0 || privDetail.indirectCount > 0)) {
+          const baseData = data && data.success ? data : {
+            success: true,
+            dataSource: privDetail.dataSource || 'PostgreSQL Database',
+            roleName: privDetail.roleName || params.roleName,
+            roleCode: privDetail.roleCode || resolvedCode,
+            role: {
+              name: privDetail.roleName || params.roleName,
+              code: privDetail.roleCode || resolvedCode,
+              category: 'Job',
+            },
+            inheritedPrivileges: [],
+            entitlements: [],
+          };
+          const taggedPrivileges = Array.isArray(privDetail.details) && privDetail.details.length > 0
+            ? privDetail.details.map((d: any) => ({
+                name: d.privilegeName || d.privilegeCode,
+                code: d.privilegeCode,
+                type: d.type,
+                inheritedFrom: d.type === 'DIRECT' ? 'Direct' : (d.sourceRoles || 'Inherited'),
+              }))
+            : (Array.isArray(baseData.privileges) ? baseData.privileges : []);
+
+          data = {
+            ...baseData,
+            privileges: taggedPrivileges,
+            summary: {
+              totalPrivileges: privDetail.totalCount,
+              directPrivileges: privDetail.directCount,
+              indirectPrivileges: privDetail.indirectCount,
+              inheritedPrivileges: privDetail.indirectCount,
+            },
+          };
+        }
+      } catch (detailErr: any) {
+        console.warn('[getPrivilegesForRoleTool] Failed to enrich direct/indirect counts:', detailErr?.message);
+      }
+    }
+
+    if (data && data.summary && data.summary.indirectPrivileges === undefined) {
+      data.summary.indirectPrivileges = data.summary.inheritedPrivileges ?? 0;
+    }
+
+    return createResult('getPrivilegesForRole', params, Boolean(data?.success), data, data?.message);
   } catch (err) {
     return createResult('getPrivilegesForRole', params, false, null, (err as Error).message);
   }

@@ -1299,16 +1299,21 @@ function fallbackNLU(message: string, context?: any): IntentExtraction {
 
   // 5b. Role -> Privileges & Access
   if (clean.includes('privilege') || clean.includes('policies') || clean.includes('can access security console')) {
+    const mentionsDirect = /\bdirect\b/.test(clean);
+    const mentionsIndirect = /\bindirect\b|\binherited\b/.test(clean);
+    const privilegeScope: 'DIRECT' | 'INDIRECT' | 'BOTH' =
+      mentionsDirect && !mentionsIndirect ? 'DIRECT' : mentionsIndirect && !mentionsDirect ? 'INDIRECT' : 'BOTH';
+
     let roleName = '';
-    const matchRoleAfter = clean.match(/(?:does|what\s+privileges?\s+does|which\s+privileges?\s+does)\s+([a-zA-Z0-9_\.@\-\s]+?)\s+(?:have|has)/i);
-    const matchRoleOf = clean.match(/(?:privileges?\s+(?:of|for)|privileges?\s+assigned\s+to|privileges\s+in)\s+([a-zA-Z0-9_\.@\-\s]+?)(?:\s+have|\s+has|\?|$)/i);
+    const matchRoleAfter = clean.match(/(?:does|do)\s+(?:the\s+)?([a-zA-Z0-9_\.@\-\s]+?)\s+(?:role\s+)?(?:have|has|possess|grant)/i);
+    const matchRoleOf = clean.match(/(?:privileges?(?:\s+count)?\s+(?:of|for|in)|privileges?\s+assigned\s+to)\s+(?:the\s+)?([a-zA-Z0-9_\.@\-\s]+?)(?:\s+have|\s+has|\?|$)/i);
 
     if (matchRoleAfter && matchRoleAfter[1]) {
       roleName = matchRoleAfter[1].trim();
     } else if (matchRoleOf && matchRoleOf[1]) {
       roleName = matchRoleOf[1].trim();
-    } else if (context && context.entityType === 'ROLE' && context.entityName) {
-      roleName = context.entityName;
+    } else if (context && context.entityType === 'ROLE' && (context.entityName || context.entityId)) {
+      roleName = String(context.entityName || context.entityId);
     } else if (clean.includes('risk administrator') || clean.includes('risk admin')) {
       roleName = 'Risk Administrator';
     } else if (clean.includes('advance access control') || clean.includes('advanced access controls')) {
@@ -1327,10 +1332,11 @@ function fallbackNLU(message: string, context?: any): IntentExtraction {
       roleName = 'Supplier Administrator';
     }
 
+    roleName = roleName.replace(/\s+role$/i, '').trim();
     if (roleName && roleName.length > 2 && !roleName.includes('<')) {
       return {
         intent: 'ROLE_PRIVILEGES',
-        parameters: { roleName },
+        parameters: { roleName, privilegeScope },
         explanation: `Detected request for privileges assigned to "${roleName}".`
       };
     }
@@ -2254,8 +2260,21 @@ function generateFallbackExplanation(intent: string, parameters: any, toolResult
       return `Inherited Roles for **${rName}**${rCode} (${childCount} inherited roles)\n\n${childList}${childCount > 20 ? `\n\n*(Showing first 20 of ${childCount} inherited roles)*` : ''}`;
     }
 
-    case 'ROLE_PRIVILEGES':
-      return `Role **${data.roleName}** possesses **${data.privileges?.length || 0}** access privileges, allowing operations such as: ${data.privileges.slice(0, 3).map((p: any) => p.name).join(', ')}.`;
+    case 'ROLE_PRIVILEGES': {
+      const totalPrivs = data.summary?.totalPrivileges ?? data.privileges?.length ?? 0;
+      const directPrivs = data.summary?.directPrivileges ?? totalPrivs;
+      const indirectPrivs = data.summary?.indirectPrivileges ?? data.summary?.inheritedPrivileges ?? 0;
+      const scope = parameters?.privilegeScope;
+      const examples = Array.isArray(data.privileges) ? data.privileges.slice(0, 3).map((p: any) => p.name).filter(Boolean).join(', ') : '';
+      if (scope === 'DIRECT') {
+        return `Role **${data.roleName}** has **${directPrivs.toLocaleString()}** Direct Privileges (out of **${totalPrivs.toLocaleString()}** total privileges; **${indirectPrivs.toLocaleString()}** Indirect Privileges inherited from duty roles).`;
+      }
+      if (scope === 'INDIRECT') {
+        return `Role **${data.roleName}** has **${indirectPrivs.toLocaleString()}** Indirect Privileges inherited from duty roles (out of **${totalPrivs.toLocaleString()}** total privileges; **${directPrivs.toLocaleString()}** Direct Privileges).`;
+      }
+      return `Role **${data.roleName}** possesses **${totalPrivs.toLocaleString()}** total privileges (**${directPrivs.toLocaleString()}** Direct Privileges, **${indirectPrivs.toLocaleString()}** Indirect Privileges)` +
+        (examples ? `, allowing operations such as: ${examples}.` : '.');
+    }
 
     case 'ROLES_BY_PRIVILEGE': {
       const privName = data?.privilegeName || parameters.privilegeName || 'the requested privilege';

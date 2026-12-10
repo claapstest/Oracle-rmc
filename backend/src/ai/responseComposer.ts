@@ -457,20 +457,41 @@ export function buildStructuredResponse(
         };
         break;
       }
-      title = `${data.scope === 'INDIRECT' ? 'Inherited Privileges' : data.scope === 'DIRECT' ? 'Direct Privileges' : 'Privilege Entitlements'}: ${data.roleName || parameters.roleName}`;
       const privArray = Array.isArray(data.privileges) ? data.privileges : [];
-      totalCount = data?.summary?.totalPrivileges ?? privArray.length;
-      matchingCount = privArray.length;
+      const totalPrivs = Number(data?.summary?.totalPrivileges ?? privArray.length);
+      const directPrivs = Number(data?.summary?.directPrivileges ?? totalPrivs);
+      const indirectPrivs = Number(data?.summary?.indirectPrivileges ?? data?.summary?.inheritedPrivileges ?? 0);
+      const scope = String(parameters?.privilegeScope || data.scope || '').toUpperCase();
+      const roleLabel = data.roleName || parameters.roleName;
+      const filteredPrivs =
+        scope === 'DIRECT'
+          ? privArray.filter((p: any) => String(p.type || '').toUpperCase() === 'DIRECT')
+          : scope === 'INDIRECT'
+          ? privArray.filter((p: any) => String(p.type || '').toUpperCase() === 'INDIRECT')
+          : privArray;
+      const displayRows = filteredPrivs.length > 0 ? filteredPrivs : privArray;
+
+      if (scope === 'DIRECT') {
+        title = `Direct Privileges: ${roleLabel} (${directPrivs.toLocaleString()})`;
+        totalCount = directPrivs;
+      } else if (scope === 'INDIRECT') {
+        title = `Indirect Privileges: ${roleLabel} (${indirectPrivs.toLocaleString()})`;
+        totalCount = indirectPrivs;
+      } else {
+        title = `Privilege Entitlements: ${roleLabel} (${directPrivs.toLocaleString()} Direct · ${indirectPrivs.toLocaleString()} Indirect · ${totalPrivs.toLocaleString()} Total)`;
+        totalCount = totalPrivs;
+      }
+      matchingCount = displayRows.length;
       table = {
         type: 'privileges',
         columns: ['Privilege Name', 'Code', 'Inherited From'],
-        rows: privArray.map((p: any) => ({
+        rows: displayRows.map((p: any) => ({
           id: p.code,
           name: p.name || p.code,
           privilegeName: p.name || p.code,
           code: p.code,
           type: p.type,
-          inheritedFrom: p.type ? (p.type === 'Direct' ? '' : p.inheritedFrom) : (p.inheritedFrom || data.roleName || parameters.roleName || 'Direct')
+          inheritedFrom: p.type ? (String(p.type).toUpperCase() === 'DIRECT' ? '' : p.inheritedFrom) : (p.inheritedFrom || roleLabel || 'Direct')
         }))
       };
       actions = [

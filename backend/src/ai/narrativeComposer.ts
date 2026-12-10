@@ -557,10 +557,20 @@ export function composeNarrative(intent: string, parameters: any, toolResult: To
       if (data.summary && Array.isArray(data.privileges) && data.scope) return rolePrivilegesNarrative(data);
       const privs = Array.isArray(data.privileges) ? data.privileges : null;
       if (!privs || !data.roleName) return null;
-      if (privs.length === 0) return `The ${b(data.roleName)} role doesn't grant any privileges in the synced data.`;
+      const total = num(data.summary?.totalPrivileges ?? privs.length);
+      const direct = num(data.summary?.directPrivileges ?? total);
+      const indirect = num(data.summary?.indirectPrivileges ?? data.summary?.inheritedPrivileges ?? 0);
+      if (total === 0) return `The ${b(data.roleName)} role doesn't grant any privileges in the synced data (0 Direct Privileges, 0 Indirect Privileges).`;
+      const scope = String(p.privilegeScope || '').toUpperCase();
+      if (scope === 'DIRECT') {
+        return `The ${b(data.roleName)} role has ${b(plural(direct, 'Direct Privilege'))} (out of ${b(fmt(total))} total privileges; ${b(fmt(indirect))} Indirect Privileges inherited from duty roles).`;
+      }
+      if (scope === 'INDIRECT') {
+        return `The ${b(data.roleName)} role has ${b(plural(indirect, 'Indirect Privilege'))} inherited from duty roles (out of ${b(fmt(total))} total privileges; ${b(fmt(direct))} Direct Privileges).`;
+      }
       const examples = privs.slice(0, 3).map((x: any) => x?.name).filter(Boolean);
-      return `The ${b(data.roleName)} role grants ${b(plural(privs.length, 'privilege'))}` +
-        (examples.length ? `, such as ${joinNames(examples)}` : '') + '.' +
+      return `The ${b(data.roleName)} role grants ${b(plural(total, 'total privilege'))}: ${b(fmt(direct))} Direct Privileges and ${b(fmt(indirect))} Indirect Privileges` +
+        (examples.length ? `, including ${joinNames(examples)}` : '') + '.' +
         (privs.length > examples.length ? ' The full list is below.' : '');
     }
 
