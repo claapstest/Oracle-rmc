@@ -1091,7 +1091,7 @@ export default function App() {
       <main className="main-content">
 
         {/* Topbar matching Blue Gradient Theme */}
-        <header className="topbar">
+        <header className={`topbar${isChatOpen ? ' topbar--veyra-glass' : ''}`}>
           <div className="topbar-left-section">
             <button
               onClick={() => setIsSidebarOpen(prev => !prev)}
@@ -1117,7 +1117,7 @@ export default function App() {
                 </button>
 
                 {/* Subtle separator */}
-                <div style={{ width: '1px', height: '18px', backgroundColor: 'rgba(255, 255, 255, 0.22)', margin: '0 0.15rem' }} />
+                <div className="topbar-divider" />
               </>
             )}
 

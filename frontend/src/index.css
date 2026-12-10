@@ -411,6 +411,14 @@ h1, h2, h3, h4, h5, h6 {
   padding: 0 1.5rem;
   flex-shrink: 0;
   z-index: 20;
+  transition: background 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
+}
+
+.topbar-divider {
+  width: 1px;
+  height: 18px;
+  background-color: rgba(255, 255, 255, 0.22);
+  margin: 0 0.15rem;
 }
 
 .topbar-menu-btn {
@@ -467,6 +475,51 @@ h1, h2, h3, h4, h5, h6 {
   border-color: rgba(255, 255, 255, 0.12);
   background: rgba(255, 255, 255, 0.06);
   pointer-events: none;
+}
+
+/* Light Frosted Glass Header — applied ONLY when Ask VEYRA is open */
+.topbar.topbar--veyra-glass {
+  background: linear-gradient(135deg, rgba(191, 219, 254, 0.78) 0%, rgba(219, 234, 254, 0.86) 52%, rgba(239, 246, 255, 0.92) 100%) !important;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-bottom: 1px solid rgba(147, 197, 253, 0.45);
+  box-shadow: 0 2px 12px rgba(37, 99, 235, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.75);
+}
+.topbar.topbar--veyra-glass .topbar-divider {
+  background-color: rgba(37, 99, 235, 0.22);
+}
+.topbar.topbar--veyra-glass .topbar-menu-btn,
+.topbar.topbar--veyra-glass .topbar-nav-back-btn {
+  background: rgba(255, 255, 255, 0.74);
+  border-color: rgba(147, 197, 253, 0.7);
+  color: #1e40af;
+  box-shadow: 0 1px 3px rgba(37, 99, 235, 0.08);
+}
+.topbar.topbar--veyra-glass .topbar-menu-btn:hover,
+.topbar.topbar--veyra-glass .topbar-nav-back-btn:hover:not(:disabled) {
+  background: #ffffff;
+  border-color: #60a5fa;
+  color: #1d4ed8;
+  box-shadow: 0 3px 10px rgba(37, 99, 235, 0.14);
+}
+.topbar.topbar--veyra-glass .topbar-breadcrumbs {
+  color: #0f172a;
+}
+.topbar.topbar--veyra-glass .topbar-breadcrumbs .breadcrumb-ancestor {
+  color: #334155;
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+.topbar.topbar--veyra-glass .topbar-breadcrumbs .breadcrumb-ancestor:hover {
+  color: #1d4ed8;
+}
+.topbar.topbar--veyra-glass .topbar-breadcrumbs .breadcrumb-separator {
+  color: #64748b;
+  font-weight: 500;
+}
+.topbar.topbar--veyra-glass .topbar-breadcrumbs .breadcrumb-current {
+  color: #0f172a;
+  font-weight: 700;
 }
 
 .in-page-back-btn {
@@ -3565,6 +3618,24 @@ details div.glass-panel div {
   overflow: hidden;
   pointer-events: none;
   z-index: 1;
+}
+/* Soft frosted glass spotlight behind the logo & Ask VEYRA wordmark for crisp contrast */
+.assistant-ai-center-glass {
+  position: absolute;
+  top: 22px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(760px, 94%);
+  height: 210px;
+  border-radius: 9999px;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(255, 255, 255, 0.78) 0%,
+    rgba(239, 246, 255, 0.46) 52%,
+    rgba(219, 234, 254, 0) 76%
+  );
+  filter: blur(18px);
+  pointer-events: none;
 }
 .assistant-ai-orb {
   position: absolute;

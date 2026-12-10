@@ -1300,6 +1300,7 @@ export default function Assistant({
 
             {/* Clipped AI Backdrop: Ambient Orbs, Neural Constellation & Subtle Wave Curves */}
             <div className="assistant-ai-backdrop" aria-hidden="true">
+              <div className="assistant-ai-center-glass" />
               <div className="assistant-ai-orb assistant-ai-orb--cyan" />
               <div className="assistant-ai-orb assistant-ai-orb--indigo" />
 
@@ -1362,13 +1363,10 @@ export default function Assistant({
             {/* Hero Foreground Content */}
             <div className="assistant-ai-hero-content" style={{ position: 'relative', zIndex: 2, maxWidth: '840px', width: '100%', margin: '0 auto', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
 
-              {/* Live AI Copilot Status Pill */}
+              {/* Badge: AI-Powered Security Intelligence */}
               <div className="assistant-ai-status-pill">
-                <span className="assistant-ai-status-dot" aria-hidden="true" />
                 <Sparkles size={14} style={{ color: '#2563EB', flexShrink: 0 }} aria-hidden="true" />
-                <span>
-                  AI Security Copilot · Connected to {environmentMode === 'ORACLE_FUSION' ? 'Oracle Fusion' : 'Demo Environment'}
-                </span>
+                <span>AI-Powered Security Intelligence</span>
               </div>
 
               {/* Branded AI Title Row */}
