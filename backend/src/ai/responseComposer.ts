@@ -570,6 +570,28 @@ export function buildStructuredResponse(
       break;
     }
 
+    case 'USER_ACCESS': {
+      const usersList = Array.isArray(data?.users) ? data.users : [];
+      title = `Users with ${data?.access || parameters.privilegeOrAccess || 'Requested'} Access`;
+      totalCount = data?.total ?? usersList.length;
+      matchingCount = usersList.length;
+      table = {
+        type: 'users_by_privilege',
+        columns: ['Username', 'Display Name', 'Email', 'Active', 'Granted Via Role'],
+        rows: usersList.map((u: any) => ({
+          id: u.userName,
+          userName: u.userName,
+          displayName: u.displayName || u.userName,
+          email: u.email || '—',
+          active: u.active ? 'Active' : 'Inactive',
+          status: u.active ? 'Active' : 'Inactive',
+          grantedViaRole: u.grantedViaRoleName
+        }))
+      };
+      actions = [{ label: 'Open Users List', actionType: 'NAVIGATE', params: { page: 'users' } }];
+      break;
+    }
+
     case 'PRIVILEGES_BY_USER': {
       const username = data?.username || parameters.username || 'User';
       const dispName = data?.displayName ? ` (${data.displayName})` : '';

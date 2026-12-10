@@ -92,6 +92,17 @@ const cases: Case[] = [
   { q: 'what does the IT Security Manager role do', checks: [intent('ROLE_DETAILS'), says('ORA_FND_IT_SECURITY_MANAGER_JOB')] },
   { q: 'what is segregation of duties', checks: [notIntent('SECURITY_INSIGHT')] },
   { q: 'list duplicate users', checks: [intent('LIST_USERS'), succeeded] },
+  // Live Oracle audit (REST, not stored): filtered by who made the change / which role changed.
+  { q: 'what did cbarigala@deloitte.com change this week', checks: [intent('SECURITY_INSIGHT'), param('insight', 'SECURITY_CHANGES'), param('actor', /cbarigala/i),
+    r => (r.structuredData?.table?.rows || []).some((x: any) => !/cbarigala/i.test(String(x.changedBy))) ? 'a row was made by someone else' : null] },
+  { q: 'was IT Security Manager assigned to anyone recently', checks: [intent('SECURITY_INSIGHT'), param('insight', 'SECURITY_CHANGES'), param('roleName', /it security manager/i), param('eventFilter', 'ROLE_ADD'),
+    r => (r.structuredData?.table?.rows || []).some((x: any) => !/ORA_FND_IT_SECURITY_MANAGER_JOB/.test(String(x.details))) ? 'a row is for another role' : null] },
+  { q: 'show changes to supplier records last week', checks: [intent('AUDIT_HISTORY'), param('product', /supplier/i),
+    r => {
+      const d = new Date(Date.now() - 6 * 86400000);
+      const want = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      return r.parameters?.fromDate === want ? null : `fromDate ${r.parameters?.fromDate}, expected ${want}`;
+    }] },
 
   // Inheritance: direct vs inherited privileges and hierarchy direction
   { q: 'what are the indirect privileges of IT Security Manager', checks: [intent('ROLE_PRIVILEGES'), param('scope', 'INDIRECT'),
@@ -114,6 +125,16 @@ const cases: Case[] = [
   { q: 'show users in US BU', checks: [param('insight', 'USERS_BY_ATTRIBUTE'),
     saysNumber(() => count(`SELECT COUNT(DISTINCT lower(username)) c FROM oracle_raw_user_access WHERE ${HOST_CLAUSE} AND lower(trim(business_unit)) = 'us bu'`))] },
   { q: 'how many job roles are there', checks: [notIntent('SECURITY_INSIGHT')] },
+
+  // Free wording the keyword rules used to misroute (the LLM now reads every question)
+  { q: 'i want it security manager role and risk security manager role common users', checks: [intent('USERS_BY_ROLE'), param('matchMode', 'AND'),
+    r => (r.parameters?.roles || []).some((x: string) => /it security manager/i.test(x)) ? null : 'did not keep IT Security Manager as one of the roles'] },
+  { q: 'users who have both accounts payable manager and buyer roles', checks: [intent('USERS_BY_ROLE'),
+    saysNumber(() => count(`SELECT COUNT(*) c FROM oracle_raw_users WHERE ${HOST_CLAUSE}
+      AND position('|accounts payable manager|' in '|' || lower(role_names_text) || '|') > 0 AND position('|buyer|' in '|' || lower(role_names_text) || '|') > 0`))] },
+  { q: 'who has payroll access', checks: [intent('USER_ACCESS'), r => (r.structuredData?.table?.rows?.length || 0) > 0 ? null : 'no users listed'] },
+  { q: 'how many resolved incidents', checks: [intent('SECURITY_STATISTICS'), param('lifecycleStatus', 'RESOLVED')] },
+  { q: 'give me risk overview', checks: [intent('SECURITY_INSIGHT'), param('insight', 'SOD_CONFLICTS')] },
 
   { q: 'anything changed in security this week', live: true, checks: [intent('SECURITY_INSIGHT'), param('insight', 'SECURITY_CHANGES')] },
 ];

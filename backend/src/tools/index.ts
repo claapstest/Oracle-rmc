@@ -13,7 +13,7 @@ import { topIncidentUsers, topIncidentRoles } from '../services/incidentAnalytic
 import { universalDatabaseChatbotService } from '../services/universalDatabaseChatbotService.js';
 import { userAccessReportService } from '../services/userAccessReportService.js';
 import { securityInsightTool } from './insightTool.js';
-import { rolePrivilegesTool, roleHierarchyTool, userPrivilegesTool } from './roleAccessTool.js';
+import { rolePrivilegesTool, roleHierarchyTool, userPrivilegesTool, accessSearchTool } from './roleAccessTool.js';
 import {
   resolveCanonicalMetricId,
   normalizeDateBoundaryFilter,
@@ -453,6 +453,7 @@ export async function getUsersByRoleTool(params: { roleName?: string; roles?: st
         totalMatching: 0,
         roleName: ref,
         roleNotFound: true,
+        suggestions: (await userRoleRawDbService.suggestRoles(ref, 8).catch(() => [])).filter(sg => !roleList.some(r => r.toLowerCase() === sg.roleName.toLowerCase())).slice(0, 5),
         message: `No role matching "${ref}" was found in the synced Oracle role catalog. Check the spelling, or ask "find roles containing ${ref.split(' ')[0]}".`
       });
     }
@@ -2418,7 +2419,7 @@ export const TOOLS_REGISTRY: Record<string, (params: any) => Promise<ToolExecuti
     const r = await userPrivilegesTool(params);
     return r.success || r.data?.ambiguous ? r : getPrivilegesByUserTool(params);
   },
-  USER_ACCESS: (params: { privilegeOrAccess: string }) => getPrivilegesForRoleTool({ roleName: params.privilegeOrAccess }),
+  USER_ACCESS: (params: any) => accessSearchTool(params),
   RISK_INFORMATION: getRiskIncidentsTool,
   ACCESS_REQUESTS: getAccessRequestsTool,
   ADVANCED_CONTROLS: getAdvancedControlsTool,

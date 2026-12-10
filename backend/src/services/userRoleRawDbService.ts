@@ -824,6 +824,38 @@ export class UserRoleRawDbService {
   }
 
   /**
+   * Closest real roles for a name that matched nothing: roles sharing the most words with it
+   * (abbreviations as whole words), most-used roles first among ties.
+   */
+  public async suggestRoles(input: string, limit = 5): Promise<Array<{ roleName: string; roleCode: string; category: string | null; memberCount: number }>> {
+    const words = (input || '').toLowerCase().split(/\s+/)
+      .map(w => w.replace(/[^a-z0-9]/g, ''))
+      .filter(w => w.length > 1 && !['the', 'role', 'roles', 'and', 'of', 'for'].includes(w));
+    if (words.length === 0) return [];
+    const params: any[] = [this.getHost()];
+    const scores = words.map(w => {
+      if (w.length <= 3) {
+        params.push(`\\m${w}\\M`);
+        return `(CASE WHEN role_name ~* $${params.length} THEN 1 ELSE 0 END)`;
+      }
+      params.push(`%${w}%`);
+      return `(CASE WHEN role_name ILIKE $${params.length} THEN 1 ELSE 0 END)`;
+    });
+    params.push(limit);
+    const res = await query<any>(
+      `SELECT role_name, role_code, category, COALESCE(member_count,0)::int AS members, ${scores.join(' + ')} AS score
+         FROM oracle_raw_roles
+        WHERE (environment_host = $1 OR environment_host = 'eiiv-dev14.fa.us6.oraclecloud.com')
+        ORDER BY score DESC, members DESC, role_name LIMIT $${params.length}`,
+      params
+    );
+    // Only suggest roles sharing at least half of the words (and at least one).
+    const minScore = Math.max(1, Math.ceil(words.length / 2));
+    return res.rows.filter(r => Number(r.score) >= minScore)
+      .map(r => ({ roleName: r.role_name, roleCode: r.role_code, category: r.category ?? null, memberCount: Number(r.members) }));
+  }
+
+  /**
    * Privilege summary rows (DIRECT / INDIRECT details) for the given role codes.
    */
   public async getRolePrivilegeDetails(roleCodes: string[]): Promise<Array<{ roleCode: string; details: any[] }>> {

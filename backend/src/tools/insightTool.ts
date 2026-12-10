@@ -42,6 +42,10 @@ export interface InsightParams {
   job?: string;
   location?: string;
   manager?: string;
+  /** SECURITY_CHANGES: who made the change, and which role changed. */
+  actor?: string;
+  roleName?: string;
+  roleCode?: string;
 }
 
 const FALLBACK_HOST = 'eiiv-dev14.fa.us6.oraclecloud.com';
@@ -382,26 +386,85 @@ const EVENT_LABEL: Record<string, string> = {
   DeleteCredential: 'Credential deleted',
 };
 
+// Live Oracle security audit pulls, kept in memory for a few minutes so follow-up questions
+// ("only removals", "just by X") don't call Oracle again. Nothing is written to the database.
+const AUDIT_TTL_MS = 5 * 60 * 1000;
+const auditCache = new Map<string, { at: number; value: Promise<any> }>();
+function fetchSecurityAudit(fromDate: string, toDate: string): Promise<any> {
+  const key = `${fromDate}|${toDate}`;
+  const hit = auditCache.get(key);
+  if (hit && Date.now() - hit.at < AUDIT_TTL_MS) return hit.value;
+  const value = (oracleService.getAuditHistory({
+    product: 'Oracle Platform Security Services',
+    fromDate,
+    toDate,
+    pageSize: 500,
+    source: 'live',
+  } as any) as Promise<any>).then(r => {
+    if (!r?.success) auditCache.delete(key);
+    return r;
+  }, e => {
+    auditCache.delete(key);
+    throw e;
+  });
+  auditCache.set(key, { at: Date.now(), value });
+  for (const [k, v] of auditCache) if (Date.now() - v.at >= AUDIT_TTL_MS) auditCache.delete(k);
+  return value;
+}
+
 async function securityChanges(p: InsightParams) {
   // Oracle limits audit queries to 30 days.
   const days = Math.min(Math.max(p.days || 7, 1), 30);
   const to = new Date();
   const from = new Date(Date.now() - (days - 1) * 86400000);
-  const live: any = await oracleService.getAuditHistory({
-    product: 'Oracle Platform Security Services',
-    fromDate: isoDay(from),
-    toDate: isoDay(to),
-    pageSize: 500,
-    source: 'live',
-  } as any);
+  const live: any = await fetchSecurityAudit(isoDay(from), isoDay(to));
   if (!live?.success) {
     return { title: 'Recent Security Changes', unavailable: true, message: live?.message || 'The Oracle audit service did not respond.', days, total: 0 };
   }
   let logs: any[] = Array.isArray(live.logs) ? live.logs : [];
+  // Oracle's event dates can run past the requested window; keep only the asked-for days.
+  const fromKey = isoDay(from);
+  logs = logs.filter(l => !l.timestamp || String(l.timestamp).slice(0, 10) >= fromKey);
   const f = p.eventFilter || 'ALL';
   if (f === 'ROLE_ADD') logs = logs.filter(l => l.eventType === 'RoleMembershipAdd');
   else if (f === 'ROLE_REMOVE') logs = logs.filter(l => l.eventType === 'RoleMembershipRemove');
   else if (f === 'ROLE_ANY') logs = logs.filter(l => /^RoleMembership/.test(String(l.eventType)));
+
+  // Who made the change (the security log records the actor, not the person who received the role).
+  const actor = String(p.actor || '').trim();
+  if (actor) {
+    const needle = actor.toLowerCase();
+    const local = needle.split('@')[0];
+    logs = logs.filter(l => {
+      const ids = [l.userInternalName, l.userId, l.user, l.username].map(x => String(x || '').toLowerCase());
+      return ids.some(x => x && (x.includes(needle) || (local.length > 2 && x.split('@')[0] === local)));
+    });
+  }
+
+  // Which role changed: resolve a role name to its codes (names repeat across roles).
+  let roleCodes: string[] = [];
+  let roleLabel: string | undefined;
+  const roleRef = String(p.roleName || p.roleCode || '').trim();
+  if (roleRef) {
+    if (/^[A-Z0-9_]+$/.test(roleRef) && roleRef.includes('_')) {
+      roleCodes = [roleRef];
+      roleLabel = roleRef;
+    } else {
+      const res = await userRoleRawDbService.resolveRoleReference(roleRef, 8).catch(() => null);
+      const lower = roleRef.toLowerCase();
+      const same = (res?.candidates || []).filter(c => String(c.roleName).toLowerCase() === lower);
+      const picks = res?.exact ? [res.exact, ...same] : same.length ? same : (res?.candidates || []).slice(0, 5);
+      roleCodes = [...new Set(picks.map(c => String(c.roleCode).toUpperCase()))];
+      roleLabel = res?.exact?.roleName || picks[0]?.roleName || roleRef;
+    }
+    const codeSet = new Set(roleCodes);
+    logs = logs.filter(l => {
+      const m = String(l.description || '').match(/app role\s+([A-Z0-9_]+)/i);
+      return !!m && codeSet.has(m[1].toUpperCase());
+    });
+  }
+
+  logs = [...logs].sort((a, b) => String(b.timestamp || '').localeCompare(String(a.timestamp || '')));
 
   const byType: Record<string, number> = {};
   const byActor: Record<string, number> = {};
@@ -421,6 +484,9 @@ async function securityChanges(p: InsightParams) {
     fromDate: isoDay(from),
     toDate: isoDay(to),
     eventFilter: f,
+    actor: actor || undefined,
+    roleName: roleLabel,
+    roleCodes: roleCodes.length ? roleCodes : undefined,
     total: logs.length,
     oracleTotal: n(live.totalRecords),
     byType: sortDesc(byType).map(([type, count]) => ({ type, count })),

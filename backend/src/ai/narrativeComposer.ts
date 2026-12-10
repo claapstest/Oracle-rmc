@@ -250,15 +250,25 @@ function insightNarrative(d: any): string | null {
     case 'SECURITY_CHANGES': {
       if (d.unavailable) return `I couldn't reach Oracle's security audit log just now (${d.message}). Please try again in a moment.`;
       const window = num(d.days) === 1 ? 'today' : `in the last ${fmt(d.days)} days`;
-      if (num(d.total) === 0) return `I don't see any ${d.eventFilter === 'ROLE_ADD' ? 'role assignments' : d.eventFilter === 'ROLE_REMOVE' ? 'role removals' : 'security changes'} ${window}.`;
+      const roleTxt = d.roleName ? ` of ${b(d.roleName)}${d.roleCodes?.length === 1 && d.roleCodes[0] !== d.roleName ? ` (\`${d.roleCodes[0]}\`)` : ''}` : '';
+      const byTxt = d.actor ? ` made by ${b(d.actor)}` : '';
+      const pluralNoun = d.eventFilter === 'ROLE_ADD' ? 'role assignments' : d.eventFilter === 'ROLE_REMOVE' ? 'role removals' : d.roleName ? 'changes' : 'security changes';
+      if (num(d.total) === 0) {
+        return `I don't see any ${pluralNoun}${roleTxt}${byTxt} ${window} in Oracle's security audit log.` +
+          (d.actor || d.roleName ? ' That log records who made each role or permission change and which role changed, but not the user who received the role.' : '') +
+          (num(d.days) < 30 ? ' Ask about the last 30 days to look further back.' : '');
+      }
       const types = (d.byType || []).slice(0, 4).map((t: any) => `${b(fmt(t.count))} ${String(t.type).toLowerCase()}`).join(', ');
-      const actor = d.topActors?.[0];
-      const role = d.topRoles?.[0];
-      const noun = d.eventFilter === 'ROLE_ADD' ? 'role assignment' : d.eventFilter === 'ROLE_REMOVE' ? 'role removal' : 'security change';
+      const actor = d.actor || d.roleName ? undefined : d.topActors?.[0];
+      const role = d.roleName ? undefined : d.topRoles?.[0];
+      const noun = d.eventFilter === 'ROLE_ADD' ? 'role assignment' : d.eventFilter === 'ROLE_REMOVE' ? 'role removal' : d.roleName ? 'change' : 'security change';
       const showTypes = d.eventFilter === 'ALL' || !d.eventFilter;
-      return `I found ${b(plural(num(d.total), noun))} ${window}` + (showTypes && types ? `: ${types}.` : '.') +
+      const last = rows[0]?.when ? ` The most recent was on ${String(rows[0].when).slice(0, 16)}${d.actor ? '' : ` by ${b(rows[0].changedBy)}`}.` : '';
+      return `I found ${b(plural(num(d.total), noun))}${roleTxt}${byTxt} ${window}` + (showTypes && types ? `: ${types}.` : '.') +
         (actor ? ` ${b(actor.user)} made the most changes (${fmt(actor.count)}).` : '') +
+        (d.roleName && !d.actor && d.topActors?.length ? ` Made by: ${d.topActors.slice(0, 3).map((a: any) => `${b(a.user)} (${fmt(a.count)})`).join(', ')}.` : '') +
         (role ? ` The role changed most often was \`${role.role}\` (${fmt(role.count)} times).` : '') +
+        (d.roleName || d.actor ? last : '') +
         tableHint(rows.length, num(d.total), 'changes');
     }
 
@@ -419,6 +429,11 @@ export function composeNarrative(intent: string, parameters: any, toolResult: To
   switch (intent) {
     case 'USERS_BY_ROLE': {
       if (data.roleNotFound) {
+        const sug: any[] = Array.isArray(data.suggestions) ? data.suggestions : [];
+        if (sug.length) {
+          return `There's no role called ${b(data.roleName || p.roleName || '')} in your Oracle catalog. The closest roles are ` +
+            `${joinNames(sug.map(x => `${x.roleName} (${plural(num(x.memberCount), 'user')})`))}. Tell me which one you meant and I'll run it again.`;
+        }
         return `I couldn't find a role called ${b(data.roleName || p.roleName || '')} in the synced role catalog. Could you check the spelling? ` +
           `You can also ask me to "find roles containing" part of the name.`;
       }
@@ -589,6 +604,34 @@ export function composeNarrative(intent: string, parameters: any, toolResult: To
       const priv = data.privilege || p.privilege || p.privilegeName || '';
       if (count === 0) return `I didn't find any users who hold the ${b(priv)} privilege, based on the latest sync.`;
       return `${b(plural(count, 'user'))} ${count === 1 ? 'holds' : 'hold'} the ${b(priv)} privilege, through the roles assigned to them.` + tableHint(users.length, count, 'users');
+    }
+
+    case 'USER_ACCESS': {
+      if (!Array.isArray(data.roles)) return null;
+      const access = b(String(data.access || p.privilegeOrAccess || '').replace(/\s+access$/i, ''));
+      const roles: any[] = data.roles;
+      if (roles.length === 0) return `I couldn't find any role or privilege matching ${access} in your Oracle catalog. Try another word for it, such as the name of the task.`;
+      const total = num(data.total), active = num(data.active);
+      const top = roles.filter(r => num(r.users) > 0).slice(0, 3).map(r => `${r.roleName} (${fmt(r.users)})`);
+      const privs: string[] = Array.isArray(data.privileges) ? data.privileges : [];
+      const privText = num(data.privilegeCount)
+        ? ` They match ${plural(num(data.privilegeCount), 'privilege')}` + (privs.length ? `, such as ${joinNames(privs.slice(0, 3))}` : '') + '.'
+        : '';
+      const approx = data.approximateMatch ? ` (nothing is named exactly that, so I matched similar wording)` : '';
+      if (data.statusFilter) {
+        const st = String(data.statusFilter).toLowerCase();
+        return total === 0
+          ? `No ${st} users have ${access} access${approx}. ${fmt(data.totalWithAccess)} users have it in total, all of them ${st === 'inactive' ? 'active' : 'inactive'}.`
+          : `${b(plural(total, `${st} user`))} ${total === 1 ? 'has' : 'have'} ${access} access${approx}, out of ${fmt(data.totalWithAccess)} users with that access.` +
+            ` They hold it through ${plural(roles.length, 'role')}.` + privText + ' The table lists them with the role that gives them this access.';
+      }
+      if (total === 0) {
+        return `${plural(roles.length, 'role')} give ${access} access${approx}, but nobody holds any of them right now.` + privText;
+      }
+      return `${b(plural(total, 'user'))} ${total === 1 ? 'has' : 'have'} ${access} access${approx}` +
+        (active === total ? '' : ` (${fmt(active)} active, ${fmt(total - active)} inactive)`) +
+        `, through ${b(plural(roles.length, 'role'))}` + (top.length ? `. The most common are ${joinNames(top)}` : '') + '.' + privText +
+        ' The table shows each user and the role that gives them this access.';
     }
 
     case 'PRIVILEGES_BY_USER': {

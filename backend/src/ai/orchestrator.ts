@@ -36,7 +36,7 @@ interface IntentExtraction {
 }
 
 // Fallback Regex/Keyword-based NLU Parser
-function fallbackNLU(message: string, context?: any): IntentExtraction {
+export function fallbackNLU(message: string, context?: any): IntentExtraction {
   let clean = message.toLowerCase().trim()
     // everyday wording -> the terms the rules below look for
     .replace(/\b(?:people|persons|folks|identities)\b/g, 'users')
@@ -2241,8 +2241,10 @@ function generateFallbackExplanation(intent: string, parameters: any, toolResult
       const range = data?.dateRange ? ` (${data.dateRange.fromDate} to ${data.dateRange.toDate})` : '';
       if (!logs || logs.length === 0) {
         const total = data?.authoritativeTotal || 0;
-        const scopedNote = total > 0 ? ` (${total} record(s) are in scope but were excluded by the active filters)` : ` (${total} record(s) in scope)`;
-        return `No audit records matched **${pName}**${boName ? ` (${boName})` : ''}${whoFilter ? ` for "${whoFilter}"` : ''}${extraFilters ? ` with ${extraFilters}` : ''}${range} in ${toolResult.dataSource}${scopedNote}. Try expanding the date range, checking the username spelling, or asking across all products.`;
+        const dr = data?.dateRange || (parameters.fromDate && parameters.toDate ? { fromDate: parameters.fromDate, toDate: parameters.toDate } : null);
+        const window = dr ? ` between ${dr.fromDate} and ${dr.toDate}` : '';
+        const scopedNote = total > 0 ? ` Oracle has ${total} change${total === 1 ? '' : 's'} for this object in that window, but none match the filters you gave.` : '';
+        return `Oracle's audit trail shows no changes to **${pName}**${boName ? ` ${boName}` : ''}${whoFilter ? ` by "${whoFilter}"` : ''}${extraFilters ? ` with ${extraFilters}` : ''}${window}.${scopedNote} You can ask about a different date range (up to 30 days at a time) or a different user.`;
       }
       const total = data?.authoritativeTotal ?? data?.totalMatching ?? logs.length;
       return `Retrieved **${logs.length}** audit change record(s) (of **${Number(total).toLocaleString()}** matching) from **${toolResult.dataSource}** for **${pName}**${boName ? ` (${boName})` : ''}${whoFilter ? ` filtered by "${whoFilter}"` : ''}${extraFilters ? ` with ${extraFilters}` : ''}${range}.`;
@@ -2738,6 +2740,141 @@ function findModuleMention(text: string): { module: string } | null {
 }
 
 /** Days covered by phrases like "last 3 days", "this week", "today"; Oracle audit allows at most 30. */
+const AUDIT_NOT_A_NAME = /^(?:the|a|an|any|anyone|anybody|someone|somebody|who|whom|they|them|he|she|it|this|that|these|those|users?|roles?|people|everyone|admins?|security|system|our|my|we|you|i|last|past|recent|today|yesterday|role\s+assignments?)$/i;
+
+function looksLikeUserRef(v: string, userKeyword: boolean): boolean {
+  if (!v || AUDIT_NOT_A_NAME.test(v) || v.length > 80) return false;
+  if (/[@._]|\d/.test(v)) return true;
+  if (userKeyword && /^\S+$/.test(v)) return true;
+  return /^[A-Z][a-z]+\s+[A-Z][a-z]+$/.test(v);
+}
+
+/** Audit questions that name the person who made a change, or a role that changed. */
+function detectAuditFilters(message: string): { actor?: string; roleName?: string } {
+  const m = (message || '').replace(/\s+/g, ' ').trim().replace(/[?!.]+$/, '');
+  const t = m.toLowerCase();
+  const out: { actor?: string; roleName?: string } = {};
+
+  const actorPats: Array<[RegExp, boolean]> = [
+    [/\bwhat\s+(?:did|has|have|does)\s+(?:the\s+)?(user\s+)?(.+?)\s+(?:change|changed|modify|modified|do|done|update|updated|touch|touched|assign|assigned|remove|removed)\b/i, false],
+    [/\b(?:has|did)\s+(?:the\s+)?(user\s+)?(\S+(?:\s+[A-Z][a-z]+)?)\s+(?:made|make)\s+(?:any\s+)?(?:changes?|modifications?)\b/i, false],
+    [/\b(?:changes?|activity|actions?|modifications?|events?|audit(?:\s+(?:history|trail|logs?|records?|activity))?)\s+(?:made\s+|done\s+|performed\s+)?(?:by|of|for)\s+(?:the\s+)?(user\s+)?([A-Za-z0-9._@'-]+(?:\s+[A-Z][a-z]+)?)/i, false],
+    [/\b(?:roles?|access)\s+(?:assigned|given|granted|removed|revoked)\s+by\s+(?:the\s+)?(user\s+)?([A-Za-z0-9._@'-]+(?:\s+[A-Z][a-z]+)?)/i, false],
+  ];
+  for (const [re] of actorPats) {
+    const hit = m.match(re);
+    const v = hit?.[2]?.trim().replace(/['’]s$/, '');
+    if (v && looksLikeUserRef(v, !!hit?.[1])) { out.actor = v; break; }
+  }
+
+  // A role that was assigned/removed, asked about in time ("recently", "this week", "to anyone").
+  const timed = /\b(?:anyone|anybody|someone|somebody|recent(?:ly)?|lately|today|yesterday|this\s+(?:week|month)|last\s+(?:\d+\s+)?(?:days?|weeks?|week|month)|past\s+(?:\d+\s+)?(?:days?|weeks?|week|month))\b/.test(t);
+  if (timed && !/^\s*(?:which|what)\s+roles?\b/.test(t)) {
+    const rolePats = [
+      /\b(?:was|were|has|have|is)\s+(?:the\s+)?(.+?)(?:\s+role)?\s+(?:been\s+|recently\s+)?(?:assigned|given|granted|added|removed|revoked|unassigned)\b/,
+      /\b(?:assigned|given|granted|added|removed|revoked)\s+(?:to\s+|from\s+)?(?:the\s+)?(.+?)\s+role\b/,
+      /\b(?:assignments?|removals?|changes?|grants?)\s+(?:of|to|for)\s+(?:the\s+)?(.+?)\s+role\b/,
+    ];
+    for (const re of rolePats) {
+      const v = t.match(re)?.[1]?.trim();
+      if (v && v.length > 2 && !AUDIT_NOT_A_NAME.test(v) && !/\b(?:anyone|anybody|someone|who|users?|any|roles|new)\b/.test(v) && v !== (out.actor || '').toLowerCase()) {
+        // Keep the user's own casing for the label.
+        const idx = t.indexOf(v);
+        out.roleName = idx >= 0 ? m.slice(idx, idx + v.length) : v;
+        break;
+      }
+    }
+  }
+  return out;
+}
+
+function isoDayLocal(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** Relative date phrases -> an exact from/to range (Oracle audit allows at most 30 days). */
+function relativeAuditRange(t: string): { fromDate: string; toDate: string } | null {
+  const today = new Date();
+  const back = (n: number) => isoDayLocal(new Date(today.getTime() - n * 86400000));
+  const now = isoDayLocal(today);
+  let m: RegExpMatchArray | null;
+  if (/\btoday\b/.test(t)) return { fromDate: now, toDate: now };
+  if (/\byesterday\b/.test(t)) return { fromDate: back(1), toDate: back(1) };
+  if ((m = t.match(/\b(?:last|past|previous)\s+(\d{1,2})\s+days?\b/))) return { fromDate: back(Math.min(30, +m[1]) - 1), toDate: now };
+  if ((m = t.match(/\b(?:last|past|previous)\s+(\d)\s+weeks?\b/))) return { fromDate: back(Math.min(30, +m[1] * 7) - 1), toDate: now };
+  if (/\bthis\s+week\b/.test(t)) {
+    const dow = (today.getDay() + 6) % 7; // Monday = 0
+    return { fromDate: back(dow), toDate: now };
+  }
+  if (/\b(?:last|past|previous)\s+week\b|\bweek\b.*\b(?:ago|back)\b/.test(t)) return { fromDate: back(6), toDate: now };
+  if (/\bthis\s+month\b/.test(t)) return { fromDate: `${now.slice(0, 8)}01`, toDate: now };
+  if (/\b(?:last|past|previous)\s+(?:30\s+days|month)\b/.test(t)) return { fromDate: back(29), toDate: now };
+  if (/\b(?:recent(?:ly)?|lately|latest)\b/.test(t)) return { fromDate: back(6), toDate: now };
+  return null;
+}
+
+const AUDIT_GENERIC_WORDS = new Set(['user', 'role', 'person', 'data', 'record', 'audit', 'history', 'change', 'setup', 'detail', 'value', 'type', 'event', 'all', 'platform', 'object', 'business', 'common', 'general', 'and', 'the', 'for', 'with']);
+const singular = (w: string) => w.replace(/(?:ies)$/, 'y').replace(/(?<!s)s$/, '');
+
+/** The audit business object named in the question, from the product catalog (e.g. "supplier" -> Supplier Model / Supplier). */
+function matchAuditBusinessObject(t: string): { product: string; businessObjectType: string } | null {
+  const words = new Set(t.split(/[^a-z0-9]+/).filter(Boolean).map(singular));
+  let best: { product: string; businessObjectType: string; score: number } | null = null;
+  for (const p of auditProductCatalogService.getAllProducts()) {
+    if (!p.restProduct) continue;
+    const productWords = String(p.displayName).toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length >= 3).map(singular);
+    const productBonus = productWords.length && productWords.every(w => words.has(w)) ? 0.5 : 0;
+    for (const bo of p.businessObjects || []) {
+      if (bo.isSupported === false) continue;
+      const boWords = String(bo.displayName).toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length >= 3).map(singular);
+      if (!boWords.length || !boWords.some(w => !AUDIT_GENERIC_WORDS.has(w))) continue;
+      if (!boWords.every(w => words.has(w))) continue;
+      const score = boWords.length + productBonus;
+      if (!best || score > best.score) best = { product: p.displayName, businessObjectType: bo.displayName, score };
+    }
+  }
+  return best ? { product: best.product, businessObjectType: best.businessObjectType } : null;
+}
+
+/** AUDIT_HISTORY: real dates for relative phrases, and the business object the question names. */
+function applyAuditHistoryRules(message: string, intentData: IntentExtraction): IntentExtraction {
+  if (intentData.intent !== 'AUDIT_HISTORY') return intentData;
+  const t = (message || '').toLowerCase().replace(/\s+/g, ' ').trim();
+  const params: any = { ...(intentData.parameters || {}) };
+  if (params.productNamesOnly || params.businessObjectsOnly || params.yearCompare) return intentData;
+
+  const range = relativeAuditRange(t);
+  const explicitDate = /\b(?:19|20)\d{2}\b|\b\d{1,2}[/-]\d{1,2}\b|\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\b|\bq[1-4]\b/.test(t);
+  if (range) {
+    params.fromDate = range.fromDate;
+    params.toDate = range.toDate;
+    delete params.lastWeek; delete params.withinOneWeek;
+  } else if (!explicitDate) {
+    // No date in the question (any dates here were made up): use the most recent 30 days.
+    params.fromDate = isoDayLocal(new Date(Date.now() - 29 * 86400000));
+    params.toDate = isoDayLocal(new Date());
+  }
+
+  // "show changes ..." is every kind of change, not only updates.
+  if (params.action && !/\b(?:updat|modif|edit|insert|creat|add|new|delet|remov)/.test(t)) delete params.action;
+
+  const bo = matchAuditBusinessObject(t);
+  if (bo) {
+    // An "entity" that only repeats the object's name ("supplier records") is not a record filter.
+    if (params.entity) {
+      const objWords = new Set([bo.businessObjectType, bo.product].join(' ').toLowerCase().split(/[^a-z0-9]+/).map(singular));
+      const entWords = String(params.entity).toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).map(singular);
+      if (entWords.every(w => objWords.has(w) || AUDIT_GENERIC_WORDS.has(w) || ['all', 'any', 'object'].includes(w))) delete params.entity;
+    }
+    const named = (s?: string) => !!s && String(s).toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length >= 3).map(singular).every(w => t.includes(w));
+    if (!named(params.product) || !named(params.businessObjectType)) {
+      params.product = bo.product;
+      params.businessObjectType = bo.businessObjectType;
+    }
+  }
+  return { ...intentData, parameters: params };
+}
+
 function parseDayWindow(t: string): number {
   const m = t.match(/\b(?:last|past|previous)\s+(\d{1,2})\s+days?\b/);
   if (m) return Math.min(30, Math.max(1, parseInt(m[1], 10)));
@@ -2829,6 +2966,30 @@ function applyAccuracyRules(message: string, intentData: IntentExtraction): Inte
   if (intentData.intent === 'SECURITY_INSIGHT' && !VALID_INSIGHTS.includes(String(intentData.parameters?.insight || ''))) {
     intentData = { intent: 'UNKNOWN', parameters: {}, explanation: 'LLM chose SECURITY_INSIGHT without a valid insight.' };
   }
+  // A named incident lifecycle status gets its exact count (SECURITY_STATISTICS lifecycleStatus),
+  // not the open/closed summary.
+  if (/\bincidents?\b/.test(t) && (intentData.intent === 'SECURITY_INSIGHT' || intentData.intent === 'SECURITY_STATISTICS' || intentData.intent === 'UNKNOWN')
+      && /\b(?:how\s+many|count|number|total)\b/.test(t)) {
+    const lc = /\bremediat/.test(t) ? 'REMEDIATE' : /\baccepted\b/.test(t) ? 'ACCEPTED' : /\bresolved\b/.test(t) ? 'RESOLVED' : /\bassigned\b/.test(t) ? 'ASSIGNED' : '';
+    if (lc) {
+      const targetMetric = /\baccess\b/.test(t) ? 'ACCESS_INCIDENTS' : /\btransaction\b/.test(t) ? 'TRANSACTION_INCIDENTS' : 'TOTAL_INCIDENTS';
+      return { intent: 'SECURITY_STATISTICS', parameters: { targetMetric, lifecycleStatus: lc }, explanation: `Exact count of ${lc.toLowerCase()} incidents.` };
+    }
+  }
+  // "who has payroll access", "anyone with GL access who is inactive", "who can approve payments"
+  if (!/\b(?:roles?|privileges?)\b/.test(t) && !['USERS_BY_ROLE', 'USERS_BY_PRIVILEGE', 'PRIVILEGES_BY_USER', 'ROLES_BY_USER'].includes(String(intentData.intent))) {
+    const accessM = t.match(/\b(?:with|has|have|having|got|holds?|gets?)\s+(?:any\s+|the\s+|some\s+)?([a-z0-9][\w &/-]{0,40}?)\s+access\b/)
+      || t.match(/\b(?:who|users?|people|anyone|accounts?)\s+(?:that\s+|who\s+)?(?:can|could|is\s+able\s+to|are\s+able\s+to|is\s+allowed\s+to|are\s+allowed\s+to)\s+([a-z][\w &/-]{2,60}?)\s*\??$/);
+    const what = accessM?.[1]?.trim();
+    if (what && !/^(?:any|some|the|system|full|admin|no|this|that|their)$/.test(what)) {
+      const status = /\b(?:inactive|disabled|deactivated)\b/.test(t) ? 'INACTIVE' : /\bactive\b/.test(t) ? 'ACTIVE' : undefined;
+      return { intent: 'USER_ACCESS', parameters: { privilegeOrAccess: what, ...(status ? { status } : {}) }, explanation: `Users with ${what} access.` };
+    }
+  }
+  // A general "risk overview" gets the real SoD conflict picture, not a static description.
+  if (intentData.intent === 'RISK_INFORMATION' && !intentData.parameters?.topType && !/\b(?:top|most)\b/.test(t)) {
+    return { intent: 'SECURITY_INSIGHT', parameters: { insight: 'SOD_CONFLICTS' }, explanation: 'Risk overview from open SoD incidents.' };
+  }
   const insight = (insightKind: string, extra: Record<string, any> = {}, why = ''): IntentExtraction => ({
     intent: 'SECURITY_INSIGHT',
     parameters: { insight: insightKind, ...extra },
@@ -2850,8 +3011,26 @@ function applyAccuracyRules(message: string, intentData: IntentExtraction): Inte
     return { intent: 'SECURITY_STATISTICS', parameters: { targetMetric: 'ROLES_WITH_USERS' }, explanation: 'Roles with at least one user.' };
   }
 
+  // "what did X change", "was <role> assigned to anyone recently": the live security audit,
+  // filtered by who made the change and/or which role changed.
+  {
+    const productHit = /\b(?:payables?|ledger|receivables?|inventory|procurement|suppliers?|hcm|human\s+resources?|compensation|crm|journals?|invoices?|controls?|assets?|projects?)\b/.test(t);
+    const auditFilter = detectAuditFilters(message);
+    if (!productHit && (auditFilter.actor || auditFilter.roleName)) {
+      const eventFilter = /\b(?:removed|revoked|taken\s+away|removals?|revocations?|unassigned)\b/.test(t) ? 'ROLE_REMOVE'
+        : /\b(?:given|assigned|granted|added|assignments?)\b/.test(t) ? 'ROLE_ADD' : 'ALL';
+      const windowNamed = /\b(?:last|past|previous|this)\s+(?:\d+\s+)?(?:days?|weeks?|month)\b|\btoday\b|\byesterday\b/.test(t);
+      return insight('SECURITY_CHANGES', {
+        days: windowNamed ? parseDayWindow(t) : 30,
+        eventFilter,
+        ...(auditFilter.actor ? { actor: auditFilter.actor } : {}),
+        ...(auditFilter.roleName ? { roleName: auditFilter.roleName } : {}),
+      }, 'Live Oracle security audit, filtered by who made the change or which role changed.');
+    }
+  }
+
   // Recent security changes / role assignment activity (live Oracle security audit)
-  const productNamed = /\b(?:payables?|ledger|receivables?|inventory|procurement|hcm|human\s+resources?|person|compensation|crm|journal|invoice)\b/.test(t);
+  const productNamed =/\b(?:payables?|ledger|receivables?|inventory|procurement|hcm|human\s+resources?|person|compensation|crm|journal|invoice)\b/.test(t);
   const recentWords = /\b(?:recent(?:ly)?|latest|last\s+\d+\s+(?:days?|weeks?)|past\s+\d+\s+(?:days?|weeks?)|this\s+(?:week|month)|today|yesterday|lately|new)\b/.test(t);
   const changeWords = /\b(?:changes?|changed|activity|events?|audit|modifications?)\b/.test(t);
   const roleAssign = /\b(?:who\s+(?:was|were|got|has\s+been|have\s+been)\s+(?:given|assigned|granted|added)|role\s+(?:assignments?|grants?|removals?|revocations?)|(?:given|assigned|granted|added|removed|revoked)\s+(?:a\s+|any\s+|the\s+)?roles?)\b/.test(t);
@@ -3216,10 +3395,15 @@ async function callGroqCompletions(payload: any): Promise<any> {
     'PRIVILEGES_BY_USER', 'USER_ACCESS'
   ]);
   const llmAvailableForNlu = getLlmEgressPolicy().enabled;
+  // The keyword rules only decide on their own when the LLM is unavailable. With the LLM on, it
+  // reads every question (keywords misfire on wording like "risk security manager role" and
+  // send it to the risk overview); the keyword result is its fallback and fills in parameters
+  // the LLM leaves out.
+  void LLM_PREFERRED_INTENTS;
   const isFastDeterministicNLU =
+    !llmAvailableForNlu &&
     !isReasoningQuery &&
-    fastCandidate.intent !== 'UNKNOWN' &&
-    !(llmAvailableForNlu && LLM_PREFERRED_INTENTS.has(fastCandidate.intent));
+    fastCandidate.intent !== 'UNKNOWN';
 
   // Step 1: NLU Intent Detection (Fast Path vs Central Approved LLM Egress vs Fallback)
   if (isFastDeterministicNLU) {
@@ -3240,6 +3424,7 @@ Analyze the user query and output a strict JSON object mapping to:
     "module": "Oracle module for module role questions: GRC, SCM, HCM, CRM, Financials, Procurement, Projects, Public Sector Cloud, Higher Education, BI (string, optional)",
     "days": "Look-back window in days for SECURITY_CHANGES, 1-30 (number, optional)",
     "eventFilter": "For SECURITY_CHANGES: 'ROLE_ADD' | 'ROLE_REMOVE' | 'ALL' (string, optional)",
+    "actor": "For SECURITY_CHANGES: the user who MADE the changes (email or username) (string, optional)",
     "attribute": "For USERS_BY_ATTRIBUTE: 'BUSINESS_UNIT' | 'DEPARTMENT' | 'JOB' | 'LOCATION' | 'MANAGER' (string, optional)",
     "value": "For USERS_BY_ATTRIBUTE: the business unit / department / job / location / manager name to match; omit for a breakdown of all values (string, optional)",
     "scope": "For ROLE_PRIVILEGES / PRIVILEGES_BY_USER / PRIVILEGE_COUNT: 'DIRECT' (granted by the role itself), 'INDIRECT' (inherited through child roles) or omit for all (string, optional)",
@@ -3248,7 +3433,7 @@ Analyze the user query and output a strict JSON object mapping to:
     "topic": "'PLATFORM_OVERVIEW' | 'ROLE_ARCHITECTURE' | 'DUTY_ROLES' | 'JOB_ROLES' | 'DATA_ROLES' | 'ABSTRACT_ROLES' | 'SOD_CONTROLS' | 'ADVANCED_CONTROLS' | 'ACCESS_CERTIFICATIONS' | 'AUDIT_VAULT' | 'PRIVACY_PROTECTION' | 'NAVIGATION' | 'SECURITY_POSTURE' (string, optional)",
     "query": "Original user query for knowledge mapping (string, optional)",
     "roles": "Array of role names if multiple roles specified, e.g. ['IT Security Manager', 'AP Manager'] (array of strings, optional)",
-    "roleName": "Extracted role display name or code (string, optional)",
+    "roleName": "Extracted role display name or code; for SECURITY_CHANGES, the role that was assigned or removed (string, optional)",
     "matchMode": "'AND' if users must have all/both roles, or 'OR' (string, optional)",
     "privilege": "Extracted functional privilege name or code (e.g. 'Maintain Supplier Contact', 'ZMS_MOBILE_ACCESS_PRIV') (string, optional)",
     "privilegeName": "Extracted privilege name for reverse lookup (e.g. 'Maintain Supplier Contact', 'Create Purchase Order') (string, optional)",
@@ -3347,6 +3532,8 @@ Worked examples (question -> JSON). Users type loosely and misspell; map the mea
 - "most popular role" -> {"intent":"SECURITY_INSIGHT","parameters":{"insight":"TOP_ROLES_BY_USERS"}}
 - "anything changed in security this week" -> {"intent":"SECURITY_INSIGHT","parameters":{"insight":"SECURITY_CHANGES","days":7,"eventFilter":"ALL"}}
 - "who got new roles in the last 3 days" -> {"intent":"SECURITY_INSIGHT","parameters":{"insight":"SECURITY_CHANGES","days":3,"eventFilter":"ROLE_ADD"}}
+- "what did jdoe@acme.com change this week" -> {"intent":"SECURITY_INSIGHT","parameters":{"insight":"SECURITY_CHANGES","days":7,"eventFilter":"ALL","actor":"jdoe@acme.com"}}
+- "was IT Security Manager assigned to anyone recently" -> {"intent":"SECURITY_INSIGHT","parameters":{"insight":"SECURITY_CHANGES","days":30,"eventFilter":"ROLE_ADD","roleName":"IT Security Manager"}}
 - "list the people with sod violations" -> {"intent":"SECURITY_INSIGHT","parameters":{"insight":"SOD_CONFLICTS"}}
 - "what is segregation of duties" -> {"intent":"APPLICATION_KNOWLEDGE","parameters":{"topic":"SOD_CONTROLS"}}
 - "how many incidents are still open" -> {"intent":"SECURITY_INSIGHT","parameters":{"insight":"INCIDENT_STATUS","status":"OPEN"}}
@@ -3380,6 +3567,14 @@ Only output valid JSON matching the schema. Do not include markdown formatting o
       }
       if (parsed && parsed.intent) {
         intentData = { ...parsed, parameters: parsed.parameters || {} };
+        // Same intent from both: keep keyword-only details (e.g. lifecycleStatus) the LLM omitted.
+        if (fastCandidate.intent === parsed.intent && fastCandidate.parameters) {
+          const merged: Record<string, any> = { ...(intentData.parameters || {}) };
+          for (const [k, v] of Object.entries(fastCandidate.parameters)) {
+            if (merged[k] === undefined || merged[k] === null || merged[k] === '') merged[k] = v;
+          }
+          intentData = { ...intentData, parameters: merged };
+        }
       }
       // LLM could not classify but the keyword rules could: keep the rule result.
       if (intentData.intent === 'UNKNOWN' && fastCandidate.intent !== 'UNKNOWN') {
@@ -3399,6 +3594,7 @@ Only output valid JSON matching the schema. Do not include markdown formatting o
   intentData = applyAccuracyRules(message, intentData);
   intentData = applyRoleModuleRules(message, intentData);
   intentData = applyInheritanceRules(message, intentData);
+  intentData = applyAuditHistoryRules(message, intentData);
 
   // "tell me about jdoe": a single token read as a role name may really be a username.
   if ((intentData.intent === 'ROLE_DETAILS' || intentData.intent === 'GET_ROLE') && intentData.parameters?.roleName) {
