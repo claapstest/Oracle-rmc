@@ -118,7 +118,7 @@ export default function Settings({ environmentMode, setEnvironmentMode }: Settin
         setBaseUrl(configState.baseUrl || '');
         setAuthType(configState.authType || 'BASIC');
         setUsername(configState.username || '');
-        setGroqModel(configState.groqModel || 'openai/gpt-oss-120b');
+        setGroqModel(configState.groqModel || 'deepseek-ai/DeepSeek-V4.1-Flash');
         setIsAdmin(true);
       } catch (err) {
         console.error('Failed to retrieve configurations:', err);
@@ -683,11 +683,11 @@ export default function Settings({ environmentMode, setEnvironmentMode }: Settin
                       value={groqModel}
                       onChange={(e) => setGroqModel(e.target.value)}
                     >
-                      <option value="openai/gpt-oss-120b">openai/gpt-oss-120b (Recommended Paid Production Model)</option>
-                      <option value="meta-llama/Llama-3.3-70B-Instruct-Turbo">meta-llama/Llama-3.3-70B-Instruct-Turbo (High-Speed Turbo)</option>
-                      <option value="deepseek-ai/DeepSeek-V4.1-Flash">deepseek-ai/DeepSeek-V4.1-Flash (Ultra-Low Latency)</option>
-                      <option value="mistralai/Mixtral-8x7B-Instruct-v0.1">mistralai/Mixtral-8x7B-Instruct-v0.1 (Mixture of Experts)</option>
-                      <option value="openai/gpt-oss-20b">openai/gpt-oss-20b (Legacy 20B Model)</option>
+                      <option value="deepseek-ai/DeepSeek-V4.1-Flash">deepseek-ai/DeepSeek-V4.1-Flash (Recommended · pay-per-call)</option>
+                      <option value="zai-org/GLM-5.3-Flash">zai-org/GLM-5.3-Flash (Fastest · pay-per-call)</option>
+                      <option value="MiniMaxAI/MiniMax-M3.1-Flash">MiniMaxAI/MiniMax-M3.1-Flash (pay-per-call)</option>
+                      <option value="openai/gpt-oss-120b">openai/gpt-oss-120b (needs a dedicated Together endpoint)</option>
+                      <option value="meta-llama/Llama-3.3-70B-Instruct-Turbo">meta-llama/Llama-3.3-70B-Instruct-Turbo (needs a dedicated Together endpoint)</option>
                     </select>
                   </div>
 

@@ -15,7 +15,7 @@
  */
 
 import axios from 'axios';
-import { config } from '../config.js';
+import { config, DEFAULT_LLM_MODEL } from '../config.js';
 import { redactForAuditLog } from './auditRedaction.js';
 
 export type LlmEgressMode = 'DISABLED' | 'RESTRICTED' | 'APPROVED';
@@ -67,7 +67,7 @@ export function getLlmEgressMode(): LlmEgressMode {
 export function getLlmEgressPolicy(): LlmEgressPolicyStatus {
   const mode = getLlmEgressMode();
   const endpoint = config.llmEndpoint || 'https://api.together.xyz/v1/chat/completions';
-  const model = config.togetherModel || config.groqModel || 'openai/gpt-oss-120b';
+  const model = config.togetherModel || config.groqModel || DEFAULT_LLM_MODEL;
   const apiKey = config.togetherApiKey || config.groqApiKey || '';
 
   return {

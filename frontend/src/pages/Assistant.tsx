@@ -3,7 +3,6 @@ import {
   Send,
   Sparkles,
   ChevronRight,
-  Terminal,
   Database,
   AlertTriangle,
   CornerDownRight,
@@ -198,13 +197,26 @@ export default function Assistant({
       .filter(item => messages[item.index].sender === 'user' && item.text && typeof item.text === 'string');
   }, [messages]);
 
+  // Scroll only the chat list. Element.scrollIntoView() also scrolls every scrollable
+  // ancestor (the overlay, the content wrapper, <main>), which pushed the whole page up
+  // and left blank space under the chat input.
+  const scrollChatTo = (el: HTMLElement | null, block: 'start' | 'center' | 'end') => {
+    const box = chatContainerRef.current;
+    if (!box || !el) return;
+    const elTop = el.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
+    let top = elTop;
+    if (block === 'center') top = elTop - (box.clientHeight - el.offsetHeight) / 2;
+    if (block === 'end') top = box.scrollHeight;
+    box.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+  };
+
   const handleSelectHistoryQuestion = (targetIndex: number, text: string) => {
     setShowHistoryDropdown(false);
     setHighlightedMsgIndex(targetIndex);
     setTimeout(() => {
       const el = document.getElementById(`chat-msg-${targetIndex}`);
       if (el) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        scrollChatTo(el, 'center');
       }
     }, 120);
     setTimeout(() => setHighlightedMsgIndex(null), 3000);
@@ -270,9 +282,9 @@ export default function Assistant({
     if (messages.length > 1) {
       const lastMsg = messages[messages.length - 1];
       if (lastMsg.sender === 'assistant') {
-        latestAssistantMsgRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        scrollChatTo(latestAssistantMsgRef.current, 'start');
       } else {
-        messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+        scrollChatTo(messagesEndRef.current, 'end');
       }
     }
   }, [messages]);
@@ -573,23 +585,22 @@ export default function Assistant({
     return (
       <div style={{ marginTop: '0.75rem', display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
 
-        {/* Investigation Header */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', borderBottom: '1px solid var(--border-color)', paddingBottom: '0.65rem' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.68rem', fontWeight: 700, letterSpacing: '0.08em', color: 'var(--accent-blue)', textTransform: 'uppercase' }}>
-            <Shield size={13} style={{ strokeWidth: 2.5 }} />
-            <span>Oracle Risk Intelligence Assistant</span>
+        {/* Topic caption: the answer itself leads, written as a friendly narrative */}
+        {title && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-muted)' }}>
+            <Shield size={12} style={{ strokeWidth: 2.25, color: 'var(--accent-blue)' }} />
+            <span>{title}</span>
           </div>
-          <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 700, color: 'var(--text-primary)', letterSpacing: '-0.01em' }}>
-            {title}
-          </h3>
-        </div>
+        )}
 
-        {/* AI Security Insights (Rendered First — before tables) */}
+        {/* The answer (rendered before tables) */}
         {summary && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-          <span style={{ fontSize: '0.75rem', fontWeight: 800, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-            {structured.isAiInvestigation ? 'AI Risk Analysis & Root Cause Insights' : 'Executive Security Insight'}
-          </span>
+          {structured.isAiInvestigation && (
+            <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-secondary)' }}>
+              Here's my analysis
+            </span>
+          )}
           {typeof summary === 'string' ? (
             <VeyraAnswerText text={summary} animate={revealIndex === index} />
           ) : (
@@ -620,7 +631,7 @@ export default function Assistant({
             }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', color: 'var(--accent-red)', fontWeight: 700, fontSize: '0.75rem', textTransform: 'uppercase' }}>
                 <ShieldAlert size={14} />
-                <span>Risk Warning</span>
+                <span>Worth a look</span>
               </div>
               {riskHighlights.map((highlight: string, idx: number) => (
                 <p key={idx} style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', lineHeight: '1.45', margin: 0 }}>
@@ -1834,12 +1845,13 @@ export default function Assistant({
 
                   {msg.sender === 'assistant' && !msg.loading && (
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem', width: '100%' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', color: 'var(--accent-gold)', fontSize: '0.75rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', color: 'var(--accent-gold)', fontSize: '0.78rem', fontWeight: 700 }}>
                         <Sparkles size={14} />
-                        <span>Oracle Risk Intelligence Assistant</span>
+                        <span>Ask VEYRA</span>
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                        {/* Open Full Investigation in New Tab */}
+                        {/* Open Full Investigation in New Tab (only for answers backed by data) */}
+                        {msg.toolResult && (
                         <button
                           onClick={() => {
                             const investigationId = `inv_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
@@ -1928,6 +1940,7 @@ export default function Assistant({
                           <ExternalLink size={12} />
                           <span>Open Full Investigation ↗</span>
                         </button>
+                        )}
 
                         {/* Copy Answer */}
                         <button
@@ -2059,62 +2072,6 @@ export default function Assistant({
                       {/* Rich Structured Data Tables / Visuals */}
                       {msg.toolResult && renderRichData(msg.toolResult, msg.intent || '')}
                     </>
-                  )}
-
-                  {/* Data Source Indicators */}
-                  {msg.sender === 'assistant' && msg.toolResult && (
-                    <div style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '0.5rem',
-                      marginTop: '0.75rem',
-                      fontSize: '0.75rem',
-                      color: 'var(--text-secondary)',
-                      borderTop: '1px solid var(--border-color)',
-                      paddingTop: '0.5rem'
-                    }}>
-                      <Database size={12} style={{ color: msg.toolResult.success ? 'var(--accent-green)' : 'var(--accent-red)' }} />
-                      <span>Data Source: <strong>{msg.toolResult.dataSource}</strong></span>
-                      <span style={{ color: 'var(--text-muted)' }}>|</span>
-                      <span>Retrieved: {new Date(msg.toolResult.timestamp).toLocaleTimeString()}</span>
-                    </div>
-                  )}
-
-                  {/* Developer execution trace */}
-                  {msg.sender === 'assistant' && msg.toolResult && (
-                    <details
-                      open={expandedDetails[index] || false}
-                      onToggle={(e) => {
-                        const isOpen = (e.target as HTMLDetailsElement).open;
-                        setExpandedDetails(prev => ({ ...prev, [index]: isOpen }));
-                      }}
-                      style={{ marginTop: '0.5rem', fontSize: '0.75rem', color: 'var(--text-muted)' }}
-                    >
-                      <summary style={{ cursor: 'pointer', outline: 'none', display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
-                        <Terminal size={12} />
-                        <span>View API Execution Details</span>
-                      </summary>
-                      <div className="glass-panel" style={{
-                        marginTop: '0.5rem',
-                        padding: '0.75rem',
-                        backgroundColor: 'rgba(0, 0, 0, 0.2)',
-                        fontFamily: 'monospace',
-                        borderRadius: 'var(--radius-sm)',
-                        lineHeight: '1.4',
-                        overflowX: 'auto'
-                      }}>
-                        <div>{`// Intent detected by NLU:`}</div>
-                        <div style={{ color: '#f59e0b', marginBottom: '0.25rem' }}>{`intent: "${msg.intent || 'UNKNOWN'}"`}</div>
-                        <div>{`// Controlled operation executed:`}</div>
-                        <div style={{ color: '#a7f3d0', marginBottom: '0.25rem' }}>{`tool: "${msg.toolResult.tool}"`}</div>
-                        <div>{`// Query Parameters passed:`}</div>
-                        <div style={{ color: '#60a5fa', marginBottom: '0.25rem' }}>{`params: ${JSON.stringify(msg.toolResult.parameters)}`}</div>
-                        <div>{`// Server Status Code:`}</div>
-                        <div style={{ color: msg.toolResult.success ? '#34d399' : '#f87171' }}>
-                          {msg.toolResult.success ? 'HTTP 200 OK (Success)' : `Execution Failure: "${msg.toolResult.error}"`}
-                        </div>
-                      </div>
-                    </details>
                   )}
 
                 </div>

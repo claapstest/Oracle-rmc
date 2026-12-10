@@ -1,4 +1,4 @@
-import { config } from '../config.js';
+import { config, DEFAULT_LLM_MODEL } from '../config.js';
 import {
   invokeApprovedLlmCompletion,
   getLlmEgressPolicy
@@ -9,6 +9,7 @@ import { oracleService } from '../services/oracleService.js';
 import { auditProductCatalogService } from '../services/auditProductCatalogService.js';
 import { universalDatabaseChatbotService } from '../services/universalDatabaseChatbotService.js';
 import { buildStructuredResponse } from './responseComposer.js';
+import { composeNarrative, ANSWER_VOICE_GUIDE } from './narrativeComposer.js';
 import { resolveMetricFromQuery, resolveCanonicalMetricId } from './metricCatalog.js';
 import {
   sanitizeApprovedContextForLlm,
@@ -34,7 +35,12 @@ interface IntentExtraction {
 
 // Fallback Regex/Keyword-based NLU Parser
 function fallbackNLU(message: string, context?: any): IntentExtraction {
-  let clean = message.toLowerCase().trim();
+  let clean = message.toLowerCase().trim()
+    // everyday wording -> the terms the rules below look for
+    .replace(/\b(?:people|persons|folks|identities)\b/g, 'users')
+    .replace(/\b(?:do\s*n[o']?t|does\s*n[o']?t|don't|doesn't)\s+have\s+(?:any|a)\s+roles?\b/g, 'without roles')
+    .replace(/\bhave\s+no\s+roles?\b/g, 'without roles')
+    .replace(/\bno\s+roles?\s+assigned\b/g, 'without roles');
 
   // If there's context and the user uses relative pronouns, map them to make parsing easy:
   if (context && context.entityName) {
@@ -410,7 +416,8 @@ function fallbackNLU(message: string, context?: any): IntentExtraction {
       }
 
       // Special: Types of status present in control
-      if (clean.includes('types of status') || clean.includes('status present in control') || clean.includes('status in control')) {
+      if (clean.includes('types of status') || clean.includes('status present in control') || clean.includes('status in control') ||
+          /\bcontrols?\s+(?:status(?:es)?|states?|status\s+types)\b/.test(clean) || /\b(?:status(?:es)?|states?)\s+(?:of|for)\s+(?:the\s+)?controls\b/.test(clean)) {
         return {
           intent: 'CONTROLS_LIST',
           parameters: { statusTypesOnly: true },
@@ -1405,8 +1412,10 @@ function fallbackNLU(message: string, context?: any): IntentExtraction {
     clean.includes('users with role') ||
     clean.includes('users assigned to') ||
     clean.includes('users holding') ||
-    clean.includes('users who have')
-  ) && !clean.includes('privilege') && !clean.includes('access to');
+    clean.includes('users who have') ||
+    /\busers?\s+(?:with|having|that\s+have|who\s+hold)\s+(?:both\s+)?(?:the\s+)?[a-z]/.test(clean)
+  ) && !clean.includes('privilege') && !clean.includes('access to') &&
+    !/\busers?\s+with\s+(?:no|multiple|single|one|more than|without)\b/.test(clean);
 
   if (isUsersByRoleQuery) {
     const detectedRoles: string[] = [];
@@ -1420,25 +1429,14 @@ function fallbackNLU(message: string, context?: any): IntentExtraction {
       }
     }
 
-    // Check for common Oracle roles explicitly
-    if (clean.includes('product manager')) detectedRoles.push('Product Manager');
-    if (clean.includes('access certification security administrator')) detectedRoles.push('Access Certification Security Administrator');
-    if (clean.includes('ap manager') || clean.includes('accounts payable manager') || clean.includes('payables')) detectedRoles.push('AP Manager');
-    if (clean.includes('it security') || clean.includes('security administrator') || clean.includes('security manager')) detectedRoles.push('IT Security Manager');
-    if (clean.includes('payroll')) detectedRoles.push('Payroll Administrator');
-    if (clean.includes('employee')) detectedRoles.push('Employee');
-    if (clean.includes('buyer')) detectedRoles.push('Buyer');
-    if (clean.includes('supplier manager') || clean.includes('supplier administrator')) detectedRoles.push('Supplier Administrator');
-    else if (clean.includes('supplier')) detectedRoles.push('Supplier');
-    if (clean.includes('controls analyst') || clean.includes('advanced access controls') || clean.includes('advanced access control')) detectedRoles.push('Advanced Access Controls Analyst');
-    if (clean.includes('financial analyst')) detectedRoles.push('Financial Analyst');
-    if (clean.includes('general ledger')) detectedRoles.push('General Ledger Manager');
+    // Role names are taken from the question as written and resolved against the synced
+    // role catalog by the tool (exact match, or "which one did you mean?").
 
     // Dynamic extraction: e.g. "who has the <Role Name> role" or "who has <Role Name>"
     if (detectedRoles.length === 0) {
-      const matchPattern = clean.match(/(?:who has|which users have|what users have|users with|users assigned to|users holding|users who have)\s+(?:the\s+)?(?:role\s+)?([a-zA-Z0-9_\s\-\/]+?)(?:\s+role|\s+roles)?(?:\?|$|\.|\,)/i);
+      const matchPattern = clean.match(/(?:who has|which users have|what users have|users with|users having|users that have|users who hold|users assigned to|users holding|users who have)\s+(?:the\s+)?(?:role\s+)?([a-zA-Z0-9_\s\-\/]+?)(?:\s+role|\s+roles)?(?:\?|$|\.|\,)/i);
       if (matchPattern && matchPattern[1]) {
-        const candidate = matchPattern[1].replace(/^(?:the|a|an)\s+/i, '').trim();
+        const candidate = matchPattern[1].replace(/^(?:both\s+)?(?:(?:the|a|an)\s+)?/i, '').trim();
         const stopWords = ['multiple', 'more than one', 'no', 'without', 'all', 'any', 'each', 'access', 'privilege', 'roles', 'role'];
         if (candidate.length > 2 && !stopWords.includes(candidate.toLowerCase())) {
           const formatted = candidate.replace(/\b\w/g, c => c.toUpperCase());
@@ -1477,6 +1475,21 @@ function fallbackNLU(message: string, context?: any): IntentExtraction {
       parameters: {},
       explanation: 'Role name ambiguous or unspecified. Delegating to AI LLM parser.'
     };
+  }
+
+  // 8a. Short forms: "roles of X", "roles for X", "X's roles", "show me the job roles of X"
+  {
+    const short =
+      clean.match(/^(?:(?:show|list|get|give|display|find)\s+(?:me\s+)?)?(?:all\s+)?(?:the\s+)?(duty\s+|job\s+|abstract\s+|data\s+)?roles?\s+(?:of|for)\s+(?:the\s+)?(?:user\s+)?([a-z0-9_.@\-]+(?:\s+[a-z0-9_.@\-]+)?)\s*[?.!]*$/) ||
+      clean.match(/^()([a-z0-9_.@\-]+)'s\s+roles?\s*[?.!]*$/);
+    if (short && short[2] && !/^(this|that|the|a|an|all|users?|me)$/.test(short[2])) {
+      const cat = (short[1] || '').trim().toUpperCase();
+      return {
+        intent: 'ROLES_BY_USER',
+        parameters: { userId: short[2].trim(), ...(cat ? { roleCategory: cat } : {}) },
+        explanation: `Listing ${cat ? `${cat} ` : ''}roles assigned to user "${short[2].trim()}".`
+      };
+    }
   }
 
   // 8. Roles assigned to User (What roles are assigned to X, Does user X have Abstract Roles, etc.)
@@ -1604,7 +1617,8 @@ function fallbackNLU(message: string, context?: any): IntentExtraction {
     clean.includes('business unit') ||
     clean.includes('single role') ||
     (clean.includes('list') && (clean.includes('users') || clean.includes('user'))) ||
-    ((clean.includes('users') || clean.includes('user')) && (clean.includes('multiple') || clean.includes('no') || clean.includes('without') || clean.includes('admin') || clean.includes('high risk') || clean.includes('high-risk')))
+    (/\b(?:active|inactive|disabled|enabled|dormant)\s+(?:users?|accounts?)\b/.test(clean) && !/\b(?:how many|count|number of|total)\b/.test(clean)) ||
+    ((clean.includes('users') || clean.includes('user')) && (clean.includes('multiple') || /\bno\b/.test(clean) || clean.includes('without') || clean.includes('admin') || clean.includes('high risk') || clean.includes('high-risk')))
   ) {
     let filterType = 'NONE';
     let businessUnit: string | undefined = undefined;
@@ -1612,7 +1626,9 @@ function fallbackNLU(message: string, context?: any): IntentExtraction {
     else if (clean.includes('payroll')) filterType = 'PAYROLL_ACCESS';
     else if (clean.includes('single role')) filterType = 'SINGLE_ROLE';
     else if (clean.includes('multiple') || clean.includes('more than one')) filterType = 'MULTIPLE_ROLES';
-    else if (clean.includes('no') || clean.includes('without')) filterType = 'NO_ROLES';
+    else if (/\b(?:inactive|disabled|dormant)\s+(?:users?|accounts?)\b/.test(clean)) filterType = 'INACTIVE';
+    else if (/\b(?:active|enabled)\s+(?:users?|accounts?)\b/.test(clean)) filterType = 'ACTIVE';
+    else if (/\bno\b/.test(clean) || clean.includes('without')) filterType = 'NO_ROLES';
     else if (clean.includes('admin')) filterType = 'ADMIN_ROLES';
     else if (clean.includes('high risk') || clean.includes('high-risk')) filterType = 'HIGH_RISK';
 
@@ -1960,7 +1976,7 @@ function generateFallbackExplanation(intent: string, parameters: any, toolResult
       return toolResult.data?.message || toolResult.error || `No matching privilege "${priv}" was found in the synchronized OTBI dataset.`;
     }
     if (toolResult.data?.ambiguous && Array.isArray(toolResult.data.matches)) {
-      return `Which role did you mean? Multiple Oracle security roles match your query "**${parameters.roleName || ''}**". Please select one below to inspect privileges:\n\n` +
+      return `Which role did you mean? Multiple Oracle security roles match your query "**${parameters.roleName || ''}**". Please pick one:\n\n` +
         toolResult.data.matches.map((m: any, idx: number) => `${idx + 1}. **${m.roleName}** (\`${m.roleCode}\`)`).join('\n');
     }
     if (toolResult.status === 'unavailable') {
@@ -1988,9 +2004,12 @@ function generateFallbackExplanation(intent: string, parameters: any, toolResult
     }
       
     case 'USERS_BY_ROLE': {
-      const roleName = parameters.roleName || (Array.isArray(parameters.roles) ? parameters.roles.join(' and ') : (data?.roleName || 'Specified Role'));
+      const roleName = data?.roleName || parameters.roleName || (Array.isArray(parameters.roles) ? parameters.roles.join(' and ') : 'Specified Role');
       const userList = Array.isArray(data?.users) ? data.users : (Array.isArray(data) ? data : []);
       const count = data?.totalMatching !== undefined ? data.totalMatching : userList.length;
+      if (data?.roleNotFound && data?.message) {
+        return data.message;
+      }
       if (count === 0) {
         return `No users are currently assigned to the **${roleName}** role in ${toolResult.dataSource}.`;
       }
@@ -2004,8 +2023,10 @@ function generateFallbackExplanation(intent: string, parameters: any, toolResult
         return `User **${parameters.userId}** was not found in ${toolResult.dataSource}.`;
       }
       if (parameters.targetField === 'personNumber') {
-        const pNum = data.personNumber || data.rawPayload?.PersonNumber || data.rawPayload?.personNumber || '300000003110053';
-        return `The Person Number for **${data.displayName || data.userName || parameters.userId}** is **${pNum}**.`;
+        const pNum = data.personNumber || data.rawPayload?.PersonNumber || data.rawPayload?.personNumber;
+        return pNum
+          ? `The Person Number for **${data.displayName || data.userName || parameters.userId}** is **${pNum}**.`
+          : `No Person Number is recorded for **${data.displayName || data.userName || parameters.userId}** in the synced user data.`;
       }
       const roleCount = data.assignedRoles?.length || 0;
       return `Security Roles — **${data.displayName}**\n\n**${data.displayName}** (${data.userName}) is **${data.active ? 'Active' : 'Inactive'}** and has **${roleCount}** active assigned security roles.`;
@@ -2039,6 +2060,11 @@ function generateFallbackExplanation(intent: string, parameters: any, toolResult
       if (parameters.businessUnit) {
         const rows = uList.slice(0, 10).map((u: any) => `• **${u.userName}** (${u.displayName}) — BU: ${u.businessUnit || parameters.businessUnit}`).join('\n');
         return `Users in Business Unit "${parameters.businessUnit}" (${total} users)\n\n${rows}${total > 10 ? `\n\n*(Showing first 10 of ${total} users)*` : ''}`;
+      }
+      if (parameters.filterType === 'ACTIVE' || parameters.filterType === 'INACTIVE') {
+        const label = parameters.filterType === 'ACTIVE' ? 'Active' : 'Inactive';
+        const rows = uList.slice(0, 10).map((u: any) => `• **${u.userName || u.username}** (${u.displayName || u.userName || u.username})`).join('\n');
+        return `${label} Users (${Number(total).toLocaleString()} users)\n\n${rows}${total > 10 ? `\n\n*(Showing first 10 of ${Number(total).toLocaleString()} users)*` : ''}`;
       }
       if (parameters.filterType === 'MULTIPLE_ROLES') {
         return `Found **${total} users** with multiple active role assignments in ${toolResult.dataSource}. Multiple role assignments serve as an access indicator that may warrant review for privilege accumulation or Segregation of Duties (SoD) boundaries.`;
@@ -2254,16 +2280,22 @@ You can review the full request details and risk flags in the table below or via
     case 'CONTROLS_LIST': {
       if (data?.creatorsOnly) {
         const cList = (data.creators || []).map((c: string) => `• **${c}**`).join('\n');
-        return `Users Who Created Advanced Controls\n\n${cList}\n\n*Total Controls Configured: ${data.totalControls || 55}*`;
+        return data.message && !(data.creators || []).length
+          ? data.message
+          : `Users Who Created Advanced Controls\n\n${cList}\n\n*Total Controls Configured: ${Number(data.totalControls || 0).toLocaleString()}*`;
       }
       if (data?.statusTypesOnly) {
         return `Control Status Types Present in Risk Management\n\n` +
-          `• **Control Operational Statuses**: **Active** (54 controls), **Inactive** (1 control)\n` +
-          `• **Control Lifecycle States**: **Approved**, **In Investigation**, **Closed**\n` +
-          `• **Incident Lifecycle Statuses**: **Assigned** (62,191), **In Remediation** (102), **Accepted** (32), **Resolved** (49)`;
+          `• **Control Operational Statuses**: ${
+            Array.isArray(data.controlStatusCounts) && data.controlStatusCounts.length
+              ? data.controlStatusCounts.map((s: any) => `**${s.status}** (${Number(s.count).toLocaleString()} control${Number(s.count) === 1 ? '' : 's'})`).join(', ')
+              : (data.controlStatuses || []).map((s: string) => `**${s}**`).join(', ')
+          }\n` +
+          `• **Control Lifecycle States**: ${(data.controlStates || []).map((s: string) => `**${s}**`).join(', ')}\n` +
+          `• **Incident Lifecycle Statuses**: ${(data.incidentStatuses || []).map((s: string) => `**${s}**`).join(', ')}`;
       }
       if (data?.withCreators && Array.isArray(data.controls)) {
-        const cList = data.controls.slice(0, 15).map((c: any) => `• **${c.name}** (\`${c.control}\`) — Created by **${c.createdBy || 'Test1.Claaps'}**${c.creationDate ? ` on ${c.creationDate}` : ''}`).join('\n');
+        const cList = data.controls.slice(0, 15).map((c: any) => `• **${c.name}** (\`${c.control}\`) — Created by **${c.createdBy || 'not recorded'}**${c.creationDate ? ` on ${c.creationDate}` : ''}`).join('\n');
         return `Advanced Controls with Creator & Creation Date (${data.totalMatching} Controls)\n\n${cList}${data.totalMatching > 15 ? `\n\n*(Showing first 15 of ${data.totalMatching} controls)*` : ''}`;
       }
       if (data.totalMatching === 0) {
@@ -2409,6 +2441,68 @@ ${i.info ? `* Violation: ${i.info}\n` : ''}${i.conflictingRoles ? `* Conflicting
   }
 }
 
+// ---------------------------------------------------------------------------
+// Conversational turns (greetings, thanks, "what is this chatbot?") are answered by the LLM.
+// The regexes below only DETECT such turns so they never reach the data tools; the reply text
+// itself always comes from the LLM.
+// ---------------------------------------------------------------------------
+const SMALL_TALK_RE = /^(?:hi+|hello+|hey+|hiya|howdy|yo|greetings|good\s+(?:morning|afternoon|evening|day)|thanks?(?:\s+(?:a\s+lot|so\s+much|you))?|thank\s+you(?:\s+(?:so|very)\s+much)?|thx|ty|ok(?:ay)?|cool|great|nice|awesome|bye|goodbye|see\s+you|how\s+are\s+you(?:\s+doing)?)(?:\s+(?:there|veyra|team|buddy|all))?[\s!.,?]*$/i;
+const ASSISTANT_META_RE = /\b(?:who\s+are\s+you|what\s+are\s+you|what\s+is\s+(?:this|the|ask)\s*(?:veyra\s+)?(?:chat\s*bot|bot|assistant|ai|tool)|what\s+(?:can|do)\s+you\s+do|what\s+can\s+i\s+ask|how\s+(?:do|can|should)\s+i\s+use\s+(?:you|this|ask\s+veyra)|are\s+you\s+(?:a\s+)?(?:bot|ai|human|real))\b/i;
+
+// "what is this?", "what's this app", "what is veyra", "what is ask veyra?"
+const WHAT_IS_THIS_RE = /^(?:what\s+is|what's|whats)\s+(?:this|it|veyra|ask\s+veyra)(?:\s+(?:app|application|page|tool|thing|platform|chat|website|site|for))?\s*[?.!]*$/i;
+
+export function isConversationalTurn(message: string): boolean {
+  const m = String(message || '').trim();
+  return SMALL_TALK_RE.test(m) || WHAT_IS_THIS_RE.test(m) || (m.length <= 80 && ASSISTANT_META_RE.test(m));
+}
+
+const ASK_VEYRA_PERSONA = `You are Ask VEYRA, the conversational assistant inside VEYRA, an access-governance and risk platform for Oracle Fusion Cloud.
+You help security, audit and compliance teams query their synchronized Oracle Fusion data in plain English:
+- users and their roles; who holds a given role; duplicate, inactive, multi-role or role-less users
+- roles, role hierarchies and the privileges a role grants; which roles or users hold a privilege
+- Advanced Controls (access and transaction controls), their incidents/violations and statuses
+- access certifications and certifier worksheets
+- the audit trail (who changed what, and when)
+- security statistics such as counts and breakdowns
+- concepts such as duty/job/abstract/data roles and Segregation of Duties
+
+This turn is conversation only: you have NO data in front of you. Rules:
+1. Reply naturally and briefly (1-3 sentences), matching the user's tone. Greet back if greeted; acknowledge thanks.
+2. If asked what you are or what you can do, explain in plain language, then offer 2-3 example questions using placeholders like <role name> or <username>.
+3. Never state any number, count, user name, role name, control ID or other fact about the customer's data. If the user wants data, invite them to ask the specific question.
+4. No markdown headings. Plain sentences; a short bullet list only for example questions.`;
+
+async function answerConversationally(
+  message: string,
+  complete: (payload: any) => Promise<any>
+): Promise<AIResponse> {
+  const base = { intent: 'CONVERSATIONAL', parameters: {}, toolResult: null, structuredData: null };
+  const unavailable =
+    "I can't reach the language model right now, so I can't chat at the moment, but data questions still work. " +
+    "Try asking something like 'Who has the <role name> role?' or 'Which roles are assigned to <username>?'.";
+  if (!getLlmEgressPolicy().enabled) {
+    return { ...base, message: unavailable, aiExplanation: 'Conversational turn; LLM egress is disabled.' };
+  }
+  try {
+    const response = await complete({
+      model: config.groqModel,
+      messages: [
+        { role: 'system', content: ASK_VEYRA_PERSONA },
+        { role: 'user', content: message }
+      ],
+      temperature: 0.4,
+      max_tokens: 400
+    });
+    const text = String(response?.data?.choices?.[0]?.message?.content || '').trim();
+    if (!text) throw new Error('Empty conversational completion');
+    return { ...base, message: text, aiExplanation: 'Conversational reply generated by the LLM; no data tools were called.' };
+  } catch (err: any) {
+    console.warn('[Ask VEYRA] Conversational LLM reply failed:', err?.message || err);
+    return { ...base, message: unavailable, aiExplanation: 'Conversational turn; LLM call failed.' };
+  }
+}
+
 export async function processUserMessage(
   message: string,
   context?: any,
@@ -2434,10 +2528,8 @@ Based on this context, map those pronouns to the current entity:
 async function callGroqCompletions(payload: any): Promise<any> {
   const originalModel = payload.model;
   // Normalize models to Together AI production models
-  if (payload.model === 'gpt-oss-20b' || payload.model === 'openai/gpt-oss-20b' || payload.model === 'gpt-oss-120b') {
-    payload.model = 'openai/gpt-oss-120b';
-  } else if (!payload.model) {
-    payload.model = config.togetherModel || config.groqModel || 'openai/gpt-oss-120b';
+  if (!payload.model || payload.model === 'gpt-oss-20b' || payload.model === 'gpt-oss-120b') {
+    payload.model = config.togetherModel || config.groqModel || DEFAULT_LLM_MODEL;
   }
 
   if (!payload.max_tokens) {
@@ -2464,11 +2556,11 @@ async function callGroqCompletions(payload: any): Promise<any> {
       err.response?.data?.error?.code === 'model_not_available' ||
       (err.response?.data?.error?.message && err.response.data.error.message.includes('does not exist'));
 
-    if (isModelNotFoundError && payload.model !== 'openai/gpt-oss-120b') {
-      console.warn(`[Together Warning] Model ${originalModel} (resolved to ${payload.model}) not accessible. Retrying with self-healing fallback model: openai/gpt-oss-120b`);
+    if (isModelNotFoundError && payload.model !== DEFAULT_LLM_MODEL) {
+      console.warn(`[Together Warning] Model ${originalModel} (resolved to ${payload.model}) not accessible. Retrying with fallback model: ${DEFAULT_LLM_MODEL}`);
       return await invokeApprovedLlmCompletion({
         purpose,
-        model: 'openai/gpt-oss-120b',
+        model: DEFAULT_LLM_MODEL,
         messages: payload.messages || [],
         response_format: payload.response_format,
         temperature: payload.temperature,
@@ -2481,6 +2573,11 @@ async function callGroqCompletions(payload: any): Promise<any> {
 
   // Helper to detect if a query is requesting deep qualitative reasoning / investigation
   const cleanUserQuery = message.toLowerCase().trim();
+
+  // Greetings, thanks and questions about the assistant itself: LLM reply, no data tools.
+  if (isConversationalTurn(message)) {
+    return await answerConversationally(message, callGroqCompletions);
+  }
 
   // Universal Database Query routing for cross-table, relational, schema-wide, analytical or comparative queries
   const isExplicitUniversalQuery = (
@@ -2517,7 +2614,19 @@ async function callGroqCompletions(payload: any): Promise<any> {
   // Fast-Path NLU: Instant local deterministic classification for factual/count queries
   // Bypasses remote Groq API network round-trips for <5ms instant answers
   const fastCandidate = fallbackNLU(message, context);
-  const isFastDeterministicNLU = !isReasoningQuery && fastCandidate.intent !== 'UNKNOWN';
+  // Questions that name a user, role or privilege depend on pulling that name out of free text,
+  // which the keyword rules only do for a few phrasings. When the LLM is available it does that
+  // extraction; the keyword result is the fallback if the LLM fails or cannot classify.
+  const LLM_PREFERRED_INTENTS = new Set([
+    'USERS_BY_ROLE', 'ROLES_BY_USER', 'GET_USER', 'GET_ROLE', 'ROLE_DETAILS', 'ROLE_SEARCH',
+    'ROLE_HIERARCHY', 'ROLE_PRIVILEGES', 'ROLES_BY_PRIVILEGE', 'USERS_BY_PRIVILEGE',
+    'PRIVILEGES_BY_USER', 'USER_ACCESS'
+  ]);
+  const llmAvailableForNlu = getLlmEgressPolicy().enabled;
+  const isFastDeterministicNLU =
+    !isReasoningQuery &&
+    fastCandidate.intent !== 'UNKNOWN' &&
+    !(llmAvailableForNlu && LLM_PREFERRED_INTENTS.has(fastCandidate.intent));
 
   // Step 1: NLU Intent Detection (Fast Path vs Central Approved LLM Egress vs Fallback)
   if (isFastDeterministicNLU) {
@@ -2532,7 +2641,7 @@ async function callGroqCompletions(payload: any): Promise<any> {
             content: `You are the NLU intent classification engine for an Oracle Fusion Security Assistant. 
 Analyze the user query and output a strict JSON object mapping to:
 {
-  "intent": "APPLICATION_KNOWLEDGE" | "LIST_USERS" | "GET_USER" | "LIST_ROLES" | "GET_ROLE" | "USERS_BY_ROLE" | "ROLES_BY_USER" | "ROLE_SEARCH" | "ROLE_DETAILS" | "ROLE_HIERARCHY" | "ROLE_PRIVILEGES" | "ROLES_BY_PRIVILEGE" | "USERS_BY_PRIVILEGE" | "PRIVILEGES_BY_USER" | "USER_ACCESS" | "AUDIT_HISTORY" | "SECURITY_STATISTICS" | "RISK_INFORMATION" | "ACCESS_REQUESTS" | "ADVANCED_CONTROLS" | "CONTROLS_OVERVIEW" | "CONTROLS_LIST" | "CONTROL_DETAILS" | "INCIDENTS_LIST" | "INCIDENT_DETAILS" | "CERTIFICATIONS_OVERVIEW" | "CERTIFICATIONS_LIST" | "CERTIFICATION_DETAILS" | "CERTIFIER_WORKSHEET" | "UNKNOWN",
+  "intent": "CONVERSATIONAL" | "APPLICATION_KNOWLEDGE" | "LIST_USERS" | "GET_USER" | "LIST_ROLES" | "GET_ROLE" | "USERS_BY_ROLE" | "ROLES_BY_USER" | "ROLE_SEARCH" | "ROLE_DETAILS" | "ROLE_HIERARCHY" | "ROLE_PRIVILEGES" | "ROLES_BY_PRIVILEGE" | "USERS_BY_PRIVILEGE" | "PRIVILEGES_BY_USER" | "USER_ACCESS" | "AUDIT_HISTORY" | "SECURITY_STATISTICS" | "RISK_INFORMATION" | "ACCESS_REQUESTS" | "ADVANCED_CONTROLS" | "CONTROLS_OVERVIEW" | "CONTROLS_LIST" | "CONTROL_DETAILS" | "INCIDENTS_LIST" | "INCIDENT_DETAILS" | "CERTIFICATIONS_OVERVIEW" | "CERTIFICATIONS_LIST" | "CERTIFICATION_DETAILS" | "CERTIFIER_WORKSHEET" | "UNKNOWN",
   "parameters": {
     "topic": "'PLATFORM_OVERVIEW' | 'ROLE_ARCHITECTURE' | 'DUTY_ROLES' | 'JOB_ROLES' | 'DATA_ROLES' | 'ABSTRACT_ROLES' | 'SOD_CONTROLS' | 'ADVANCED_CONTROLS' | 'ACCESS_CERTIFICATIONS' | 'AUDIT_VAULT' | 'PRIVACY_PROTECTION' | 'NAVIGATION' | 'SECURITY_POSTURE' (string, optional)",
     "query": "Original user query for knowledge mapping (string, optional)",
@@ -2583,6 +2692,7 @@ Analyze the user query and output a strict JSON object mapping to:
 }
 
 Intent definitions:
+- CONVERSATIONAL: Greetings, thanks, small talk, or questions about the assistant itself (e.g. "hi", "thanks", "who are you", "what is this chatbot", "what can you do"). No parameters.
 - APPLICATION_KNOWLEDGE: Questions about the VEYRA platform, product features, Oracle RBAC role definitions (what is a duty role, job role, abstract role, data role, role hierarchy), Segregation of Duties (SoD) concepts, toxic combinations, advanced controls methodology, access certifications workflow, audit vault architecture, platform navigation/sitemap, security health posture, or credential privacy protection. (e.g. "what is veyra", "what does this app do", "what is a duty role", "explain segregation of duties", "how do certifications work", "what is the audit vault", "what features do we have", "where do i see roles"). Extract "topic".
 - LIST_USERS: List or show all users.
 - GET_USER: Details about a specific user by username/id (e.g. "Who is John Smith" or "who is JSMITH").
@@ -2629,7 +2739,11 @@ Only output valid JSON matching the schema. Do not include markdown formatting o
       const text = response.data.choices[0].message.content;
       const parsed = JSON.parse(text) as IntentExtraction;
       if (parsed && parsed.intent) {
-        intentData = parsed;
+        intentData = { ...parsed, parameters: parsed.parameters || {} };
+      }
+      // LLM could not classify but the keyword rules could: keep the rule result.
+      if (intentData.intent === 'UNKNOWN' && fastCandidate.intent !== 'UNKNOWN') {
+        intentData = fastCandidate;
       }
     } catch (err: any) {
       console.warn('[Groq NLU Error] Falling back to rule-based engine:', err.message || err);
@@ -2639,6 +2753,10 @@ Only output valid JSON matching the schema. Do not include markdown formatting o
   } else {
     // No Gemini key, use standard fallback NLU
     intentData = fallbackNLU(message, context);
+  }
+
+  if (intentData.intent === 'CONVERSATIONAL') {
+    return await answerConversationally(message, callGroqCompletions);
   }
 
   // Authoritative Audit Trail catalog resolution guard for AUDIT_HISTORY intent
@@ -2974,7 +3092,7 @@ The user is asking an analytical, reasoning, or investigative question: "${messa
 Analyze the root cause, business risk, and policy separation (SoD) boundaries based strictly on the provided evidence.
 Output a strict JSON object:
 {
-  "summary": "Clear, objective explanation directly answering why this risk or posture exists.",
+  "summary": "Friendly, first-person explanation (2-4 sentences) directly answering the question.",
   "keyFindings": ["Up to 3-5 specific factual drivers or risk insights based strictly on the evidence."],
   "riskHighlights": ["Actionable governance remediation recommendations or policy boundaries. Leave empty if none."]
 }
@@ -2982,7 +3100,9 @@ Output a strict JSON object:
 COMPLIANCE & RISK RULES:
 - Focus on root-cause analysis, privilege accumulation, and Segregation of Duties.
 - Base all reasoning strictly on the provided security data; never invent numbers, IDs, or conflicts.
-- Do NOT output any markdown tables, bulleted lists of raw records, HTML, or raw record dumps.`
+- Do NOT output any markdown tables, bulleted lists of raw records, HTML, or raw record dumps.
+
+${ANSWER_VOICE_GUIDE}`
             },
             {
               role: 'user',
@@ -3054,6 +3174,19 @@ ${isTruncated ? `\n(Note: The data list above was truncated to the first 10 item
     cleanUserQueryFinal.includes('why is ') || cleanUserQueryFinal.includes('why are ') ||
     cleanUserQueryFinal.includes('why does ') || cleanUserQueryFinal.includes('analyze ')
   );
+
+  // Answer voice: friendly first-person narrative built only from the tool's figures.
+  // LLM answers that passed the fact guard already follow the same voice, so they are kept.
+  if (toolResult && toolResult.success && !isFinalReasoningQuery && synthesisJson?.explanationStatus !== 'LLM_VERIFIED') {
+    const narrative = composeNarrative(intentData.intent, intentData.parameters, toolResult);
+    if (narrative) {
+      const text = toolResult.status === 'stale'
+        ? `Heads up: this data may be out of date, as the last sync looks stale. ${narrative}`
+        : narrative;
+      businessFriendlyAnswer = text;
+      synthesisJson = { ...(synthesisJson || {}), summary: text, keyFindings: [] };
+    }
+  }
 
   return {
     message: businessFriendlyAnswer,

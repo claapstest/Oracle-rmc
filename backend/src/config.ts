@@ -44,15 +44,21 @@ function parseRoleMapping(raw?: string): Record<string, string> {
   return result;
 }
 
+// Default LLM for Ask VEYRA. Must be a Together *serverless* model: the account cannot call
+// openai/gpt-oss-120b (or gpt-oss-20b / Llama 3.3) without a dedicated endpoint.
+export const DEFAULT_LLM_MODEL = 'deepseek-ai/DeepSeek-V4.1-Flash';
+// Older saved selections that are not callable pay-per-call on this account.
+const LEGACY_LLM_MODELS = new Set(['llama-3.3-70b-versatile', 'gpt-oss-20b', 'openai/gpt-oss-20b', 'gpt-oss-120b']);
+
 export const config = {
   port: process.env.PORT ? parseInt(process.env.PORT, 10) : 5000,
   nodeEnv: process.env.NODE_ENV || 'development',
   environmentMode: (process.env.ENVIRONMENT_MODE || 'ORACLE_FUSION').toUpperCase() as 'DEMO' | 'ORACLE_FUSION',
   togetherApiKey: process.env.TOGETHER_API_KEY || '',
-  togetherModel: process.env.TOGETHER_MODEL || 'openai/gpt-oss-120b',
+  togetherModel: process.env.TOGETHER_MODEL || DEFAULT_LLM_MODEL,
   llmEndpoint: process.env.LLM_ENDPOINT || 'https://api.together.xyz/v1/chat/completions',
   groqApiKey: process.env.TOGETHER_API_KEY || process.env.GROQ_API_KEY || '',
-  groqModel: process.env.TOGETHER_MODEL || process.env.GROQ_MODEL || 'openai/gpt-oss-120b',
+  groqModel: process.env.TOGETHER_MODEL || process.env.GROQ_MODEL || DEFAULT_LLM_MODEL,
   authProvider: (process.env.AUTH_PROVIDER || 'LOCAL').trim().toUpperCase() as 'LOCAL' | 'ENTRA',
   entra: {
     tenantId: process.env.ENTRA_TENANT_ID || process.env.AZURE_TENANT_ID || '',
@@ -130,8 +136,8 @@ export function loadPersistedConfig() {
         config.environmentMode = persisted.environmentMode;
       }
       if (persisted.groqModel !== undefined) {
-        config.groqModel = (persisted.groqModel === 'llama-3.3-70b-versatile' || persisted.groqModel === 'gpt-oss-20b' || persisted.groqModel === 'openai/gpt-oss-20b')
-          ? 'openai/gpt-oss-120b'
+        config.groqModel = LEGACY_LLM_MODELS.has(persisted.groqModel)
+          ? DEFAULT_LLM_MODEL
           : persisted.groqModel;
         config.togetherModel = config.groqModel;
       }

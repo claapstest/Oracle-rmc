@@ -1,4 +1,4 @@
-import { config } from '../config.js';
+import { config, DEFAULT_LLM_MODEL } from '../config.js';
 import { LinkedSchemaContext } from './schemaLinkingService.js';
 import {
   invokeApprovedLlmCompletion,
@@ -73,7 +73,7 @@ CRITICAL RULES:
 }
 8. If the requested information is fundamentally impossible to answer with the accessible tables, set "sql": "", "isAmbiguous": true, "clarificationMessage": "Explanation of what is missing."`;
 
-      const model = config.groqModel || config.togetherModel || 'openai/gpt-oss-120b';
+      const model = config.groqModel || config.togetherModel || DEFAULT_LLM_MODEL;
 
       const response = await invokeApprovedLlmCompletion({
         purpose: 'TEXT_TO_SQL',
@@ -225,16 +225,20 @@ CRITICAL RULES:
       };
     }
 
-    // Default primary table query
-    const targetTable = schemaContext.selectedTables[0] || 'oracle_raw_roles';
+    // No recognised pattern: ask instead of returning unrelated rows. (This used to fall back to
+    // `SELECT * FROM <first table> LIMIT 25`, which answered "hi" with 25 random roles.)
     return {
-      sql: `SELECT * FROM ${targetTable} LIMIT 25;`,
+      sql: '',
       parameters: [],
-      explanation: `General records from ${targetTable}`,
-      targetEntity: targetTable,
+      explanation: 'Question not understood by the offline query compiler',
+      targetEntity: schemaContext.selectedTables[0] || '',
       isAnalytical: false,
       aggregations: [],
-      suggestedVisualization: 'table'
+      isAmbiguous: true,
+      clarificationMessage:
+        "I couldn't work out which data you're asking for. Try naming what you want, for example: " +
+        "'Who has the <role name> role?', 'Which roles are assigned to <username>?', " +
+        "'Show inactive users', 'How many incidents are there?' or 'Show details of control <control id>'."
     };
   }
 }

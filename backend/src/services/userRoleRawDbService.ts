@@ -529,6 +529,10 @@ export class UserRoleRawDbService {
       conditions.push(`assigned_roles_count = 0`);
     } else if (ft === 'SINGLE_ROLE' || ft === 'SINGLE_ROLE_USERS') {
       conditions.push(`assigned_roles_count = 1`);
+    } else if (ft === 'ACTIVE' || ft === 'ACTIVE_USERS') {
+      conditions.push(`is_active = true`);
+    } else if (ft === 'INACTIVE' || ft === 'INACTIVE_USERS') {
+      conditions.push(`is_active = false`);
     } else if (ft === 'ADMIN_ROLES' || ft === 'SECURITY_ADMINS' || ft === 'SECURITY_ADMINISTRATORS') {
       conditions.push(`(role_names_text ILIKE '%security administrator%' OR role_names_text ILIKE '%it security manager%' OR role_names_text ILIKE '%ora_it_security_manager%' OR role_names_text ILIKE '%ora_security_administrator%')`);
     } else if (ft === 'HIGH_RISK' || ft === 'HIGH_RISK_USERS') {
@@ -732,6 +736,103 @@ export class UserRoleRawDbService {
     );
     const decrypted = await decryptRawRows('oracle_raw_users', 'raw_user', res.rows, host);
     return decrypted.map(r => r.raw_user);
+  }
+
+  /**
+   * Resolve a free-text role reference to real roles in the synced catalog.
+   * Exact (case-insensitive) name/code match wins; otherwise roles whose name contains
+   * every word of the input (light singular/plural tolerance). Never invents a role.
+   */
+  public async resolveRoleReference(input: string, maxCandidates = 8): Promise<{
+    exact: { roleName: string; roleCode: string; category: string | null } | null;
+    candidates: Array<{ roleName: string; roleCode: string; category: string | null }>;
+  }> {
+    const host = this.getHost();
+    const q = (input || '').trim().replace(/\s+/g, ' ');
+    if (!q) return { exact: null, candidates: [] };
+    const hostCond = `(environment_host = $1 OR environment_host = 'eiiv-dev14.fa.us6.oraclecloud.com')`;
+    const map = (r: any) => ({ roleName: r.role_name, roleCode: r.role_code, category: r.category ?? null });
+
+    const exact = await query<any>(
+      `SELECT role_name, role_code, category FROM oracle_raw_roles
+       WHERE ${hostCond} AND (lower(role_name) = lower($2) OR lower(role_code) = lower($2))
+       ORDER BY role_name LIMIT 2`,
+      [host, q]
+    );
+    if (exact.rows.length === 1) return { exact: map(exact.rows[0]), candidates: [] };
+
+    const words = q.toLowerCase().split(' ')
+      .map(w => w.replace(/[^a-z0-9_]/g, ''))
+      .filter(w => w.length > 1 && !['the', 'role', 'roles', 'a', 'an'].includes(w))
+      .map(w => (w.length > 4 && w.endsWith('s') ? w.slice(0, -1) : w));
+    if (words.length === 0) return { exact: null, candidates: exact.rows.map(map) };
+    const params: any[] = [host];
+    const conds = words.map(w => {
+      if (w.length <= 3) {
+        // Abbreviations ("AP", "GL", "HR"): whole word in the name, or a whole _SEGMENT_ of the code,
+        // so "AP" doesn't match inside "Application".
+        const esc = w.replace(/[^a-z0-9]/g, '');
+        params.push(`\\m${esc}\\M`);
+        const nameIdx = params.length;
+        params.push(`(^|_)${esc}(_|$)`);
+        return `(role_name ~* $${nameIdx} OR role_code ~* $${params.length})`;
+      }
+      params.push(`%${w.replace(/[\\%_]/g, m => '\\' + m)}%`);
+      return `(role_name ILIKE $${params.length} OR role_code ILIKE $${params.length})`;
+    });
+    params.push(maxCandidates);
+    const fuzzy = await query<any>(
+      `SELECT role_name, role_code, category FROM oracle_raw_roles
+       WHERE ${hostCond} AND ${conds.join(' AND ')}
+       ORDER BY length(role_name), role_name LIMIT $${params.length}`,
+      params
+    );
+    const candidates = [...exact.rows, ...fuzzy.rows]
+      .filter((r, i, arr) => arr.findIndex(x => x.role_code === r.role_code) === i)
+      .map(map);
+    if (candidates.length === 1) return { exact: candidates[0], candidates: [] };
+    return { exact: null, candidates };
+  }
+
+  /**
+   * Users holding exactly this role (role_names_text is pipe-separated), with the true total.
+   */
+  public async getRawUsersByExactRole(roleName: string, limit = 2000): Promise<{ users: any[]; totalCount: number }> {
+    return this.getRawUsersByExactRoles([roleName], 'AND', limit);
+  }
+
+  /**
+   * Users holding ALL (AND) or ANY (OR) of the given exact role names, computed in SQL,
+   * with the true total. Returned rows are capped (tool payloads are size-bounded).
+   */
+  public async getRawUsersByExactRoles(roleNames: string[], mode: 'AND' | 'OR' = 'AND', limit = 2000): Promise<{ users: any[]; totalCount: number }> {
+    const host = this.getHost();
+    const names = (roleNames || []).map(n => (n || '').trim()).filter(Boolean);
+    if (names.length === 0) return { users: [], totalCount: 0 };
+    const params: any[] = [host];
+    const roleConds = names.map(n => {
+      params.push(n);
+      return `position('|' || lower($${params.length}) || '|' in '|' || lower(COALESCE(role_names_text, '')) || '|') > 0`;
+    });
+    const where = `(environment_host = $1 OR environment_host = 'eiiv-dev14.fa.us6.oraclecloud.com')
+         AND (${roleConds.join(mode === 'AND' ? ' AND ' : ' OR ')})`;
+    const countRes = await query<{ count: string }>(`SELECT count(*) AS count FROM oracle_raw_users WHERE ${where}`, params);
+    // Compact rows from the indexed columns: a full raw_user record is ~20 KB, which overflowed
+    // the bounded tool payload for even a few dozen users.
+    const res = await query<any>(
+      `SELECT username, display_name, email, is_active, assigned_roles_count, business_unit
+         FROM oracle_raw_users WHERE ${where} ORDER BY username LIMIT $${params.length + 1}`,
+      [...params, limit]
+    );
+    const users = res.rows.map((r: any) => ({
+      userName: r.username,
+      displayName: r.display_name || r.username,
+      email: r.email || null,
+      active: r.is_active === true,
+      roleCount: r.assigned_roles_count ?? null,
+      businessUnit: r.business_unit || null
+    }));
+    return { users, totalCount: parseInt(countRes.rows[0]?.count || '0', 10) };
   }
 
   /**

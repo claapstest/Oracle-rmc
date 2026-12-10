@@ -201,6 +201,36 @@ function installDatasetStubs(ds: BaselineDataset, truth: ComputedBaselineTruth) 
     );
   };
 
+  // Role resolution + exact-role membership (used by getUsersByRole) over the same dataset
+  const datasetRoleNames = (): Array<{ roleName: string; roleCode: string; category: string | null }> => {
+    const seen = new Map<string, { roleName: string; roleCode: string; category: string | null }>();
+    for (const r of ds.roles) seen.set(r.roleCode, { roleName: r.displayName, roleCode: r.roleCode, category: r.category || null });
+    for (const u of ds.users) for (const r of (u.assignedRoles || []) as any[]) {
+      if (!seen.has(r.roleCode)) seen.set(r.roleCode, { roleName: r.roleName, roleCode: r.roleCode, category: null });
+    }
+    return [...seen.values()];
+  };
+  (userRoleRawDbService as any).resolveRoleReference = async (input: string) => {
+    if (activeCondition === 'DB_OUTAGE') throw new Error('connect ECONNREFUSED 127.0.0.1:5433');
+    const q = String(input || '').trim().toLowerCase();
+    const all = datasetRoleNames();
+    const exact = all.filter((r) => r.roleName.toLowerCase() === q || r.roleCode.toLowerCase() === q);
+    if (exact.length === 1) return { exact: exact[0], candidates: [] };
+    const words = q.split(/\s+/).filter((w) => w.length > 1 && !['the', 'role', 'roles', 'a', 'an'].includes(w));
+    const fuzzy = all.filter((r) => words.length > 0 && words.every((w) => r.roleName.toLowerCase().includes(w) || r.roleCode.toLowerCase().includes(w)));
+    if (fuzzy.length === 1) return { exact: fuzzy[0], candidates: [] };
+    return { exact: null, candidates: fuzzy.slice(0, 8) };
+  };
+  (userRoleRawDbService as any).getRawUsersByExactRoles = async (roleNames: string[], mode: 'AND' | 'OR' = 'AND') => {
+    if (activeCondition === 'DB_OUTAGE') throw new Error('connect ECONNREFUSED 127.0.0.1:5433');
+    const wanted = (roleNames || []).map((n) => String(n).trim().toLowerCase());
+    const has = (u: any, n: string) => (u.assignedRoles || []).some((r: any) => r.roleName.toLowerCase() === n || r.roleCode.toLowerCase() === n);
+    const users = ds.users.filter((u) => (mode === 'AND' ? wanted.every((n) => has(u, n)) : wanted.some((n) => has(u, n))));
+    return { users, totalCount: users.length };
+  };
+  (userRoleRawDbService as any).getRawUsersByExactRole = async (roleName: string) =>
+    (userRoleRawDbService as any).getRawUsersByExactRoles([roleName], 'AND');
+
   // 2. Control & Incident DB Service + Control Catalog Service
   (controlRawDbService as any).getAllControlIncidentsSummary = async () => {
     return ds.controls.map((c) => ({

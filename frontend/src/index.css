@@ -848,6 +848,10 @@ h1, h2, h3, h4, h5, h6 {
 
 .chat-messages {
   flex: 1;
+  /* positioned so absolutely-positioned children (e.g. the hidden screen-reader copy of each
+     streamed answer, .sm-sr-only) are clipped by this scroller instead of stretching the page */
+  position: relative;
+  min-height: 0;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -3315,6 +3319,10 @@ details div.glass-panel div {
 @keyframes veyra-overlay-in { from { opacity: 0; } to { opacity: 1; } }
 /* The page fills the overlay rather than the whole viewport */
 .veyra-assistant-overlay .chat-container { height: 100%; }
+/* The page's root wrapper carries an inline min-height of (100vh - 70px), which is taller than
+   the overlay; that surplus showed up as empty scroll space under the chat input. */
+.veyra-assistant-overlay > div { min-height: 0 !important; flex: 1 1 auto; }
+.veyra-assistant-overlay .chat-container { min-height: 0; }
 /* Keep the chat input clear of the floating launcher icon */
 .veyra-assistant-overlay .chat-input-bar { margin-right: calc(1.5rem + 58px + 0.75rem) !important; }
 

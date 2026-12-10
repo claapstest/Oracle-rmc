@@ -297,7 +297,7 @@ export async function getUsersByRoleTool(params: { roleName?: string; roles?: st
     if (Array.isArray(params.roles) && params.roles.length > 0) {
       roleList = params.roles.map(r => String(r).trim()).filter(Boolean);
     } else if (params.roleName) {
-      if (params.roleName.includes(' and ') || params.roleName.includes(' & ') || params.roleName.includes(',')) {
+      if (/\s(?:and|&)\s|,/i.test(params.roleName)) {
         roleList = params.roleName.split(/\s+(?:and|&)\s+|,\s*/i).map(r => r.trim()).filter(Boolean);
       } else {
         roleList = [params.roleName.trim()];
@@ -317,59 +317,54 @@ export async function getUsersByRoleTool(params: { roleName?: string; roles?: st
       });
     }
 
-    if (roleList.length === 1) {
-      let data = await userRoleRawDbService.getRawUsersByRole(roleList[0]);
-      if (!data || data.length === 0) {
-        data = await oracleService.getUsersByRole(roleList[0]).catch(() => []);
+    // Resolve every role reference against the synced role catalog: exact name/code first,
+    // otherwise a unique word match. Several matches -> ask which one; none -> say so.
+    // (No hard-coded aliases and no substring matching, which returned wrong users.)
+    const resolvedRoles: string[] = [];
+    for (const ref of roleList) {
+      const r = await userRoleRawDbService.resolveRoleReference(ref);
+      if (r.exact) {
+        resolvedRoles.push(r.exact.roleName);
+        continue;
+      }
+      if (r.candidates.length > 1) {
+        return createResult('getUsersByRole', params, false, {
+          ambiguous: true,
+          query: ref,
+          matches: r.candidates,
+          message: `More than one role matches "${ref}". Which one did you mean?\n\n` +
+            r.candidates.map((c, i) => `${i + 1}. **${c.roleName}** (\`${c.roleCode}\`${c.category ? `, ${c.category}` : ''})`).join('\n') +
+            (r.candidates.length >= 8 ? `\n\nShowing the first 8 matches; add more of the role name to narrow it down.` : '')
+        }, `Multiple roles match "${ref}"`);
       }
       return createResult('getUsersByRole', params, true, {
-        users: data,
-        totalMatching: data.length,
-        roleName: roleList[0]
+        users: [],
+        totalMatching: 0,
+        roleName: ref,
+        roleNotFound: true,
+        message: `No role matching "${ref}" was found in the synced Oracle role catalog. Check the spelling, or ask "find roles containing ${ref.split(' ')[0]}".`
+      });
+    }
+
+    if (resolvedRoles.length === 1) {
+      const { users, totalCount } = await userRoleRawDbService.getRawUsersByExactRole(resolvedRoles[0]);
+      return createResult('getUsersByRole', params, true, {
+        users,
+        totalMatching: totalCount,
+        roleName: resolvedRoles[0],
+        requestedRoleName: roleList[0]
       });
     }
 
     // Multiple roles: fetch users for each role and calculate intersection (AND) or union (OR)
     const matchMode = params.matchMode || 'AND';
-    const roleResults = await Promise.all(
-      roleList.map(async r => {
-        try {
-          let uList = await userRoleRawDbService.getRawUsersByRole(r);
-          if (!uList || uList.length === 0) {
-            uList = await oracleService.getUsersByRole(r);
-          }
-          return { role: r, users: uList || [] };
-        } catch {
-          return { role: r, users: [] };
-        }
-      })
-    );
-
-    let finalUsers: any[] = [];
-    if (matchMode === 'AND') {
-      const [first, ...rest] = roleResults;
-      finalUsers = (first?.users || []).filter(u => {
-        const uId = String(u.userName || u.id || u.email || '').toLowerCase();
-        return rest.every(r => r.users.some(other => String(other.userName || other.id || other.email || '').toLowerCase() === uId));
-      });
-    } else {
-      const seen = new Set<string>();
-      for (const r of roleResults) {
-        for (const u of r.users) {
-          const uId = String(u.userName || u.id || u.email || '').toLowerCase();
-          if (!seen.has(uId)) {
-            seen.add(uId);
-            finalUsers.push(u);
-          }
-        }
-      }
-    }
+    const { users: finalUsers, totalCount } = await userRoleRawDbService.getRawUsersByExactRoles(resolvedRoles, matchMode);
 
     return createResult('getUsersByRole', params, true, {
       users: finalUsers,
-      totalMatching: finalUsers.length,
-      roles: roleList,
-      roleName: roleList.join(matchMode === 'AND' ? ' AND ' : ' OR '),
+      totalMatching: totalCount,
+      roles: resolvedRoles,
+      roleName: resolvedRoles.join(matchMode === 'AND' ? ' AND ' : ' OR '),
       matchMode
     });
   } catch (err) {
@@ -1386,18 +1381,30 @@ export async function listControlsTool(params: {
         const res = await query(`SELECT DISTINCT raw_payload->>'CreatedBy' as created_by FROM oracle_raw_controls WHERE raw_payload->>'CreatedBy' IS NOT NULL`);
         creators = res.rows.map(r => r.created_by).filter(Boolean);
       } catch (_) {}
-      if (creators.length === 0) creators = ['Test1.Claaps'];
+      let totalControls = 0;
+      try {
+        const cnt = await query(`SELECT count(*)::int AS n FROM oracle_raw_controls`);
+        totalControls = Number(cnt.rows[0]?.n || 0);
+      } catch (_) {}
       return createResult('listControls', params, true, {
         creatorsOnly: true,
         creators,
-        totalControls: 55,
-        message: `Advanced Controls in the repository were created by: ${creators.join(', ')} (55 total controls configured).`
+        totalControls,
+        message: creators.length > 0
+          ? `Advanced Controls in the repository were created by: ${creators.join(', ')} (${totalControls} total controls configured).`
+          : `The creator is not recorded for any of the ${totalControls} synced controls.`
       });
     }
 
     if (params.statusTypesOnly) {
+      let controlStatusCounts: Array<{ status: string; count: number }> = [];
+      try {
+        const sc = await query(`SELECT COALESCE(NULLIF(raw_payload->>'Status', ''), NULLIF(status, ''), 'Unknown') AS status, count(*)::int AS n FROM oracle_raw_controls GROUP BY 1 ORDER BY 2 DESC`);
+        controlStatusCounts = sc.rows.map((r: any) => ({ status: String(r.status), count: Number(r.n) }));
+      } catch (_) {}
       return createResult('listControls', params, true, {
         statusTypesOnly: true,
+        controlStatusCounts,
         controlStatuses: ['Active', 'Inactive'],
         controlStates: ['Approved', 'In Investigation', 'Closed'],
         incidentStatuses: ['Assigned', 'Accepted', 'In Remediation', 'Resolved']
@@ -1436,7 +1443,7 @@ export async function listControlsTool(params: {
       status: c.status,
       state: c.state,
       incidents: c.incidentCount ?? 0,
-      createdBy: (c as any).createdBy || 'Test1.Claaps',
+      createdBy: (c as any).createdBy || null,
       creationDate: (c as any).creationDate || null,
       lastRun: (c as any).lastRunDate || null
     }));

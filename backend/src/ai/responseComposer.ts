@@ -84,7 +84,7 @@ export function buildStructuredResponse(
           userName: u.userName,
           active: u.active,
           roleCount: u.roleCount !== undefined ? u.roleCount : (u.assignedRoles?.length || 0),
-          riskLevel: u.riskLevel || 'Low',
+          riskLevel: u.riskLevel || 'Not assessed',
           recommendation: 'View Details'
         }))
       };
