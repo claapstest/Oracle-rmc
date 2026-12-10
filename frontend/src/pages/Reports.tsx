@@ -411,6 +411,7 @@ export default function Reports({
   const [rhTreeLoading, setRhTreeLoading] = useState<boolean>(false);
   const [rhTreeModalOpen, setRhTreeModalOpen] = useState<boolean>(false);
   const [rhTreeHistory, setRhTreeHistory] = useState<string[]>([]);
+  const [rhTreeSearch, setRhTreeSearch] = useState<string>('');
   const [rhSummarySortField, setRhSummarySortField] = useState<string>('roleName');
   const [rhSummarySortOrder, setRhSummarySortOrder] = useState<'asc' | 'desc'>('asc');
   const [selectedRolePrivilegeCode, setSelectedRolePrivilegeCode] = useState<string | null>(null);
@@ -1028,15 +1029,22 @@ export default function Reports({
       const res = await api.getCompletePrivilegeCount(cleanCode, forceRefresh);
       if (res && res.success) {
         setRhPrivilegeDetailData(res);
-        if (res.roleName) setSelectedRolePrivilegeName(res.roleName);
+        if (res.roleName && String(res.roleName).trim().toLowerCase() !== cleanCode.toLowerCase()) {
+          setSelectedRolePrivilegeName(res.roleName);
+        }
         setRhSummaryData(prev => prev.map(item => {
           if (item.roleCode.toLowerCase() === cleanCode.toLowerCase()) {
+            const hasAuthoritativeCounts = (res.totalCount ?? 0) > 0 || (item.totalCount ?? 0) === 0;
             return {
               ...item,
-              roleName: res.roleName || item.roleName,
-              directCount: res.directCount,
-              indirectCount: res.indirectCount,
-              totalCount: res.totalCount
+              roleName: (res.roleName && String(res.roleName).trim().toLowerCase() !== cleanCode.toLowerCase())
+                ? res.roleName
+                : item.roleName,
+              ...(hasAuthoritativeCounts ? {
+                directCount: res.directCount,
+                indirectCount: res.indirectCount,
+                totalCount: res.totalCount
+              } : {})
             };
           }
           return item;
@@ -1083,12 +1091,28 @@ export default function Reports({
     setRhExpandedNodes(new Set());
   };
 
-  const renderHierarchyNode = (node: any, level = 0) => {
+  const renderHierarchyNode = (node: any, level = 0, searchQuery = '') => {
+    const q = searchQuery.trim().toLowerCase();
     const nodeKey = (node.code || node.name).toLowerCase();
-    const isExpanded = rhExpandedNodes.has(nodeKey) || rhExpandedNodes.has(node.name.toLowerCase());
+    const isExpanded = q ? true : (rhExpandedNodes.has(nodeKey) || rhExpandedNodes.has(node.name.toLowerCase()));
     const hasChildren = node.children && node.children.length > 0;
-    const hasPrivileges = node.privileges && node.privileges.length > 0;
-    const isPrivExpanded = rhExpandedPrivileges.has(nodeKey);
+    const nodeTextMatches = q
+      ? ((node.name || '').toLowerCase().includes(q) ||
+         (node.code || '').toLowerCase().includes(q) ||
+         (node.type || node.category || '').toLowerCase().includes(q))
+      : false;
+    const allPrivileges: any[] = Array.isArray(node.privileges) ? node.privileges : [];
+    const displayPrivileges = q && !nodeTextMatches
+      ? allPrivileges.filter((p: any) =>
+          (p.name || '').toLowerCase().includes(q) ||
+          (p.code || '').toLowerCase().includes(q) ||
+          (p.description || '').toLowerCase().includes(q)
+        )
+      : allPrivileges;
+    const hasPrivileges = displayPrivileges.length > 0;
+    const isPrivExpanded = (q && displayPrivileges.length > 0 && !nodeTextMatches)
+      ? true
+      : rhExpandedPrivileges.has(nodeKey);
 
     return (
       <div key={`${node.code || node.name}-${level}`} style={{ marginLeft: level > 0 ? `${Math.min(level * 22, 88)}px` : '0', marginBottom: '0.65rem' }}>
@@ -1184,7 +1208,7 @@ export default function Reports({
                 title="Click to toggle functional privileges"
               >
                 <Key size={12} />
-                <span>{node.privileges.length} Privileges</span>
+                <span>{displayPrivileges.length} Privileges</span>
                 {isPrivExpanded ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
               </button>
             ) : (
@@ -1222,10 +1246,10 @@ export default function Reports({
           }}>
             <div style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)', marginBottom: '0.4rem', textTransform: 'uppercase', letterSpacing: '0.05em', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
               <Key size={12} style={{ color: 'var(--accent-gold)' }} />
-              <span>Granted Functional Privileges ({node.privileges.length}):</span>
+              <span>Granted Functional Privileges ({displayPrivileges.length}):</span>
             </div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem', maxHeight: '180px', overflowY: 'auto' }}>
-              {node.privileges.map((p: any, idx: number) => (
+              {displayPrivileges.map((p: any, idx: number) => (
                 <span
                   key={`p-${node.code || node.name}-${idx}`}
                   title={p.description ? `${p.name || p.code} (${p.code})\n\nDescription: ${p.description}` : `${p.name || p.code} (${p.code})`}
@@ -1253,7 +1277,7 @@ export default function Reports({
         {/* Child duties */}
         {hasChildren && isExpanded && (
           <div style={{ marginTop: '0.5rem', borderLeft: '2px solid var(--border-color)', paddingLeft: '0.75rem' }}>
-            {node.children.map((child: any) => renderHierarchyNode(child, level + 1))}
+            {node.children.map((child: any) => renderHierarchyNode(child, level + 1, searchQuery))}
           </div>
         )}
       </div>
@@ -1347,6 +1371,34 @@ export default function Reports({
       return rows;
     })();
 
+    const treeQuery = rhTreeSearch.trim().toLowerCase();
+    const filterTreeNodes = (nodes: any[]): any[] => {
+      if (!treeQuery) return nodes;
+      const result: any[] = [];
+      for (const n of nodes) {
+        const selfMatches =
+          (n.name || '').toLowerCase().includes(treeQuery) ||
+          (n.code || '').toLowerCase().includes(treeQuery) ||
+          (n.type || n.category || '').toLowerCase().includes(treeQuery);
+        const privMatches = Array.isArray(n.privileges) && n.privileges.some((p: any) =>
+          (p.name || '').toLowerCase().includes(treeQuery) ||
+          (p.code || '').toLowerCase().includes(treeQuery) ||
+          (p.description || '').toLowerCase().includes(treeQuery)
+        );
+        const filteredChildren = Array.isArray(n.children) ? filterTreeNodes(n.children) : [];
+        if (selfMatches || privMatches || filteredChildren.length > 0) {
+          result.push({
+            ...n,
+            children: selfMatches && filteredChildren.length === 0 ? n.children : filteredChildren,
+          });
+        }
+      }
+      return result;
+    };
+
+    const rawChildren = rhTreeData.childrenTree || [];
+    const filteredChildren = filterTreeNodes(rawChildren);
+
     const rootNode = {
       name: rhTreeData.roleName,
       code: rhTreeData.roleCode,
@@ -1354,7 +1406,7 @@ export default function Reports({
       category: rhTreeData.category,
       relationship: 'Root Focus Role',
       privileges: rhTreeData.privileges || [],
-      children: rhTreeData.childrenTree || [],
+      children: filteredChildren,
     };
 
     return (
@@ -1408,7 +1460,48 @@ export default function Reports({
             </div>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', flexWrap: 'wrap' }}>
+            <div style={{ position: 'relative', minWidth: '240px' }}>
+              <Search size={14} style={{ position: 'absolute', left: '0.65rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)', pointerEvents: 'none' }} />
+              <input
+                type="text"
+                className="form-input"
+                value={rhTreeSearch}
+                onChange={(e) => setRhTreeSearch(e.target.value)}
+                placeholder="Search roles or privileges..."
+                style={{
+                  paddingLeft: '2rem',
+                  paddingRight: rhTreeSearch ? '1.85rem' : '0.75rem',
+                  paddingTop: '0.35rem',
+                  paddingBottom: '0.35rem',
+                  fontSize: '0.78rem',
+                  width: '260px',
+                  maxWidth: '100%',
+                }}
+              />
+              {rhTreeSearch && (
+                <button
+                  type="button"
+                  onClick={() => setRhTreeSearch('')}
+                  style={{
+                    position: 'absolute',
+                    right: '0.45rem',
+                    top: '50%',
+                    transform: 'translateY(-50%)',
+                    background: 'none',
+                    border: 'none',
+                    cursor: 'pointer',
+                    color: 'var(--text-muted)',
+                    padding: '2px',
+                    display: 'flex',
+                    alignItems: 'center',
+                  }}
+                  title="Clear search"
+                >
+                  <X size={13} />
+                </button>
+              )}
+            </div>
             {exportRows.length > 0 && (
               <EnterpriseExportControl
                 filename={`role_hierarchy_${(rhTreeData.roleCode || rhTreeData.roleName || 'export').replace(/[^a-zA-Z0-9_-]+/g, '_').toLowerCase()}`}
@@ -1447,12 +1540,25 @@ export default function Reports({
           maxHeight: isModal ? '55vh' : 'auto',
           overflowY: isModal ? 'auto' : 'visible'
         }}>
-          <div style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '0.75rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-            <FolderTree size={14} style={{ color: 'var(--accent-gold)' }} />
-            <span>Inheritance Tree: Job Role &rarr; Duty Role &rarr; Privileges</span>
+          <div style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '0.75rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem' }}>
+            <span style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+              <FolderTree size={14} style={{ color: 'var(--accent-gold)' }} />
+              <span>Inheritance Tree: Job Role &rarr; Duty Role &rarr; Privileges</span>
+            </span>
+            {treeQuery && (
+              <span style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--accent-blue)', textTransform: 'none', letterSpacing: 0 }}>
+                Showing {filteredChildren.length} of {rawChildren.length} inherited roles
+              </span>
+            )}
           </div>
 
-          {renderHierarchyNode(rootNode, 0)}
+          {treeQuery && filteredChildren.length === 0 && (rootNode.privileges || []).every((p: any) => !(p.name || '').toLowerCase().includes(treeQuery) && !(p.code || '').toLowerCase().includes(treeQuery)) ? (
+            <div style={{ padding: '2rem 1rem', textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.84rem' }}>
+              No inherited roles or privileges matching &ldquo;{rhTreeSearch}&rdquo;.
+            </div>
+          ) : (
+            renderHierarchyNode(rootNode, 0, rhTreeSearch)
+          )}
         </div>
       </div>
     );
@@ -2597,63 +2703,29 @@ export default function Reports({
             <div>
               {/* Domain Switcher Buttons (Access Controls vs Transaction Controls) */}
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '1.1rem', maxWidth: '100%' }}>
-                <div style={{ display: 'inline-flex', flexWrap: 'wrap', maxWidth: '100%', gap: '0.5rem', backgroundColor: 'var(--bg-secondary)', padding: '0.3rem', borderRadius: '10px', border: '1px solid var(--border-color)' }}>
+                <div style={{ display: 'inline-flex', flexWrap: 'wrap', maxWidth: '100%', gap: '0.75rem' }}>
                   <button
                     type="button"
+                    aria-pressed={incidentsDomain === 'ACCESS'}
                     onClick={() => { if (incidentsDomain !== 'ACCESS') switchIncidentsDomain('ACCESS'); }}
-                    className={`btn ${incidentsDomain === 'ACCESS' ? 'btn-primary' : 'btn-secondary'}`}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '0.45rem',
-                      fontSize: '0.82rem',
-                      fontWeight: 700,
-                      padding: '0.45rem 0.95rem',
-                      borderRadius: '8px',
-                      border: incidentsDomain === 'ACCESS' ? 'none' : '1px solid transparent',
-                      backgroundColor: incidentsDomain === 'ACCESS' ? '#3B82F6' : 'transparent',
-                      color: incidentsDomain === 'ACCESS' ? '#ffffff' : 'var(--text-secondary)',
-                      maxWidth: '100%',
-                    }}
+                    className="rp-incident-domain-btn is-access"
                   >
                     <Shield size={14} style={{ flexShrink: 0 }} />
                     <span>Access Controls Incidents</span>
-                    <span className="badge" style={{
-                      fontSize: '0.7rem',
-                      fontWeight: 700,
-                      backgroundColor: incidentsDomain === 'ACCESS' ? 'rgba(255,255,255,0.2)' : 'rgba(59,130,246,0.12)',
-                      color: incidentsDomain === 'ACCESS' ? '#ffffff' : '#3B82F6',
-                    }}>
+                    <span className="rp-incident-domain-count">
                       {(incidentsDomainKpis.access.total || 0).toLocaleString()}
                     </span>
                   </button>
 
                   <button
                     type="button"
+                    aria-pressed={incidentsDomain === 'TRANSACTION'}
                     onClick={() => { if (incidentsDomain !== 'TRANSACTION') switchIncidentsDomain('TRANSACTION'); }}
-                    className={`btn ${incidentsDomain === 'TRANSACTION' ? 'btn-primary' : 'btn-secondary'}`}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '0.45rem',
-                      fontSize: '0.82rem',
-                      fontWeight: 700,
-                      padding: '0.45rem 0.95rem',
-                      borderRadius: '8px',
-                      border: incidentsDomain === 'TRANSACTION' ? 'none' : '1px solid transparent',
-                      backgroundColor: incidentsDomain === 'TRANSACTION' ? '#10B981' : 'transparent',
-                      color: incidentsDomain === 'TRANSACTION' ? '#ffffff' : 'var(--text-secondary)',
-                      maxWidth: '100%',
-                    }}
+                    className="rp-incident-domain-btn is-transaction"
                   >
                     <Scale size={14} style={{ flexShrink: 0 }} />
                     <span>Transaction Controls Incidents</span>
-                    <span className="badge" style={{
-                      fontSize: '0.7rem',
-                      fontWeight: 700,
-                      backgroundColor: incidentsDomain === 'TRANSACTION' ? 'rgba(255,255,255,0.2)' : 'rgba(16,185,129,0.12)',
-                      color: incidentsDomain === 'TRANSACTION' ? '#ffffff' : '#10B981',
-                    }}>
+                    <span className="rp-incident-domain-count">
                       {(incidentsDomainKpis.transaction.total || 0).toLocaleString()}
                     </span>
                   </button>
@@ -3947,7 +4019,7 @@ export default function Reports({
                       availableColumns={[
                         { key: 'roleName', label: 'Role Name', defaultSelected: true, getValue: () => selectedRolePrivilegeName || selectedRolePrivilegeCode || '' },
                         { key: 'roleCode', label: 'Role Code', defaultSelected: true, getValue: () => selectedRolePrivilegeCode || '' },
-                        { key: 'type', label: 'Type', defaultSelected: true, getValue: (d: any) => d.type || '' },
+                        { key: 'type', label: 'Privilege Type', defaultSelected: true, getValue: (d: any) => d.type || '' },
                         { key: 'sourceRoles', label: 'Inherited From Role Code', defaultSelected: true, getValue: (d: any) => d.sourceRoles || selectedRolePrivilegeCode || '' },
                         { key: 'privilegeName', label: 'Privilege Name', defaultSelected: true, getValue: (d: any) => d.privilegeName || '' },
                         { key: 'privilegeCode', label: 'Privilege Code', defaultSelected: true, getValue: (d: any) => d.privilegeCode || '' }
@@ -4108,9 +4180,9 @@ export default function Reports({
                   <table className="enterprise-table" style={{ width: '100%', margin: 0 }}>
                     <thead>
                       <tr>
-                        <th style={{ width: '18%' }}>Role Name</th>
-                        <th style={{ width: '18%' }}>Role Code</th>
-                        <th style={{ width: '10%' }}>Type</th>
+                        <th style={{ width: '17%' }}>Role Name</th>
+                        <th style={{ width: '17%' }}>Role Code</th>
+                        <th style={{ width: '12%' }}>Privilege Type</th>
                         <th style={{ width: '18%' }}>Inherited from role code</th>
                         <th style={{ width: '18%' }}>Privilege Name</th>
                         <th style={{ width: '18%' }}>Privilege Code</th>

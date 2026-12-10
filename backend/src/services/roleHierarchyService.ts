@@ -748,6 +748,7 @@ export class RoleHierarchyService {
            FROM oracle_role_privilege_summary
            WHERE environment_host = $1
              AND (LOWER(role_code) = LOWER($2) OR LOWER(role_name) = LOWER($2))
+           ORDER BY (CASE WHEN LOWER(role_code) = LOWER($2) THEN 0 ELSE 1 END) ASC
            LIMIT 1`,
           [host, target]
         ),
@@ -1152,6 +1153,10 @@ export class RoleHierarchyService {
     try {
       const result = await this.bipClient.runCompletePrivilegeCountReport(code);
       if (result && result.success && Array.isArray(result.details) && result.details.length > 0) {
+        if (!result.roleName || result.roleName.trim().toLowerCase() === code.toLowerCase()) {
+          const resolvedName = await this.lookupRoleDisplayName(code);
+          if (resolvedName) result.roleName = resolvedName;
+        }
         this.completePrivilegeCountCache.set(cacheKey, { data: result, ts: Date.now() });
         this.saveToPersistentPrivilegeCountCache(cacheKey, result);
         rolePrivilegeSummaryService.upsertRoleDetail(result).catch(() => { });
@@ -1166,22 +1171,45 @@ export class RoleHierarchyService {
     if (diskCache[cacheKey]) return { ...diskCache[cacheKey], cached: true, stale: true };
 
     // Robust Database / In-Memory Fallback: Extract privileges from oracle_raw_role_hierarchy
+    // (Do not persist fallback counts to disk cache so they cannot mask authoritative BIP summary data.)
     const dbFallback = await this.getPrivilegeDetailFromDbOrMemory(code);
     if (dbFallback && dbFallback.success) {
       this.completePrivilegeCountCache.set(cacheKey, { data: dbFallback, ts: Date.now() });
-      this.saveToPersistentPrivilegeCountCache(cacheKey, dbFallback);
       return { ...dbFallback, cached: false };
     }
 
+    const fallbackName = await this.lookupRoleDisplayName(code);
     return {
       success: true,
       roleCode: code,
-      roleName: code,
+      roleName: fallbackName || code,
       directCount: 0,
       indirectCount: 0,
       totalCount: 0,
       details: []
     };
+  }
+
+  private async lookupRoleDisplayName(roleCode: string): Promise<string | null> {
+    const clean = String(roleCode || '').trim().toLowerCase();
+    if (!clean) return null;
+    try {
+      const res = await query<{ role_name: string | null }>(
+        `SELECT role_name FROM oracle_raw_roles WHERE LOWER(role_code) = $1 AND role_name IS NOT NULL AND TRIM(role_name) <> '' LIMIT 1`,
+        [clean]
+      );
+      const name = res.rows[0]?.role_name?.trim();
+      if (name && name.toLowerCase() !== clean) return name;
+    } catch (_) { }
+    try {
+      const res = await query<{ role_name: string | null }>(
+        `SELECT role_name FROM oracle_role_privilege_summary WHERE LOWER(role_code) = $1 AND role_name IS NOT NULL AND TRIM(role_name) <> '' LIMIT 1`,
+        [clean]
+      );
+      const name = res.rows[0]?.role_name?.trim();
+      if (name && name.toLowerCase() !== clean) return name;
+    } catch (_) { }
+    return null;
   }
 
   private async getPrivilegeDetailFromDbOrMemory(roleCode: string): Promise<any> {
@@ -1233,6 +1261,9 @@ export class RoleHierarchyService {
 
         const directCount = details.filter(d => d.type === 'DIRECT').length;
         const indirectCount = details.filter(d => d.type === 'INDIRECT').length;
+        if (!roleName || roleName.trim().toLowerCase() === lower) {
+          roleName = (await this.lookupRoleDisplayName(code)) || roleName;
+        }
 
         return {
           success: true,
