@@ -249,25 +249,28 @@ export default function InvestigationWorkspace({
           .then(res => {
             if (!isMounted) return;
             if (res && res.success && Array.isArray(res.details)) {
+              const resolvedRoleName = (res.roleName && String(res.roleName).trim().toLowerCase() !== String(targetCode).trim().toLowerCase())
+                ? res.roleName
+                : entity.name;
               setCompletePrivilegeResult({
                 directCount: res.directCount ?? 0,
                 indirectCount: res.indirectCount ?? 0,
                 totalCount: res.totalCount ?? res.details.length,
                 roleCode: res.roleCode || targetCode,
-                roleName: res.roleName || entity.name,
+                roleName: resolvedRoleName,
                 details: res.details
               });
               setPrivilegeData({
                 success: true,
                 roleCode: res.roleCode || targetCode,
-                roleName: res.roleName || entity.name,
+                roleName: resolvedRoleName,
                 privileges: res.details.map((d: any) => ({
                   code: d.privilegeCode,
                   name: d.privilegeName || d.privilegeCode,
                   type: d.type || 'DIRECT',
                   inheritedFrom: d.sourceRoles || targetCode,
                   roleCode: res.roleCode || targetCode,
-                  roleName: res.roleName || entity.name
+                  roleName: resolvedRoleName
                 }))
               });
             } else {

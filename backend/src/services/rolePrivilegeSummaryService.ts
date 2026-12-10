@@ -641,6 +641,7 @@ export class RolePrivilegeSummaryService {
          FROM oracle_role_privilege_summary
          WHERE environment_host = $1
            AND (LOWER(role_code) = $2 OR LOWER(role_name) = $2)
+         ORDER BY (CASE WHEN LOWER(role_code) = $2 THEN 0 ELSE 1 END) ASC
          LIMIT 1`,
         [host, clean]
       );

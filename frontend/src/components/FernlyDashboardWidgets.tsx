@@ -505,7 +505,6 @@ export function FyAccountHealth({ stats, onNavigatePage }: { stats: any; onNavig
                 </span>
                 <span className="fy-insight-text">
                   <b>{it.label}</b>
-                  <small>{it.desc}</small>
                 </span>
                 <span className={`fy-pill fy-tone-${it.tone}`}>{it.count.toLocaleString()}</span>
               </button>
