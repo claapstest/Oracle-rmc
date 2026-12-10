@@ -4,7 +4,7 @@
  *  - `Pattern` is the original demo (kept for reference)
  * No Tailwind: classes map to .ui-c20* / .ui-chart* rules in index.css.
  */
-import type { CSSProperties } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { Cell, Label, Pie, PieChart } from 'recharts';
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './card';
@@ -56,11 +56,14 @@ export function StatusDonut({ items, height = 250, activeIndex = null, onSliceHo
     ...Object.fromEntries(items.map((i) => [cssKey(i.key), { label: i.label, color: i.color }])),
   } satisfies ChartConfig;
   const centerCount = total.toLocaleString();
+  // Show the tooltip only while a slice is hovered (Recharts otherwise leaves it stuck open).
+  const [hoverSlice, setHoverSlice] = useState<number | null>(null);
 
   return (
     <ChartContainer config={config} className="ui-c20" style={{ height }}>
       <PieChart accessibilityLayer>
         <ChartTooltip
+          active={hoverSlice !== null}
           content={
             <ChartTooltipContent
               className="ui-c20-tip"
@@ -93,8 +96,14 @@ export function StatusDonut({ items, height = 250, activeIndex = null, onSliceHo
           strokeWidth={3}
           isAnimationActive
           animationDuration={800}
-          onMouseEnter={onSliceHover ? (_: unknown, index: number) => onSliceHover(index) : undefined}
-          onMouseLeave={onSliceHover ? () => onSliceHover(null) : undefined}
+          onMouseEnter={(_: unknown, index: number) => {
+            setHoverSlice(index);
+            onSliceHover?.(index);
+          }}
+          onMouseLeave={() => {
+            setHoverSlice(null);
+            onSliceHover?.(null);
+          }}
           onClick={onSliceClick ? (_: unknown, index: number) => onSliceClick(index) : undefined}
           style={onSliceClick ? { cursor: 'pointer' } : undefined}
         >

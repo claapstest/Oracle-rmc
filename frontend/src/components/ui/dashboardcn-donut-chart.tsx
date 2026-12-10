@@ -169,6 +169,9 @@ function DonutChart({
     slices.map((slice) => [slice.key, { label: slice.name, color: slice.fill }]),
   ) satisfies ChartConfig;
   const center = centerValue ?? valueFormatter(total);
+  // Recharts keeps a pie tooltip up until the pointer leaves the whole chart (hole and padding
+  // included), so it looks stuck. Drive it from our own slice hover instead.
+  const [hoverSlice, setHoverSlice] = React.useState<number | null>(null);
 
   return (
     <ChartContainer data-slot="donut-chart" config={config} className={cn('ui-donut', className)} {...props}>
@@ -176,6 +179,7 @@ function DonutChart({
         {showTooltip ? (
           <ChartTooltip
             cursor={false}
+            active={hoverSlice !== null}
             content={
               <ChartTooltipContent
                 hideLabel
@@ -205,8 +209,14 @@ function DonutChart({
           animationDuration={animationDuration}
           animationEasing="ease-out"
           onClick={onSliceClick ? (_: unknown, index: number) => onSliceClick(index) : undefined}
-          onMouseEnter={onSliceHover ? (_: unknown, index: number) => onSliceHover(index) : undefined}
-          onMouseLeave={onSliceHover ? () => onSliceHover(null) : undefined}
+          onMouseEnter={(_: unknown, index: number) => {
+            setHoverSlice(index);
+            onSliceHover?.(index);
+          }}
+          onMouseLeave={() => {
+            setHoverSlice(null);
+            onSliceHover?.(null);
+          }}
           style={onSliceClick ? { cursor: 'pointer' } : undefined}
         >
           {slices.map((slice, index) => (
