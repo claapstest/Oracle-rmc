@@ -21,7 +21,9 @@ import {
   History,
   Clock,
   Trash2,
-  ChevronDown
+  ChevronDown,
+  Zap,
+  Search
 } from 'lucide-react';
 import { api, prepareInvestigationTabBridge } from '../services/api';
 import { PaginatedTable, AssignedRolesList } from '../components/InvestigationComponents';
@@ -1285,91 +1287,115 @@ export default function Assistant({
         // ====================================================
         <div style={{ display: 'flex', flexDirection: 'column', flex: 1, backgroundColor: 'var(--bg-primary)' }} className="animate-fade-in">
 
-          {/* Top Blue Gradient Hero Section */}
-          <div className="hero-gradient-header" style={{
-            padding: '3.5rem 1.5rem 4.5rem 1.5rem',
+          {/* Top Soft Sky-Blue AI Hero Section — Neural Mesh + Glowing AI Prompt Frame */}
+          <div className="hero-gradient-header assistant-ai-hero" style={{
+            padding: '2.75rem 1.5rem 3.85rem 1.5rem',
             position: 'relative',
             display: 'flex',
             flexDirection: 'column',
             alignItems: 'center',
             textAlign: 'center',
-            background: 'linear-gradient(135deg, #1E40AF 0%, #2563EB 55%, #60A5FA 100%)'
+            background: 'linear-gradient(165deg, #93C5FD 0%, #BFDBFE 44%, #DBEAFE 78%, #F8FAFF 100%)'
           }}>
 
-            {/* Elegant SVG Wave Curves Background (Strictly no dots or spheres) */}
-            <svg
-              viewBox="0 0 1440 320"
-              preserveAspectRatio="none"
-              style={{
-                position: 'absolute',
-                bottom: 0,
-                left: 0,
-                width: '100%',
-                height: '100%',
-                pointerEvents: 'none',
-                zIndex: 1,
-                opacity: 0.95
-              }}
-            >
-              <defs>
-                <linearGradient id="waveCurve1" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stopColor="#ffffff" stopOpacity="0.07" />
-                  <stop offset="100%" stopColor="#93C5FD" stopOpacity="0.18" />
-                </linearGradient>
-                <linearGradient id="waveCurve2" x1="100%" y1="0%" x2="0%" y2="100%">
-                  <stop offset="0%" stopColor="#ffffff" stopOpacity="0.05" />
-                  <stop offset="100%" stopColor="#60A5FA" stopOpacity="0.14" />
-                </linearGradient>
-                <linearGradient id="waveCurve3" x1="0%" y1="100%" x2="100%" y2="0%">
-                  <stop offset="0%" stopColor="#3B82F6" stopOpacity="0.12" />
-                  <stop offset="100%" stopColor="#ffffff" stopOpacity="0.04" />
-                </linearGradient>
-              </defs>
-              <path fill="url(#waveCurve1)" d="M0,160 C320,260,480,80,800,180 C1120,280,1280,120,1440,160 L1440,320 L0,320 Z" />
-              <path fill="url(#waveCurve2)" d="M0,220 C360,120,600,280,960,190 C1200,130,1360,240,1440,210 L1440,320 L0,320 Z" />
-              <path fill="url(#waveCurve3)" d="M0,90 C280,180,560,40,900,120 C1200,190,1350,80,1440,110 L1440,320 L0,320 Z" />
-            </svg>
+            {/* Clipped AI Backdrop: Ambient Orbs, Neural Constellation & Subtle Wave Curves */}
+            <div className="assistant-ai-backdrop" aria-hidden="true">
+              <div className="assistant-ai-orb assistant-ai-orb--cyan" />
+              <div className="assistant-ai-orb assistant-ai-orb--indigo" />
+
+              {/* Subtle Animated Neural Mesh */}
+              <svg
+                className="assistant-neural-svg"
+                viewBox="0 0 1200 360"
+                preserveAspectRatio="none"
+              >
+                <line className="assistant-neural-line" x1="90" y1="68" x2="270" y2="132" />
+                <line className="assistant-neural-line" x1="270" y1="132" x2="465" y2="58" />
+                <line className="assistant-neural-line" x1="735" y1="64" x2="930" y2="138" />
+                <line className="assistant-neural-line" x1="930" y1="138" x2="1110" y2="76" />
+                <line className="assistant-neural-line" x1="150" y1="230" x2="335" y2="175" />
+                <line className="assistant-neural-line" x1="860" y1="215" x2="1045" y2="165" />
+                <circle cx="90" cy="68" r="3" fill="#60A5FA" />
+                <circle cx="270" cy="132" r="4" fill="#2563EB" />
+                <circle cx="465" cy="58" r="2.5" fill="#60A5FA" />
+                <circle cx="735" cy="64" r="3.5" fill="#2563EB" />
+                <circle cx="930" cy="138" r="4" fill="#3B82F6" />
+                <circle cx="1110" cy="76" r="3" fill="#60A5FA" />
+                <circle cx="150" cy="230" r="2.5" fill="#3B82F6" />
+                <circle cx="1045" cy="165" r="3" fill="#60A5FA" />
+              </svg>
+
+              {/* Soft SVG Wave Curves */}
+              <svg
+                viewBox="0 0 1440 320"
+                preserveAspectRatio="none"
+                style={{
+                  position: 'absolute',
+                  bottom: 0,
+                  left: 0,
+                  width: '100%',
+                  height: '100%',
+                  pointerEvents: 'none',
+                  opacity: 0.65
+                }}
+              >
+                <defs>
+                  <linearGradient id="waveCurve1" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stopColor="#ffffff" stopOpacity="0.65" />
+                    <stop offset="100%" stopColor="#BFDBFE" stopOpacity="0.32" />
+                  </linearGradient>
+                  <linearGradient id="waveCurve2" x1="100%" y1="0%" x2="0%" y2="100%">
+                    <stop offset="0%" stopColor="#ffffff" stopOpacity="0.55" />
+                    <stop offset="100%" stopColor="#93C5FD" stopOpacity="0.22" />
+                  </linearGradient>
+                  <linearGradient id="waveCurve3" x1="0%" y1="100%" x2="100%" y2="0%">
+                    <stop offset="0%" stopColor="#DBEAFE" stopOpacity="0.35" />
+                    <stop offset="100%" stopColor="#ffffff" stopOpacity="0.45" />
+                  </linearGradient>
+                </defs>
+                <path fill="url(#waveCurve1)" d="M0,160 C320,260,480,80,800,180 C1120,280,1280,120,1440,160 L1440,320 L0,320 Z" />
+                <path fill="url(#waveCurve2)" d="M0,220 C360,120,600,280,960,190 C1200,130,1360,240,1440,210 L1440,320 L0,320 Z" />
+                <path fill="url(#waveCurve3)" d="M0,90 C280,180,560,40,900,120 C1200,190,1350,80,1440,110 L1440,320 L0,320 Z" />
+              </svg>
+            </div>
 
             {/* Hero Foreground Content */}
-            <div style={{ position: 'relative', zIndex: 2, maxWidth: '840px', width: '100%', margin: '0 auto' }}>
+            <div className="assistant-ai-hero-content" style={{ position: 'relative', zIndex: 2, maxWidth: '840px', width: '100%', margin: '0 auto', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
 
-              {/* Badge: AI-Powered Security Intelligence */}
-              <div style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.5rem',
-                padding: '0.4rem 1.1rem',
-                borderRadius: '9999px',
-                backgroundColor: 'rgba(255, 255, 255, 0.15)',
-                border: '1px solid rgba(255, 255, 255, 0.25)',
-                marginBottom: '1.25rem',
-                backdropFilter: 'blur(8px)',
-                boxShadow: '0 2px 10px rgba(0, 0, 0, 0.05)'
-              }}>
-                <Sparkles size={15} style={{ color: '#ffffff' }} />
-                <span style={{ fontSize: '0.82rem', fontWeight: 600, color: '#ffffff', letterSpacing: '0.02em' }}>
-                  AI-Powered Security Intelligence
+              {/* Live AI Copilot Status Pill */}
+              <div className="assistant-ai-status-pill">
+                <span className="assistant-ai-status-dot" aria-hidden="true" />
+                <Sparkles size={14} style={{ color: '#2563EB', flexShrink: 0 }} aria-hidden="true" />
+                <span>
+                  AI Security Copilot · Connected to {environmentMode === 'ORACLE_FUSION' ? 'Oracle Fusion' : 'Demo Environment'}
                 </span>
               </div>
 
-              {/* Title */}
-              <h1 className="assistant-hero-title">
-                Ask VEYRA
-              </h1>
+              {/* Branded AI Title Row */}
+              <div className="assistant-ai-title-row">
+                <span className="assistant-ai-logo-badge" aria-hidden="true">
+                  <img className="assistant-ai-logo-body" src="/logo-body.png" alt="" draggable={false} />
+                  <img className="veyra-launcher-logo-dot assistant-ai-logo-dot" src="/logo-dot.png" alt="" draggable={false} />
+                </span>
+                <h1 className="assistant-hero-title assistant-ai-wordmark">
+                  <span className="assistant-wordmark-ask">Ask</span>
+                  <span className="assistant-wordmark-veyra">VEYRA</span>
+                </h1>
+              </div>
 
               {/* Subtitle */}
               <p style={{
-                color: '#E0E7FF',
-                fontSize: '1.05rem',
-                maxWidth: '680px',
-                margin: '0 auto 2rem auto',
+                color: '#1E3A8A',
+                fontSize: '1rem',
+                maxWidth: '640px',
+                margin: '0 auto 1.65rem auto',
                 lineHeight: 1.5,
-                fontWeight: 400
+                fontWeight: 500
               }}>
-                Ask questions about your connected enterprise security, access, audit, and risk data.
+                Natural-language access, SoD, role &amp; audit investigation powered by AI.
               </p>
 
-              {/* v0-style chat input */}
+              {/* Glowing AI Prompt Frame (v0-style chat input) */}
               <VercelV0Chat
                 className="assistant-v0-hero"
                 value={inputValue}
@@ -1379,6 +1405,9 @@ export default function Assistant({
                 textareaRef={commandInputRef}
                 sendDisabled={sending}
                 placeholder='Ask VEYRA anything about your environment (e.g., "Who has the Supplier Manager role?")...'
+                rightSlot={
+                  <span className="assistant-ai-enter-hint">Press Enter ↵</span>
+                }
                 leftSlot={<>
                   {/* History Trigger button if previous queries exist */}
                 {recentQueries.length > 0 && (
@@ -1463,6 +1492,31 @@ export default function Assistant({
                     )}
                   </div>
                 )}
+
+                  {/* Quick AI Starter Chips */}
+                  <div className="assistant-ai-starters">
+                    <span className="assistant-ai-starters-label">Try:</span>
+                    {[
+                      { label: 'Top risky roles', question: 'Show top high-risk roles', icon: 'zap' as const },
+                      { label: 'Summarize incidents', question: 'Summarize open incidents', icon: 'shield' as const },
+                      { label: 'Recent role drift', question: 'Show recent role assignment changes in the last 7 days', icon: 'search' as const }
+                    ].map((starter) => (
+                      <button
+                        key={starter.label}
+                        type="button"
+                        className="assistant-ai-starter-chip"
+                        onClick={() => {
+                          setInputValue(starter.question);
+                          setTimeout(() => commandInputRef.current?.focus(), 20);
+                        }}
+                      >
+                        {starter.icon === 'zap' && <Zap size={12} className="assistant-starter-zap" aria-hidden="true" />}
+                        {starter.icon === 'shield' && <Shield size={12} className="assistant-starter-shield" aria-hidden="true" />}
+                        {starter.icon === 'search' && <Search size={12} className="assistant-starter-search" aria-hidden="true" />}
+                        <span>{starter.label}</span>
+                      </button>
+                    ))}
+                  </div>
                 </>}
                 actions={questionCategories.map(cat => {
                   const Icon = cat.icon;

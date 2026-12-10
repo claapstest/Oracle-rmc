@@ -3,7 +3,7 @@
    Canvas: Light Canvas (#F8FAFF) | Surfaces: Crisp White (#FFFFFF)
    Primary Gradient: #2563EB -> #60A5FA | Text: #0F172A, #64748B | Border: #E2E8F0
    ========================================================================== */
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Newsreader:ital,opsz,wght@1,6..72,500;1,6..72,600&family=Outfit:wght@400;500;600;700;800&display=swap');
 
 :root {
   /* Canvas & Base Colors */
@@ -3192,11 +3192,76 @@ details div.glass-panel div {
 /* ==========================================================================
    Ask VEYRA floating chat widget (launcher + panel), shown on every page
    ========================================================================== */
-.veyra-chat-launcher {
+/* Floating dock holding hover quick-prompt chips + the Ask VEYRA launcher */
+.veyra-launcher-dock {
   position: fixed;
   right: 1.5rem;
   bottom: 1.5rem;
   z-index: 50; /* below the sidebar blur backdrop (55) and page modals */
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  pointer-events: none;
+}
+.veyra-quick-chips {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.45rem;
+  padding-bottom: 0.55rem;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(8px) scale(0.96);
+  pointer-events: none;
+  transition: opacity 0.22s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0.22s;
+}
+.veyra-launcher-dock:not(.is-open):hover .veyra-quick-chips {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0) scale(1);
+  pointer-events: auto;
+  transition: opacity 0.22s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s;
+}
+.veyra-quick-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.42rem 0.85rem;
+  border-radius: 9999px;
+  border: 1px solid #bfdbfe;
+  background: #ffffff;
+  color: #1e293b;
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.08), 0 1px 3px rgba(37, 99, 235, 0.1);
+  transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease, transform 0.16s ease;
+}
+.veyra-quick-chip:hover {
+  background: #eff6ff;
+  color: #1d4ed8;
+  border-color: #93c5fd;
+  transform: translateY(-1px);
+}
+.veyra-quick-chip:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+.veyra-chip-icon-zap {
+  color: #f97316;
+  fill: #fb923c;
+  flex-shrink: 0;
+}
+.veyra-chip-icon-shield {
+  color: #2563eb;
+  flex-shrink: 0;
+}
+
+.veyra-chat-launcher {
+  position: relative;
+  pointer-events: auto;
   height: 58px;
   min-width: 58px;
   padding: 3px; /* the slim blue ring around the white logo chip */
@@ -3256,7 +3321,7 @@ details div.glass-panel div {
   transition: opacity 0.2s ease, transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
-/* "Ask VEYRA" label that slides out on hover */
+/* "Ask VEYRA" label: always visible on the closed pill, collapses when open */
 .veyra-launcher-label {
   max-width: 0;
   opacity: 0;
@@ -3266,14 +3331,45 @@ details div.glass-panel div {
   letter-spacing: 0.01em;
   transition: max-width 0.35s ease, opacity 0.25s ease, margin 0.35s ease;
 }
-.veyra-chat-launcher:not(.is-open):hover {
-  padding-right: 1.1rem;
-  box-shadow: 0 14px 32px rgba(37, 99, 235, 0.42), 0 2px 6px rgba(15, 23, 42, 0.1);
+.veyra-chat-launcher:not(.is-open) {
+  padding-right: 1rem;
+  animation: veyra-launcher-aura 2.8s ease-in-out infinite;
 }
-.veyra-chat-launcher:not(.is-open):hover .veyra-launcher-label {
+@keyframes veyra-launcher-aura {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(37, 99, 235, 0.38), 0 10px 26px rgba(37, 99, 235, 0.32), 0 2px 6px rgba(15, 23, 42, 0.1);
+  }
+  50% {
+    box-shadow: 0 0 0 9px rgba(96, 165, 250, 0), 0 12px 28px rgba(37, 99, 235, 0.42), 0 2px 6px rgba(15, 23, 42, 0.1);
+  }
+}
+.veyra-chat-launcher:not(.is-open) .veyra-launcher-label {
   max-width: 120px;
   opacity: 1;
   margin-left: 0.7rem;
+}
+.veyra-launcher-sparkles {
+  color: #bae6fd;
+  flex-shrink: 0;
+  max-width: 0;
+  opacity: 0;
+  margin-left: 0;
+  transition: max-width 0.3s ease, opacity 0.25s ease, margin 0.3s ease;
+}
+.veyra-chat-launcher:not(.is-open) .veyra-launcher-sparkles {
+  max-width: 20px;
+  opacity: 1;
+  margin-left: 0.45rem;
+  animation: veyra-sparkle-twinkle 2.4s ease-in-out infinite;
+}
+@keyframes veyra-sparkle-twinkle {
+  0%, 100% { transform: scale(1) rotate(0deg); opacity: 0.9; }
+  50% { transform: scale(1.18) rotate(12deg); opacity: 1; }
+}
+.veyra-chat-launcher:not(.is-open):hover {
+  transform: translateY(-1px);
+  animation: none;
+  box-shadow: 0 0 0 4px rgba(96, 165, 250, 0.24), 0 14px 32px rgba(37, 99, 235, 0.44), 0 2px 6px rgba(15, 23, 42, 0.1);
 }
 
 /* Light shine sweeping across now and then */
@@ -3298,7 +3394,7 @@ details div.glass-panel div {
 .veyra-chat-launcher.is-open::after { animation: none; }
 
 @media (prefers-reduced-motion: reduce) {
-  .veyra-launcher-logo-dot, .veyra-chat-launcher::after { animation: none; }
+  .veyra-launcher-logo-dot, .veyra-chat-launcher::after, .veyra-launcher-sparkles, .veyra-chat-launcher:not(.is-open) { animation: none; }
 }
 
 /* Full Ask VEYRA page shown over the content area (sidebar + top bar stay visible) */
@@ -3327,7 +3423,8 @@ details div.glass-panel div {
 .veyra-assistant-overlay .chat-input-bar { margin-right: calc(1.5rem + 58px + 0.75rem) !important; }
 
 @media (max-width: 640px) {
-  .veyra-chat-launcher { right: 1rem; bottom: 1rem; height: 52px; min-width: 52px; }
+  .veyra-launcher-dock { right: 1rem; bottom: 1rem; }
+  .veyra-chat-launcher { height: 52px; min-width: 52px; }
   .veyra-launcher-chip { width: 46px; height: 46px; }
   .veyra-launcher-logo { width: 32px; height: 32px; }
 }
@@ -3461,9 +3558,238 @@ details div.glass-panel div {
 .assistant-v0-inline { margin: 1rem 1.5rem 1.5rem 1.5rem; width: auto; }
 .veyra-assistant-overlay .assistant-v0-inline { margin-right: calc(1.5rem + 58px + 0.75rem); }
 
+/* Ask VEYRA Hero — Concept A: Neural Mesh + Glowing AI Prompt Frame */
+.assistant-ai-backdrop {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 1;
+}
+.assistant-ai-orb {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(56px);
+  pointer-events: none;
+  animation: assistant-orb-float 8s ease-in-out infinite;
+}
+.assistant-ai-orb--cyan {
+  top: -3.5rem;
+  left: -3rem;
+  width: 280px;
+  height: 280px;
+  background: rgba(59, 130, 246, 0.24);
+}
+.assistant-ai-orb--indigo {
+  top: 1.5rem;
+  right: -2.5rem;
+  width: 320px;
+  height: 320px;
+  background: rgba(79, 70, 229, 0.16);
+  animation-direction: reverse;
+  animation-duration: 10s;
+}
+@keyframes assistant-orb-float {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  50% { transform: translate(14px, -12px) scale(1.06); }
+}
+
+.assistant-neural-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0.32;
+}
+.assistant-neural-line {
+  stroke: #60a5fa;
+  stroke-width: 1.1;
+  stroke-dasharray: 4 7;
+  animation: assistant-neural-flow 7s linear infinite;
+}
+@keyframes assistant-neural-flow {
+  to { stroke-dashoffset: -44; }
+}
+
+.assistant-ai-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.38rem 1rem;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.85);
+  border: 1px solid #bfdbfe;
+  backdrop-filter: blur(8px);
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.08);
+  color: #1e40af;
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.015em;
+  margin-bottom: 1rem;
+}
+.assistant-ai-status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 9999px;
+  background: #10b981;
+  box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.55);
+  animation: assistant-status-pulse 2.2s ease-in-out infinite;
+  flex-shrink: 0;
+}
+@keyframes assistant-status-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.55); }
+  50% { box-shadow: 0 0 0 6px rgba(16, 185, 129, 0); }
+}
+
+.assistant-ai-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.85rem;
+  width: 100%;
+  margin-bottom: 0.65rem;
+}
+.assistant-ai-title-row .assistant-hero-title {
+  margin: 0;
+  line-height: 1.05;
+}
+.assistant-ai-wordmark {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.24em;
+  font-weight: 400;
+}
+.assistant-wordmark-ask {
+  font-family: Georgia, 'Newsreader', 'Times New Roman', serif;
+  font-style: italic;
+  font-weight: 400;
+  font-size: 1.04em;
+  letter-spacing: 0;
+  color: #1e293b;
+}
+.assistant-wordmark-veyra {
+  font-family: 'Newsreader', Georgia, 'Times New Roman', serif;
+  font-style: italic;
+  font-weight: 500;
+  font-size: 1.08em;
+  letter-spacing: 0.01em;
+  color: #1d4ed8;
+  text-shadow: 0 2px 14px rgba(255, 255, 255, 0.45);
+}
+.assistant-ai-logo-badge {
+  position: relative;
+  width: 46px;
+  height: 46px;
+  background: transparent;
+  box-shadow: none;
+  flex-shrink: 0;
+}
+.assistant-ai-logo-body,
+.assistant-ai-logo-dot {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  user-select: none;
+}
+
+/* Glowing AI Prompt Frame */
+.assistant-v0-hero .v0-chat-box {
+  border: 2px solid transparent;
+  border-radius: 18px;
+  background:
+    linear-gradient(rgba(255, 255, 255, 0.99), rgba(255, 255, 255, 0.99)) padding-box,
+    linear-gradient(120deg, #bfdbfe, #2563eb, #38bdf8, #93c5fd, #bfdbfe) border-box;
+  background-size: 100% 100%, 260% 260%;
+  animation: assistant-border-flow 5.5s ease infinite;
+  box-shadow: 0 18px 40px -10px rgba(37, 99, 235, 0.16), 0 4px 14px rgba(15, 23, 42, 0.05);
+}
+.assistant-v0-hero .v0-chat-box:focus-within {
+  box-shadow: 0 20px 44px -8px rgba(37, 99, 235, 0.22), 0 0 28px rgba(56, 189, 248, 0.24);
+}
+@keyframes assistant-border-flow {
+  0% { background-position: 0% 0%, 0% 50%; }
+  50% { background-position: 0% 0%, 100% 50%; }
+  100% { background-position: 0% 0%, 0% 50%; }
+}
+.assistant-v0-hero .v0-chat-toolbar {
+  border-top: 1px solid #f1f5f9;
+  padding: 0.65rem 0.85rem;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.assistant-v0-hero .v0-chat-toolbar-group {
+  flex-wrap: wrap;
+}
+.assistant-v0-hero .v0-chat-send.is-ready {
+  background: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%);
+  border-color: transparent;
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.35);
+}
+.assistant-v0-hero .v0-chat-send.is-ready:hover {
+  background: linear-gradient(135deg, #1d4ed8 0%, #4338ca 100%);
+}
+
+.assistant-ai-starters {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.38rem;
+}
+.assistant-ai-starters-label {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: #94a3b8;
+  margin-right: 0.15rem;
+}
+.assistant-ai-starter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+  padding: 0.3rem 0.7rem;
+  border-radius: 9999px;
+  border: 1px solid #dbeafe;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+}
+.assistant-ai-starter-chip:hover {
+  background: #dbeafe;
+  border-color: #93c5fd;
+  transform: translateY(-1px);
+}
+.assistant-starter-zap { color: #f97316; fill: #fb923c; flex-shrink: 0; }
+.assistant-starter-shield { color: #2563eb; flex-shrink: 0; }
+.assistant-starter-search { color: #0284c7; flex-shrink: 0; }
+.assistant-ai-enter-hint {
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: #94a3b8;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .assistant-ai-orb,
+  .assistant-neural-line,
+  .assistant-ai-status-dot,
+  .assistant-v0-hero .v0-chat-box,
+  .assistant-ai-logo-dot {
+    animation: none;
+  }
+}
+
 @media (max-width: 640px) {
   .v0-chat-actions { gap: 0.5rem; }
   .v0-chat-action { padding: 0.4rem 0.75rem; }
+  .assistant-ai-logo-badge { width: 36px; height: 36px; }
+  .assistant-ai-logo-body, .assistant-ai-logo-dot { inset: 0; width: 100%; height: 100%; }
+  .assistant-ai-enter-hint { display: none; }
+  .assistant-ai-status-pill { font-size: 0.73rem; padding: 0.35rem 0.85rem; }
 }
 
 /* ==========================================================================

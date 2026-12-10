@@ -1399,7 +1399,11 @@ export default function App() {
           )}
           {/* Ask VEYRA: launcher icon on every page; opens the full Ask VEYRA page over the content area */}
           {isLoggedIn && authChecked && canAccessPage('assistant', authCtx) && (
-            <AskVeyraWidget open={isChatOpen} onOpenChange={setIsChatOpen}>
+            <AskVeyraWidget
+              open={isChatOpen}
+              onOpenChange={setIsChatOpen}
+              onQuickPrompt={(question) => handlePageSelect('assistant', question)}
+            >
               <Assistant
                 currentUser={currentUser}
                 initialQuestion={faqQuestion}
