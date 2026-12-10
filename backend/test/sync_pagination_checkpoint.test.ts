@@ -282,7 +282,77 @@ async function runTests() {
     }
   }
 
-  console.log('\nALL VEYRA-303 TESTS PASSED (6/6 scenarios)');
+  // 7. SCIM ASE_SCIM_UNSUPPORTED_START_IDX on resumed FAILED checkpoint resets to startIndex=1
+  {
+    await syncCheckpointService.startCheckpoint('test-scim-stale-cursor');
+    await syncCheckpointService.commitCheckpoint({
+      domain: 'test-scim-stale-cursor',
+      batchNumber: 1,
+      cursor: 'test-scim-stale-cursor:3251',
+      persistedInBatch: 3250,
+      isComplete: false,
+    });
+    await syncCheckpointService.failCheckpoint(
+      'test-scim-stale-cursor',
+      '{"Errors":[{"description":"ASE_SCIM_UNSUPPORTED_START_IDX","code":"400"}]}'
+    );
+
+    const seenCursors: number[] = [];
+    const res = await paginateWithCheckpoints<{ id: string }>({
+      domain: 'test-scim-stale-cursor',
+      mode: 'scim',
+      pageSize: 500,
+      interPageDelayMs: 0,
+      fetchPage: async ({ cursor }) => {
+        seenCursors.push(cursor);
+        if (cursor === 3251) {
+          throw new Error('{"Errors":[{"description":"ASE_SCIM_UNSUPPORTED_START_IDX","code":"400"}]}');
+        }
+        return {
+          items: [{ id: 'u-1' }, { id: 'u-2' }],
+          totalResults: 2,
+        };
+      },
+    });
+
+    assert.deepEqual(seenCursors, [3251, 1], 'Should reset to startIndex=1 after ASE_SCIM_UNSUPPORTED_START_IDX on resume');
+    assert.equal(res.completed, true);
+    assert.equal(res.items.length, 2);
+    assert.equal(res.checkpoint?.status, 'SUCCESS');
+    assert.equal(res.checkpoint?.recordsPersisted, 2);
+    console.log('PASS [7]: Stale SCIM cursor rejected with ASE_SCIM_UNSUPPORTED_START_IDX resets and completes from startIndex=1');
+  }
+
+  // 8. SCIM ASE_SCIM_UNSUPPORTED_START_IDX on page 2+ ends pagination cleanly when totalResults is null/satisfied
+  {
+    const seenCursors: number[] = [];
+    const res = await paginateWithCheckpoints<{ id: string }>({
+      domain: 'test-scim-end-idx',
+      mode: 'scim',
+      pageSize: 500,
+      interPageDelayMs: 0,
+      resumeFromCheckpoint: false,
+      fetchPage: async ({ cursor }) => {
+        seenCursors.push(cursor);
+        if (cursor === 1) {
+          return {
+            items: Array.from({ length: 500 }, (_, i) => ({ id: `u-${i + 1}` })),
+            totalResults: null,
+          };
+        }
+        throw new Error('{"Errors":[{"description":"ASE_SCIM_UNSUPPORTED_START_IDX","code":"400"}]}');
+      },
+    });
+
+    assert.deepEqual(seenCursors, [1, 501]);
+    assert.equal(res.completed, true);
+    assert.equal(res.truncated, false);
+    assert.equal(res.items.length, 500);
+    assert.equal(res.checkpoint?.status, 'SUCCESS');
+    console.log('PASS [8]: Mid-run ASE_SCIM_UNSUPPORTED_START_IDX on page 2+ completes cleanly without failing');
+  }
+
+  console.log('\nALL VEYRA-303 TESTS PASSED (8/8 scenarios)');
 }
 
 runTests()

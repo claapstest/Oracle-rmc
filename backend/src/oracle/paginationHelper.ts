@@ -56,6 +56,22 @@ export interface CheckpointedPaginationResult<T> {
   checkpoint: SyncCheckpoint | null;
 }
 
+export function isScimUnsupportedStartIndexError(err: unknown): boolean {
+  if (!err) return false;
+  const msg = typeof (err as any)?.message === 'string' ? (err as any).message : '';
+  if (msg.includes('ASE_SCIM_UNSUPPORTED_START_IDX')) return true;
+  const data = (err as any)?.response?.data;
+  if (data) {
+    try {
+      const serialized = typeof data === 'string' ? data : JSON.stringify(data);
+      if (serialized.includes('ASE_SCIM_UNSUPPORTED_START_IDX')) return true;
+    } catch {
+      // ignore serialization errors
+    }
+  }
+  return false;
+}
+
 export function parseCheckpointCursor(cursor: string | null | undefined, defaultCursor: number): number {
   if (!cursor) return defaultCursor;
   const parts = String(cursor).split(':');
@@ -110,17 +126,43 @@ export async function paginateWithCheckpoints<T>(
       const nextPageNumber = pageNumber + 1;
       const isFirstPage = pagesFetched === 0 && resumedFromCursor === null;
 
-      const { result: pageRes, attempts } = await executeWithRetry(
-        () =>
-          options.fetchPage({
-            cursor,
-            pageSize,
-            pageNumber: nextPageNumber,
-            isFirstPage,
-          }),
-        options.retryConfig || {},
-        `${contextName} [page=${nextPageNumber}, cursor=${cursor}]`
-      );
+      let pageRes: PaginatedPageResult<T>;
+      let attempts: number;
+      try {
+        const execRes = await executeWithRetry(
+          () =>
+            options.fetchPage({
+              cursor,
+              pageSize,
+              pageNumber: nextPageNumber,
+              isFirstPage,
+            }),
+          options.retryConfig || {},
+          `${contextName} [page=${nextPageNumber}, cursor=${cursor}]`
+        );
+        pageRes = execRes.result;
+        attempts = execRes.attempts;
+      } catch (fetchErr: any) {
+        if (options.mode === 'scim' && isScimUnsupportedStartIndexError(fetchErr)) {
+          if (resumedFromCursor !== null && pagesFetched === 0) {
+            console.warn(
+              `[Pagination] ${contextName} resumed SCIM cursor=${cursor} rejected with ASE_SCIM_UNSUPPORTED_START_IDX; resetting checkpoint and restarting from startIndex=${initialDefaultCursor}.`
+            );
+            await syncCheckpointService.resetCheckpoint(options.domain, tenantId);
+            cursor = initialDefaultCursor;
+            pageNumber = 0;
+            resumedFromCursor = null;
+            continue;
+          }
+          if (pagesFetched > 0) {
+            console.warn(
+              `[Pagination] ${contextName} received ASE_SCIM_UNSUPPORTED_START_IDX at page=${nextPageNumber}, cursor=${cursor}; treating as end of SCIM pagination.`
+            );
+            break;
+          }
+        }
+        throw fetchErr;
+      }
       retriesAttempted += Math.max(0, attempts - 1);
 
       const pageItems = Array.isArray(pageRes?.items) ? pageRes.items : [];

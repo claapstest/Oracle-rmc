@@ -189,6 +189,59 @@ export class SyncCheckpointService {
   }
 
   /**
+   * Resets a domain checkpoint back to a clean initial state (e.g. when a saved
+   * SCIM cursor is rejected by the upstream server as out-of-bounds).
+   */
+  public async resetCheckpoint(domain: string, tenantId = '__GLOBAL__'): Promise<SyncCheckpoint> {
+    const key = buildCheckpointKey(domain, tenantId);
+    const now = new Date().toISOString();
+
+    const checkpoint: SyncCheckpoint = {
+      checkpointKey: key,
+      tenantId,
+      domain,
+      watermarkTimestamp: null,
+      watermarkCursor: null,
+      lastSuccessfulBatch: 0,
+      recordsPersisted: 0,
+      lastSyncStartedAt: now,
+      lastSyncCompletedAt: null,
+      status: 'IN_PROGRESS',
+      metadata: {},
+      updatedAt: now,
+    };
+
+    if (this.shouldAttemptDb()) {
+      try {
+        await query(
+          `INSERT INTO veyra_sync_checkpoints (
+             checkpoint_key, tenant_id, domain, watermark_timestamp, watermark_cursor,
+             last_successful_batch, records_persisted, last_sync_started_at,
+             last_sync_completed_at, status, metadata, updated_at
+           ) VALUES ($1, $2, $3, NULL, NULL, 0, 0, $4, NULL, 'IN_PROGRESS', '{}'::jsonb, $4)
+           ON CONFLICT (checkpoint_key) DO UPDATE SET
+             watermark_timestamp = NULL,
+             watermark_cursor = NULL,
+             last_successful_batch = 0,
+             records_persisted = 0,
+             last_sync_started_at = EXCLUDED.last_sync_started_at,
+             last_sync_completed_at = NULL,
+             status = 'IN_PROGRESS',
+             metadata = '{}'::jsonb,
+             updated_at = EXCLUDED.updated_at`,
+          [key, tenantId, domain, now]
+        );
+        this.markDbSuccess();
+      } catch {
+        this.markDbFailure();
+      }
+    }
+
+    this.inMemoryCheckpoints.set(key, checkpoint);
+    return checkpoint;
+  }
+
+  /**
    * Advances the checkpoint watermark and batch progression ONLY after successful persistence.
    * Acceptance Criteria 2: Checkpoint does not advance past unpersisted data.
    */
