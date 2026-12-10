@@ -20,6 +20,7 @@ import {
   Lock,
   Trash2
 } from 'lucide-react';
+import { StatCard } from '../components/ui/card-10';
 import { apiRequest } from '../services/api.js';
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -499,52 +500,23 @@ export default function PiiDataProtection({ isActive = true }: PiiDataProtection
           ) : policy && (
             <>
               {/* Summary Cards */}
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '1rem', marginBottom: '1.5rem' }}>
-                <div className="glass-panel" style={{ padding: '1.25rem' }}>
-                  <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginBottom: '0.35rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                    <Lock size={14} style={{ color: 'var(--accent-green, #22c55e)' }} />
-                    Enforcement Status
-                  </div>
-                  <div style={{ fontSize: '1.6rem', fontWeight: 800, fontFamily: 'var(--font-header)', color: 'var(--accent-green, #22c55e)' }}>
-                    ACTIVE
-                  </div>
-                  <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>
-                    Mandatory — cannot be disabled
-                  </div>
-                </div>
-
-                <div className="glass-panel" style={{ padding: '1.25rem' }}>
-                  <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginBottom: '0.35rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                    <Database size={14} style={{ color: 'var(--accent-blue)' }} />
-                    Registered Fields
-                  </div>
-                  <div style={{ fontSize: '1.6rem', fontWeight: 800, fontFamily: 'var(--font-header)' }}>
-                    {policy.registeredFields}
-                  </div>
-                </div>
-
-                <div className="glass-panel" style={{ padding: '1.25rem' }}>
-                  <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginBottom: '0.35rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                    <Shield size={14} style={{ color: 'var(--accent-purple, #a855f7)' }} />
-                    Configured Rules
-                  </div>
-                  <div style={{ fontSize: '1.6rem', fontWeight: 800, fontFamily: 'var(--font-header)' }}>
-                    {policy.configuredRules}
-                  </div>
-                </div>
-
-                <div className="glass-panel" style={{ padding: '1.25rem' }}>
-                  <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginBottom: '0.35rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                    <FileText size={14} style={{ color: 'var(--accent-gold)' }} />
-                    Policy Version
-                  </div>
-                  <div style={{ fontSize: '1.6rem', fontWeight: 800, fontFamily: 'var(--font-header)' }}>
-                    v{policy.policyVersion}
-                  </div>
-                  <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>
-                    Updated {fmtDate(policy.lastUpdated)}
-                  </div>
-                </div>
+              <div className="ui-stat-card-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '1rem', marginBottom: '1.5rem' }}>
+                <StatCard
+                  title="Enforcement Status"
+                  value="ACTIVE"
+                  icon={<Lock />}
+                  accent="var(--accent-green, #22c55e)"
+                  description="Mandatory — cannot be disabled"
+                />
+                <StatCard title="Registered Fields" value={policy.registeredFields} icon={<Database />} accent="var(--accent-blue)" description="Covered by the PII policy" />
+                <StatCard title="Configured Rules" value={policy.configuredRules} icon={<Shield />} accent="var(--accent-purple, #a855f7)" description="Defined in the PII policy" />
+                <StatCard
+                  title="Policy Version"
+                  value={`v${policy.policyVersion}`}
+                  icon={<FileText />}
+                  accent="var(--accent-gold)"
+                  description={`Updated ${fmtDate(policy.lastUpdated)}`}
+                />
               </div>
 
               {/* Policy Details */}

@@ -2402,6 +2402,25 @@ details div.glass-panel div {
   transition: box-shadow .2s ease;
 }
 .sidebar.ui-sb-rail[data-open="true"] { box-shadow: 10px 0 32px -8px rgb(15 23 42 / .22) !important; }
+/* Blurred, dimmed page behind the expanded hover sidebar (below the rail, z-index 60) */
+.sidebar-rail-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+  background: rgba(15, 23, 42, 0.18);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity .2s ease, visibility 0s linear .2s;
+}
+.sidebar-rail-backdrop.is-open {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto; /* catches the pointer outside the rail so it can close */
+  transition: opacity .2s ease, visibility 0s;
+}
 .sidebar.ui-sb-rail .nav-link > span { white-space: nowrap; }
 
 /* closed rail: icons only */
@@ -2921,4 +2940,340 @@ details div.glass-panel div {
   .page-container.fy-dash { padding: 14px 8px !important; border-radius: 16px; }
   .fy-dash .fy-controls-one { padding: 8px !important; }
   .fy-dash .fy-x-panel { padding: .8rem !important; }
+}
+
+/* ==========================================================================
+   Auth page (components/ui/auth-page): plain-CSS port of the Tailwind layout,
+   in the CLAAPS VEYRA login colours (navy -> blue brand panel, light blue form side)
+   ========================================================================== */
+.auth-page {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  min-height: 100vh;
+  min-height: 100dvh;
+  width: 100%;
+  background: #eaf1fb;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+@media (min-width: 768px) {
+  .auth-page { height: 100vh; height: 100dvh; overflow: hidden; }
+}
+
+/* Brand panel */
+.auth-page-brand {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 2.5rem;
+  overflow: hidden;
+  color: #ffffff;
+  background: linear-gradient(160deg, #0a2540 0%, #123a6d 55%, #1d4ed8 100%);
+  border-right: 1px solid rgba(255, 255, 255, 0.08);
+}
+.auth-page-brand-fade {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+  background: linear-gradient(to top, rgba(10, 37, 64, 0.85) 0%, rgba(10, 37, 64, 0.25) 45%, transparent 75%);
+}
+.auth-page-brand-logo { position: relative; z-index: 10; }
+.auth-page-brand-content { position: relative; z-index: 10; margin-top: auto; }
+.auth-page-paths { position: absolute; inset: 0; color: rgba(255, 255, 255, 0.7); }
+.auth-page-paths-layer { position: absolute; inset: 0; pointer-events: none; }
+.auth-page-paths-svg { width: 100%; height: 100%; }
+.auth-page-path-flow {
+  stroke-dasharray: 160 840; /* a streak 16% of the line long, pathLength = 1000 */
+  animation-name: auth-page-path-flow;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+@keyframes auth-page-path-flow {
+  from { stroke-dashoffset: 1000; }
+  to { stroke-dashoffset: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .auth-page-path-flow { animation: none; stroke-dasharray: none; }
+}
+
+/* Form side */
+.auth-page-main {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: 1rem;
+  overflow-y: auto;
+}
+/* Soft blue glow in the top-right, painted on the panel itself (no layered/transformed shapes) */
+.auth-page-main {
+  background:
+    radial-gradient(ellipse 55% 65% at 100% 0%, rgba(29, 78, 216, 0.12) 0%, rgba(29, 78, 216, 0.04) 45%, transparent 75%),
+    radial-gradient(ellipse 30% 50% at 92% 10%, rgba(96, 165, 250, 0.12) 0%, transparent 70%),
+    #eaf1fb;
+}
+.auth-page-content { width: 100%; max-width: 24rem; margin: 0 auto; display: flex; flex-direction: column; gap: 1rem; }
+.auth-page-mobile-logo { display: none; }
+
+@media (max-width: 1023px) {
+  .auth-page { grid-template-columns: 1fr; }
+  .auth-page-brand { display: none; }
+  .auth-page-mobile-logo { display: block; }
+}
+
+/* CLAAPS VEYRA login content inside the auth layout */
+.veyra-login-logo { display: inline-flex; align-items: center; gap: 0.6rem; font-size: 1.25rem; font-weight: 800; letter-spacing: 0.04em; }
+.veyra-login-logo img {
+  width: 36px; height: 36px; object-fit: contain; padding: 4px;
+  border-radius: 10px; background: #ffffff; box-shadow: 0 4px 14px rgba(10, 37, 64, 0.25);
+}
+.auth-page-brand .veyra-login-logo { color: #ffffff; }
+.auth-page-mobile-logo .veyra-login-logo { color: #0a2540; }
+
+.veyra-login-brand-copy { display: flex; flex-direction: column; gap: 1.5rem; }
+.veyra-login-brand-title { font-size: 1.5rem; font-weight: 700; letter-spacing: -0.01em; }
+.veyra-login-brand-sub { color: rgba(255, 255, 255, 0.78); font-size: 0.95rem; margin-top: 0.35rem; }
+.veyra-login-brand-features { display: flex; flex-direction: column; gap: 0.85rem; font-size: 0.92rem; }
+.veyra-login-brand-features > div { display: flex; align-items: center; gap: 0.75rem; }
+.veyra-login-brand-quote {
+  margin: 0.5rem 0 0;
+  padding-left: 0.9rem;
+  border-left: 2px solid rgba(255, 255, 255, 0.35);
+  font-size: 0.9rem;
+  font-style: italic;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.8);
+}
+
+/* Sign-in form in a frosted-glass box with a light border */
+.veyra-login-page .auth-page-main {
+  /* soft brand-coloured blobs behind the card give the glass something to blur */
+  background:
+    radial-gradient(circle at 30% 28%, rgba(59, 130, 246, 0.30) 0%, transparent 28%),
+    radial-gradient(circle at 74% 70%, rgba(99, 102, 241, 0.26) 0%, transparent 30%),
+    radial-gradient(circle at 70% 22%, rgba(14, 165, 233, 0.20) 0%, transparent 24%),
+    radial-gradient(circle at 28% 80%, rgba(239, 68, 68, 0.12) 0%, transparent 22%),
+    radial-gradient(ellipse 55% 65% at 100% 0%, rgba(29, 78, 216, 0.12) 0%, transparent 75%),
+    #eaf1fb;
+}
+.veyra-login-page .veyra-login-card {
+  width: 100%;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.62) 0%, rgba(255, 255, 255, 0.38) 100%);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  backdrop-filter: blur(22px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.75);
+  border-radius: 18px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    0 1px 2px rgba(15, 23, 42, 0.04),
+    0 24px 48px -24px rgba(10, 37, 64, 0.28);
+  padding: 2.25rem 2rem;
+  box-sizing: border-box;
+}
+/* Inputs: frosted too, so they sit in the glass instead of looking pasted on */
+.veyra-login-page .veyra-login-card .form-input {
+  background-color: rgba(255, 255, 255, 0.7) !important;
+  border-color: rgba(203, 213, 225, 0.7);
+}
+.veyra-login-page .veyra-login-card .form-input:focus { background-color: rgba(255, 255, 255, 0.92) !important; }
+/* Browsers without backdrop-filter get a solid light card instead */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .veyra-login-page .veyra-login-card { background: rgba(255, 255, 255, 0.94); }
+}
+.veyra-login-page .auth-page-content { max-width: 27rem; }
+@media (max-width: 480px) {
+  .veyra-login-page .veyra-login-card { padding: 1.75rem 1.25rem; }
+}
+.veyra-login-page .veyra-login-card h1 { font-size: 1.6rem !important; letter-spacing: 0.01em; }
+.veyra-login-page .form-input { border-color: #e2e8f0; }
+.veyra-login-page .form-input:focus { border-color: #1d4ed8; box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.15); }
+
+/* ==========================================================================
+   StatCard (21st.dev "card-10"): separate rounded KPI cards with a count-up
+   figure, a title, and a tinted icon circle beside a description line.
+   Component: src/components/ui/card-10.tsx. Colours come from each card's
+   own accent / value colour, so they match what the page used before.
+   ========================================================================== */
+.ui-stat-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 1.25rem 1.35rem 1.1rem;
+  background: #ffffff;
+  border: 1px solid var(--border-color, #E2E8F0);
+  border-radius: 14px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  transition: box-shadow 0.2s ease, border-color 0.2s ease;
+}
+.ui-stat-card:hover {
+  border-color: color-mix(in srgb, var(--stat-accent) 35%, var(--border-color, #E2E8F0));
+  box-shadow: 0 12px 28px -14px rgba(15, 23, 42, 0.22);
+}
+.ui-stat-card { transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease; }
+.ui-stat-card:hover { transform: translateY(-4px); }
+.ui-stat-card.is-clickable { cursor: pointer; }
+.ui-stat-card-value {
+  display: flex;
+  align-items: baseline;
+  min-height: 2.4rem;
+  font-family: var(--font-header, inherit);
+  font-size: 2rem;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: #0F172A;
+}
+.ui-stat-card-suffix { font-size: 1.1rem; margin-left: 0.15rem; color: var(--text-muted); }
+.ui-stat-card-title {
+  margin-top: 0.2rem;
+  font-size: 0.85rem;
+  font-weight: 500;
+  color: #64748B;
+}
+.ui-stat-card-foot {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin-top: auto;
+  padding-top: 0.9rem;
+}
+.ui-stat-card-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  color: var(--stat-accent);
+  background: color-mix(in srgb, var(--stat-accent) 12%, white);
+}
+.ui-stat-card-icon svg { width: 15px; height: 15px; }
+.ui-stat-card-desc {
+  min-width: 0;
+  font-size: 0.75rem;
+  line-height: 1.35;
+  color: #94A3B8;
+}
+/* Option B: colour lives only in the icon chip and the share pill; figures stay ink */
+.ui-stat-card-pill {
+  align-self: center;
+  margin-left: 0.5rem;
+  padding: 0.12rem 0.5rem;
+  border-radius: 999px;
+  font-family: inherit;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0;
+  color: var(--stat-accent);
+  background: color-mix(in srgb, var(--stat-accent) 12%, white);
+}
+/* Glass StatCards, same recipe as the login card: frosted translucent white,
+   light white border, inset highlight. The row gets soft brand-blue blobs
+   behind it and each card a faint wash of its own accent, so there is
+   something for the glass to blur. */
+.ui-stat-card-grid { position: relative; isolation: isolate; }
+.ui-stat-card-grid::before {
+  content: '';
+  position: absolute;
+  inset: -28px -24px;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 12% 30%, rgba(59, 130, 246, 0.22) 0%, transparent 32%),
+    radial-gradient(circle at 48% 85%, rgba(99, 102, 241, 0.16) 0%, transparent 30%),
+    radial-gradient(circle at 82% 25%, rgba(14, 165, 233, 0.18) 0%, transparent 30%),
+    radial-gradient(circle at 96% 90%, rgba(29, 78, 216, 0.12) 0%, transparent 28%);
+  /* static mask fades the glow out before the box edge (no live blur needed) */
+  -webkit-mask-image: radial-gradient(ellipse closest-side, #000 55%, transparent 100%);
+  mask-image: radial-gradient(ellipse closest-side, #000 55%, transparent 100%);
+}
+.ui-stat-card {
+  isolation: isolate;
+  overflow: hidden;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.82) 0%, rgba(255, 255, 255, 0.58) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  border-radius: 18px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 1px 2px rgba(15, 23, 42, 0.04),
+    0 18px 36px -22px rgba(10, 37, 64, 0.28);
+}
+.ui-stat-card::before {
+  content: '';
+  position: absolute;
+  top: -40%;
+  right: -25%;
+  width: 70%;
+  height: 120%;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--stat-accent) 18%, transparent) 0%, transparent 100%);
+}
+.ui-stat-card:hover {
+  border-color: rgba(255, 255, 255, 0.95);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 1px 2px rgba(15, 23, 42, 0.04),
+    0 24px 44px -22px rgba(10, 37, 64, 0.34);
+}
+.ui-stat-card .ui-stat-card-icon,
+.ui-stat-card .ui-stat-card-pill { background: color-mix(in srgb, var(--stat-accent) 14%, rgba(255, 255, 255, 0.7)); }
+
+/* ==========================================================================
+   Glass card for clickable tiles (admin dashboard cards), same recipe as the
+   glass StatCard and login card. Doubled class beats ".fy-dash .glass-panel".
+   ========================================================================== */
+.ui-glass-card.ui-glass-card {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.82) 0%, rgba(255, 255, 255, 0.58) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  border-radius: 18px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 1px 2px rgba(15, 23, 42, 0.04),
+    0 18px 36px -22px rgba(10, 37, 64, 0.28);
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+.ui-glass-card.ui-glass-card::before {
+  content: '';
+  position: absolute;
+  top: -40%;
+  right: -20%;
+  width: 60%;
+  height: 120%;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--stat-accent, #2563EB) 18%, transparent) 0%, transparent 100%);
+}
+.ui-glass-card.ui-glass-card:hover {
+  transform: translateY(-4px);
+  border-color: rgba(255, 255, 255, 0.95);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 1px 2px rgba(15, 23, 42, 0.04),
+    0 24px 44px -22px rgba(10, 37, 64, 0.34);
+}
+/* Readable text on the glass: dark ink title, slate subtitle */
+.ui-admin-card-title {
+  font-size: 1.02rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #0F172A;
+}
+.ui-admin-card-sub {
+  margin-top: 0.35rem;
+  font-size: 0.82rem;
+  line-height: 1.45;
+  color: #475569;
 }

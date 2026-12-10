@@ -238,8 +238,8 @@ export function UserAccountHealth({ stats, onNavigatePage }: UserAccountHealthPr
       label: 'Roles Without Privileges',
       count: rolesWithoutPrivileges,
       desc: 'Catalog roles with zero assigned privileges',
-      filter: 'ROLE_HIERARCHY',
-      page: 'reports',
+      filter: 'WITHOUT_PRIVILEGES',
+      page: 'roles',
       color: '#F59E0B',
       bg: '#FFFBEB',
       icon: Lock

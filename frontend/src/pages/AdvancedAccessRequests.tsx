@@ -14,6 +14,7 @@ import {
   ChevronLeft,
   ChevronRight
 } from 'lucide-react';
+import { StatCard } from '../components/ui/card-10';
 import { api } from '../services/api.js';
 import { EnterpriseExportControl, type EnterpriseExportColumn } from '../components/EnterpriseExportControl';
 import { ContentLoadingState } from '../components/TableLoadingState';
@@ -272,37 +273,17 @@ export default function AdvancedAccessRequests({ environmentMode }: AdvancedAcce
       )}
 
       <div className="animate-fade-in">
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '1rem', marginBottom: '1.5rem' }}>
-          <div className="glass-panel" style={{ padding: '1.25rem' }}>
-            <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginBottom: '0.35rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-              <FileText size={16} style={{ color: 'var(--accent-blue)' }} />
-              Total Access Requests
-            </div>
-            <div style={{ fontSize: '1.75rem', fontWeight: 700, color: 'var(--text-primary)' }}>{accessRequests.length}</div>
-          </div>
-          <div className="glass-panel" style={{ padding: '1.25rem' }}>
-            <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginBottom: '0.35rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-              <ShieldAlert size={16} style={{ color: 'var(--accent-red)' }} />
-              Total Risk Violations
-            </div>
-            <div style={{ fontSize: '1.75rem', fontWeight: 700, color: totalViolations > 0 ? 'var(--accent-red)' : 'var(--text-primary)' }}>
-              {totalViolations}
-            </div>
-          </div>
-          <div className="glass-panel" style={{ padding: '1.25rem' }}>
-            <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginBottom: '0.35rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-              <Clock size={16} style={{ color: 'var(--accent-amber)' }} />
-              Pending / New Reviews
-            </div>
-            <div style={{ fontSize: '1.75rem', fontWeight: 700, color: 'var(--text-primary)' }}>{pendingCount}</div>
-          </div>
-          <div className="glass-panel" style={{ padding: '1.25rem' }}>
-            <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginBottom: '0.35rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-              <UserCheck size={16} style={{ color: 'var(--accent-green)' }} />
-              Approved Requests
-            </div>
-            <div style={{ fontSize: '1.75rem', fontWeight: 700, color: 'var(--text-primary)' }}>{approvedCount}</div>
-          </div>
+        <div className="ui-stat-card-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '1rem', marginBottom: '1.5rem' }}>
+          <StatCard title="Total Access Requests" value={accessRequests.length} icon={<FileText />} accent="var(--accent-blue)" description="Access requests on record" />
+          <StatCard
+            title="Total Risk Violations"
+            value={totalViolations}
+            icon={<ShieldAlert />}
+            accent="var(--accent-red)"
+            description="Across all requests"
+          />
+          <StatCard title="Pending / New Reviews" value={pendingCount} icon={<Clock />} accent="var(--accent-amber)" description="Awaiting review" />
+          <StatCard title="Approved Requests" value={approvedCount} icon={<UserCheck />} accent="var(--accent-green)" description="Approved so far" />
         </div>
 
         <div className="glass-panel" style={{ padding: '0.85rem 1rem', marginBottom: '1rem', display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'center' }}>

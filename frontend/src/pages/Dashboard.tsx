@@ -19,6 +19,7 @@ import {
   Settings as SettingsIcon,
   TerminalSquare
 } from 'lucide-react';
+import { StatCard } from '../components/ui/card-10';
 import { api } from '../services/api';
 import { TableExportControl } from '../components/TableExportControl';
 import {
@@ -409,25 +410,25 @@ export default function Dashboard({
           </div>
         )}
 
-        <div className="fy-rise dashboard-grid-3" style={{ animationDelay: '0.3s' }}>
+        <div className="fy-rise dashboard-grid-3 ui-stat-card-grid" style={{ animationDelay: '0.3s' }}>
           {adminCards.map((card: any) => (
             <div
               key={card.key}
-              className="glass-panel stat-card"
+              className="ui-glass-card ui-admin-card"
               onClick={() => onNavigatePage?.(card.target)}
-              style={{ cursor: 'pointer', transition: 'all 0.2s ease', padding: '1.35rem 1.5rem' }}
+              style={{ cursor: 'pointer', padding: '1.35rem 1.5rem', ['--stat-accent' as string]: card.tileColor }}
               title={card.subtitle}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                 <div style={{ minWidth: 0, flex: 1 }}>
-                  <div className="stat-title" style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--text-primary)' }}>{card.title}</div>
-                  <div className="stat-subtitle">{card.subtitle}</div>
+                  <div className="ui-admin-card-title">{card.title}</div>
+                  <div className="ui-admin-card-sub">{card.subtitle}</div>
                 </div>
                 <div style={{ width: '44px', height: '44px', borderRadius: '12px', backgroundColor: card.tileBg, color: card.tileColor, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                   {card.icon}
                 </div>
               </div>
-              <div style={{ marginTop: '0.9rem', fontSize: '0.8rem', color: 'var(--text-secondary)', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={card.status}>
+              <div style={{ marginTop: '0.9rem', fontSize: '0.85rem', color: '#0F172A', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={card.status}>
                 {card.status}
               </div>
               {card.subStatus && (
@@ -670,43 +671,31 @@ export default function Dashboard({
       <div className="page-container fy-dash">
         <FyHead title={`Welcome back, ${getFirstName(currentUser)}!`} sub="Access and download audit reports." />
 
-        <div className="fy-rise overview-kpi-grid" style={{ animationDelay: '0.3s' }}>
-          <div className="glass-panel stat-card" style={{ padding: '1.35rem 1.5rem' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-              <div style={{ minWidth: 0, flex: 1 }}>
-                <div className="stat-title">Available Reports</div>
-                <div className="stat-value">{auTile(auMetrics.available)}</div>
-                <div className="stat-subtitle">Live report feeds reachable</div>
-              </div>
-              <div style={{ width: '44px', height: '44px', borderRadius: '12px', backgroundColor: '#FFFBEB', color: '#D97706', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                <FileText size={22} />
-              </div>
-            </div>
-          </div>
-          <div className="glass-panel stat-card" style={{ padding: '1.35rem 1.5rem' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-              <div style={{ minWidth: 0, flex: 1 }}>
-                <div className="stat-title">Report Records</div>
-                <div className="stat-value">{auTile(auMetrics.records)}</div>
-                <div className="stat-subtitle">Rows across report feeds</div>
-              </div>
-              <div style={{ width: '44px', height: '44px', borderRadius: '12px', backgroundColor: '#FEF2F2', color: '#DC2626', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                <Activity size={22} />
-              </div>
-            </div>
-          </div>
-          <div className="glass-panel stat-card" style={{ padding: '1.35rem 1.5rem' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-              <div style={{ minWidth: 0, flex: 1 }}>
-                <div className="stat-title">Completed Reports</div>
-                <div className="stat-value">{auTile(auMetrics.completed)}</div>
-                <div className="stat-subtitle">Completed or closed items</div>
-              </div>
-              <div style={{ width: '44px', height: '44px', borderRadius: '12px', backgroundColor: '#EFF6FF', color: '#2563EB', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                <CheckCircle2 size={22} />
-              </div>
-            </div>
-          </div>
+        <div className="fy-rise overview-kpi-grid ui-stat-card-grid" style={{ animationDelay: '0.3s' }}>
+          <StatCard
+            title="Available Reports"
+            value={typeof auMetrics.available === 'number' ? auMetrics.available : '—'}
+            formatValue={(n) => n.toLocaleString()}
+            icon={<FileText />}
+            accent="#D97706"
+            description="Live report feeds reachable"
+          />
+          <StatCard
+            title="Report Records"
+            value={typeof auMetrics.records === 'number' ? auMetrics.records : '—'}
+            formatValue={(n) => n.toLocaleString()}
+            icon={<Activity />}
+            accent="#DC2626"
+            description="Rows across report feeds"
+          />
+          <StatCard
+            title="Completed Reports"
+            value={typeof auMetrics.completed === 'number' ? auMetrics.completed : '—'}
+            formatValue={(n) => n.toLocaleString()}
+            icon={<CheckCircle2 />}
+            accent="#2563EB"
+            description="Completed or closed items"
+          />
         </div>
 
         {can('reports') && (
