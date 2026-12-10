@@ -51,7 +51,7 @@ function tableHint(shown: number, total: number, noun: string): string {
 // ---------------------------------------------------------------------------
 // Security statistics (counts)
 // ---------------------------------------------------------------------------
-function statisticsNarrative(s: any, targetMetric?: string, category?: string): string | null {
+function statisticsNarrative(s: any, targetMetric?: string, category?: string, lifecycleStatus?: string): string | null {
   const totalUsers = num(s.totalUsers), active = num(s.activeUsers), inactive = num(s.inactiveUsers);
   const multi = num(s.multipleRoleUsersCount), single = num(s.singleRoleUsersCount), none = num(s.usersWithoutRolesCount);
   const admins = num(s.securityAdminsCount);
@@ -110,19 +110,45 @@ function statisticsNarrative(s: any, targetMetric?: string, category?: string): 
     }
     return t;
   }
+  const lcStatus = String(lifecycleStatus || '').toUpperCase();
+  const lcMeta: Record<string, { key: string; label: string; global: number }> = {
+    ASSIGNED: { key: 'assigned', label: 'Assigned', global: num(s.assignedIncidents) },
+    ACCEPTED: { key: 'accepted', label: 'Accepted', global: num(s.acceptedIncidents) },
+    REMEDIATE: { key: 'remediate', label: 'Remediate', global: num(s.remediateIncidents) },
+    RESOLVED: { key: 'resolved', label: 'Resolved', global: num(s.resolvedIncidents) },
+  };
+  const lcInfo = lcMeta[lcStatus];
+
   const formatDomainBreakdown = (bd: any): string => {
     if (!bd || typeof bd !== 'object') return '';
     const a = num(bd.assigned), acc = num(bd.accepted), rem = num(bd.remediate), res = num(bd.resolved);
     if (a + acc + rem + res === 0) return '';
     return ` Status breakdown: ${b(fmt(a))} Assigned, ${b(fmt(acc))} Accepted, ${b(fmt(rem))} Remediate, and ${b(fmt(res))} Resolved.`;
   };
+  if (tm === 'ASSIGNED_INCIDENTS' || ((tm === 'TOTAL_INCIDENTS' || tm === 'INCIDENTS') && lcInfo)) {
+    const info = tm === 'ASSIGNED_INCIDENTS' ? lcMeta.ASSIGNED : lcInfo!;
+    return `There ${info.global === 1 ? 'is' : 'are'} ${b(`${fmt(info.global)} ${info.label}`)} ${info.global === 1 ? 'incident' : 'incidents'} across all controls (${pct(info.global, totalIncidents)} of ${fmt(totalIncidents)} total). ` +
+      `Full breakdown: ${b(fmt(num(s.assignedIncidents)))} Assigned, ${b(fmt(num(s.acceptedIncidents)))} Accepted, ${b(fmt(num(s.remediateIncidents)))} Remediate, and ${b(fmt(num(s.resolvedIncidents)))} Resolved.`;
+  }
   if (tm === 'ACCESS_INCIDENTS') {
+    const bd = s.accessIncidentBreakdown;
+    if (lcInfo && bd && typeof bd === 'object') {
+      const cnt = num(bd[lcInfo.key]);
+      return `There ${cnt === 1 ? 'is' : 'are'} ${b(`${fmt(cnt)} ${lcInfo.label}`)} ${cnt === 1 ? 'incident' : 'incidents'} in Access Controls (${pct(cnt, accessInc)} of ${fmt(accessInc)} total Access Control incidents).` +
+        formatDomainBreakdown(bd);
+    }
     return `Access controls account for ${b(plural(accessInc, 'incident'))}, which is ${pct(accessInc, totalIncidents)} of all ${fmt(totalIncidents)} incidents.` +
-      formatDomainBreakdown(s.accessIncidentBreakdown);
+      formatDomainBreakdown(bd);
   }
   if (tm === 'TRANSACTION_INCIDENTS') {
+    const bd = s.transactionIncidentBreakdown;
+    if (lcInfo && bd && typeof bd === 'object') {
+      const cnt = num(bd[lcInfo.key]);
+      return `There ${cnt === 1 ? 'is' : 'are'} ${b(`${fmt(cnt)} ${lcInfo.label}`)} ${cnt === 1 ? 'incident' : 'incidents'} in Transaction Controls (${pct(cnt, txInc)} of ${fmt(txInc)} total Transaction Control incidents).` +
+        formatDomainBreakdown(bd);
+    }
     return `Transaction controls account for ${b(plural(txInc, 'incident'))}, which is ${pct(txInc, totalIncidents)} of all ${fmt(totalIncidents)} incidents.` +
-      formatDomainBreakdown(s.transactionIncidentBreakdown);
+      formatDomainBreakdown(bd);
   }
 
   if (tm === 'TOTAL_CONTROLS' || tm === 'CONTROLS') {
@@ -222,7 +248,7 @@ export function composeNarrative(intent: string, parameters: any, toolResult: To
     }
 
     case 'SECURITY_STATISTICS':
-      return statisticsNarrative(data, p.targetMetric, p.category);
+      return statisticsNarrative(data, p.targetMetric, p.category, p.lifecycleStatus);
 
     case 'CONTROLS_LIST': {
       if (data.creatorsOnly || data.statusTypesOnly) return null;

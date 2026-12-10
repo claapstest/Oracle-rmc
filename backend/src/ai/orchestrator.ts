@@ -427,11 +427,16 @@ function fallbackNLU(message: string, context?: any): IntentExtraction {
         };
       }
 
-      // Special: Count of assigned incidents
-      if (clean.includes('assigned incident') || (clean.includes('assigned') && clean.includes('incident') && (clean.includes('count') || clean.includes('total') || clean.includes('number of')))) {
+      // Special: Count of assigned incidents (only when not scoped to Access or Transaction domain)
+      if (
+        !clean.includes('access') &&
+        !clean.includes('transaction') &&
+        !clean.includes('tx') &&
+        (clean.includes('assigned incident') || (clean.includes('assigned') && clean.includes('incident') && (clean.includes('count') || clean.includes('total') || clean.includes('number of') || clean.includes('how many'))))
+      ) {
         return {
           intent: 'SECURITY_STATISTICS',
-          parameters: { targetMetric: 'ASSIGNED_INCIDENTS' },
+          parameters: { targetMetric: 'ASSIGNED_INCIDENTS', lifecycleStatus: 'ASSIGNED' },
           explanation: 'Retrieving count of assigned incidents.'
         };
       }
@@ -601,16 +606,28 @@ function fallbackNLU(message: string, context?: any): IntentExtraction {
       const stateF = extractState();
       const prioF = extractPriority();
 
+      const detectLifecycleStatusParam = (txt: string): 'ASSIGNED' | 'ACCEPTED' | 'REMEDIATE' | 'RESOLVED' | undefined => {
+        if (/\bremediate\b|\bremediation\b|\bin remediation\b/.test(txt)) return 'REMEDIATE';
+        if (/\baccepted\b/.test(txt)) return 'ACCEPTED';
+        if (/\bresolved\b/.test(txt)) return 'RESOLVED';
+        if (/\bassigned\b/.test(txt)) return 'ASSIGNED';
+        return undefined;
+      };
+
       // Quantitative / aggregate count queries for incidents
       const isIncidentCountQuery = clean.includes('count') || clean.includes('how many') || clean.includes('total') || clean.includes('number of');
-      if (hasIncidentWord && isIncidentCountQuery && !userF && !roleF && !apF && !statusF && !stateF && !prioF && !incidentIdMatch) {
+      if (hasIncidentWord && isIncidentCountQuery && !userF && !roleF && !apF && !stateF && !prioF && !incidentIdMatch) {
         const cName = extractControlName();
         if (!controlNumMatch && (!cName || /^(all|any|total|all controls|controls)$/i.test(cName))) {
           const mentionsAccess = clean.includes('access');
           const mentionsTx = clean.includes('transaction') || clean.includes('tx');
+          const lifecycleStatus = detectLifecycleStatusParam(clean);
           return {
             intent: 'SECURITY_STATISTICS',
-            parameters: { targetMetric: mentionsAccess ? 'ACCESS_INCIDENTS' : mentionsTx ? 'TRANSACTION_INCIDENTS' : 'TOTAL_INCIDENTS' },
+            parameters: {
+              targetMetric: mentionsAccess ? 'ACCESS_INCIDENTS' : mentionsTx ? 'TRANSACTION_INCIDENTS' : 'TOTAL_INCIDENTS',
+              ...(lifecycleStatus ? { lifecycleStatus } : {})
+            },
             explanation: 'Detected request for authoritative incident count metrics.'
           };
         } else if (controlNumMatch && controlNumMatch[1]) {
@@ -1688,7 +1705,8 @@ function buildSecurityStatisticsNarrative(
   data: any,
   targetMetric?: string,
   category?: string,
-  dataSource = 'PostgreSQL Authoritative Repository'
+  dataSource = 'PostgreSQL Authoritative Repository',
+  lifecycleStatus?: string
 ): { summary: string; keyFindings: string[]; riskHighlights: string[] } {
   const s = data || {};
   const n = (v: unknown): number => (typeof v === 'number' && !Number.isNaN(v) ? v : 0);
@@ -1732,7 +1750,39 @@ function buildSecurityStatisticsNarrative(
     };
   }
 
+  const lcStatus = String(lifecycleStatus || '').toUpperCase();
+  const lcLabelMap: Record<string, string> = {
+    ASSIGNED: 'Assigned',
+    ACCEPTED: 'Accepted',
+    REMEDIATE: 'Remediate',
+    RESOLVED: 'Resolved',
+  };
+  const lcKeyMap: Record<string, string> = {
+    ASSIGNED: 'assigned',
+    ACCEPTED: 'accepted',
+    REMEDIATE: 'remediate',
+    RESOLVED: 'resolved',
+  };
+
   if (targetMetric === 'TOTAL_INCIDENTS' || targetMetric === 'INCIDENTS') {
+    const globalLcMap: Record<string, number> = {
+      ASSIGNED: assignedIncidents,
+      ACCEPTED: acceptedIncidents,
+      REMEDIATE: remediateIncidents,
+      RESOLVED: resolvedIncidents,
+    };
+    if (lcStatus && lcLabelMap[lcStatus]) {
+      const lcVal = globalLcMap[lcStatus] ?? 0;
+      const lcLabel = lcLabelMap[lcStatus];
+      return {
+        summary: `${lcLabel} incidents across all controls: **${lcVal.toLocaleString()}** (${pct(lcVal, totalIncidents)}% of ${totalIncidents.toLocaleString()} total)\n\n**Additional Breakdown:**\n• Lifecycle distribution: **${assignedIncidents.toLocaleString()}** Assigned · **${remediateIncidents.toLocaleString()}** Remediate · **${acceptedIncidents.toLocaleString()}** Accepted · **${resolvedIncidents.toLocaleString()}** Resolved\n• Access Controls: **${accessIncidents.toLocaleString()}** · Transaction Controls: **${transactionIncidents.toLocaleString()}**`,
+        keyFindings: [
+          `${lcLabel} incidents across all controls: ${lcVal.toLocaleString()} (${pct(lcVal, totalIncidents)}% of ${totalIncidents.toLocaleString()}).`,
+          `Lifecycle status: ${assignedIncidents.toLocaleString()} assigned, ${remediateIncidents.toLocaleString()} remediate, ${acceptedIncidents.toLocaleString()} accepted, ${resolvedIncidents.toLocaleString()} resolved.`
+        ],
+        riskHighlights: []
+      };
+    }
     return {
       summary: `Total incidents across all controls: **${totalIncidents.toLocaleString()}**\n\n**Additional Breakdown:**\n• Incidents belonging to **Access Controls**: **${accessIncidents.toLocaleString()}** (${pct(accessIncidents, totalIncidents)}% across ${accessControls} controls)\n• Incidents belonging to **Transaction Controls**: **${transactionIncidents.toLocaleString()}** (${pct(transactionIncidents, totalIncidents)}% across ${transactionControls} controls)\n• Lifecycle distribution: **${assignedIncidents.toLocaleString()}** Assigned · **${remediateIncidents.toLocaleString()}** In Remediation · **${acceptedIncidents.toLocaleString()}** Accepted · **${resolvedIncidents.toLocaleString()}** Resolved`,
       keyFindings: [
@@ -1754,6 +1804,21 @@ function buildSecurityStatisticsNarrative(
 
   if (targetMetric === 'ACCESS_INCIDENTS') {
     const bdLine = formatLifecycleBreakdown(s.accessIncidentBreakdown);
+    const lcKey = lcKeyMap[lcStatus];
+    if (lcKey && lcLabelMap[lcStatus] && s.accessIncidentBreakdown) {
+      const lcVal = n(s.accessIncidentBreakdown[lcKey]);
+      const lcLabel = lcLabelMap[lcStatus];
+      return {
+        summary: `${lcLabel} incidents in Access Controls: **${lcVal.toLocaleString()}** (${pct(lcVal, accessIncidents)}% of ${accessIncidents.toLocaleString()} Access Control incidents)\n\n**Additional Breakdown:**\n` +
+          (bdLine ? `• Lifecycle status: ${bdLine}\n` : '') +
+          `• Active controls monitored: **${accessControls} Access Controls**`,
+        keyFindings: [
+          `${lcLabel} Access Control incidents: ${lcVal.toLocaleString()} (${pct(lcVal, accessIncidents)}% of ${accessIncidents.toLocaleString()}).`,
+          ...(bdLine ? [`Lifecycle status: ${bdLine.replace(/\*\*/g, '')}.`] : [])
+        ],
+        riskHighlights: []
+      };
+    }
     return {
       summary: `Incidents belonging to Access Controls: **${accessIncidents.toLocaleString()}**\n\n**Additional Breakdown:**\n` +
         (bdLine ? `• Lifecycle status: ${bdLine}\n` : '') +
@@ -1769,6 +1834,21 @@ function buildSecurityStatisticsNarrative(
 
   if (targetMetric === 'TRANSACTION_INCIDENTS') {
     const bdLine = formatLifecycleBreakdown(s.transactionIncidentBreakdown);
+    const lcKey = lcKeyMap[lcStatus];
+    if (lcKey && lcLabelMap[lcStatus] && s.transactionIncidentBreakdown) {
+      const lcVal = n(s.transactionIncidentBreakdown[lcKey]);
+      const lcLabel = lcLabelMap[lcStatus];
+      return {
+        summary: `${lcLabel} incidents in Transaction Controls: **${lcVal.toLocaleString()}** (${pct(lcVal, transactionIncidents)}% of ${transactionIncidents.toLocaleString()} Transaction Control incidents)\n\n**Additional Breakdown:**\n` +
+          (bdLine ? `• Lifecycle status: ${bdLine}\n` : '') +
+          `• Active controls monitored: **${transactionControls} Transaction Controls**`,
+        keyFindings: [
+          `${lcLabel} Transaction Control incidents: ${lcVal.toLocaleString()} (${pct(lcVal, transactionIncidents)}% of ${transactionIncidents.toLocaleString()}).`,
+          ...(bdLine ? [`Lifecycle status: ${bdLine.replace(/\*\*/g, '')}.`] : [])
+        ],
+        riskHighlights: []
+      };
+    }
     return {
       summary: `Incidents belonging to Transaction Controls: **${transactionIncidents.toLocaleString()}**\n\n**Additional Breakdown:**\n` +
         (bdLine ? `• Lifecycle status: ${bdLine}\n` : '') +
@@ -2016,7 +2096,8 @@ function generateFallbackExplanation(intent: string, parameters: any, toolResult
         data,
         parameters?.targetMetric,
         parameters?.category,
-        toolResult.dataSource
+        toolResult.dataSource,
+        parameters?.lifecycleStatus
       ).summary;
     }
       
@@ -2965,12 +3046,22 @@ Only output valid JSON matching the schema. Do not include markdown formatting o
       const hasCtrl = cleanMsg.includes('control');
       const mentionsAccess = cleanMsg.includes('access');
       const mentionsTx = cleanMsg.includes('transaction') || cleanMsg.includes('tx');
+      const lcMatch = /\bremediate\b|\bremediation\b|\bin remediation\b/.test(cleanMsg)
+        ? 'REMEDIATE'
+        : /\baccepted\b/.test(cleanMsg)
+        ? 'ACCEPTED'
+        : /\bresolved\b/.test(cleanMsg)
+        ? 'RESOLVED'
+        : /\bassigned\b/.test(cleanMsg)
+        ? 'ASSIGNED'
+        : undefined;
 
       if (hasInc && !intentData.parameters?.controlId && !intentData.parameters?.username && !intentData.parameters?.role && !intentData.parameters?.incidentId && !intentData.parameters?.accessPoint) {
         intentData.intent = 'SECURITY_STATISTICS';
         intentData.parameters = {
           ...intentData.parameters,
-          targetMetric: mentionsAccess ? 'ACCESS_INCIDENTS' : mentionsTx ? 'TRANSACTION_INCIDENTS' : 'TOTAL_INCIDENTS'
+          targetMetric: mentionsAccess ? 'ACCESS_INCIDENTS' : mentionsTx ? 'TRANSACTION_INCIDENTS' : 'TOTAL_INCIDENTS',
+          ...(lcMatch ? { lifecycleStatus: lcMatch } : {})
         };
       } else if (hasCtrl && !hasInc && !intentData.parameters?.controlId && !intentData.parameters?.controlName) {
         intentData.intent = 'SECURITY_STATISTICS';
@@ -3083,7 +3174,8 @@ Only output valid JSON matching the schema. Do not include markdown formatting o
       toolResult.data,
       intentData.parameters?.targetMetric,
       intentData.parameters?.category,
-      toolResult.dataSource
+      toolResult.dataSource,
+      intentData.parameters?.lifecycleStatus
     );
     businessFriendlyAnswer = synthesisJson.summary;
   } else if (toolResult && toolResult.success && toolResult.data?.filteredRoleCategory && (!toolResult.data.hasMatchingRoles || !toolResult.data.assignedRoles || toolResult.data.assignedRoles.length === 0)) {

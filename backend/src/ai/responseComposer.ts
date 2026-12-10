@@ -534,7 +534,7 @@ export function buildStructuredResponse(
       const accessControls = num(s.accessControls);
       const transactionControls = num(s.transactionControls);
 
-      const isIncidentQuery = targetMetric === 'TOTAL_INCIDENTS' || targetMetric === 'ACCESS_INCIDENTS' || targetMetric === 'TRANSACTION_INCIDENTS' || targetMetric === 'INCIDENTS';
+      const isIncidentQuery = targetMetric === 'TOTAL_INCIDENTS' || targetMetric === 'ACCESS_INCIDENTS' || targetMetric === 'TRANSACTION_INCIDENTS' || targetMetric === 'INCIDENTS' || targetMetric === 'ASSIGNED_INCIDENTS';
       const isControlQuery = targetMetric === 'TOTAL_CONTROLS' || targetMetric === 'ACCESS_CONTROLS' || targetMetric === 'TRANSACTION_CONTROLS' || targetMetric === 'CONTROLS';
 
       if (targetMetric === 'TOTAL_AUDIT_EVENTS' || targetMetric === 'AUDIT_EVENTS') {
@@ -551,8 +551,28 @@ export function buildStructuredResponse(
       }
 
       if (isIncidentQuery) {
-        const incVal = targetMetric === 'ACCESS_INCIDENTS' ? accessIncidents : targetMetric === 'TRANSACTION_INCIDENTS' ? transactionIncidents : totalIncidents;
-        const incLabel = targetMetric === 'ACCESS_INCIDENTS' ? 'Access Control Incidents' : targetMetric === 'TRANSACTION_INCIDENTS' ? 'Transaction Control Incidents' : 'Total Incidents Across All Controls';
+        const lcParam = String(toolResult.parameters?.lifecycleStatus || '').toUpperCase();
+        const lcInfo: Record<string, { key: string; label: string; globalVal: number }> = {
+          ASSIGNED: { key: 'assigned', label: 'Assigned', globalVal: num(s.assignedIncidents) },
+          ACCEPTED: { key: 'accepted', label: 'Accepted', globalVal: num(s.acceptedIncidents) },
+          REMEDIATE: { key: 'remediate', label: 'Remediate', globalVal: num(s.remediateIncidents) },
+          RESOLVED: { key: 'resolved', label: 'Resolved', globalVal: num(s.resolvedIncidents) },
+        };
+        const activeLc = targetMetric === 'ASSIGNED_INCIDENTS' ? lcInfo.ASSIGNED : lcInfo[lcParam];
+        let incVal = targetMetric === 'ACCESS_INCIDENTS' ? accessIncidents : targetMetric === 'TRANSACTION_INCIDENTS' ? transactionIncidents : totalIncidents;
+        let incLabel = targetMetric === 'ACCESS_INCIDENTS' ? 'Access Control Incidents' : targetMetric === 'TRANSACTION_INCIDENTS' ? 'Transaction Control Incidents' : 'Total Incidents Across All Controls';
+        if (activeLc) {
+          if (targetMetric === 'TRANSACTION_INCIDENTS' && s.transactionIncidentBreakdown) {
+            incVal = num(s.transactionIncidentBreakdown[activeLc.key]);
+            incLabel = `${activeLc.label} Transaction Control Incidents`;
+          } else if (targetMetric === 'ACCESS_INCIDENTS' && s.accessIncidentBreakdown) {
+            incVal = num(s.accessIncidentBreakdown[activeLc.key]);
+            incLabel = `${activeLc.label} Access Control Incidents`;
+          } else {
+            incVal = activeLc.globalVal;
+            incLabel = `${activeLc.label} Incidents`;
+          }
+        }
         title = `${incLabel}: ${incVal.toLocaleString()}`;
         table = undefined;
         totalCount = incVal;
