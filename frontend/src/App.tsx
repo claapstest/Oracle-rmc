@@ -125,7 +125,7 @@ export default function App() {
   const [sessionTimeoutMinutes, setSessionTimeoutMinutes] = useState<number>(() => {
     const envVal = (import.meta as any).env?.VITE_SESSION_TIMEOUT_MINUTES;
     const parsed = envVal ? parseInt(envVal, 10) : 0;
-    return parsed > 0 ? parsed : 60;
+    return parsed > 0 ? parsed : 15;
   });
   const [userRole, setUserRole] = useState(() => getActiveUserRole());
   const [userPermissions, setUserPermissions] = useState<string[]>(() => getActiveUserPermissions());
@@ -687,7 +687,7 @@ export default function App() {
     username: string,
     token: string,
     envMode?: 'DEMO' | 'ORACLE_FUSION',
-    auth?: { role?: string; permissions?: string[]; isAdmin?: boolean }
+    auth?: { role?: string; permissions?: string[]; isAdmin?: boolean; sessionTimeoutMinutes?: number }
   ) => {
     const role = auth?.role || '';
     const permissions = Array.isArray(auth?.permissions) ? auth!.permissions! : [];
@@ -697,6 +697,9 @@ export default function App() {
     setUserRole(role);
     setUserPermissions(permissions);
     setSessionExpiredNotice('');
+    if (auth?.sessionTimeoutMinutes && typeof auth.sessionTimeoutMinutes === 'number' && auth.sessionTimeoutMinutes > 0) {
+      setSessionTimeoutMinutes(auth.sessionTimeoutMinutes);
+    }
     setIsLoggedIn(true);
     setAuthChecked(true);
     if (envMode) {

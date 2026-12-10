@@ -9,7 +9,7 @@ interface LoginProps {
     username: string,
     token: string,
     envMode?: 'DEMO' | 'ORACLE_FUSION',
-    auth?: { role?: string; permissions?: string[]; isAdmin?: boolean }
+    auth?: { role?: string; permissions?: string[]; isAdmin?: boolean; sessionTimeoutMinutes?: number }
   ) => void;
   sessionExpiredNotice?: string;
 }
@@ -86,7 +86,8 @@ export default function Login({ onLoginSuccess, sessionExpiredNotice }: LoginPro
           onLoginSuccess(res.email, res.token, res.environmentMode, {
             role: res.role,
             permissions: res.permissions,
-            isAdmin: res.isAdmin
+            isAdmin: res.isAdmin,
+            sessionTimeoutMinutes: res.sessionTimeoutMinutes
           });
         } else {
           setError(mapLoginError(res));
@@ -155,7 +156,8 @@ export default function Login({ onLoginSuccess, sessionExpiredNotice }: LoginPro
         onLoginSuccess(res.email, token, res.environmentMode, {
           role: res.role,
           permissions: res.permissions,
-          isAdmin: res.isAdmin
+          isAdmin: res.isAdmin,
+          sessionTimeoutMinutes: res.sessionTimeoutMinutes
         });
       } else {
         setError(mapLoginError(res));
@@ -197,7 +199,8 @@ export default function Login({ onLoginSuccess, sessionExpiredNotice }: LoginPro
         onLoginSuccess(res.email, token, res.environmentMode, {
           role: res.role,
           permissions: res.permissions,
-          isAdmin: res.isAdmin
+          isAdmin: res.isAdmin,
+          sessionTimeoutMinutes: res.sessionTimeoutMinutes
         });
       } else if (isActiveSessionError(res)) {
         // Backend returned active session conflict in 200 payload wrapper

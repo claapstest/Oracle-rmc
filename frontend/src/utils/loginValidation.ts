@@ -115,6 +115,11 @@ export function mapLoginError(err: any): string {
     return 'Your account has been disabled. Please contact your administrator.';
   }
 
+  // 429: Rate limited (too many login requests)
+  if (status === 429 || code === 'RATE_LIMIT_EXCEEDED' || msg.includes('too many authentication attempts')) {
+    return 'Too many sign-in attempts. Please wait a moment and try again.';
+  }
+
   // 401: Invalid Credentials (never reveal whether user exists)
   if (
     status === 401 ||

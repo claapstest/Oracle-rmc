@@ -23,6 +23,7 @@ export interface UseSessionTimeoutReturn {
 const DEFAULT_TIMEOUT_SECONDS = 15 * 60; // 15 minutes inactivity
 const DEFAULT_WARNING_SECONDS = 60;      // 60 seconds warning
 const BACKEND_SYNC_INTERVAL_MS = 120 * 1000; // Synchronize with backend at most once every 2 minutes of activity
+const REFRESH_RETRY_COOLDOWN_MS = 15 * 1000; // Retry failed keepalive after 15s on subsequent activity
 
 export function useSessionTimeout({
   timeoutSeconds = DEFAULT_TIMEOUT_SECONDS,
@@ -36,6 +37,8 @@ export function useSessionTimeout({
   // Store timestamps & state in refs to avoid closure stale state in event listeners
   const lastActivityRef = useRef<number>(Date.now());
   const lastBackendSyncRef = useRef<number>(Date.now());
+  const lastRefreshAttemptRef = useRef<number>(0);
+  const syncInFlightRef = useRef<boolean>(false);
   const isWarningOpenRef = useRef<boolean>(false);
   const isLoggedInRef = useRef<boolean>(isLoggedIn);
 
@@ -43,13 +46,20 @@ export function useSessionTimeout({
   isWarningOpenRef.current = isWarningOpen;
   isLoggedInRef.current = isLoggedIn;
 
-  // Helper to send backend keep-alive
+  // Helper to send backend keep-alive (only advances lastBackendSyncRef on success)
   const syncBackendActivity = useCallback(async () => {
+    if (syncInFlightRef.current) return;
+    syncInFlightRef.current = true;
+    lastRefreshAttemptRef.current = Date.now();
     try {
-      await api.refreshSession();
-      lastBackendSyncRef.current = Date.now();
+      const res = await api.refreshSession();
+      if (res?.success) {
+        lastBackendSyncRef.current = Date.now();
+      }
     } catch (err) {
       console.warn('[SessionTimeout] Failed to refresh backend session:', (err as Error)?.message || 'Unknown error');
+    } finally {
+      syncInFlightRef.current = false;
     }
   }, []);
 
@@ -107,9 +117,11 @@ export function useSessionTimeout({
       }
 
       // Performance requirement for mousemove and other frequent events:
-      // Throttle backend synchronization (send keep-alive at most once every 30s)
-      if (now - lastBackendSyncRef.current >= BACKEND_SYNC_INTERVAL_MS) {
-        lastBackendSyncRef.current = now;
+      // Throttle backend synchronization (send keep-alive at most once every 2 minutes, retrying after 15s on failure)
+      if (
+        now - lastBackendSyncRef.current >= BACKEND_SYNC_INTERVAL_MS &&
+        now - lastRefreshAttemptRef.current >= REFRESH_RETRY_COOLDOWN_MS
+      ) {
         syncBackendActivity();
       }
     };
@@ -169,6 +181,14 @@ export function useSessionTimeout({
         // Outside warning window (user was active or timer reset) — ensure modal is hidden
         if (isWarningOpenRef.current) {
           setIsWarningOpen(false);
+        }
+        // Flush any unsynced recent activity to the backend so JWT exp never lags behind user activity
+        if (
+          lastActivityRef.current > lastBackendSyncRef.current &&
+          now - lastBackendSyncRef.current >= BACKEND_SYNC_INTERVAL_MS &&
+          now - lastRefreshAttemptRef.current >= REFRESH_RETRY_COOLDOWN_MS
+        ) {
+          syncBackendActivity();
         }
       }
     };
