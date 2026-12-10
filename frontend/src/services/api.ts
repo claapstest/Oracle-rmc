@@ -131,6 +131,52 @@ export interface ApiRequestOptions extends RequestInit {
   _isRetry?: boolean;
 }
 
+/** Extracts JWT `exp` in ms without verifying signature (display/pre-refresh hint only). */
+function getJwtExpiryMs(token: string): number | null {
+  try {
+    const parts = token.split('.');
+    if (parts.length !== 3) return null;
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4);
+    const payload = JSON.parse(atob(padded));
+    return typeof payload?.exp === 'number' ? payload.exp * 1000 : null;
+  } catch {
+    return null;
+  }
+}
+
+let inFlightRefreshPromise: Promise<string | null> | null = null;
+
+async function refreshTokenSingleFlight(fallbackToken?: string): Promise<string | null> {
+  if (inFlightRefreshPromise) return inFlightRefreshPromise;
+  inFlightRefreshPromise = (async () => {
+    try {
+      const currentToken = getActiveAuthToken() || fallbackToken;
+      if (!currentToken) return null;
+      const refreshRes = await fetch(`${API_BASE}/auth/refresh`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${currentToken}`,
+        },
+      });
+      if (!refreshRes.ok) return null;
+      const refreshData = await refreshRes.json();
+      const freshToken = refreshData?.token || refreshData?.accessToken;
+      if (freshToken) {
+        updateActiveAuthToken(freshToken);
+        return freshToken;
+      }
+      return null;
+    } catch {
+      return null;
+    } finally {
+      inFlightRefreshPromise = null;
+    }
+  })();
+  return inFlightRefreshPromise;
+}
+
 export async function apiRequest(endpoint: string, options: ApiRequestOptions = {}) {
   const method = options.method || 'GET';
   const body = options.body ? String(options.body) : '';
@@ -152,7 +198,24 @@ export async function apiRequest(endpoint: string, options: ApiRequestOptions = 
 
   const promise = (async () => {
     try {
-      const token = getActiveAuthToken();
+      const isAuthEndpoint =
+        endpoint.startsWith('/auth/login') ||
+        endpoint.startsWith('/auth/logout') ||
+        endpoint.startsWith('/auth/refresh') ||
+        endpoint.startsWith('/auth/entra') ||
+        endpoint.startsWith('/auth/reset-password');
+
+      let token = getActiveAuthToken();
+      if (token && !isAuthEndpoint && !options._isRetry) {
+        const expMs = getJwtExpiryMs(token);
+        const remainingMs = expMs !== null ? expMs - Date.now() : null;
+        // Proactively renew when the JWT is within 90s of expiry while the user is actively making requests
+        if (remainingMs !== null && remainingMs > 0 && remainingMs < 90_000) {
+          const fresh = await refreshTokenSingleFlight(token);
+          if (fresh) token = fresh;
+        }
+      }
+
       const mergedHeaders: Record<string, string> = {
         'Content-Type': 'application/json',
         ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
@@ -171,43 +234,18 @@ export async function apiRequest(endpoint: string, options: ApiRequestOptions = 
 
         // AC3: Transparent token renewal for 401 on protected endpoints (excluding auth routes)
         // Hard guarantee: _isRetry prevents infinite retry loops
-        const isAuthEndpoint =
-          endpoint.startsWith('/auth/login') ||
-          endpoint.startsWith('/auth/logout') ||
-          endpoint.startsWith('/auth/refresh') ||
-          endpoint.startsWith('/auth/entra') ||
-          endpoint.startsWith('/auth/reset-password');
-
         if (res.status === 401 && !isAuthEndpoint && !options._isRetry) {
-          try {
-            // Attempt silent session refresh to acquire a fresh RS256 JWT access token
-            const refreshRes = await fetch(`${API_BASE}/auth/refresh`, {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                'Authorization': token ? `Bearer ${token}` : '',
-              },
+          const freshToken = await refreshTokenSingleFlight(token || undefined);
+          if (freshToken) {
+            const retryHeaders = {
+              ...options.headers,
+              'Authorization': `Bearer ${freshToken}`,
+            };
+            return await apiRequest(endpoint, {
+              ...options,
+              headers: retryHeaders,
+              _isRetry: true,
             });
-
-            if (refreshRes.ok) {
-              const refreshData = await refreshRes.json();
-              const freshToken = refreshData.token || refreshData.accessToken;
-              if (freshToken) {
-                updateActiveAuthToken(freshToken);
-                // Retry the original request with the fresh token and _isRetry=true
-                const retryHeaders = {
-                  ...options.headers,
-                  'Authorization': `Bearer ${freshToken}`,
-                };
-                return await apiRequest(endpoint, {
-                  ...options,
-                  headers: retryHeaders,
-                  _isRetry: true,
-                });
-              }
-            }
-          } catch (_) {
-            // Silent refresh failed; fall through to session expiration handling
           }
         }
 

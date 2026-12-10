@@ -554,6 +554,7 @@ apiRouter.post('/auth/entra/callback', authRateLimiter, validateBody('POST /auth
       isAdmin: result.isAdmin,
       setupCompleted: result.setupCompleted,
       environmentMode: config.environmentMode,
+      sessionTimeoutMinutes: Math.floor(getInactivityTimeoutMs() / 60000),
       message: result.message,
     });
   } catch (err) {
@@ -673,6 +674,7 @@ apiRouter.post('/auth/login', authRateLimiter, enforceBodySizeLimit('POST /auth/
       setupCompleted: result.setupCompleted,
       environmentMode: config.environmentMode,
       authProvider: provider.metadata.type,
+      sessionTimeoutMinutes: Math.floor(getInactivityTimeoutMs() / 60000),
       message: result.message
     });
   } catch (err) {
