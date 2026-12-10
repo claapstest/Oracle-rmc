@@ -9,7 +9,8 @@ import {
   Info,
   Database,
   Clock,
-  ShieldCheck
+  ShieldCheck,
+  XCircle
 } from 'lucide-react';
 import { api } from '../services/api.js';
 
@@ -48,6 +49,65 @@ export default function Settings({ environmentMode, setEnvironmentMode }: Settin
   const syncStepRef = useRef({ step: 0, total: 1 });
   const smoothTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
+  // ---- Per-button sync status (frontend-only, remembered in the browser) ----
+  // The server keeps one global lock and no per-domain memory, so each button's
+  // last result and how long it took are tracked here, then reset to green when
+  // the nightly 11 PM run (SCHEDULED_OFFPEAK_CRON) completes.
+  type DomainSyncState = { status: 'success' | 'error'; at: string; error?: string };
+  const DOMAIN_STATUS_KEY = 'veyra.sync.domainStatus.v1';
+  const DOMAIN_DURATION_KEY = 'veyra.sync.domainDurations.v1';
+  const ACTIVE_SYNC_KEY = 'veyra.sync.active.v1';
+  const loadJson = <T,>(key: string, fallback: T): T => {
+    try { const v = localStorage.getItem(key); return v ? (JSON.parse(v) as T) : fallback; } catch { return fallback; }
+  };
+  const [domainStatus, setDomainStatus] = useState<Record<string, DomainSyncState>>(() => loadJson(DOMAIN_STATUS_KEY, {} as Record<string, DomainSyncState>));
+  const [domainDurations, setDomainDurations] = useState<Record<string, number>>(() => loadJson(DOMAIN_DURATION_KEY, {} as Record<string, number>));
+  const [activeSync, setActiveSync] = useState<{ domain: string; startedAt: number } | null>(() => loadJson<{ domain: string; startedAt: number } | null>(ACTIVE_SYNC_KEY, null));
+  const [nowTick, setNowTick] = useState(Date.now());
+  const domainStatusRef = useRef(domainStatus);
+  const domainDurationsRef = useRef(domainDurations);
+  const activeSyncRef = useRef(activeSync);
+  const lastNightlyRef = useRef<string | null>(null);
+
+  const persistDomainStatus = (next: Record<string, DomainSyncState>) => {
+    domainStatusRef.current = next; setDomainStatus(next);
+    try { localStorage.setItem(DOMAIN_STATUS_KEY, JSON.stringify(next)); } catch {}
+  };
+  const persistDomainDurations = (next: Record<string, number>) => {
+    domainDurationsRef.current = next; setDomainDurations(next);
+    try { localStorage.setItem(DOMAIN_DURATION_KEY, JSON.stringify(next)); } catch {}
+  };
+  const persistActiveSync = (val: { domain: string; startedAt: number } | null) => {
+    activeSyncRef.current = val; setActiveSync(val);
+    try { if (val) localStorage.setItem(ACTIVE_SYNC_KEY, JSON.stringify(val)); else localStorage.removeItem(ACTIVE_SYNC_KEY); } catch {}
+  };
+
+  // When the nightly full sync finishes, flip every button back to green baseline.
+  const reconcileNightlyBaseline = (status: any) => {
+    const ts: string | null = status?.lastCompletedAt || null;
+    if (!ts || status?.triggeredBy !== 'SCHEDULED_OFFPEAK_CRON' || status?.lastStatus !== 'SUCCESS') return;
+    if (lastNightlyRef.current === ts) return;
+    lastNightlyRef.current = ts;
+    const baseline: Record<string, DomainSyncState> = {};
+    for (const b of SYNC_DOMAIN_BUTTONS) baseline[b.domain] = { status: 'success', at: ts };
+    persistDomainStatus(baseline);
+  };
+
+  const fmtDuration = (ms: number): string => {
+    const total = Math.max(0, Math.round(ms / 1000));
+    const m = Math.floor(total / 60);
+    const sec = total % 60;
+    return m > 0 ? `${m}m ${sec.toString().padStart(2, '0')}s` : `${sec}s`;
+  };
+
+  // Tick the clock while a sync runs, for the live elapsed / ETA readout.
+  useEffect(() => {
+    if (!syncingGlobal) return;
+    setNowTick(Date.now());
+    const t = setInterval(() => setNowTick(Date.now()), 500);
+    return () => clearInterval(t);
+  }, [syncingGlobal]);
+
   useEffect(() => {
     async function loadSettings() {
       setLoading(true);
@@ -76,6 +136,19 @@ export default function Settings({ environmentMode, setEnvironmentMode }: Settin
       if (res?.success && res?.status) {
         setGlobalSyncStatus(res.status);
         setSyncingGlobal(res.status.isSyncing === true);
+        reconcileNightlyBaseline(res.status);
+        // Finalize a sync that completed while this page was away, then clear it.
+        const leftover = activeSyncRef.current;
+        if (leftover && !res.status.isSyncing) {
+          const completedAt = res.status.lastCompletedAt ? new Date(res.status.lastCompletedAt).getTime() : 0;
+          if (completedAt >= leftover.startedAt) {
+            const ok = res.status.lastStatus === 'SUCCESS';
+            const at = res.status.lastCompletedAt || new Date().toISOString();
+            persistDomainStatus({ ...domainStatusRef.current, [leftover.domain]: ok ? { status: 'success', at } : { status: 'error', at, error: res.status.lastError || 'Synchronization failed' } });
+            if (ok) { const dur = completedAt - leftover.startedAt; if (dur > 1000 && dur < 3600000) persistDomainDurations({ ...domainDurationsRef.current, [leftover.domain]: dur }); }
+          }
+          persistActiveSync(null);
+        }
       }
     } catch (_) {}
   };
@@ -151,11 +224,26 @@ export default function Settings({ environmentMode, setEnvironmentMode }: Settin
             if (!res.status.isSyncing) {
               if (timer) { clearInterval(timer); timer = null; }
               setSmoothProgress(100);
+              const finished = activeSyncRef.current;
+              const ok = res.status.lastStatus === 'SUCCESS';
+              if (finished) {
+                const at = res.status.lastCompletedAt || new Date().toISOString();
+                persistDomainStatus({
+                  ...domainStatusRef.current,
+                  [finished.domain]: ok ? { status: 'success', at } : { status: 'error', at, error: res.status.lastError || 'Synchronization failed' },
+                });
+                if (ok && res.status.lastCompletedAt) {
+                  const dur = new Date(res.status.lastCompletedAt).getTime() - finished.startedAt;
+                  if (dur > 1000 && dur < 3600000) persistDomainDurations({ ...domainDurationsRef.current, [finished.domain]: dur });
+                }
+              }
+              reconcileNightlyBaseline(res.status);
               setTimeout(() => {
+                persistActiveSync(null);
                 setSyncingGlobal(false);
                 setGlobalSyncMessage(
-                  res.status.lastStatus === 'SUCCESS'
-                    ? 'All Oracle baseline data synchronized successfully.'
+                  ok
+                    ? 'Oracle baseline data synchronized successfully.'
                     : `Synchronization finished with notice: ${res.status.lastError || 'Completed'}`
                 );
               }, 1200);
@@ -223,6 +311,7 @@ export default function Settings({ environmentMode, setEnvironmentMode }: Settin
   ];
 
   const handleStartSync = async (domain: string, label: string) => {
+    persistActiveSync({ domain, startedAt: Date.now() });
     setSyncingGlobal(true);
     setGlobalSyncMessage(`${label} started in background...`);
     try {
@@ -230,10 +319,14 @@ export default function Settings({ environmentMode, setEnvironmentMode }: Settin
       if (res?.success) {
         await fetchGlobalSyncStatus();
       } else {
+        persistDomainStatus({ ...domainStatusRef.current, [domain]: { status: 'error', at: new Date().toISOString(), error: res?.message || `${label} failed.` } });
+        persistActiveSync(null);
         setGlobalSyncMessage(res?.message || `${label} failed.`);
         setSyncingGlobal(false);
       }
     } catch (err: any) {
+      persistDomainStatus({ ...domainStatusRef.current, [domain]: { status: 'error', at: new Date().toISOString(), error: err?.message || `Error initiating ${label}.` } });
+      persistActiveSync(null);
       setGlobalSyncMessage(err?.message || `Error initiating ${label}.`);
       setSyncingGlobal(false);
     }
@@ -353,7 +446,7 @@ export default function Settings({ environmentMode, setEnvironmentMode }: Settin
   }
 
   return (
-    <div className="page-container" style={{ maxWidth: '960px' }}>
+    <div className="page-container settings-ambient" style={{ maxWidth: '960px' }}>
       
       {/* Settings Blue Gradient Banner */}
       <div className="page-header-banner animate-fade-in" style={{
@@ -413,7 +506,7 @@ export default function Settings({ environmentMode, setEnvironmentMode }: Settin
           <form onSubmit={handleSave} style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
             
             {/* Environment Toggle Panel */}
-            <div className="glass-panel" style={{ padding: '1.5rem' }}>
+            <div className="glass-panel settings-glass" style={{ padding: '1.5rem' }}>
               <h3 style={{ fontSize: '1rem', fontWeight: 600, marginBottom: '0.5rem', fontFamily: 'var(--font-header)' }}>
                 Execution Environment Mode
               </h3>
@@ -467,7 +560,7 @@ export default function Settings({ environmentMode, setEnvironmentMode }: Settin
             </div>
 
             {/* Connection Setup */}
-            <div className="glass-panel" style={{
+            <div className="glass-panel settings-glass" style={{
               padding: '1.5rem',
               opacity: environmentMode === 'DEMO' ? 0.5 : 1,
               pointerEvents: environmentMode === 'DEMO' ? 'none' : 'auto',
@@ -601,7 +694,7 @@ export default function Settings({ environmentMode, setEnvironmentMode }: Settin
 
           {/* Test Connection Results Alert */}
           {testResult && (
-            <div className="glass-panel animate-fade-in" style={{
+            <div className="glass-panel settings-glass animate-fade-in" style={{
               marginTop: '1.5rem',
               padding: '1.25rem',
               borderLeft: `4px solid ${
@@ -655,7 +748,7 @@ export default function Settings({ environmentMode, setEnvironmentMode }: Settin
           )}
 
           {/* Role & Privilege Catalog Section */}
-          <div className="glass-panel" style={{ marginTop: '1.75rem', padding: '1.5rem' }}>
+          <div className="glass-panel settings-glass" style={{ marginTop: '1.75rem', padding: '1.5rem' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '1rem', marginBottom: '1.25rem' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
                 <div style={{
@@ -815,7 +908,7 @@ export default function Settings({ environmentMode, setEnvironmentMode }: Settin
           </div>
 
           {/* Admin Global Oracle Data Synchronization Section */}
-          <div className="glass-panel" style={{ marginTop: '1.75rem', padding: '1.5rem', borderLeft: '4px solid var(--accent-blue)' }}>
+          <div className="glass-panel settings-glass" style={{ marginTop: '1.75rem', padding: '1.5rem', borderLeft: '4px solid var(--accent-blue)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '1rem', marginBottom: '1.25rem' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
                 <div style={{
@@ -867,28 +960,53 @@ export default function Settings({ environmentMode, setEnvironmentMode }: Settin
                 </div>
 
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
-                  {SYNC_DOMAIN_BUTTONS.map(({ domain, label, title }) => (
-                    <button
-                      key={domain}
-                      type="button"
-                      className={domain === 'roles' ? 'btn btn-primary' : 'btn btn-secondary'}
-                      onClick={() => handleStartSync(domain, label)}
-                      disabled={syncingGlobal}
-                      style={{
-                        padding: '0.45rem 0.9rem',
-                        fontSize: '0.8rem',
-                        fontWeight: 600,
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '0.4rem',
-                        borderRadius: 'var(--radius-sm)'
-                      }}
-                      title={title}
-                    >
-                      <RefreshCw size={13} className={syncingGlobal ? 'animate-spin' : ''} />
-                      <span>{label}</span>
-                    </button>
-                  ))}
+                  {SYNC_DOMAIN_BUTTONS.map(({ domain, label, title }) => {
+                    const st = domainStatus[domain];
+                    const isThisSyncing = syncingGlobal && activeSync?.domain === domain;
+                    const isOtherSyncing = syncingGlobal && !isThisSyncing;
+                    // syncing (amber, spinning) > error (red, X) > success (green, tick) > idle
+                    const view: 'syncing' | 'success' | 'error' | 'idle' =
+                      isThisSyncing ? 'syncing' : st?.status === 'error' ? 'error' : st?.status === 'success' ? 'success' : 'idle';
+                    const palette = view === 'syncing'
+                      ? { bg: 'rgba(217, 119, 6, 0.12)', border: 'rgba(217, 119, 6, 0.45)', color: 'var(--accent-gold)' }
+                      : view === 'success'
+                        ? { bg: 'rgba(16, 185, 129, 0.1)', border: 'rgba(16, 185, 129, 0.4)', color: 'var(--accent-green)' }
+                        : view === 'error'
+                          ? { bg: 'rgba(239, 68, 68, 0.1)', border: 'rgba(239, 68, 68, 0.4)', color: 'var(--accent-red)' }
+                          : null;
+                    const StatusIcon = view === 'success' ? CheckCircle2 : view === 'error' ? XCircle : RefreshCw;
+                    const tip = view === 'error' && st?.error
+                      ? `Last sync failed: ${st.error}`
+                      : view === 'success' && st?.at
+                        ? `Last synced ${new Date(st.at).toLocaleString()}`
+                        : title;
+                    return (
+                      <button
+                        key={domain}
+                        type="button"
+                        className={!palette && domain === 'roles' ? 'btn btn-primary' : 'btn btn-secondary'}
+                        onClick={() => handleStartSync(domain, label)}
+                        disabled={syncingGlobal}
+                        aria-busy={isThisSyncing}
+                        style={{
+                          padding: '0.45rem 0.9rem',
+                          fontSize: '0.8rem',
+                          fontWeight: 600,
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '0.4rem',
+                          borderRadius: 'var(--radius-sm)',
+                          opacity: isOtherSyncing ? 0.45 : 1,
+                          ...(palette ? { backgroundColor: palette.bg, borderColor: palette.border, color: palette.color } : {}),
+                          transition: 'background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, opacity 0.2s ease',
+                        }}
+                        title={tip}
+                      >
+                        <StatusIcon size={13} className={view === 'syncing' ? 'animate-spin' : ''} style={palette ? { color: palette.color } : undefined} />
+                        <span>{label}</span>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             </div>
@@ -948,7 +1066,13 @@ export default function Settings({ environmentMode, setEnvironmentMode }: Settin
               const totalSteps = stepMatch ? parseInt(stepMatch[2], 10) : 1;
               const isCooldown = taskText.toLowerCase().includes('cooldown');
               const stepLabel = taskText.replace(/^Step \d+\/\d+:\s*/, '');
-              const displayPct = Math.round(smoothProgress);
+              // Elapsed always; a countdown ETA once this domain has a remembered duration.
+              const started = activeSync?.startedAt ?? null;
+              const elapsedMs = started ? Math.max(0, nowTick - started) : 0;
+              const estMs = activeSync ? domainDurations[activeSync.domain] : undefined;
+              const remainMs = estMs ? Math.max(0, estMs - elapsedMs) : null;
+              const timePct = estMs ? Math.min(99, (elapsedMs / estMs) * 100) : 0;
+              const displayPct = Math.round(Math.max(smoothProgress, timePct));
 
               return (
                 <div style={{ marginTop: '1rem' }}>
@@ -956,8 +1080,12 @@ export default function Settings({ environmentMode, setEnvironmentMode }: Settin
                     <span style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
                       {stepLabel || 'Initializing...'}
                     </span>
-                    <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--accent-blue)' }}>
-                      {displayPct}%
+                    <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--accent-blue)', display: 'inline-flex', alignItems: 'center', gap: '0.6rem' }}>
+                      <span style={{ color: 'var(--text-muted)', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
+                        <Clock size={12} />
+                        {fmtDuration(elapsedMs)} elapsed{remainMs !== null ? ` · ~${fmtDuration(remainMs)} left` : ''}
+                      </span>
+                      <span>{displayPct}%</span>
                     </span>
                   </div>
                   <div style={{
@@ -988,25 +1116,33 @@ export default function Settings({ environmentMode, setEnvironmentMode }: Settin
                       }} />
                     </div>
                   </div>
-                  <style>{`@keyframes shimmer { 0% { transform: translateX(-100%); } 100% { transform: translateX(100%); } }`}</style>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '0.35rem' }}>
-                    {Array.from({ length: totalSteps }, (_, i) => {
+                  <style>{`@keyframes shimmer { 0% { transform: translateX(-100%); } 100% { transform: translateX(100%); } } @keyframes syncSeg { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }`}</style>
+                  {/* Sequential step bar: done = green, current = pulsing blue, pending = grey */}
+                  <div style={{ display: 'flex', gap: '4px', marginTop: '0.6rem' }}>
+                    {Array.from({ length: Math.max(totalSteps, 1) }, (_, i) => {
                       const stepDone = isCooldown ? i < currentStep : currentStep > 0 && i < currentStep - 1;
                       const stepActive = !stepDone && i === (currentStep > 0 ? currentStep - 1 : 0);
                       return (
-                        <div key={i} style={{
-                          fontSize: '0.65rem',
-                          fontWeight: 600,
-                          color: stepDone ? 'var(--accent-green)' : stepActive ? 'var(--accent-blue)' : 'var(--text-muted)',
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: '0.2rem'
-                        }}>
-                          {stepDone ? '✓' : stepActive ? '●' : '○'} Step {i + 1}
-                        </div>
+                        <div
+                          key={i}
+                          title={`Step ${i + 1}${stepDone ? ' (done)' : stepActive ? ' (in progress)' : ''}`}
+                          style={{
+                            flex: 1,
+                            height: '6px',
+                            borderRadius: '9999px',
+                            backgroundColor: stepDone ? 'var(--accent-green)' : stepActive ? 'var(--accent-blue)' : 'var(--border-color, #E2E8F0)',
+                            animation: stepActive ? 'syncSeg 1.1s ease-in-out infinite' : 'none',
+                            transition: 'background-color 0.3s ease',
+                          }}
+                        />
                       );
                     })}
                   </div>
+                  {totalSteps > 1 && (
+                    <div style={{ marginTop: '0.35rem', fontSize: '0.68rem', fontWeight: 600, color: 'var(--text-muted)' }}>
+                      Step {Math.min(Math.max(currentStep, 1), totalSteps)} of {totalSteps}
+                    </div>
+                  )}
                 </div>
               );
             })()}
