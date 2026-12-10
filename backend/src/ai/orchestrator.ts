@@ -302,7 +302,9 @@ function fallbackNLU(message: string, context?: any): IntentExtraction {
     if (clean.includes('in progress')) campStatus = 'In Progress';
     else if (clean.includes('completed')) campStatus = 'Completed';
     else if (clean.includes('closed')) campStatus = 'Closed';
-    else if (clean.includes('active')) campStatus = 'Active';
+    // 'inactive' contains 'active', so check the negative forms first and match 'active' as a whole word.
+    else if (/\b(?:inactive|in-active|non-?active|not\s+active|deactivated)\b/.test(clean)) campStatus = 'Inactive';
+    else if (/\bactive\b/.test(clean)) campStatus = 'Active';
 
     let aggregate = '';
     if (/which users and roles|users and roles are included|roles are included|list\s+(?:of\s+)?users?|who\s+are\s+present|users?\s+(?:who\s+are\s+)?present/i.test(clean)) aggregate = 'users-roles';
@@ -2503,7 +2505,133 @@ async function answerConversationally(
   }
 }
 
+/**
+ * Person-number handling that must hold whichever NLU (keyword or LLM) produced the intent:
+ *  - a bare Oracle person number (e.g. "300000003110242" or "300000003110242 details") opens that user;
+ *  - "person number of <user>" returns that user's person number, not their roles.
+ */
+function applyPersonNumberRules(message: string, intentData: IntentExtraction): IntentExtraction {
+  const text = (message || '').trim();
+  const bare = text.match(/^(?:(?:show|get|give|view|open)\s+(?:me\s+)?)?(?:(?:the\s+)?(?:details?|info(?:rmation)?)\s+(?:of|for|on)\s+)?(?:person\s*(?:number|no\.?|id)\s*)?(\d{9,})(?:\s+(?:person\s*(?:number|no\.?|id)\s*)?(?:details?|info(?:rmation)?|deta+i?ls?))?\s*[?.!]*$/i);
+  if (bare) {
+    return { intent: 'GET_USER', parameters: { userId: bare[1] }, explanation: `Looking up the user with person number ${bare[1]}.` };
+  }
+  const asksPersonNumber = /\bperson\s*(?:number|no\.?|id)\b/i.test(text);
+  if (asksPersonNumber && (intentData.intent === 'GET_USER' || intentData.intent === 'ROLES_BY_USER')) {
+    const ref = String(intentData.parameters?.userId || intentData.parameters?.username || '').trim();
+    if (ref && !/^\d{5,}$/.test(ref)) {
+      return {
+        ...intentData,
+        intent: 'GET_USER',
+        parameters: { userId: ref, targetField: 'personNumber' },
+        explanation: `Retrieving the person number for "${ref}".`,
+      };
+    }
+  }
+  return intentData;
+}
+
+// Data-source labels the tools attach to results. Answers must not mention where data was read from
+// ("... from PostgreSQL Database."), so these phrases are stripped from the user-facing text.
+const SOURCE_LABELS = [
+  'PostgreSQL Authoritative Audit Vault', 'PostgreSQL Database (Synced with BI Publisher)', 'PostgreSQL Database (BIP Privilege Count)',
+  'PostgreSQL Database (Error)', 'PostgreSQL Authoritative Role Catalog', 'PostgreSQL Oracle Security Repository',
+  'PostgreSQL Authoritative Repository', 'PostgreSQL Database', 'Live Oracle Fusion API (Cached)', 'Live Oracle Fusion REST API',
+  'Live Oracle Fusion API', 'Oracle Fusion BI Publisher (Snapshot)', 'Oracle Fusion BI Publisher (Live)', 'Oracle Fusion BI Publisher',
+  'Oracle BI Publisher (CLPS Access Certification Report)', 'Oracle OTBI (CLPS Access Certification OTBI)', 'Oracle Fusion (BIP)',
+  'Oracle Database (Role Hierarchy Report)', 'OTBI (Oracle Analytics)', 'Oracle Fusion SCIM', 'Sample Oracle Fusion Data',
+  'Sample Controls Data', 'Sample Data', 'PostgreSQL Database / Oracle BIP', 'Hybrid Reconciled',
+];
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+export function stripSourceMentions(text: string, extraSources: Array<string | undefined | null> = []): string {
+  if (!text || typeof text !== 'string') return text;
+  const labels = [...extraSources, ...SOURCE_LABELS]
+    .filter((s): s is string => typeof s === 'string' && s.trim().length > 3 && !/^(database|none|oracle_fusion)$/i.test(s.trim()))
+    .map(s => s.trim())
+    .sort((a, b) => b.length - a.length);
+  let out = text;
+  // "Source: ..." / "Data Source: ..." lines
+  out = out.replace(/^[ \t]*(?:[*_]{0,2})(?:data\s+)?sources?(?:[*_]{0,2})\s*:.*$\n?/gim, '');
+  for (const label of labels) {
+    const l = escapeRe(label);
+    // "... from PostgreSQL Database", "(in Live Oracle Fusion API)", "per the Oracle Fusion SCIM"
+    out = out.replace(new RegExp(`\\s*\\(?\\b(?:from|in|via|using|per|according\\s+to|within|on)\\s+(?:the\\s+)?(?:\\*\\*)?${l}(?:\\s*\\([^)]*\\))?(?:\\*\\*)?\\)?`, 'gi'), '');
+  }
+  // Any remaining "from/in PostgreSQL ..." wording, e.g. from the LLM
+  out = out.replace(/\s*\(?\b(?:from|in|via|using|per|according\s+to|within)\s+(?:the\s+)?(?:VEYRA\s+)?(?:PostgreSQL|Postgres)\b(?:\s+(?:database|db|repository|authoritative|audit|vault|catalog|security|tables?|records?|\w+_\w+))*(?:\s*\([^)]*\))?\)?/gi, '');
+  return out
+    .replace(/[ \t]+([.,;:!?])/g, '$1')
+    .replace(/,\s*\./g, '.')
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+function stripSourcesFromResponse(res: AIResponse): AIResponse {
+  if (!res) return res;
+  const extra = [res.toolResult?.dataSource, (res as any).structuredData?.metadata?.source];
+  const clean = (v: any) => (typeof v === 'string' ? stripSourceMentions(v, extra) : v);
+  const out: any = { ...res, message: clean(res.message) };
+  const sd = (res as any).structuredData;
+  if (sd && typeof sd === 'object') {
+    out.structuredData = {
+      ...sd,
+      summary: clean(sd.summary),
+      keyFindings: Array.isArray(sd.keyFindings) ? sd.keyFindings.map(clean) : sd.keyFindings,
+      riskHighlights: Array.isArray(sd.riskHighlights) ? sd.riskHighlights.map(clean) : sd.riskHighlights,
+    };
+  }
+  return out;
+}
+
+// Oracle application modules as stored in oracle_raw_roles.module, with the words people use for them.
+const ROLE_MODULES: Array<{ module: string; re: RegExp }> = [
+  { module: 'GRC', re: /\b(?:grc|governance(?:,?\s+risk)?(?:\s+(?:and|&)\s+compliance)?|risk\s+management\s+cloud)\b/i },
+  { module: 'SCM', re: /\b(?:scm|supply\s+chain(?:\s+management)?)\b/i },
+  { module: 'HCM', re: /\b(?:hcm|human\s+capital(?:\s+management)?|human\s+resources?|hr)\b/i },
+  { module: 'CRM', re: /\b(?:crm|customer\s+relationship(?:\s+management)?|cx|sales\s+cloud)\b/i },
+  { module: 'Financials', re: /\b(?:financials?|finance|erp\s+financials?)\b/i },
+  { module: 'Procurement', re: /\b(?:procurement|purchasing)\b/i },
+  { module: 'Projects', re: /\b(?:projects?|ppm)\b(?=.*\broles?\b)/i },
+  { module: 'Public Sector Cloud', re: /\b(?:public\s+sector(?:\s+cloud)?|psc)\b/i },
+  { module: 'Higher Education', re: /\b(?:higher\s+ed(?:ucation)?|student\s+management)\b/i },
+  { module: 'BI', re: /\b(?:bi|business\s+intelligence|analytics)\b/i },
+  { module: 'Webcat Reporting', re: /\b(?:webcat|web\s+catalog)\b/i },
+  { module: 'Setup', re: /\bsetup\b/i },
+  { module: 'IC', re: /\b(?:ic|incentive\s+compensation)\b/i },
+  { module: 'Common', re: /(?<!most\s)(?<!more\s)\bcommon\s+(?:module\s+)?roles?\b/i },
+];
+
+/**
+ * "GRC roles", "show SCM roles", "how many HCM duty roles", "supply chain job roles": list the roles of that
+ * Oracle module (optionally of one category). GRC is a module in the catalog, not a role category.
+ */
+function applyRoleModuleRules(message: string, intentData: IntentExtraction): IntentExtraction {
+  const text = (message || '').trim();
+  if (!/\broles?\b/i.test(text)) return intentData;
+  // Questions about people, privileges or a specific role's details are other intents.
+  if (/\b(users?|who|whom|people|persons?|members?|assigned\s+to|privileges?|permissions?|of\s+user|for\s+user|hierarchy|parent|child)\b/i.test(text)) return intentData;
+  const hit = ROLE_MODULES.find(m => m.re.test(text));
+  if (!hit) return intentData;
+  const catM = text.match(/\b(job|duty|abstract|data)\s+roles?\b/i);
+  const category = catM ? catM[1][0].toUpperCase() + catM[1].slice(1).toLowerCase() : undefined;
+  return {
+    intent: 'LIST_ROLES',
+    parameters: { module: hit.module, ...(category ? { category } : {}) },
+    explanation: `Listing ${hit.module}${category ? ` ${category}` : ''} roles.`,
+  };
+}
+
 export async function processUserMessage(
+  message: string,
+  context?: any,
+  caller?: ToolCallerContext
+): Promise<AIResponse> {
+  return stripSourcesFromResponse(await processUserMessageCore(message, context, caller));
+}
+
+async function processUserMessageCore(
   message: string,
   context?: any,
   caller?: ToolCallerContext
@@ -2754,6 +2882,9 @@ Only output valid JSON matching the schema. Do not include markdown formatting o
     // No Gemini key, use standard fallback NLU
     intentData = fallbackNLU(message, context);
   }
+
+  intentData = applyPersonNumberRules(message, intentData);
+  intentData = applyRoleModuleRules(message, intentData);
 
   if (intentData.intent === 'CONVERSATIONAL') {
     return await answerConversationally(message, callGroqCompletions);

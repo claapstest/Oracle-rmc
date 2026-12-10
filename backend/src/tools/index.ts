@@ -264,17 +264,50 @@ export async function getUserTool(params: { userId: string; roleCategory?: strin
   }
 }
 
-export async function getRolesTool(params: { filter?: string; category?: string; startIndex?: number; count?: number } = {}): Promise<ToolExecutionResult> {
+/**
+ * Role list parameters from NLU output. The category may arrive as `category` or `roleCategory`, and a
+ * keyword that is only the category name ("Duty", "duty roles") is a category filter, not a name search:
+ * searching names for "Duty" finds 2,917 roles instead of the 3,309 duty roles.
+ */
+function roleListParams(params: any, keyword?: string): { filter?: string; category?: string; module?: string; count: number; slim: boolean } {
+  const category: string | undefined = params?.category || params?.roleCategory || undefined;
+  const norm = (s: string) => String(s || '').toLowerCase().replace(/[\s_-]*roles?$/, '').replace(/[^a-z]/g, '');
+  const catNames = ['job', 'duty', 'abstract', 'data', 'grc'];
+  let filter: string | undefined = keyword ? String(keyword).trim() : undefined;
+  let cat = category;
+  if (filter && catNames.includes(norm(filter))) {
+    if (!cat) cat = norm(filter);
+    if (norm(filter) === norm(cat)) filter = undefined;
+  }
+  const module: string | undefined = params?.module || undefined;
+  // A keyword that is just the module name ("GRC") is the module filter, not a name search.
+  if (filter && module && filter.toLowerCase().replace(/[\s_-]*roles?$/, '') === String(module).toLowerCase()) filter = undefined;
+  return { filter, category: cat, module, count: params?.count || 1000, slim: true };
+}
+
+export async function getRolesTool(params: { filter?: string; category?: string; module?: string; startIndex?: number; count?: number; slim?: boolean } = {}): Promise<ToolExecutionResult> {
   try {
-    const limit = clampChatLimit(params.count, 25, 100);
+    // Lists (slim rows) may return up to 1000; single-role lookups keep full records and the old cap.
+    const limit = clampChatLimit(params.count, 25, params.slim ? 1000 : 100);
     const offset = Math.max(0, (params.startIndex || 1) - 1);
 
-    const { roles, totalCount } = await userRoleRawDbService.getRawRoles({
+    const { roles: fullRoles, totalCount } = await userRoleRawDbService.getRawRoles({
       filterText: params.filter,
       category: params.category,
+      module: params.module,
       limit,
       offset
     });
+    // Chat only needs the catalog columns. Full records carry every member and privilege (KBs each),
+    // which made the payload cap cut lists to ~25 rows.
+    const roles = !params.slim ? fullRoles : fullRoles.map((r: any) => ({
+      roleCode: r.roleCode || r.id,
+      displayName: r.displayName || r.roleName || r.roleCode || r.id,
+      category: r.category || null,
+      module: r.module || null,
+      description: r.description || '',
+      memberCount: r.memberCount ?? r.userCount ?? 0,
+    }));
 
     const data = {
       roles,
@@ -987,9 +1020,25 @@ export async function listCertificationsTool(params: { status?: string; dueMonth
   try {
     let list = (await getCertListCached()).map(canonCert);
     const total = list.length;
+    // Status breakdown of every campaign, so the answer can say what the other campaigns are.
+    const statusCounts: Record<string, number> = {};
+    for (const c of list) {
+      const k = c.status || 'Unknown';
+      statusCounts[k] = (statusCounts[k] || 0) + 1;
+    }
+    let statusFilter: string | null = null;
     if (params.status) {
-      const s = params.status.trim().toLowerCase();
-      list = list.filter(c => (c.status || '').toLowerCase().includes(s));
+      // Exact (normalised) match: a substring test made 'active' also match 'Inactive'.
+      const norm = (v: string) => v.toLowerCase().replace(/[^a-z]/g, '');
+      const s = norm(params.status);
+      statusFilter = params.status.trim();
+      if (['inactive', 'notactive', 'nonactive', 'deactivated'].includes(s)) {
+        // 'Inactive' = any campaign whose status is not Active (Closed, Completed, Inactive, ...).
+        list = list.filter(c => norm(c.status || '') !== 'active');
+        statusFilter = 'Inactive';
+      } else {
+        list = list.filter(c => norm(c.status || '') === s);
+      }
     }
     if (params.dueMonth) {
       const m = params.dueMonth.trim();
@@ -1003,7 +1052,7 @@ export async function listCertificationsTool(params: { status?: string; dueMonth
       const q = params.search.trim().toLowerCase();
       list = list.filter(c => c.certificate.toLowerCase().includes(q) || (c.name || '').toLowerCase().includes(q));
     }
-    return createResult('listCertifications', params, true, { certifications: list, total, totalMatching: list.length });
+    return createResult('listCertifications', params, true, { certifications: list, total, totalMatching: list.length, statusFilter, statusCounts });
   } catch (err) {
     return createResult('listCertifications', params, false, null, (err as Error).message);
   }
@@ -1746,7 +1795,24 @@ export async function getApplicationKnowledgeTool(params: { topic?: string; quer
     case 'ABSTRACT_ROLES':
     case 'GRC_ROLES': {
       const hasCounts = Boolean(counts && counts.totalRoles > 0);
-      if (rawQ.includes('duty role') || rawQ.includes('duty roles') || resolvedTopic === 'DUTY_ROLES') {
+      // Which role types the question is about, so the answer shows only those (not all five).
+      const topicCat: Record<string, string> = { DUTY_ROLES: 'duty', JOB_ROLES: 'job', ABSTRACT_ROLES: 'abstract', DATA_ROLES: 'data', GRC_ROLES: 'grc' };
+      const askedCats = (['job', 'duty', 'abstract', 'data', 'grc'] as const).filter(c => new RegExp(`\\b${c}\\b`).test(rawQ));
+      if (askedCats.length === 0 && topicCat[resolvedTopic]) askedCats.push(topicCat[resolvedTopic] as any);
+      const isComparison = askedCats.length >= 2 || /\b(difference|differ|vs\.?|versus|compare|comparison)\b/.test(rawQ);
+      if (isComparison && askedCats.length >= 2) {
+        const label: Record<string, string> = { job: 'Job', duty: 'Duty', abstract: 'Abstract', data: 'Data', grc: 'GRC' };
+        const line: Record<string, string> = {
+          job: 'Job Roles are business personae assigned directly to users (e.g., Accounts Payable Manager) and inherit Duty Roles.',
+          duty: 'Duty Roles are modular bundles of privileges; users never get them directly, they inherit them through Job Roles.',
+          abstract: 'Abstract Roles are baseline personae every worker of a type gets (e.g., Employee, Line Manager) for self-service access.',
+          data: 'Data Roles tie a Job Role to a data scope such as a Ledger or Business Unit, limiting which records a user can see.',
+          grc: 'GRC Roles give governance, risk and compliance teams administrative or auditor access.',
+        };
+        payload.title = `Oracle RBAC — ${askedCats.map(c => label[c] + ' Roles').join(' vs. ')}`;
+        payload.summary = askedCats.map(c => line[c]).join(' ') +
+          (askedCats.includes('job') && askedCats.includes('duty') ? ' In short: workers receive Job Roles, never individual Duty Roles.' : '');
+      } else if (askedCats.length === 1 && askedCats[0] === 'duty' || rawQ.includes('duty role') || resolvedTopic === 'DUTY_ROLES') {
         payload.title = 'Oracle RBAC — Duty Roles Architecture';
         payload.summary = hasCounts
           ? `A Duty Role in Oracle Fusion represents a modular bundle of functional privileges (e.g., Payables Invoice Processing, Purchase Order Approval). Duty Roles form the granular building blocks of Oracle security and are inherited hierarchically by Job Roles to enforce Segregation of Duties (SoD). Your synced catalog contains ${counts!.dutyRolesCount.toLocaleString()} Duty Roles (${fmtShare(counts!.dutyRolesCount, counts!.totalRoles)} of ${counts!.totalRoles.toLocaleString()} total roles).`
@@ -1840,6 +1906,19 @@ export async function getApplicationKnowledgeTool(params: { topic?: string; quer
           }
         ]
       };
+      // Show only the role types that were asked about; a general "what is RBAC" question keeps all five.
+      if (askedCats.length > 0) {
+        const keep = new Set<string>(askedCats);
+        const findingCat = ['job', 'duty', 'abstract', 'data', 'grc'];
+        payload.keyFindings = (payload.keyFindings as string[]).filter((_f, i) => keep.has(findingCat[i]));
+        payload.table.rows = payload.table.rows.filter((r: any) => keep.has(r.id));
+        // A single type is fully answered by the explanation; the one-row table and repeated finding add nothing.
+        if (askedCats.length === 1) {
+          payload.keyFindings = [];
+          payload.table = undefined;
+          payload.tableType = undefined;
+        }
+      }
       payload.actions = [
         { label: 'View Roles in Catalog', actionType: 'NAVIGATE', params: { page: 'roles' } }
       ];
@@ -2170,8 +2249,8 @@ export const TOOLS_REGISTRY: Record<string, (params: any) => Promise<ToolExecuti
   LIST_USERS: getUsersTool,
   GET_USER: (params: { userId?: string; username?: string; roleCategory?: string }) => getUserTool({ userId: params.userId || params.username || '', roleCategory: params.roleCategory }),
   ROLES_BY_USER: (params: { userId?: string; username?: string; roleCategory?: string }) => getUserTool({ userId: params.userId || params.username || '', roleCategory: params.roleCategory }), // user object contains assigned roles
-  LIST_ROLES: (params: any) => getRolesTool({ filter: params?.filter || params?.keyword, category: params?.category, count: params?.count || 100 }),
-  ROLE_SEARCH: (params: any) => getRolesTool({ filter: params?.keyword || params?.filter, category: params?.category, count: params?.count || 100 }),
+  LIST_ROLES: (params: any) => getRolesTool(roleListParams(params, params?.filter || params?.keyword)),
+  ROLE_SEARCH: (params: any) => getRolesTool(roleListParams(params, params?.keyword || params?.filter)),
   GET_ROLE: (params: { roleName: string }) => getRolesTool({ filter: params.roleName }),
   ROLE_DETAILS: (params: { roleName: string }) => getRolesTool({ filter: params.roleName }),
   USERS_BY_ROLE: getUsersByRoleTool,

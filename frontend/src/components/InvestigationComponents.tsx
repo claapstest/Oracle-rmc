@@ -229,7 +229,7 @@ function getTableColumns(
       {
         key: 'displayName',
         header: 'ROLE NAME',
-        width: '32%',
+        width: '28%',
         align: 'left',
         render: (row) => (
           <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>
@@ -256,9 +256,20 @@ function getTableColumns(
         )
       },
       {
+        key: 'module',
+        header: 'MODULE',
+        width: '12%',
+        align: 'center',
+        render: (row) => (
+          <span style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
+            {row.module || '—'}
+          </span>
+        )
+      },
+      {
         key: 'category',
         header: 'CATEGORY',
-        width: '18%',
+        width: '13%',
         align: 'center',
         render: (row) => {
           let badgeClass = 'badge-blue';

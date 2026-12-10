@@ -361,8 +361,9 @@ export const TOOL_DESCRIPTORS: Record<string, ToolDescriptor> = {
   LIST_USERS: makeDescriptor('LIST_USERS', 'USERS', 'List or filter Oracle Fusion identity users', { validateParams: validateUsersParams }),
   GET_USER: makeDescriptor('GET_USER', 'USERS', 'Fetch single user security profile and assigned roles', { validateParams: validateUsersParams }),
   ROLES_BY_USER: makeDescriptor('ROLES_BY_USER', 'USERS', 'Fetch roles assigned to a specific user', { validateParams: validateUsersParams }),
-  LIST_ROLES: makeDescriptor('LIST_ROLES', 'ROLES', 'List or filter security roles from catalog', { validateParams: validateRolesParams }),
-  ROLE_SEARCH: makeDescriptor('ROLE_SEARCH', 'ROLES', 'Search security roles by keyword or category', { validateParams: validateRolesParams }),
+  // Role lists return slim rows (~250 bytes), so a whole module (largest: SCM, 779 roles) fits in one answer.
+  LIST_ROLES: makeDescriptor('LIST_ROLES', 'ROLES', 'List or filter security roles from catalog', { validateParams: validateRolesParams, maxArrayItems: 1000 }),
+  ROLE_SEARCH: makeDescriptor('ROLE_SEARCH', 'ROLES', 'Search security roles by keyword or category', { validateParams: validateRolesParams, maxArrayItems: 1000 }),
   GET_ROLE: makeDescriptor('GET_ROLE', 'ROLES', 'Look up a single security role', { validateParams: validateRolesParams }),
   ROLE_DETAILS: makeDescriptor('ROLE_DETAILS', 'ROLES', 'Fetch detailed metadata for a security role', { validateParams: validateRolesParams }),
   USERS_BY_ROLE: makeDescriptor('USERS_BY_ROLE', 'USERS', 'List users holding one or more roles'),

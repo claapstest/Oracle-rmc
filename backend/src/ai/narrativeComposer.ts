@@ -156,7 +156,10 @@ export function composeNarrative(intent: string, parameters: any, toolResult: To
     case 'GET_USER': {
       if (p.targetField) return null; // single-field lookups (e.g. person number) keep their exact wording
       if (data.message || !(data.displayName || data.userName)) {
-        return `I couldn't find a user matching ${b(p.userId || p.username || '')}. Try their exact username or email address.`;
+        const asked = String(p.userId || p.username || '');
+        return /^\d{5,}$/.test(asked.trim())
+          ? `I couldn't find anyone with person number ${b(asked)} in the synced user data.`
+          : `I couldn't find a user matching ${b(asked)}. Try their exact username, email address or person number.`;
       }
       const name = data.displayName || data.userName;
       const handle = data.userName && data.userName !== name ? ` (\`${data.userName}\`)` : '';
@@ -166,6 +169,17 @@ export function composeNarrative(intent: string, parameters: any, toolResult: To
       const status = data.active === false
         ? ' Their account is currently inactive, so none of this access is in active use.'
         : data.active === true ? ' Their account is active.' : '';
+      // When the user was looked up by person number, say which account that number belongs to.
+      const askedId = String(p.userId || p.username || '').trim();
+      const pn = data.personNumber ? String(data.personNumber) : '';
+      const pnLead = pn && askedId === pn ? `Person number ${b(pn)} belongs to ` : '';
+      if (pnLead) {
+        const who = `${b(name)}${handle}`;
+        if (names.length === 0) return `${pnLead}${who}, who doesn't have any ${catLabel}roles assigned right now.${status}`;
+        const lead = names.length <= 3 ? `: ${joinNames(names)}` : `, including ${joinNames(names.slice(0, 3))}`;
+        return `${pnLead}${who}, who has ${b(plural(names.length, `${catLabel}role`))} assigned${lead}.${status}` +
+          (names.length > 3 ? ' The full list is below.' : '');
+      }
       if (names.length === 0) {
         return `${b(name)}${handle} doesn't have any ${catLabel}roles assigned right now.${status}`;
       }
@@ -272,10 +286,51 @@ export function composeNarrative(intent: string, parameters: any, toolResult: To
       return `${who} has ${b(plural(count, 'privilege'))}, all coming through their assigned roles.` + tableHint(privs.length, count, 'privileges');
     }
 
+    case 'LIST_ROLES':
+    case 'ROLE_SEARCH': {
+      if (p.countOnly) return null;
+      const roles = Array.isArray(data.roles) ? data.roles : [];
+      const total = num(data.totalResults ?? data.totalCount ?? roles.length);
+      const catRaw = String(p.category || p.roleCategory || '').toLowerCase().replace(/[\s_-]*roles?$/, '');
+      const catWord = ({ job: 'job', duty: 'duty', abstract: 'abstract', data: 'data', grc: 'GRC' } as Record<string, string>)[catRaw] || '';
+      const kwRaw = String(p.keyword || p.filter || '').trim();
+      const kw = kwRaw && kwRaw.toLowerCase().replace(/[\s_-]*roles?$/, '') !== catRaw ? kwRaw : '';
+      const mod = String(p.module || '').trim();
+      const noun = `${mod ? mod + ' ' : ''}${catWord ? catWord + ' ' : ''}role`;
+      if (total === 0) {
+        return kw ? `I couldn't find any ${noun}s with "${kw}" in the name.` : `There aren't any ${noun}s in the synced catalog.`;
+      }
+      if (mod && !kw) {
+        const byCat: Record<string, number> = {};
+        for (const r of roles) { const c = r.category || 'Other'; byCat[c] = (byCat[c] || 0) + 1; }
+        const split = !catWord && roles.length === total && Object.keys(byCat).length > 1
+          ? ` By type: ${Object.entries(byCat).sort((x, y) => y[1] - x[1]).map(([c, n]) => `${b(fmt(n))} ${c.toLowerCase()}`).join(', ')}.`
+          : '';
+        return `There are ${b(plural(total, noun))} in your catalog.${split}` + tableHint(roles.length, total, `${noun}s`);
+      }
+      return (kw
+        ? `I found ${b(plural(total, noun))} with "${kw}" in the name.`
+        : `There are ${b(plural(total, noun))} in your catalog.`) + tableHint(roles.length, total, `${noun}s`);
+    }
+
     case 'CERTIFICATIONS_LIST': {
       const certs = Array.isArray(data.certifications) ? data.certifications : [];
       const matching = num(data.totalMatching ?? certs.length);
       const total = num(data.total ?? matching);
+      const statusFilter: string | null = data.statusFilter || null;
+      const counts: Record<string, number> = data.statusCounts && typeof data.statusCounts === 'object' ? data.statusCounts : {};
+      const breakdown = Object.entries(counts)
+        .sort((x, y) => Number(y[1]) - Number(x[1]))
+        .map(([s, n]) => `${b(fmt(Number(n)))} ${s}`)
+        .join(', ');
+      if (statusFilter) {
+        const label = statusFilter.toLowerCase();
+        if (matching === 0) {
+          return `None of your ${b(plural(total, 'access certification campaign'))} are ${label} right now.` + (breakdown ? ` By status: ${breakdown}.` : '');
+        }
+        return `${b(fmt(matching))} of your ${fmt(total)} access certification campaigns ${matching === 1 ? 'is' : 'are'} ${label}.` +
+          (breakdown ? ` By status: ${breakdown}.` : '') + tableHint(certs.length, matching, 'campaigns');
+      }
       if (matching === 0) return null;
       return (matching === total
         ? `You have ${b(plural(total, 'access certification campaign'))}.`

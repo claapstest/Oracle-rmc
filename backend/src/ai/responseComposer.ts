@@ -296,18 +296,26 @@ export function buildStructuredResponse(
     case 'ROLE_SEARCH':
     case 'GET_ROLE':
     case 'ROLE_DETAILS': {
-      const kw = parameters.keyword || parameters.roleName || '';
-      title = kw ? `Security Roles: "${kw}"` : 'Security Roles Catalog';
+      const catKey = String(parameters.category || parameters.roleCategory || '').toLowerCase().replace(/[\s_-]*roles?$/, '');
+      const catTitle = ({ job: 'Job', duty: 'Duty', abstract: 'Abstract', data: 'Data', grc: 'GRC' } as Record<string, string>)[catKey] || '';
+      const kwRaw = parameters.keyword || parameters.roleName || '';
+      // A keyword that is just the category name ("Duty") is a category listing, not a name search.
+      const kw = kwRaw && String(kwRaw).toLowerCase().replace(/[\s_-]*roles?$/, '') !== catKey ? kwRaw : '';
+      const modTitle = parameters.module ? `${parameters.module} ` : '';
+      title = kw
+        ? `${modTitle}${catTitle ? catTitle + ' ' : ''}Roles: "${kw}"`
+        : (modTitle || catTitle) ? `${modTitle}${catTitle ? catTitle + ' ' : ''}Roles` : 'Security Roles Catalog';
       const roleArray = Array.isArray(data?.roles) ? data.roles : (Array.isArray(data) ? data : []);
       totalCount = data?.totalResults !== undefined ? data.totalResults : roleArray.length;
       matchingCount = roleArray.length;
       table = {
         type: 'roles',
-        columns: ['Role Name', 'Role Code', 'Category', 'Actions'],
+        columns: ['Role Name', 'Role Code', 'Category', 'Module', 'Actions'],
         rows: roleArray.map((r: any) => ({
           id: r.roleCode,
           displayName: r.displayName,
           roleCode: r.roleCode,
+          module: r.module || null,
           category: r.category
         }))
       };

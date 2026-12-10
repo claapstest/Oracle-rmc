@@ -232,14 +232,16 @@ export class UserRoleRawDbService {
       ) {
         conditions.push(`(member_count = 0 OR member_count IS NULL)`);
       } else {
-        params.push(options.category);
-        conditions.push(`category = $${params.length}`);
+        // Case-insensitive, and accept forms like 'ABSTRACT', 'Abstract Roles' or 'DUTY_ROLES'.
+        const catValue = options.category.trim().replace(/[\s_-]*roles?$/i, '');
+        params.push(catValue);
+        conditions.push(`LOWER(category) = LOWER($${params.length})`);
       }
     }
 
     if (options.module && options.module.toUpperCase() !== 'ALL') {
       params.push(options.module);
-      conditions.push(`(module = $${params.length} OR raw_role->>'module' = $${params.length})`);
+      conditions.push(`(LOWER(module) = LOWER($${params.length}) OR LOWER(raw_role->>'module') = LOWER($${params.length}))`);
     }
 
     if (options.filterText) {
@@ -694,12 +696,20 @@ export class UserRoleRawDbService {
     const res = await query<{ raw_user: any; is_encrypted: boolean; username: string }>(
       `SELECT raw_user, is_encrypted, username FROM oracle_raw_users
        WHERE (environment_host = $1 OR environment_host = 'eiiv-dev14.fa.us6.oraclecloud.com')
-         AND (username ILIKE $2 OR display_name ILIKE $2 OR email ILIKE $2)
+         AND (username ILIKE $2 OR display_name ILIKE $2 OR email ILIKE $2
+              OR raw_user->'urn:scim:schemas:extension:fa:2.0:faUser'->'workerInformation'->>'personNumber' = $2)
+       ORDER BY (username ILIKE $2) DESC
        LIMIT 1`,
       [host, q]
     );
     if (!res.rows[0]) return null;
-    return decryptSingleRawField('oracle_raw_users', 'raw_user', res.rows[0], host);
+    const rec = await decryptSingleRawField('oracle_raw_users', 'raw_user', res.rows[0], host);
+    // Surface the Oracle person number (stored inside the SCIM extension) as a top-level field.
+    if (rec && typeof rec === 'object' && !rec.personNumber) {
+      const pn = rec['urn:scim:schemas:extension:fa:2.0:faUser']?.workerInformation?.personNumber;
+      if (pn) rec.personNumber = String(pn);
+    }
+    return rec;
   }
 
   /**
