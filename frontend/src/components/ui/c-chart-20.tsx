@@ -53,8 +53,9 @@ export function StatusDonut({ items, height = 250, activeIndex = null, onSliceHo
   }));
   const config = {
     count: { label: 'Count' },
-    ...Object.fromEntries(items.map((i) => [cssKey(i.key), { label: i.label, color: i.color }])),
+    ...Object.fromEntries(items.map((i) => [cssKey(i.key), { label: `${i.label} (${i.count.toLocaleString()})`, color: i.color }])),
   } satisfies ChartConfig;
+  const labelByKey = Object.fromEntries(items.map((i) => [cssKey(i.key), i.label]));
   const centerCount = total.toLocaleString();
   // Show the tooltip only while a slice is hovered (Recharts otherwise leaves it stuck open).
   const [hoverSlice, setHoverSlice] = useState<number | null>(null);
@@ -72,7 +73,7 @@ export function StatusDonut({ items, height = 250, activeIndex = null, onSliceHo
                 <div className="ui-c20-tip-row">
                   <div className="ui-c20-tip-name">
                     <div className="ui-c20-tip-swatch" style={{ '--color-bg': `var(--color-${name})` } as CSSProperties} />
-                    <span>{(config as ChartConfig)[String(name)]?.label || name}</span>
+                    <span>{labelByKey[String(name)] || (config as ChartConfig)[String(name)]?.label || name}</span>
                   </div>
                   <span className="ui-c20-tip-value">
                     {Number(item.payload.real).toLocaleString()}
