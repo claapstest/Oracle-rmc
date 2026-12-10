@@ -292,7 +292,9 @@ function statisticsNarrative(s: any, targetMetric?: string, category?: string, l
       (parts.length ? ` They break down into ${parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0]}.` : '');
   }
 
-  if (tm === 'TOTAL_INCIDENTS' || tm === 'INCIDENTS') {
+  // A named lifecycle status ("resolved incidents") is answered by the lifecycle branch below.
+  const hasLifecycle = ['ASSIGNED', 'ACCEPTED', 'REMEDIATE', 'RESOLVED'].includes(String(lifecycleStatus || '').toUpperCase());
+  if ((tm === 'TOTAL_INCIDENTS' || tm === 'INCIDENTS') && !hasLifecycle) {
     if (totalIncidents === 0) return 'I don\'t see any control incidents in the synced data right now.';
     let t = `There are ${b(plural(totalIncidents, 'incident'))} across all your controls.`;
     if (accessInc || txInc) {

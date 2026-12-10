@@ -2775,11 +2775,13 @@ function applyAccuracyRules(message: string, intentData: IntentExtraction): Inte
     return insight('SOD_CONFLICTS', topN ? { limit: topN } : {}, 'Users with open SoD conflicts from incident data.');
   }
 
-  // Open / closed incidents
-  if (/\b(?:open|unresolved|pending|outstanding|active)\s+incidents?\b|\bincidents?\s+(?:are\s+)?(?:still\s+)?(?:open|unresolved|pending|outstanding)\b/.test(t)) {
+  // Open / closed incidents. A named lifecycle status (assigned, accepted, remediate, resolved)
+  // gets its exact count from SECURITY_STATISTICS (lifecycleStatus) instead.
+  const lifecycleNamed = /\b(?:assigned|accepted|remediate|remediation|resolved)\b/.test(t) && /\bincidents?\b/.test(t);
+  if (!lifecycleNamed && /\b(?:open|unresolved|pending|outstanding|active)\s+incidents?\b|\bincidents?\s+(?:are\s+)?(?:still\s+)?(?:open|unresolved|pending|outstanding)\b/.test(t)) {
     return insight('INCIDENT_STATUS', { status: 'OPEN' }, 'Open vs closed incident counts.');
   }
-  if (/\b(?:closed|resolved|approved)\s+incidents?\b|\bincidents?\s+(?:are\s+)?(?:closed|resolved)\b|\bincidents?\s+by\s+status\b/.test(t)) {
+  if (!lifecycleNamed && /\b(?:closed|approved)\s+incidents?\b|\bincidents?\s+(?:are\s+)?closed\b|\bincidents?\s+by\s+status\b/.test(t)) {
     return insight('INCIDENT_STATUS', { status: 'CLOSED' }, 'Closed incident counts.');
   }
 
