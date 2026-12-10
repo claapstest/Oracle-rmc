@@ -1745,11 +1745,22 @@ function buildSecurityStatisticsNarrative(
     };
   }
 
+  const formatLifecycleBreakdown = (bd: any): string | null => {
+    if (!bd || typeof bd !== 'object') return null;
+    const a = n(bd.assigned), acc = n(bd.accepted), rem = n(bd.remediate), res = n(bd.resolved);
+    if (a + acc + rem + res === 0) return null;
+    return `**${a.toLocaleString()}** Assigned · **${acc.toLocaleString()}** Accepted · **${rem.toLocaleString()}** Remediate · **${res.toLocaleString()}** Resolved`;
+  };
+
   if (targetMetric === 'ACCESS_INCIDENTS') {
+    const bdLine = formatLifecycleBreakdown(s.accessIncidentBreakdown);
     return {
-      summary: `Incidents belonging to Access Controls: **${accessIncidents.toLocaleString()}**\n\n**Additional Breakdown:**\n• Share of total incidents: **${pct(accessIncidents, totalIncidents)}%** (${accessIncidents.toLocaleString()} of ${totalIncidents.toLocaleString()})\n• Active controls monitored: **${accessControls} Access Controls**\n• Incidents belonging to Transaction Controls: **${transactionIncidents.toLocaleString()}**`,
+      summary: `Incidents belonging to Access Controls: **${accessIncidents.toLocaleString()}**\n\n**Additional Breakdown:**\n` +
+        (bdLine ? `• Lifecycle status: ${bdLine}\n` : '') +
+        `• Share of total incidents: **${pct(accessIncidents, totalIncidents)}%** (${accessIncidents.toLocaleString()} of ${totalIncidents.toLocaleString()})\n• Active controls monitored: **${accessControls} Access Controls**\n• Incidents belonging to Transaction Controls: **${transactionIncidents.toLocaleString()}**`,
       keyFindings: [
         `Access Controls violations total ${accessIncidents.toLocaleString()} incidents (${pct(accessIncidents, totalIncidents)}% of recorded incidents).`,
+        ...(bdLine ? [`Lifecycle status: ${bdLine.replace(/\*\*/g, '')}.`] : []),
         `Monitored across ${accessControls} Access Controls.`
       ],
       riskHighlights: []
@@ -1757,10 +1768,14 @@ function buildSecurityStatisticsNarrative(
   }
 
   if (targetMetric === 'TRANSACTION_INCIDENTS') {
+    const bdLine = formatLifecycleBreakdown(s.transactionIncidentBreakdown);
     return {
-      summary: `Incidents belonging to Transaction Controls: **${transactionIncidents.toLocaleString()}**\n\n**Additional Breakdown:**\n• Share of total incidents: **${pct(transactionIncidents, totalIncidents)}%** (${transactionIncidents.toLocaleString()} of ${totalIncidents.toLocaleString()})\n• Active controls monitored: **${transactionControls} Transaction Controls**\n• Incidents belonging to Access Controls: **${accessIncidents.toLocaleString()}**`,
+      summary: `Incidents belonging to Transaction Controls: **${transactionIncidents.toLocaleString()}**\n\n**Additional Breakdown:**\n` +
+        (bdLine ? `• Lifecycle status: ${bdLine}\n` : '') +
+        `• Share of total incidents: **${pct(transactionIncidents, totalIncidents)}%** (${transactionIncidents.toLocaleString()} of ${totalIncidents.toLocaleString()})\n• Active controls monitored: **${transactionControls} Transaction Controls**\n• Incidents belonging to Access Controls: **${accessIncidents.toLocaleString()}**`,
       keyFindings: [
         `Transaction Controls violations total ${transactionIncidents.toLocaleString()} incidents (${pct(transactionIncidents, totalIncidents)}% of recorded incidents).`,
+        ...(bdLine ? [`Lifecycle status: ${bdLine.replace(/\*\*/g, '')}.`] : []),
         `Monitored across ${transactionControls} Transaction Controls.`
       ],
       riskHighlights: []

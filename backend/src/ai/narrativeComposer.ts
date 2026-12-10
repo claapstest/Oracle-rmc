@@ -110,8 +110,20 @@ function statisticsNarrative(s: any, targetMetric?: string, category?: string): 
     }
     return t;
   }
-  if (tm === 'ACCESS_INCIDENTS') return `Access controls account for ${b(plural(accessInc, 'incident'))}, which is ${pct(accessInc, totalIncidents)} of all ${fmt(totalIncidents)} incidents.`;
-  if (tm === 'TRANSACTION_INCIDENTS') return `Transaction controls account for ${b(plural(txInc, 'incident'))}, which is ${pct(txInc, totalIncidents)} of all ${fmt(totalIncidents)} incidents.`;
+  const formatDomainBreakdown = (bd: any): string => {
+    if (!bd || typeof bd !== 'object') return '';
+    const a = num(bd.assigned), acc = num(bd.accepted), rem = num(bd.remediate), res = num(bd.resolved);
+    if (a + acc + rem + res === 0) return '';
+    return ` Status breakdown: ${b(fmt(a))} Assigned, ${b(fmt(acc))} Accepted, ${b(fmt(rem))} Remediate, and ${b(fmt(res))} Resolved.`;
+  };
+  if (tm === 'ACCESS_INCIDENTS') {
+    return `Access controls account for ${b(plural(accessInc, 'incident'))}, which is ${pct(accessInc, totalIncidents)} of all ${fmt(totalIncidents)} incidents.` +
+      formatDomainBreakdown(s.accessIncidentBreakdown);
+  }
+  if (tm === 'TRANSACTION_INCIDENTS') {
+    return `Transaction controls account for ${b(plural(txInc, 'incident'))}, which is ${pct(txInc, totalIncidents)} of all ${fmt(totalIncidents)} incidents.` +
+      formatDomainBreakdown(s.transactionIncidentBreakdown);
+  }
 
   if (tm === 'TOTAL_CONTROLS' || tm === 'CONTROLS') {
     if (totalControls === 0) return "I don't see any Advanced Controls in the synced data yet.";

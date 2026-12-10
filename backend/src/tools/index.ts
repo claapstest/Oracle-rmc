@@ -2323,6 +2323,8 @@ export const TOOLS_REGISTRY: Record<string, (params: any) => Promise<ToolExecuti
     let remediateIncidents = 0;
     let acceptedIncidents = 0;
     let resolvedIncidents = 0;
+    const accessIncidentBreakdown = { assigned: 0, accepted: 0, remediate: 0, resolved: 0 };
+    const transactionIncidentBreakdown = { assigned: 0, accepted: 0, remediate: 0, resolved: 0 };
     let totalControls = 0;
     let accessControls = 0;
     let transactionControls = 0;
@@ -2353,10 +2355,19 @@ export const TOOLS_REGISTRY: Record<string, (params: any) => Promise<ToolExecuti
         } else if (statusStr === 'active' || inc > 0) {
           activeControls++;
         }
-        assignedIncidents += Number(s.assigned_incidents || 0);
-        acceptedIncidents += Number(s.accepted_incidents || 0);
-        remediateIncidents += Number(s.remediate_incidents || 0);
-        resolvedIncidents += Number(s.resolved_incidents || 0);
+        const assignedN = Number(s.assigned_incidents || 0);
+        const acceptedN = Number(s.accepted_incidents || 0);
+        const remediateN = Number(s.remediate_incidents || 0);
+        const resolvedN = Number(s.resolved_incidents || 0);
+        assignedIncidents += assignedN;
+        acceptedIncidents += acceptedN;
+        remediateIncidents += remediateN;
+        resolvedIncidents += resolvedN;
+        const targetBreakdown = isAccess ? accessIncidentBreakdown : transactionIncidentBreakdown;
+        targetBreakdown.assigned += assignedN;
+        targetBreakdown.accepted += acceptedN;
+        targetBreakdown.remediate += remediateN;
+        targetBreakdown.resolved += resolvedN;
       }
 
       if (summariesRes.length === 0 && rawControls.length > 0) {
@@ -2531,6 +2542,8 @@ export const TOOLS_REGISTRY: Record<string, (params: any) => Promise<ToolExecuti
       remediateIncidents,
       acceptedIncidents,
       resolvedIncidents,
+      accessIncidentBreakdown,
+      transactionIncidentBreakdown,
       totalControls,
       accessControls,
       transactionControls,
