@@ -173,24 +173,45 @@ function DonutChart({
   // included), so it looks stuck. Drive it from our own slice hover instead.
   const [hoverSlice, setHoverSlice] = React.useState<number | null>(null);
 
+  const clearHover = React.useCallback(() => {
+    setHoverSlice(null);
+    onSliceHover?.(null);
+  }, [onSliceHover]);
+
   return (
-    <ChartContainer data-slot="donut-chart" config={config} className={cn('ui-donut', className)} {...props}>
-      <PieChart>
+    <ChartContainer
+      data-slot="donut-chart"
+      config={config}
+      className={cn('ui-donut', className)}
+      {...props}
+      onMouseLeave={(e) => {
+        clearHover();
+        props.onMouseLeave?.(e);
+      }}
+    >
+      <PieChart onMouseLeave={clearHover}>
         {showTooltip ? (
           <ChartTooltip
             cursor={false}
             active={hoverSlice !== null}
-            content={
-              <ChartTooltipContent
-                hideLabel
-                nameKey="key"
-                formatter={(value, _name, item) => (
-                  <div className="ui-donut-tip">
-                    <span className="ui-donut-tip-name">{item.payload.name}</span>
-                    <span className="ui-donut-tip-value">{valueFormatter(Number(value))}</span>
-                  </div>
-                )}
-              />
+            wrapperStyle={{
+              pointerEvents: 'none',
+              visibility: hoverSlice === null ? 'hidden' : 'visible',
+            }}
+            content={(tipProps: any) =>
+              hoverSlice === null ? null : (
+                <ChartTooltipContent
+                  {...tipProps}
+                  hideLabel
+                  nameKey="key"
+                  formatter={(value, _name, item) => (
+                    <div className="ui-donut-tip">
+                      <span className="ui-donut-tip-name">{item.payload.name}</span>
+                      <span className="ui-donut-tip-value">{valueFormatter(Number(value))}</span>
+                    </div>
+                  )}
+                />
+              )
             }
           />
         ) : null}
@@ -234,7 +255,7 @@ function DonutChart({
                 const cx = Number(viewBox.cx);
                 const cy = Number(viewBox.cy) + (sweep < 360 ? 12 : 0);
                 return (
-                  <text x={cx} y={cy} textAnchor="middle" dominantBaseline="middle">
+                  <text x={cx} y={cy} textAnchor="middle" dominantBaseline="middle" style={{ pointerEvents: 'none' }}>
                     <tspan x={cx} y={cy - 4} className="ui-donut-center-value">
                       {center}
                     </tspan>
