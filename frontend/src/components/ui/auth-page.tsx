@@ -6,7 +6,7 @@
  *  - FloatingPaths keeps the original curves; the motion is a CSS streak flowing along each line
  *    (smoother than animating pathLength/pathOffset), tinted for the dark brand panel
  */
-import React, { useMemo } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { cn } from '../../lib/utils';
 
@@ -15,17 +15,59 @@ export interface AuthPageProps {
   logo: React.ReactNode;
   /** Content pinned to the bottom of the brand panel (headline, features, quote). */
   brandContent?: React.ReactNode;
+  /**
+   * Optional landing "curtain". While it is showing, the brand panel fills the whole screen and
+   * this content sits in the middle of it; calling `enter` slides the panel back to its normal
+   * share of the layout and reveals the sign-in form. Omit it and the layout behaves as before.
+   */
+  intro?: (enter: () => void) => React.ReactNode;
+  /** Open straight on the form, skipping the curtain (expired session, SSO redirect, returning visitor). */
+  skipIntro?: boolean;
   /** The sign-in form. */
   children: React.ReactNode;
   className?: string;
 }
 
-export function AuthPage({ logo, brandContent, children, className }: AuthPageProps) {
+export function AuthPage({ logo, brandContent, intro, skipIntro, children, className }: AuthPageProps) {
+  const [opened, setOpened] = useState(() => !intro || Boolean(skipIntro));
+  const enter = useCallback(() => setOpened(true), []);
+  const showCurtain = Boolean(intro) && !opened;
+
+  // Anything that forces the form (an expired session, an SSO callback) also drops the curtain.
+  useEffect(() => {
+    if (skipIntro) setOpened(true);
+  }, [skipIntro]);
+
+  // Enter / Space open it too, so the curtain is never a keyboard dead end.
+  useEffect(() => {
+    if (!showCurtain) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') {
+        e.preventDefault();
+        enter();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [showCurtain, enter]);
+
+  // A click or tap anywhere on the curtain opens it; the CTA is just the visible
+  // affordance, and Enter / Space are handled above.
+  const onClick = () => {
+    if (showCurtain) enter();
+  };
+
   return (
-    <main className={cn('auth-page', className)}>
+    <main
+      className={cn('auth-page', intro && 'auth-page--curtain', showCurtain && 'is-intro', className)}
+      onClick={onClick}
+    >
       <div className="auth-page-brand">
         <div className="auth-page-brand-fade" />
         <div className="auth-page-brand-logo">{logo}</div>
+        {/* Kept mounted so it can animate out; CSS hides it (visibility) once open,
+            which also takes its button out of the tab order. */}
+        {intro && <div className="auth-page-intro">{intro(enter)}</div>}
         {brandContent && <div className="auth-page-brand-content">{brandContent}</div>}
         <div className="auth-page-paths">
           <FloatingPaths position={1} />
