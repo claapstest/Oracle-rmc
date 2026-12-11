@@ -3275,8 +3275,8 @@ function detectProfileQuestion(t: string, original: string): IntentExtraction | 
   // A named value: "in the X business unit", "in business unit X", "in X department", "located in X", "with job X"
   // Keep "Business Unit" / "BU" when it is part of the named value (e.g. "US1 Business Unit" vs "US1 BU").
   const valuePats: RegExp[] = [
-    /\b(?:in|from|of|at|under|within|for|about)\s+(?:the\s+)?(.+?\s+(?:business[\s-]*unit|bu))\b/,
-    /\b(?:in|from|of|at|under|within|for|about)\s+(?:the\s+)?(.+?)\s+(?:department|dept|location|office|site)\b/,
+    /\b(?:in|from|of|at|under|within|for|about|having|with)\s+(?:the\s+)?(.+?\s+(?:business[\s-]*unit|bu))\b/,
+    /\b(?:in|from|of|at|under|within|for|about|having|with)\s+(?:the\s+)?(.+?)\s+(?:department|dept|location|office|site)\b/,
     /\b(?:business[\s-]*unit|bu|department|dept|location|office|site|job(?:\s*title)?|position)\s+(?:is\s+|of\s+|named\s+|called\s+|=\s*)?["']?(.+?)["']?\s*\??$/,
     /\b(?:located|based|working|work)\s+(?:in|at)\s+(?:the\s+)?(.+?)\s*\??$/,
     /\b(?:with|having)\s+(?:the\s+)?job\s+(?:title\s+)?(?:of\s+)?(.+?)\s*\??$/,
