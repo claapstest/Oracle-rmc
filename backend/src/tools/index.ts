@@ -500,6 +500,7 @@ export async function getAuditHistoryTool(params: {
   pageSize?: number;
   productNamesOnly?: boolean;
   businessObjectsOnly?: boolean;
+  businessObjectsForUser?: boolean;
   eventBreakdown?: boolean;
   securityUpdatesOnly?: boolean;
   lastWeek?: boolean;
@@ -556,6 +557,85 @@ export async function getAuditHistoryTool(params: {
         product: prodName,
         businessObjects: bos,
         total: bos.length
+      });
+    }
+
+    // "the business object type of user name FIN BOOTCAMP": which audited objects one person
+    // actually appears in, from the vault, rather than a product's catalog of objects.
+    if (params.businessObjectsForUser) {
+      const who = String(params.username || params.userId || '').trim();
+      if (!who) {
+        return createResult('getAuditHistory', params, true, {
+          businessObjectsForUser: true, user: '', businessObjects: [], products: [], totalEvents: 0, total: 0
+        });
+      }
+      // "FIN BOOTCAMP" (display name), "FIN_BOOTCAMP" (user id) and the account's email are the
+      // same person, so the vault is matched on every form the account is known by.
+      const variants = new Set<string>([who, who.replace(/\s+/g, '_'), who.replace(/\s+/g, '.'), who.replace(/[_.]+/g, ' ')]);
+      let resolvedUser: { username: string; displayName: string; email: string } | null = null;
+      try {
+        const candidates = await userRoleRawDbService.findUserCandidates(who);
+        const lower = who.toLowerCase();
+        const exact = candidates.find(c => [c.username, c.displayName, c.email].some(v => String(v || '').toLowerCase() === lower))
+          || candidates.find(c => String(c.displayName || '').toLowerCase().replace(/\s+/g, '_') === lower.replace(/\s+/g, '_'))
+          || (candidates.length === 1 ? candidates[0] : null);
+        if (exact) {
+          resolvedUser = exact;
+          for (const v of [exact.username, exact.displayName, exact.email]) if (v) variants.add(String(v));
+        }
+      } catch (_) { /* fall back to matching the name as typed */ }
+
+      const patterns = [...variants].map(v => v.trim()).filter(Boolean);
+      let rows: any[] = [];
+      try {
+        const res = await query<{ product: string; business_object: string; events: string; first_event: string | null; last_event: string | null }>(
+          `SELECT product, business_object, COUNT(*) AS events,
+                  MIN(event_timestamp) AS first_event, MAX(event_timestamp) AS last_event
+             FROM oracle_raw_audit_records
+            WHERE (environment_host = $1 OR environment_host = 'eiiv-dev14.fa.us6.oraclecloud.com')
+              AND username ILIKE ANY($2::text[])
+            GROUP BY product, business_object
+            ORDER BY COUNT(*) DESC, business_object`,
+          [auditRawDbService.getHost(), patterns]
+        );
+        rows = res.rows;
+      } catch (err) {
+        return createResult('getAuditHistory', params, false, null, (err as Error).message);
+      }
+
+      // Nothing for this person: tell apart "made no audited changes" from "the vault is empty".
+      let vaultEmpty = false;
+      if (rows.length === 0) {
+        try {
+          const any = await query<{ one: number }>(
+            `SELECT 1 AS one FROM oracle_raw_audit_records
+              WHERE (environment_host = $1 OR environment_host = 'eiiv-dev14.fa.us6.oraclecloud.com') LIMIT 1`,
+            [auditRawDbService.getHost()]
+          );
+          vaultEmpty = any.rows.length === 0;
+        } catch (_) { /* treat as populated */ }
+      }
+
+      const day = (v: any) => (v ? new Date(v).toISOString().slice(0, 10) : null);
+      const businessObjects = rows.map(r => ({
+        businessObject: r.business_object,
+        product: r.product,
+        events: parseInt(r.events, 10) || 0,
+        firstEvent: day(r.first_event),
+        lastEvent: day(r.last_event)
+      }));
+
+      return createResult('getAuditHistory', params, true, {
+        businessObjectsForUser: true,
+        user: resolvedUser?.displayName || who,
+        username: resolvedUser?.username || who,
+        userFound: !!resolvedUser,
+        vaultEmpty,
+        matchedOn: patterns,
+        businessObjects,
+        products: [...new Set(businessObjects.map(o => o.product))],
+        totalEvents: businessObjects.reduce((sum, o) => sum + o.events, 0),
+        total: businessObjects.length
       });
     }
 
@@ -2459,6 +2539,204 @@ export async function getApplicationKnowledgeTool(params: { topic?: string; quer
   return createResult('getApplicationKnowledge', params, true, payload);
 }
 
+/**
+ * Lists generated reports from the veyra_report persistence table, with optional
+ * filters for category, report type, status, format, requester and a date window.
+ *
+ * Pre-built counterpart to the Reports page. Unusual report questions still fall
+ * through to the Text-to-SQL path, which can now reach the same two tables.
+ *
+ * Columns are selected explicitly: download_url / file_location are internal server
+ * paths and are never returned.
+ */
+export async function listReportsTool(params: {
+  category?: string;
+  reportType?: string;
+  status?: string;
+  format?: string;
+  generatedBy?: string;
+  keyword?: string;
+  fromDate?: string;
+  toDate?: string;
+  includeMock?: boolean;
+  failedOnly?: boolean;
+  page?: number;
+  limit?: number;
+} = {}): Promise<ToolExecutionResult> {
+  try {
+    const limit = clampChatLimit(params.limit, 25);
+    const page = Math.max(1, typeof params.page === 'number' ? params.page : parseInt(String(params.page || '1'), 10) || 1);
+    const offset = (page - 1) * limit;
+
+    const where: string[] = [];
+    const args: any[] = [];
+    const addFilter = (sql: string, value: any) => {
+      args.push(value);
+      where.push(sql.replace('$?', '$' + args.length));
+    };
+
+    // Mock/demo rows are hidden unless explicitly asked for, so counts quoted in chat
+    // match what the Reports page shows.
+    if (params.includeMock !== true) where.push('r.is_mock = false');
+
+    if (params.category) addFilter('r.category ILIKE $?', '%' + params.category.trim() + '%');
+    if (params.reportType) addFilter('r.report_type ILIKE $?', '%' + params.reportType.trim() + '%');
+    if (params.status) addFilter('UPPER(r.status) = $?', params.status.trim().toUpperCase());
+    if (params.format) addFilter('UPPER(r.format) = $?', params.format.trim().toUpperCase());
+    if (params.generatedBy) addFilter('r.generated_by ILIKE $?', '%' + params.generatedBy.trim() + '%');
+    if (params.keyword) {
+      args.push('%' + params.keyword.trim() + '%');
+      const i = args.length;
+      where.push('(r.report_name ILIKE $' + i + ' OR r.report_type ILIKE $' + i + ' OR r.category ILIKE $' + i + ')');
+    }
+    const fromIso = normalizeReportDate(params.fromDate);
+    const toIso = normalizeReportDate(params.toDate);
+    const ignoredDates: string[] = [];
+    if (params.fromDate && !fromIso) ignoredDates.push(`fromDate "${params.fromDate}"`);
+    if (params.toDate && !toIso) ignoredDates.push(`toDate "${params.toDate}"`);
+    if (fromIso) addFilter('r.generated_at >= $?::timestamptz', fromIso);
+    if (toIso) addFilter('r.generated_at <= $?::timestamptz', toIso);
+    if (params.failedOnly) where.push("UPPER(r.status) = 'FAILED'");
+
+    const whereSql = where.length > 0 ? 'WHERE ' + where.join(' AND ') : '';
+
+    const totalRes = await query<{ n: number }>(
+      'SELECT count(*)::int AS n FROM veyra_report r ' + whereSql,
+      args
+    );
+    const totalMatching = totalRes.rows[0]?.n ?? 0;
+
+    const rowsRes = await query<any>(
+      `SELECT r.report_id, r.report_name, r.report_type, r.category, r.status,
+              r.format, r.size_bytes, r.generated_by, r.scope_type,
+              r.application_scope, r.generated_at,
+              (SELECT count(*)::int FROM veyra_report_execution e WHERE e.report_id = r.id) AS execution_count,
+              (SELECT count(*)::int FROM veyra_report_execution e
+                 WHERE e.report_id = r.id AND UPPER(e.status) = 'FAILED') AS failed_execution_count,
+              (SELECT max(e.execution_duration_ms) FROM veyra_report_execution e WHERE e.report_id = r.id) AS slowest_execution_ms
+         FROM veyra_report r
+         ${whereSql}
+         ORDER BY r.generated_at DESC
+         LIMIT ${limit} OFFSET ${offset}`,
+      args
+    );
+
+    // Rollups across the whole filtered set, not just the current page.
+    const byCategoryRes = await query<{ category: string; n: number }>(
+      'SELECT r.category, count(*)::int AS n FROM veyra_report r ' + whereSql + ' GROUP BY 1 ORDER BY 2 DESC, 1',
+      args
+    );
+    const byStatusRes = await query<{ status: string; n: number }>(
+      'SELECT r.status, count(*)::int AS n FROM veyra_report r ' + whereSql + ' GROUP BY 1 ORDER BY 2 DESC, 1',
+      args
+    );
+
+    const reports = rowsRes.rows.map((r) => ({
+      reportId: r.report_id,
+      name: r.report_name,
+      type: r.report_type,
+      category: r.category,
+      status: r.status,
+      format: r.format,
+      sizeBytes: r.size_bytes === null || r.size_bytes === undefined ? null : Number(r.size_bytes),
+      sizeLabel: formatReportSize(r.size_bytes),
+      generatedBy: r.generated_by,
+      scopeType: r.scope_type,
+      applicationScope: r.application_scope,
+      generatedAt: r.generated_at ? new Date(r.generated_at).toISOString() : null,
+      executionCount: r.execution_count ?? 0,
+      failedExecutionCount: r.failed_execution_count ?? 0,
+      slowestExecutionMs: r.slowest_execution_ms ?? null
+    }));
+
+    const filterBits = [
+      params.category && 'category "' + params.category + '"',
+      params.reportType && 'type "' + params.reportType + '"',
+      params.status && 'status ' + params.status.toUpperCase(),
+      params.format && 'format ' + params.format.toUpperCase(),
+      params.generatedBy && 'generated by "' + params.generatedBy + '"',
+      params.keyword && 'matching "' + params.keyword + '"',
+      params.failedOnly && 'failed only',
+      fromIso && 'from ' + fromIso.slice(0, 10),
+      toIso && 'to ' + toIso.slice(0, 10)
+    ].filter(Boolean) as string[];
+
+    return createResult('listReports', params, true, {
+      scopeLabel: filterBits.length > 0 ? 'reports ' + filterBits.join(', ') : 'all generated reports',
+      ignoredFilters: ignoredDates.length > 0 ? ignoredDates : undefined,
+      totalMatching,
+      returned: reports.length,
+      page,
+      limit,
+      reports,
+      byCategory: byCategoryRes.rows.reduce((acc: Record<string, number>, r) => {
+        acc[r.category || 'Uncategorized'] = r.n;
+        return acc;
+      }, {}),
+      byStatus: byStatusRes.rows.reduce((acc: Record<string, number>, r) => {
+        acc[r.status || 'Unknown'] = r.n;
+        return acc;
+      }, {})
+    });
+  } catch (err: any) {
+    return createResult('listReports', params, false, undefined, err?.message || 'Failed to query generated reports.');
+  }
+}
+
+/**
+ * Normalizes a report date filter to an ISO timestamp.
+ *
+ * The LLM happily emits natural language here ("30 days ago", "today", "last week")
+ * despite the prompt asking for ISO 8601, and feeding that straight to ::timestamptz
+ * surfaces a raw Postgres syntax error to the user. Anything unparseable returns null
+ * and the filter is dropped rather than failing the whole question.
+ */
+export function normalizeReportDate(raw: any): string | null {
+  if (raw === null || raw === undefined) return null;
+  const text = String(raw).trim();
+  if (!text) return null;
+
+  const lower = text.toLowerCase();
+  const now = Date.now();
+  const daysAgo = (d: number) => new Date(now - d * 86400000).toISOString();
+
+  if (/^(today|now)$/.test(lower)) return new Date(now).toISOString();
+  if (lower === 'yesterday') return daysAgo(1);
+  if (/^last\s+week$|^past\s+week$/.test(lower)) return daysAgo(7);
+  if (/^last\s+month$|^past\s+month$/.test(lower)) return daysAgo(30);
+  if (/^last\s+quarter$|^past\s+quarter$/.test(lower)) return daysAgo(90);
+  if (/^last\s+year$|^past\s+year$/.test(lower)) return daysAgo(365);
+
+  const relM = lower.match(/^(\d{1,4})\s*(day|week|month|year)s?\s*ago$/);
+  if (relM) {
+    const n = parseInt(relM[1], 10);
+    const mult = relM[2] === 'day' ? 1 : relM[2] === 'week' ? 7 : relM[2] === 'month' ? 30 : 365;
+    return daysAgo(Math.min(n * mult, 3650));
+  }
+  const lastNM = lower.match(/^last\s+(\d{1,4})\s*(day|week|month|year)s?$/);
+  if (lastNM) {
+    const n = parseInt(lastNM[1], 10);
+    const mult = lastNM[2] === 'day' ? 1 : lastNM[2] === 'week' ? 7 : lastNM[2] === 'month' ? 30 : 365;
+    return daysAgo(Math.min(n * mult, 3650));
+  }
+
+  // Accept only unambiguous absolute forms; Date.parse is too permissive on its own.
+  if (/^\d{4}-\d{2}(-\d{2})?([T ].*)?$/.test(text) || /^\d{4}\/\d{2}\/\d{2}/.test(text)) {
+    const t = Date.parse(text);
+    if (Number.isFinite(t)) return new Date(t).toISOString();
+  }
+
+  return null;
+}
+
+function formatReportSize(bytes: any): string {
+  const n = typeof bytes === 'string' ? parseInt(bytes, 10) : Number(bytes);
+  if (!Number.isFinite(n) || n <= 0) return '—';
+  if (n < 1024) return n + ' B';
+  if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
+  return (n / (1024 * 1024)).toFixed(1) + ' MB';
+}
+
 // Global registry mapping intents to tools
 export const TOOLS_REGISTRY: Record<string, (params: any) => Promise<ToolExecutionResult>> = {
   APPLICATION_KNOWLEDGE: getApplicationKnowledgeTool,
@@ -2504,6 +2782,7 @@ export const TOOLS_REGISTRY: Record<string, (params: any) => Promise<ToolExecuti
   INCIDENTS_LIST: listIncidentsTool,
   INCIDENT_DETAILS: getIncidentDetailsTool,
   ACCESS_CERTIFICATIONS: getAccessCertificationsTool,
+  REPORTS_LIST: listReportsTool,
   SECURITY_STATISTICS: async (params: {
     targetMetric?: string;
     category?: string;

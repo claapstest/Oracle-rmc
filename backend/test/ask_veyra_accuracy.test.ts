@@ -124,6 +124,10 @@ const cases: Case[] = [
   { q: 'What are the types of status present in control?', checks: [intent('CONTROLS_LIST'), param('statusTypesOnly', 'true')] },
   { q: 'List out all the product names of audit trail?', checks: [intent('AUDIT_HISTORY'), param('productNamesOnly', 'true'), says('Payables'), says('General Ledger')] },
   { q: 'Give me the list of business objects of Audit policies product', checks: [intent('AUDIT_HISTORY'), param('businessObjectsOnly', 'true'), param('product', 'Audit Policies')] },
+  // A named user asks about their own audited objects, not a product's catalog (VYR: "user name" is not a list request).
+  { q: 'tell me the business object type of user name FIN BOOTCAMP', checks: [intent('AUDIT_HISTORY'), param('businessObjectsForUser', 'true'), param('username', /FIN[ _]BOOTCAMP/i),
+    r => /business objects you can audit/i.test(String(r.message || '')) ? 'answered with the product catalog instead of the user' : null] },
+  { q: 'which business objects did FIN BOOTCAMP user change', checks: [intent('AUDIT_HISTORY'), param('businessObjectsForUser', 'true'), param('username', /FIN[ _]BOOTCAMP/i)] },
   { q: 'What is the court of inserts and deletions of payables in audit?', checks: [intent('AUDIT_HISTORY'), param('product', 'Payables'), param('eventBreakdown', 'true')] },
   { q: 'Display the audit history of product general ledger and business object accounting Calander setup from 01-09-26 to 30-09-26?', checks: [intent('AUDIT_HISTORY'),
     param('product', 'General Ledger'), param('businessObjectType', 'Accounting Calendar Setup'), param('fromDate', '2026-09-01'), param('toDate', '2026-09-30')] },

@@ -84,32 +84,32 @@
     "deletes": 0
   },
   "2026-09-09": {
-    "count": 65,
-    "inserts": 3,
+    "count": 200,
+    "inserts": 138,
     "updates": 62,
     "deletes": 0
   },
   "2026-09-22": {
-    "count": 267,
-    "inserts": 255,
+    "count": 337,
+    "inserts": 325,
     "updates": 12,
     "deletes": 0
   },
   "2026-09-21": {
-    "count": 75,
-    "inserts": 37,
+    "count": 140,
+    "inserts": 102,
     "updates": 4,
     "deletes": 34
   },
   "2026-09-20": {
-    "count": 67,
-    "inserts": 58,
+    "count": 207,
+    "inserts": 198,
     "updates": 9,
     "deletes": 0
   },
   "2026-09-19": {
-    "count": 60,
-    "inserts": 58,
+    "count": 410,
+    "inserts": 408,
     "updates": 2,
     "deletes": 0
   },
@@ -174,28 +174,28 @@
     "deletes": 0
   },
   "2026-09-17": {
-    "count": 6,
-    "inserts": 6,
+    "count": 76,
+    "inserts": 76,
     "updates": 0,
     "deletes": 0
   },
   "2026-09-15": {
-    "count": 54,
-    "inserts": 54,
+    "count": 1664,
+    "inserts": 1664,
     "updates": 0,
     "deletes": 0
   },
   "2026-09-14": {
-    "count": 12,
-    "inserts": 12,
+    "count": 467,
+    "inserts": 467,
     "updates": 0,
     "deletes": 0
   },
   "2026-11-17": {
-    "count": 13,
-    "inserts": 12,
-    "updates": 1,
-    "deletes": 0
+    "count": 3883,
+    "inserts": 3552,
+    "updates": 46,
+    "deletes": 285
   },
   "2026-11-07": {
     "count": 144,
@@ -252,16 +252,16 @@
     "deletes": 0
   },
   "2026-11-18": {
-    "count": 119,
-    "inserts": 0,
-    "updates": 0,
-    "deletes": 119
+    "count": 2534,
+    "inserts": 1470,
+    "updates": 305,
+    "deletes": 759
   },
   "2026-11-12": {
-    "count": 3,
-    "inserts": 3,
-    "updates": 0,
-    "deletes": 0
+    "count": 223,
+    "inserts": 183,
+    "updates": 10,
+    "deletes": 30
   },
   "2026-11-11": {
     "count": 35,
@@ -298,5 +298,137 @@
     "inserts": 7,
     "updates": 0,
     "deletes": 7
+  },
+  "2026-11-23": {
+    "count": 3360,
+    "inserts": 3355,
+    "updates": 0,
+    "deletes": 5
+  },
+  "2026-12-02": {
+    "count": 5760,
+    "inserts": 5750,
+    "updates": 10,
+    "deletes": 0
+  },
+  "2026-12-01": {
+    "count": 1635,
+    "inserts": 1345,
+    "updates": 0,
+    "deletes": 290
+  },
+  "2026-09-16": {
+    "count": 420,
+    "inserts": 420,
+    "updates": 0,
+    "deletes": 0
+  },
+  "2026-09-05": {
+    "count": 65,
+    "inserts": 65,
+    "updates": 0,
+    "deletes": 0
+  },
+  "2026-12-10": {
+    "count": 1660,
+    "inserts": 1615,
+    "updates": 15,
+    "deletes": 30
+  },
+  "2026-12-09": {
+    "count": 2820,
+    "inserts": 2715,
+    "updates": 105,
+    "deletes": 0
+  },
+  "2026-12-08": {
+    "count": 1680,
+    "inserts": 1150,
+    "updates": 530,
+    "deletes": 0
+  },
+  "2026-12-07": {
+    "count": 6150,
+    "inserts": 6150,
+    "updates": 0,
+    "deletes": 0
+  },
+  "2026-12-04": {
+    "count": 850,
+    "inserts": 665,
+    "updates": 0,
+    "deletes": 185
+  },
+  "2026-12-03": {
+    "count": 2795,
+    "inserts": 1580,
+    "updates": 565,
+    "deletes": 650
+  },
+  "2026-11-30": {
+    "count": 185,
+    "inserts": 135,
+    "updates": 45,
+    "deletes": 5
+  },
+  "2026-11-26": {
+    "count": 10,
+    "inserts": 5,
+    "updates": 0,
+    "deletes": 5
+  },
+  "2026-11-25": {
+    "count": 700,
+    "inserts": 670,
+    "updates": 10,
+    "deletes": 20
+  },
+  "2026-11-24": {
+    "count": 1130,
+    "inserts": 905,
+    "updates": 175,
+    "deletes": 50
+  },
+  "2026-11-21": {
+    "count": 120,
+    "inserts": 120,
+    "updates": 0,
+    "deletes": 0
+  },
+  "2026-11-20": {
+    "count": 315,
+    "inserts": 315,
+    "updates": 0,
+    "deletes": 0
+  },
+  "2026-11-19": {
+    "count": 2320,
+    "inserts": 1990,
+    "updates": 0,
+    "deletes": 330
+  },
+  "2026-11-16": {
+    "count": 8290,
+    "inserts": 6605,
+    "updates": 40,
+    "deletes": 1645
+  },
+  "2026-11-14": {
+    "count": 200,
+    "inserts": 40,
+    "updates": 155,
+    "deletes": 5
+  },
+  "2026-11-13": {
+    "count": 70,
+    "inserts": 50,
+    "updates": 0,
+    "deletes": 20
+  },
+  "2026-12-11": {
+    "count": 28,
+    "inserts": 28,
+    "updates": 0,
+    "deletes": 0
   }
 }

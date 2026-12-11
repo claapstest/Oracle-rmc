@@ -21,7 +21,9 @@ export const AI_SQL_ALLOWED_TABLES = new Set([
   'oracle_raw_audit_records',
   'oracle_raw_user_access',
   'oracle_incident_rows',
-  'oracle_role_privilege_summary'
+  'oracle_role_privilege_summary',
+  'veyra_report',
+  'veyra_report_execution'
 ]);
 
 const AI_SQL_FALLBACK_COLUMNS: Record<string, Set<string>> = {
@@ -81,6 +83,18 @@ const AI_SQL_FALLBACK_COLUMNS: Record<string, Set<string>> = {
   oracle_role_privilege_summary: new Set([
     'id', 'environment_host', 'role_code', 'role_name', 'direct_count',
     'indirect_count', 'total_count', 'last_synced_at'
+  ]),
+  // Report metadata. 'download_url' and 'file_location' are deliberately omitted:
+  // they are internal server paths with no analytical value, and surfacing them in a
+  // chat answer would hand out fetchable links to generated report files.
+  veyra_report: new Set([
+    'id', 'report_id', 'report_name', 'report_type', 'category', 'status', 'format',
+    'size_bytes', 'generated_by', 'user_id', 'scope_type', 'scope_id',
+    'application_scope', 'is_mock', 'generated_at', 'created_at', 'updated_at'
+  ]),
+  veyra_report_execution: new Set([
+    'id', 'report_id', 'requested_by', 'user_id', 'started_at', 'completed_at',
+    'status', 'error_message', 'execution_duration_ms', 'created_at', 'updated_at'
   ])
 };
 
@@ -97,7 +111,12 @@ const BLOCKED_SENSITIVE_COLUMNS = new Set([
   'public_pem',
   'api_key',
   'raw_incidents',
-  'is_encrypted'
+  'is_encrypted',
+  // Internal server paths to generated report files: no analytical value, and a chat
+  // answer is not the place to hand out fetchable links. Note this blocks explicit
+  // references only; the column walk skips '*', so SELECT * still returns them.
+  'download_url',
+  'file_location'
 ]);
 
 export const ALLOWED_SQL_FUNCTIONS = new Set([

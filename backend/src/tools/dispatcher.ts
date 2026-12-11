@@ -46,7 +46,7 @@ export interface ToolValidationResult {
 export interface ToolDescriptor {
   id: string;
   description: string;
-  category: 'USERS' | 'ROLES' | 'PRIVILEGES' | 'AUDIT' | 'CONTROLS' | 'CERTIFICATIONS' | 'STATISTICS' | 'KNOWLEDGE' | 'SQL';
+  category: 'USERS' | 'ROLES' | 'PRIVILEGES' | 'AUDIT' | 'CONTROLS' | 'CERTIFICATIONS' | 'STATISTICS' | 'KNOWLEDGE' | 'REPORTS' | 'SQL';
   requiredPermissions: string[];
   deniedRoles: string[];
   timeoutMs: number;
@@ -387,6 +387,7 @@ export const TOOL_DESCRIPTORS: Record<string, ToolDescriptor> = {
   INCIDENTS_LIST: makeDescriptor('INCIDENTS_LIST', 'CONTROLS', 'List incidents filtered by control/status/user/role'),
   INCIDENT_DETAILS: makeDescriptor('INCIDENT_DETAILS', 'CONTROLS', 'Fetch details for a single risk incident'),
   ACCESS_CERTIFICATIONS: makeDescriptor('ACCESS_CERTIFICATIONS', 'CERTIFICATIONS', 'List Access Certification campaigns (legacy alias)'),
+  REPORTS_LIST: makeDescriptor('REPORTS_LIST', 'REPORTS', 'List generated reports with category/type/status/format/date filters and execution rollups'),
   SECURITY_STATISTICS: makeDescriptor('SECURITY_STATISTICS', 'STATISTICS', 'Deterministic security metrics & population statistics from PostgreSQL', {
     validateParams: validateStatisticsParams
   }),

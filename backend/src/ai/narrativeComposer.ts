@@ -620,6 +620,23 @@ export function composeNarrative(intent: string, parameters: any, toolResult: To
         (shown > 0 && shown < total ? ` The table below shows them ${fmt(shown)} at a time, starting with page ${fmt(data.page || 1)}.` : ' They\'re all in the table below.');
     }
 
+    case 'REPORTS_LIST': {
+      const total = num(data.totalMatching);
+      const scope = data.scopeLabel && data.scopeLabel !== 'all generated reports'
+        ? ` for ${b(data.scopeLabel)}`
+        : '';
+      if (total === 0) return `I didn't find any generated reports${scope}.`;
+      const shown = num(data.returned ?? (Array.isArray(data.reports) ? data.reports.length : 0));
+      const statuses = Object.entries(data.byStatus || {});
+      const statusBit = statuses.length > 1
+        ? ` They break down as ${statuses.map(([st, n]) => `${fmt(Number(n))} ${String(st).toLowerCase()}`).join(', ')}.`
+        : '';
+      return `I found ${b(plural(total, 'generated report'))}${scope}.${statusBit}` +
+        (shown > 0 && shown < total
+          ? ` The table below shows them ${fmt(shown)} at a time, starting with page ${fmt(data.page || 1)}.`
+          : ' They\u2019re all in the table below.');
+    }
+
     case 'ROLE_PRIVILEGES': {
       if (data.ambiguous && Array.isArray(data.matches)) return ambiguousRoles(data);
       if (data.notFound) return `I couldn't find a role matching ${b(data.roleName)}. Try the full role name or its code.`;

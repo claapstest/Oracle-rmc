@@ -772,6 +772,66 @@ export function fallbackNLU(message: string, context?: any): IntentExtraction {
     }
   }
 
+  // 0f. Generated report inventory (Reports page).
+  // Deliberately placed after the controls/incidents block so wording like
+  // "control summary report" keeps its existing SECURITY_STATISTICS route. Only fires on
+  // report-artifact phrasing, never on questions that want the underlying security data.
+  {
+    const hasReportWord = /\breports?\b/.test(clean);
+    const isReportArtifactQuery = hasReportWord && (
+      /\b(?:generated|generation|regenerated|exported|downloaded)\b/.test(clean) ||
+      /\breports?\s+(?:were|was|are|is|have|has|exist)\b/.test(clean) ||
+      /\b(?:which|what|list|show|how\s+many|number\s+of|count\s+of|all)\s+(?:\w+\s+){0,3}reports?\b/.test(clean) ||
+      /\b(?:failed|pending|completed|ready|scheduled)\s+reports?\b/.test(clean) ||
+      /\breport\s+(?:inventory|catalog|history|executions?|failures?)\b/.test(clean)
+    );
+
+    if (isReportArtifactQuery) {
+      const params: any = {};
+
+      const statusM = clean.match(/\b(completed|pending|failed|ready)\b/);
+      if (statusM) params.status = statusM[1].toUpperCase();
+      if (/\bfailed\b/.test(clean)) params.failedOnly = true;
+
+      const fmtM = clean.match(/\b(pdf|excel|csv|json)\b/);
+      if (fmtM) params.format = fmtM[1].toUpperCase();
+
+      // Report categories as seeded in veyra_report.
+      if (/\bsod\b|segregation of duties/.test(clean)) params.reportType = 'SOD_CONFLICTS';
+      else if (/role hierarchy|inheritance/.test(clean)) params.reportType = 'ROLE_HIERARCHY';
+      else if (/user access|entitlement/.test(clean)) params.reportType = 'USER_ACCESS';
+      else if (/privilege (?:grant|assignment|matrix)/.test(clean)) params.reportType = 'PRIVILEGE_GRANTS';
+      else if (/certification|compliance/.test(clean)) params.reportType = 'COMPLIANCE_CERTIFICATION';
+
+      const byM = clean.match(/\b(?:generated|created|requested)\s+by\s+([a-z0-9._@\-]+)/);
+      if (byM && byM[1]) params.generatedBy = byM[1];
+
+      // Relative date windows; absolute dates are left to the LLM/Text-to-SQL path.
+      const now = new Date();
+      const daysAgo = (d: number) => new Date(now.getTime() - d * 86400000).toISOString();
+      if (/\btoday\b/.test(clean)) params.fromDate = daysAgo(1);
+      else if (/\byesterday\b/.test(clean)) params.fromDate = daysAgo(2);
+      else if (/\blast\s+week\b|\bpast\s+week\b|\blast\s+7\s+days\b/.test(clean)) params.fromDate = daysAgo(7);
+      else if (/\blast\s+month\b|\bpast\s+month\b|\blast\s+30\s+days\b/.test(clean)) params.fromDate = daysAgo(30);
+      else if (/\blast\s+quarter\b|\blast\s+90\s+days\b/.test(clean)) params.fromDate = daysAgo(90);
+      else {
+        const nDaysM = clean.match(/\blast\s+(\d{1,3})\s+days?\b/);
+        if (nDaysM) params.fromDate = daysAgo(Math.min(parseInt(nDaysM[1], 10), 365));
+      }
+
+      const limM = clean.match(/(?:top|first|latest|last)\s+(\d{1,2})\b/);
+      params.limit = limM
+        ? Math.min(Math.max(parseInt(limM[1], 10), 1), 50)
+        : (/\bhow\s+many\b|\bcount\b|\bnumber\s+of\b/.test(clean) ? 5 : 25);
+
+      return {
+        intent: 'REPORTS_LIST',
+        parameters: params,
+        explanation: 'Detected request for the generated report inventory.'
+      };
+    }
+  }
+
   // 1. Role Category Counts & Security Statistics (Duty, Job, Abstract, Data, GRC, Users, etc.)
   const cleanLower = clean.toLowerCase();
   const hasCountWord = 
@@ -2283,6 +2343,27 @@ function generateFallbackExplanation(intent: string, parameters: any, toolResult
         const prodList = data.products.map((p: any) => typeof p === 'string' ? `• **${p}**` : `• **${p.product || p.name}** (${Number(p.eventsCount || 0).toLocaleString()} events)`).join('\n');
         return `Oracle's audit trail can be searched for **${data.products.length} products**:\n\n${prodList}\n\nAsk about any of them, for example "changes to Payables last week".`;
       }
+      if (data?.businessObjectsForUser) {
+        const who = data.user || parameters.username || parameters.userId || 'that user';
+        const idPart = data.username && String(data.username).toLowerCase() !== String(who).toLowerCase() ? ` (\`${data.username}\`)` : '';
+        const objs: any[] = Array.isArray(data.businessObjects) ? data.businessObjects : [];
+        if (!objs.length) {
+          if (data.vaultEmpty) {
+            return `The audit vault has no records synced yet for this environment, so I cannot say which business objects **${who}**${idPart} appears in. Run an audit sync, then ask again.`;
+          }
+          if (data.userFound === false) {
+            return `I could not find an account matching "${who}", and the audit vault holds no events under that name, so there is no business object to report. Check the spelling, or give the user ID (for example \`FIN_BOOTCAMP\`) or email.`;
+          }
+          return `**${who}**${idPart} has no events in the Oracle audit vault, so no business object is recorded against them. A user only appears here once they change data that Oracle audits.`;
+        }
+        const rows = objs.map((o: any) => {
+          const n = Number(o.events || 0);
+          const when = o.lastEvent ? `, last on ${o.lastEvent}` : '';
+          return `• **${o.businessObject}** — ${o.product} · ${n.toLocaleString()} event${n === 1 ? '' : 's'}${when}`;
+        }).join('\n');
+        const totalEvents = Number(data.totalEvents || 0);
+        return `**${who}**${idPart} appears in **${objs.length} business object${objs.length === 1 ? '' : 's'}** in the Oracle audit trail (${totalEvents.toLocaleString()} event${totalEvents === 1 ? '' : 's'} in all):\n\n${rows}`;
+      }
       if (data?.businessObjectsOnly && Array.isArray(data.businessObjects)) {
         const boList = data.businessObjects.map((bo: any) => typeof bo === 'string' ? `• **${bo}**` : `• **${bo.name || bo.displayName}** (${Number(bo.eventsCount || 0).toLocaleString()} events)`).join('\n');
         return `The **${data.product || 'Audit Policies'}** product has **${data.businessObjects.length} business objects** you can audit:\n\n${boList}`;
@@ -2608,6 +2689,16 @@ ${i.info ? `* Violation: ${i.info}\n` : ''}${i.conflictingRoles ? `* Conflicting
 * Type: **${c.type || '—'}** · Status: **${c.status || '—'}** · Completion: **${c.complete !== null && c.complete !== undefined ? `${c.complete}%` : '—'}**
 * Due: **${c.due || '—'}** · Created: **${c.created || '—'}**
 * Supervising Manager: **${c.manager || '—'}** · Campaign Owner: **${c.owner || '—'}**`;
+    }
+
+    case 'REPORTS_LIST': {
+      if (data.totalMatching === 0) {
+        return `No generated reports matched **${data.scopeLabel}** in ${toolResult.dataSource}.`;
+      }
+      const catBits = Object.entries(data.byCategory || {}).map(([c, n]) => `${c}: ${n}`);
+      const statBits = Object.entries(data.byStatus || {}).map(([st, n]) => `${st}: ${n}`);
+      return `**${data.totalMatching.toLocaleString()}** generated report(s) for **${data.scopeLabel}** (${toolResult.dataSource}). Showing page ${data.page} (${data.returned} rows).
+${statBits.length > 0 ? `* By status — ${statBits.join(' \u00b7 ')}\n` : ''}${catBits.length > 0 ? `* By category — ${catBits.join(' \u00b7 ')}` : ''}`;
     }
 
     case 'CERTIFIER_WORKSHEET': {
@@ -2957,11 +3048,30 @@ function applyQuestionBankRules(message: string, intentData: IntentExtraction): 
     && !/\bbusiness\s+objects?\b/.test(t) && !/\b(?:history|changes?|records?)\s+(?:of|for|in|from)\b/.test(t) && !/\b\d{1,2}[-/]\d{1,2}\b/.test(t)) {
     return to('AUDIT_HISTORY', { productNamesOnly: true }, 'The products the Oracle audit trail covers.');
   }
-  // "give me the list of business objects of Audit policies product"
-  if (/\bbusiness\s+objects?\b/.test(t) && /\b(?:list|which|what|show|all|names?)\b/.test(t)
-    && !/\b(?:history|changes?|changed|records?|from|between|modified)\b/.test(t)) {
-    const prod = findAuditProduct(t);
-    return to('AUDIT_HISTORY', { businessObjectsOnly: true, ...(prod ? { product: prod.displayName } : {}) }, 'The business objects an audit product covers.');
+  // "tell me the business object type of user name FIN BOOTCAMP", "which business objects did
+  // Sai.claaps change": the audit objects ONE PERSON appears in, not a product's catalog.
+  if (/\bbusiness\s+objects?\b/.test(t)) {
+    const whoM =
+      orig.match(/\bbusiness\s+objects?(?:\s+(?:types?|names?))?\s+(?:that\s+|which\s+)?(?:of|for|by|from|touched\s+by|changed\s+by|modified\s+by|updated\s+by|used\s+by|accessed\s+by|associated\s+with|linked\s+to)\s+(?:the\s+)?(users?\s*(?:name|names|id|ids)?\s+|username\s+)?['"]?([A-Za-z0-9._@'-]+(?:\s+[A-Za-z0-9._@'-]+){0,3}?)['"]?(?:\s+users?)?\s*[?.!]*$/i) ||
+      orig.match(/\bbusiness\s+objects?(?:\s+(?:types?|names?))?\b.*?\b(?:did|has|have)\s+(?:the\s+)?(users?\s+)?([A-Za-z0-9._@'-]+(?:\s+[A-Za-z0-9._@'-]+){0,3}?)\s+(?:change|changed|modify|modified|update|updated|touch|touched|work\s+on)\b/i);
+    const who = whoM?.[2]?.trim().replace(/['’]s$/, '').replace(/\s+users?$/i, '').trim();
+    // "FIN BOOTCAMP user" and "user name FIN BOOTCAMP" both say the name is a person,
+    // so an all-caps or single-word account name still counts as a user reference.
+    const userKw = !!whoM?.[1] || /\busers?\s*(?:names?|ids?)?\b|\busernames?\b/i.test(orig);
+    if (who && looksLikeUserRef(who, userKw) && !/^(?:audit|audits|product|products|object|objects|type|types|oracle|fusion)$/i.test(who)) {
+      return to('AUDIT_HISTORY', { username: who, businessObjectsForUser: true }, `The audit business objects "${who}" appears in.`);
+    }
+  }
+
+  // "give me the list of business objects of Audit policies product".
+  // "name" inside "user name" is not a request to list a catalog, so it is removed first.
+  {
+    const tNoUser = t.replace(/\busers?\s*(?:names?|ids?)?\b|\busernames?\b/g, ' ');
+    if (/\bbusiness\s+objects?\b/.test(t) && /\b(?:list|which|what|show|all|names?)\b/.test(tNoUser)
+      && !/\b(?:history|changes?|changed|records?|from|between|modified)\b/.test(t)) {
+      const prod = findAuditProduct(t);
+      return to('AUDIT_HISTORY', { businessObjectsOnly: true, ...(prod ? { product: prod.displayName } : {}) }, 'The business objects an audit product covers.');
+    }
   }
 
   // "user having most incidents", "top 10 roles with most incidents"
@@ -3088,7 +3198,7 @@ function applyAuditHistoryRules(message: string, intentData: IntentExtraction): 
   // "accounting calander setup": common misspellings of catalog words.
   const t = (message || '').toLowerCase().replace(/\s+/g, ' ').trim().replace(/\bcal[ae]nder\b/g, 'calendar').replace(/\bledgar\b/g, 'ledger');
   const params: any = { ...(intentData.parameters || {}) };
-  if (params.productNamesOnly || params.businessObjectsOnly || params.yearCompare) return intentData;
+  if (params.productNamesOnly || params.businessObjectsOnly || params.businessObjectsForUser || params.yearCompare) return intentData;
   delete params.query;
 
   // Dates: "01-09-26 to 30-09-26" (day first), relative phrases, else the last 30 days.
@@ -3785,9 +3895,11 @@ async function callGroqCompletions(payload: any): Promise<any> {
           {
             role: 'system',
             content: `You are the NLU intent classification engine for an Oracle Fusion Security Assistant. 
+Today's date is ${new Date().toISOString().slice(0, 10)}. Resolve every relative date the user gives
+("last week", "last 30 days", "this quarter") against that date, and emit absolute ISO 8601 dates.
 Analyze the user query and output a strict JSON object mapping to:
 {
-  "intent": "CONVERSATIONAL" | "APPLICATION_KNOWLEDGE" | "LIST_USERS" | "GET_USER" | "LIST_ROLES" | "GET_ROLE" | "USERS_BY_ROLE" | "ROLES_BY_USER" | "ROLE_SEARCH" | "ROLE_DETAILS" | "ROLE_HIERARCHY" | "ROLE_PRIVILEGES" | "ROLES_BY_PRIVILEGE" | "USERS_BY_PRIVILEGE" | "PRIVILEGES_BY_USER" | "USER_ACCESS" | "AUDIT_HISTORY" | "SECURITY_STATISTICS" | "RISK_INFORMATION" | "ACCESS_REQUESTS" | "ADVANCED_CONTROLS" | "CONTROLS_OVERVIEW" | "CONTROLS_LIST" | "CONTROL_DETAILS" | "INCIDENTS_LIST" | "INCIDENT_DETAILS" | "CERTIFICATIONS_OVERVIEW" | "CERTIFICATIONS_LIST" | "CERTIFICATION_DETAILS" | "CERTIFIER_WORKSHEET" | "SECURITY_INSIGHT" | "UNKNOWN",
+  "intent": "CONVERSATIONAL" | "APPLICATION_KNOWLEDGE" | "LIST_USERS" | "GET_USER" | "LIST_ROLES" | "GET_ROLE" | "USERS_BY_ROLE" | "ROLES_BY_USER" | "ROLE_SEARCH" | "ROLE_DETAILS" | "ROLE_HIERARCHY" | "ROLE_PRIVILEGES" | "ROLES_BY_PRIVILEGE" | "USERS_BY_PRIVILEGE" | "PRIVILEGES_BY_USER" | "USER_ACCESS" | "AUDIT_HISTORY" | "SECURITY_STATISTICS" | "RISK_INFORMATION" | "ACCESS_REQUESTS" | "ADVANCED_CONTROLS" | "CONTROLS_OVERVIEW" | "CONTROLS_LIST" | "CONTROL_DETAILS" | "INCIDENTS_LIST" | "INCIDENT_DETAILS" | "CERTIFICATIONS_OVERVIEW" | "CERTIFICATIONS_LIST" | "CERTIFICATION_DETAILS" | "CERTIFIER_WORKSHEET" | "REPORTS_LIST" | "SECURITY_INSIGHT" | "UNKNOWN",
   "parameters": {
     "insight": "For SECURITY_INSIGHT only: 'PRIVILEGE_COUNT' | 'CUSTOM_ROLES' | 'INCIDENT_STATUS' | 'INACTIVE_USERS_WITH_ROLES' | 'ACTIVE_USERS_WITHOUT_ROLES' | 'TOP_USERS_BY_ROLES' | 'TOP_ROLES_BY_USERS' | 'BUSINESS_UNIT_USERS' | 'USERS_BY_ATTRIBUTE' | 'PRIORITY_CONTROLS' | 'CERT_COMPLETION' | 'USERS_BY_MODULE' | 'SECURITY_CHANGES' | 'SOD_CONFLICTS' | 'HIGH_RISK_ROLES' (string, optional; SOD_CONFLICTS takes an optional \"username\" for one user's conflicts)",
     "module": "Oracle module for module role questions: GRC, SCM, HCM, CRM, Financials, Procurement, Projects, Public Sector Cloud, Higher Education, BI (string, optional)",
@@ -3877,6 +3989,7 @@ Intent definitions:
 - CERTIFICATIONS_LIST: Filtered certification listings — status, due month, search (e.g. "List all access certifications and their due dates", "Which certifications have a due date in October 2026?").
 - CERTIFICATION_DETAILS: One certification header by id or name — owner, manager, due, status, completion (e.g. "Find certification with ID 35006", "Who owns the certification 'CLAAPS_Access_Certification1'?").
 - CERTIFIER_WORKSHEET: Worksheet line items filtered by certification, user, role, manager, business unit, location, action — plus users/roles/BU/location rollups (e.g. "Show the certifier worksheet details for certification 35006", "Show all roles being certified for user 'Karthika.Claaps'", "Are there any users whose role access was revoked?").
+- REPORTS_LIST: Generated/compliance report inventory from the Reports page — listings, counts and rollups of reports that have already been generated, filtered by category, report type, status (COMPLETED/PENDING/FAILED/READY), format (PDF/EXCEL/CSV/JSON), who generated them, or a date window (e.g. "What reports were generated last week?", "Show failed reports", "How many SoD reports do we have?", "List all PDF reports generated by system_scheduler"). Parameters: category, reportType, status, format, generatedBy, keyword, fromDate, toDate, failedOnly, limit. fromDate/toDate MUST be ISO 8601 (YYYY-MM-DD), never natural language such as "30 days ago". Do NOT use this when the user wants the underlying security data itself (users, roles, incidents) — only when they ask about report artifacts.
 - SECURITY_INSIGHT: Specific populations, rankings and activity that the list/count intents cannot answer: total privileges in the catalog (PRIVILEGE_COUNT), custom/non-Oracle roles (CUSTOM_ROLES), open vs closed incidents (INCIDENT_STATUS with status OPEN/CLOSED), inactive users who still have roles, active users with no roles, users with the most roles (TOP_USERS_BY_ROLES), roles with the most users (TOP_ROLES_BY_USERS), users by HR profile: business unit, department, job, location or manager, either one value ("users in US BU", "who reports to Jane Doe") or a breakdown ("users by department") (USERS_BY_ATTRIBUTE with "attribute" and optional "value"), high priority controls (PRIORITY_CONTROLS), least/most complete certifications (CERT_COMPLETION), who holds roles of a module like GRC/HCM (USERS_BY_MODULE with "module"), recent security changes / who was given a role recently (SECURITY_CHANGES with "days" and "eventFilter"), users with SoD conflicts or toxic combinations (SOD_CONFLICTS).
 - UNKNOWN: Generic conversations or queries outside security boundaries.
 
@@ -3907,6 +4020,7 @@ Worked examples (question -> JSON). Users type loosely and misspell; map the mea
 - "audit history of general ledger from 01-09-26 to 30-09-26" -> {"intent":"AUDIT_HISTORY","parameters":{"product":"General Ledger","fromDate":"2026-09-01","toDate":"2026-09-30"}}
 - "list out all the product names of audit trail" -> {"intent":"AUDIT_HISTORY","parameters":{"productNamesOnly":true}}
 - "business objects of Audit Policies product" -> {"intent":"AUDIT_HISTORY","parameters":{"businessObjectsOnly":true,"product":"Audit Policies"}}
+- "business object type of user name FIN BOOTCAMP" -> {"intent":"AUDIT_HISTORY","parameters":{"businessObjectsForUser":true,"username":"FIN BOOTCAMP"}}
 - "what are the high risk roles" -> {"intent":"SECURITY_INSIGHT","parameters":{"insight":"HIGH_RISK_ROLES"}}
 - "conflicting roles for Test1.claaps" -> {"intent":"SECURITY_INSIGHT","parameters":{"insight":"SOD_CONFLICTS","username":"Test1.claaps"}}
 - "users who have IT Security Manager and Application Implementation Consultant" -> {"intent":"USERS_BY_ROLE","parameters":{"roles":["IT Security Manager","Application Implementation Consultant"],"matchMode":"AND"}}
@@ -4010,7 +4124,8 @@ Only output valid JSON matching the schema. Do not include markdown formatting o
   }
 
   // Authoritative Audit Trail catalog resolution guard for AUDIT_HISTORY intent
-  if (intentData.intent === 'AUDIT_HISTORY') {
+  // (skipped when the question is about one person's business objects: no product is named there).
+  if (intentData.intent === 'AUDIT_HISTORY' && !intentData.parameters?.businessObjectsForUser) {
     const clean = message.toLowerCase();
     if (clean.includes('hcm common architecture')) {
       intentData.parameters.product = 'HCM Common Architecture';
@@ -4273,7 +4388,8 @@ Only output valid JSON matching the schema. Do not include markdown formatting o
       intentData.intent === 'CERTIFICATIONS_OVERVIEW' ||
       intentData.intent === 'CERTIFICATIONS_LIST' ||
       intentData.intent === 'CERTIFICATION_DETAILS' ||
-      intentData.intent === 'CERTIFIER_WORKSHEET'
+      intentData.intent === 'CERTIFIER_WORKSHEET' ||
+      intentData.intent === 'REPORTS_LIST'
     );
 
     const shouldBypassStage2LLM = !isReasoningQuery && isDeterministicIntent;
