@@ -10,6 +10,9 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { cn } from '../../lib/utils';
 
+/** Reveal length (CSS `--curtain-duration`) plus a little slack, in ms. */
+const CURTAIN_SETTLE_MS = 820;
+
 export interface AuthPageProps {
   /** Logo / product name, shown top-left of the brand panel and above the form on small screens. */
   logo: React.ReactNode;
@@ -30,8 +33,21 @@ export interface AuthPageProps {
 
 export function AuthPage({ logo, brandContent, intro, skipIntro, children, className }: AuthPageProps) {
   const [opened, setOpened] = useState(() => !intro || Boolean(skipIntro));
-  const enter = useCallback(() => setOpened(true), []);
+  // True only while the reveal is running. During that window the page drops every
+  // per-frame cost that is not part of the movement itself (the flowing-line animation,
+  // the live backdrop blurs), so the transition gets the main thread to itself.
+  const [settling, setSettling] = useState(false);
+  const enter = useCallback(() => {
+    setSettling(true);
+    setOpened(true);
+  }, []);
   const showCurtain = Boolean(intro) && !opened;
+
+  useEffect(() => {
+    if (!settling) return;
+    const timer = window.setTimeout(() => setSettling(false), CURTAIN_SETTLE_MS);
+    return () => window.clearTimeout(timer);
+  }, [settling]);
 
   // Anything that forces the form (an expired session, an SSO callback) also drops the curtain.
   useEffect(() => {
@@ -59,20 +75,31 @@ export function AuthPage({ logo, brandContent, intro, skipIntro, children, class
 
   return (
     <main
-      className={cn('auth-page', intro && 'auth-page--curtain', showCurtain && 'is-intro', className)}
+      className={cn(
+        'auth-page',
+        intro && 'auth-page--curtain',
+        showCurtain && 'is-intro',
+        settling && 'is-settling',
+        className
+      )}
       onClick={onClick}
     >
       <div className="auth-page-brand">
-        <div className="auth-page-brand-fade" />
+        {/* One layer carries everything that changes size during the reveal: the gradient,
+            the curves and the fade. It is moved with a single scaleX transform, so the
+            browser can run the whole thing on the compositor (no layout, no repaint). */}
+        <div className="auth-page-brand-sheet">
+          <div className="auth-page-paths">
+            <FloatingPaths position={1} />
+            <FloatingPaths position={-1} />
+          </div>
+          <div className="auth-page-brand-fade" />
+        </div>
         <div className="auth-page-brand-logo">{logo}</div>
         {/* Kept mounted so it can animate out; CSS hides it (visibility) once open,
             which also takes its button out of the tab order. */}
         {intro && <div className="auth-page-intro">{intro(enter)}</div>}
         {brandContent && <div className="auth-page-brand-content">{brandContent}</div>}
-        <div className="auth-page-paths">
-          <FloatingPaths position={1} />
-          <FloatingPaths position={-1} />
-        </div>
       </div>
 
       <div className="auth-page-main">
