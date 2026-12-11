@@ -2915,6 +2915,7 @@ function applyQuestionBankRules(message: string, intentData: IntentExtraction): 
       if (hasInactive) p.status = 'INACTIVE';
       if (hasAccess) p.type = 'ACCESS';
       if (hasTransaction) p.type = 'TRANSACTION';
+      if (/\b(?:count|how\s+many|total|number\s+of)\b/.test(t)) p.countOnly = true;
       return to('CONTROLS_LIST', p, `Controls filtered by status=${p.status} and type=${p.type}.`);
     }
   }

@@ -553,6 +553,10 @@ export function composeNarrative(intent: string, parameters: any, toolResult: To
       const total = num(data.totalControls ?? matching);
       if (matching === 0) return `None of your ${fmt(total)} controls match that.`;
       const filterWords = [p.status, p.type].filter(Boolean).map((x: string) => String(x).toLowerCase()).join(' ');
+      if (p.countOnly) {
+        const label = filterWords ? `${filterWords} controls` : 'controls';
+        return `You have ${b(fmt(matching))} ${label}, out of ${fmt(total)} controls in total.`;
+      }
       const scope = matching === total
         ? `all ${b(plural(total, 'control'))}`
         : filterWords

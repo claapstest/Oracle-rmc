@@ -206,27 +206,32 @@ export function buildStructuredResponse(
     }
 
     case 'CONTROLS_LIST': {
-      title = `Controls (${(data.totalMatching || 0).toLocaleString()} matching)`;
       const cList = Array.isArray(data?.controls) ? data.controls : [];
       totalCount = data?.totalControls ?? cList.length;
       matchingCount = data?.totalMatching ?? cList.length;
-      table = {
-        type: 'controls',
-        columns: ['Control', 'Name', 'Type', 'Status', 'State', 'Incidents', 'Created By', 'Creation Date'],
-        rows: cList.map((c: any) => ({
-          id: c.control,
-          control: c.control,
-          name: c.name,
-          type: c.type,
-          status: c.status,
-          state: c.state,
-          incidents: (c.incidents || 0).toLocaleString(),
-          createdBy: c.createdBy || '—',
-          creationDate: c.creationDate ? String(c.creationDate).replace('T', ' ').slice(0, 16) : '—'
-        }))
-      };
+      const filterLabel = [parameters?.status, parameters?.type].filter(Boolean).join(' ').toLowerCase();
+      title = parameters?.countOnly
+        ? `Configured ${filterLabel ? filterLabel.charAt(0).toUpperCase() + filterLabel.slice(1) + ' ' : ''}Controls: ${matchingCount}`
+        : `Controls (${matchingCount.toLocaleString()} matching)`;
+      if (!parameters?.countOnly) {
+        table = {
+          type: 'controls',
+          columns: ['Control', 'Name', 'Type', 'Status', 'State', 'Incidents', 'Created By', 'Creation Date'],
+          rows: cList.map((c: any) => ({
+            id: c.control,
+            control: c.control,
+            name: c.name,
+            type: c.type,
+            status: c.status,
+            state: c.state,
+            incidents: (c.incidents || 0).toLocaleString(),
+            createdBy: c.createdBy || '—',
+            creationDate: c.creationDate ? String(c.creationDate).replace('T', ' ').slice(0, 16) : '—'
+          }))
+        };
+      }
       actions = [
-        { label: 'Open Controls Catalog', actionType: 'NAVIGATE', params: { page: 'risk' } }
+        { label: 'Open Advanced Controls', actionType: 'NAVIGATE', params: { page: 'risk' } }
       ];
       break;
     }
