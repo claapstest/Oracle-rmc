@@ -1031,7 +1031,6 @@ export class UserRoleRawDbService {
     otherRoles: number;
     rolesWithoutUsers: number;
     rolesWithUsers: number;
-    rolesWithoutPrivileges?: number;
     totalAuditEvents: number;
   }> {
     const host = this.getHost();
@@ -1054,7 +1053,7 @@ export class UserRoleRawDbService {
       ? [host, filters?.fromDate || null, filters?.toDate || null]
       : [host];
 
-    const [uRes, rRes, aRes, pRes] = await Promise.all([
+    const [uRes, rRes, aRes] = await Promise.all([
       query<{
         total_users: string;
         active_users: string;
@@ -1107,22 +1106,12 @@ export class UserRoleRawDbService {
           return { rows: [{ total_audit_events: '0' }] };
         }
         throw err;
-      }),
-      query<{ roles_without_privileges: string }>(`
-        SELECT COUNT(1) AS roles_without_privileges
-        FROM oracle_raw_roles r
-        WHERE ${hostFilter}
-          AND NOT EXISTS (SELECT 1 FROM oracle_role_privilege_summary p WHERE p.role_code = r.role_code)
-      `, [host]).catch((err: any) => {
-        if (err?.code === '42P01') return { rows: [] as { roles_without_privileges: string }[] };
-        throw err;
       })
     ]);
 
     const u = uRes.rows[0] || ({} as any);
     const r = rRes.rows[0] || ({} as any);
     const a = aRes.rows[0] || ({} as any);
-    const p = pRes.rows[0];
 
     const toInt = (val: unknown): number => {
       const n = parseInt(String(val ?? '0'), 10);
@@ -1146,7 +1135,6 @@ export class UserRoleRawDbService {
       otherRoles: toInt(r.other_roles),
       rolesWithoutUsers: toInt(r.roles_without_users),
       rolesWithUsers: toInt(r.roles_with_users),
-      rolesWithoutPrivileges: p ? toInt(p.roles_without_privileges) : undefined,
       totalAuditEvents: toInt(a.total_audit_events)
     };
   }

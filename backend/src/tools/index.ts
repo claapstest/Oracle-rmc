@@ -2662,6 +2662,7 @@ export const TOOLS_REGISTRY: Record<string, (params: any) => Promise<ToolExecuti
     const dbRolesWith = (dbStats as any)?.rolesWithUsers;
     const rolesWithoutUsersCount = pickCount(dbRolesWithout, cachedCounts?.rolesWithoutUsersCount);
     const rolesWithUsersCount = pickCount(dbRolesWith, cachedCounts?.rolesWithUsersCount);
+    const noPrivs = await oracleService.countRolesWithoutPrivileges().catch(() => null);
 
     const dbSecAdmins = (dbStats as any)?.securityAdmins;
     let securityAdminsCount = pickCount(dbSecAdmins, cachedCounts?.securityAdminsCount);
@@ -2767,7 +2768,7 @@ export const TOOLS_REGISTRY: Record<string, (params: any) => Promise<ToolExecuti
       grcRolesCount,
       otherRolesCount,
       rolesWithoutUsersCount,
-      rolesWithoutPrivilegesCount: (dbStats as any)?.rolesWithoutPrivileges,
+      rolesWithoutPrivilegesCount: noPrivs?.count,
       rolesWithUsersCount,
       highRiskRolesCount: grcRolesCount,
       auditEventsCount,
