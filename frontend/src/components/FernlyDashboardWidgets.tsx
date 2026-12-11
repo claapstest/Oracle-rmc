@@ -5,9 +5,10 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { DonutChart } from './ui/dashboardcn-donut-chart';
-import { ArrowUpRight, ShieldCheck, ArrowRight, UserMinus, Users, UserX, ShieldAlert, Lock } from 'lucide-react';
+import { ArrowUpRight, ShieldCheck, ArrowRight, UserMinus, Users, UserX, ShieldAlert, Lock, Activity, Layers, X } from 'lucide-react';
+import { api } from '../services/api.js';
 
-type Nav = (pageId: string, filter?: string) => void;
+type Nav = (pageId: string, filter?: any) => void;
 
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
 
@@ -115,7 +116,7 @@ export function FyStat({
           </span>
         ) : null}
       </div>
-      <div className="fy-stat-value">{known ? <CountUp value={value as number} /> : '—'}</div>
+      <div className="fy-stat-value">{known ? <CountUp value={value as number} /> : 'â€”'}</div>
       <div className="fy-stat-note">{note}</div>
     </article>
   );
@@ -513,5 +514,290 @@ export function FyAccountHealth({ stats, onNavigatePage }: { stats: any; onNavig
         </ul>
       </div>
     </section>
+  );
+}
+
+/* ------------------------------------------------ Audit Activity (Yesterday) */
+
+interface YesterdayAnalyticsData {
+  targetDate: string;
+  items: Array<{
+    productId: string;
+    productName: string;
+    businessObjectId: string;
+    businessObjectName: string;
+    recordCount: number;
+    syncedAt: string;
+  }>;
+  totalBusinessObjects: number;
+  totalRecords: number;
+  lastSyncedAt: string | null;
+  syncStatus: {
+    isSyncing: boolean;
+    targetDate: string;
+    completedProducts: number;
+    totalProducts: number;
+    completedBusinessObjects: number;
+    totalBusinessObjects: number;
+    currentProduct: string | null;
+    lastSyncCompletedAt: string | null;
+    error: string | null;
+  };
+  analytics?: {
+    eventTypeBreakdown: {
+      inserts: number;
+      updates: number;
+      deletes: number;
+      securityAccess: number;
+      other: number;
+    };
+    topProducts: Array<{
+      productId: string;
+      productName: string;
+      recordCount: number;
+      sharePct: number;
+    }>;
+    securityEventsCount: number;
+    coverage: {
+      activeBusinessObjects: number;
+      silentBusinessObjects: number;
+      totalBusinessObjects: number;
+    };
+  };
+}
+
+function getYesterdayIsoLocal(): string {
+  const d = new Date();
+  d.setDate(d.getDate() - 1);
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+export function FyAuditActivity(_props: { onNavigatePage?: Nav }) {
+  const yesterdayStr = getYesterdayIsoLocal();
+  const [hovered, setHovered] = useState<number | null>(null);
+  const [active, setActive] = useState<string | null>(null);
+  const [showCoverageModal, setShowCoverageModal] = useState(false);
+  const [data, setData] = useState<YesterdayAnalyticsData>({
+    targetDate: yesterdayStr,
+    items: [],
+    totalBusinessObjects: 0,
+    totalRecords: 0,
+    lastSyncedAt: null,
+    syncStatus: {
+      isSyncing: false,
+      targetDate: yesterdayStr,
+      completedProducts: 0,
+      totalProducts: 0,
+      completedBusinessObjects: 0,
+      totalBusinessObjects: 0,
+      currentProduct: null,
+      lastSyncCompletedAt: null,
+      error: null,
+    },
+  });
+
+  const loadData = async () => {
+    try {
+      const res = await api.getProductActivity();
+      if (res?.success && res?.data) {
+        setData(res.data);
+      }
+    } catch (err) {
+      console.error('[FyAuditActivity] Failed to load yesterday audit analytics:', err);
+    }
+  };
+
+  useEffect(() => {
+    loadData();
+  }, []);
+
+  const targetDate = data.targetDate || yesterdayStr;
+  const breakdown = data.analytics?.eventTypeBreakdown ?? {
+    inserts: 0,
+    updates: 0,
+    deletes: 0,
+    securityAccess: 0,
+    other: data.totalRecords,
+  };
+
+  const segs: Seg[] = [
+    { key: 'INSERTS', label: 'Inserts (Object Data Insert)', count: breakdown.inserts, cls: 'fy-c1', color: '#2563EB' },
+    { key: 'UPDATES', label: 'Updates (Object Data Update)', count: breakdown.updates, cls: 'fy-g-single-bg-sw', color: '#10B981' },
+    { key: 'DELETES', label: 'Deletes (Object Data Delete)', count: breakdown.deletes, cls: 'fy-c-risk', color: '#EF4444' },
+    { key: 'SECURITY', label: 'Security / Access', count: breakdown.securityAccess, cls: 'fy-c4', color: '#8B5CF6' },
+    { key: 'OTHER', label: 'Other / Unmapped', count: breakdown.other, cls: 'fy-c3', color: '#F59E0B' },
+  ];
+
+  const total = data.totalRecords || segs.reduce((a, s) => a + s.count, 0);
+  const topProducts = data.analytics?.topProducts ?? [];
+  const securityEventsCount = data.analytics?.securityEventsCount ?? breakdown.securityAccess;
+  const activeBOs = data.analytics?.coverage?.activeBusinessObjects ?? data.items.filter((i) => i.recordCount > 0).length;
+  const silentBOs = data.analytics?.coverage?.silentBusinessObjects ?? Math.max(0, data.totalBusinessObjects - activeBOs);
+
+  const selectSeg = (key: string) => {
+    setActive((prev) => (prev === key ? null : key));
+  };
+
+  return (
+    <>
+      <section className="fy-card fy-controls-one fy-rise" style={{ animationDelay: '0.54s' }} aria-label="Audit activity yesterday">
+        <div className="fy-controls-banner">
+          <div className="fy-controls-banner-left">
+            <div className="fy-controls-banner-icon" aria-hidden="true">
+              <Activity size={20} />
+            </div>
+            <div className="fy-controls-banner-text">
+              <h2 className="fy-controls-banner-title">Audit Activity (Yesterday &middot; {targetDate})</h2>
+              <p className="fy-controls-banner-sub">
+                Event-type breakdown and top active products from yesterday&apos;s non-confidential counts
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="fy-controls-body">
+          <div className="fy-panel-body fy-health-body">
+          <div className="fy-health-left">
+            <FyDonut
+              segs={segs}
+              total={total}
+              centerLabel="Yesterday events"
+              hovered={hovered}
+              onHover={setHovered}
+              onSelect={selectSeg}
+              active={active}
+            />
+            <ul className="fy-legend-list">
+              {segs.map((s, i) => (
+                <FyLegendRow
+                  key={s.key}
+                  seg={s}
+                  total={total}
+                  on={active === s.key || hovered === i}
+                  onHover={(on) => setHovered(on ? i : null)}
+                  onSelect={() => selectSeg(s.key)}
+                  delay={0.45 + i * 0.05}
+                />
+              ))}
+            </ul>
+          </div>
+
+          <ul className="fy-insights">
+            {topProducts.length === 0 ? (
+              <li className="fy-row-in" style={{ fontSize: '0.82rem', color: 'var(--text-muted)', padding: '0.75rem 0' }}>
+                No yesterday audit counts synced yet. An administrator can run <strong>Sync Audit</strong> in Oracle Integration, or wait for the 12:00 AM daily sync.
+              </li>
+            ) : (
+              topProducts.map((p, i) => (
+                <li key={p.productId} className="fy-row-in" style={{ animationDelay: `${0.55 + i * 0.05}s` }}>
+                  <div className="fy-insight" style={{ cursor: 'default' }}>
+                    <span className="fy-insight-icon fy-tone-info" aria-hidden="true">
+                      <Activity size={17} />
+                    </span>
+                    <span className="fy-insight-text">
+                      <b>{p.productName}</b>
+                    </span>
+                    <span className="fy-pill fy-tone-info">
+                      {p.recordCount.toLocaleString()} ({p.sharePct}%)
+                    </span>
+                  </div>
+                </li>
+              ))
+            )}
+
+            <li className="fy-row-in" style={{ animationDelay: '0.8s' }}>
+              <div className="fy-insight" style={{ cursor: 'default' }}>
+                <span className="fy-insight-icon fy-tone-warn" aria-hidden="true">
+                  <ShieldAlert size={17} />
+                </span>
+                <span className="fy-insight-text">
+                  <b>Security-Sensitive Events</b>
+                </span>
+                <span className="fy-pill fy-tone-warn">{securityEventsCount.toLocaleString()}</span>
+              </div>
+            </li>
+
+            <li className="fy-row-in" style={{ animationDelay: '0.85s' }}>
+              <button type="button" className="fy-insight" onClick={() => setShowCoverageModal(true)}>
+                <span className="fy-insight-icon fy-tone-ok" aria-hidden="true">
+                  <Layers size={17} />
+                </span>
+                <span className="fy-insight-text">
+                  <b>Policy Coverage (Active / Silent)</b>
+                </span>
+                <span className="fy-pill fy-tone-ok">
+                  {activeBOs} / {silentBOs}
+                </span>
+              </button>
+            </li>
+          </ul>
+          </div>
+        </div>
+      </section>
+
+      {showCoverageModal && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            backgroundColor: 'rgba(15, 23, 42, 0.45)',
+            zIndex: 1000,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '1rem',
+          }}
+          onClick={() => setShowCoverageModal(false)}
+        >
+          <div
+            className="fy-card"
+            style={{ width: 'min(760px, 100%)', maxHeight: '80vh', display: 'flex', flexDirection: 'column', padding: '1.25rem' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 700 }}>
+                  Yesterday Policy Coverage ({targetDate})
+                </h3>
+                <p style={{ margin: '0.2rem 0 0 0', fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                  {activeBOs} active and {silentBOs} silent business objects
+                </p>
+              </div>
+              <button type="button" className="fy-chip" onClick={() => setShowCoverageModal(false)}>
+                <X size={15} /> Close
+              </button>
+            </div>
+            <div style={{ overflowY: 'auto', flex: 1 }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.8rem' }}>
+                <thead>
+                  <tr style={{ textAlign: 'left', borderBottom: '1px solid var(--border-color)', color: 'var(--text-muted)' }}>
+                    <th style={{ padding: '0.5rem' }}>Product</th>
+                    <th style={{ padding: '0.5rem' }}>Business Object</th>
+                    <th style={{ padding: '0.5rem', textAlign: 'right' }}>Yesterday Count</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.items.map((item) => (
+                    <tr
+                      key={`${item.productId}::${item.businessObjectId}`}
+                      style={{ borderBottom: '1px solid var(--border-color)' }}
+                    >
+                      <td style={{ padding: '0.45rem 0.5rem', fontWeight: 600 }}>{item.productName}</td>
+                      <td style={{ padding: '0.45rem 0.5rem' }}>{item.businessObjectName}</td>
+                      <td style={{ padding: '0.45rem 0.5rem', textAlign: 'right', fontWeight: 700, color: item.recordCount > 0 ? '#2563EB' : '#94A3B8' }}>
+                        {item.recordCount.toLocaleString()}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
   );
 }
