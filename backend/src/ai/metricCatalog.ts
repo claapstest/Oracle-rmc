@@ -29,6 +29,8 @@ export type CanonicalMetricId =
   | 'ROLES_WITH_USERS'
   | 'ROLE_CATEGORIES'
   | 'TOTAL_CONTROLS'
+  | 'CONTROLS_WITHOUT_INCIDENTS'
+  | 'CONTROLS_WITH_INCIDENTS'
   | 'ACCESS_CONTROLS'
   | 'TRANSACTION_CONTROLS'
   | 'TOTAL_INCIDENTS'
@@ -401,6 +403,42 @@ export const METRIC_CATALOG: Record<CanonicalMetricId, MetricDefinition> = {
     valueKey: 'totalControls',
     aliases: ['CONTROLS', 'ALL_CONTROLS']
   },
+  CONTROLS_WITHOUT_INCIDENTS: {
+    id: 'CONTROLS_WITHOUT_INCIDENTS',
+    category: 'CONTROLS',
+    displayName: 'Controls With Zero Incidents',
+    businessMeaning: 'Advanced Controls that have not produced any incidents.',
+    inclusionRules: 'Synced controls whose oracle_control_incidents.total_incidents is 0 or that have no incident row.',
+    exclusionRules: 'Controls with at least one incident.',
+    sourceTables: ['oracle_raw_controls', 'oracle_control_incidents'],
+    sourceFields: ['totalControls - COUNT(*) FILTER (WHERE total_incidents > 0)'],
+    joins: ['LEFT JOIN oracle_control_incidents ON control_id'],
+    defaultFilters: [],
+    scope: DEFAULT_SCOPE,
+    freshnessExpectation: DEFAULT_FRESHNESS,
+    owner: 'Risk & Controls Team',
+    valueKey: 'controlsWithoutIncidents',
+    denominatorKey: 'totalControls',
+    aliases: ['CONTROLS_WITH_ZERO_INCIDENTS', 'CONTROLS_WITH_NO_INCIDENTS']
+  },
+  CONTROLS_WITH_INCIDENTS: {
+    id: 'CONTROLS_WITH_INCIDENTS',
+    category: 'CONTROLS',
+    displayName: 'Controls With Incidents',
+    businessMeaning: 'Advanced Controls that have produced at least one incident.',
+    inclusionRules: 'oracle_control_incidents rows with total_incidents > 0.',
+    exclusionRules: 'Controls with zero incidents.',
+    sourceTables: ['oracle_control_incidents'],
+    sourceFields: ['COUNT(*) FILTER (WHERE total_incidents > 0)'],
+    joins: [],
+    defaultFilters: [],
+    scope: DEFAULT_SCOPE,
+    freshnessExpectation: DEFAULT_FRESHNESS,
+    owner: 'Risk & Controls Team',
+    valueKey: 'controlsWithIncidents',
+    denominatorKey: 'totalControls',
+    aliases: []
+  },
   ACCESS_CONTROLS: {
     id: 'ACCESS_CONTROLS',
     category: 'CONTROLS',
@@ -722,6 +760,14 @@ export function resolveMetricFromQuery(message: string): MetricQueryResolution {
     };
   }
 
+  if (mentionsControls && mentionsIncidents) {
+    if (/\bcontrols?\b.*\b(?:with\s+(?:zero|no|0)|without(?:\s+any)?|having\s+(?:zero|no|0)|that\s+(?:have|has)\s+(?:zero|no|0)|that\s+(?:do\s*n[o']?t|don'?t|does\s*n[o']?t)\s+have(?:\s+any)?|(?:zero|no|0))\s+incidents?\b|\bincident[\s-]*free\s+controls?\b/.test(cleanLower)) {
+      return { matched: true, targetMetric: 'CONTROLS_WITHOUT_INCIDENTS', explanation: 'Resolved canonical metric CONTROLS_WITHOUT_INCIDENTS.' };
+    }
+    if (/\bcontrols?\s+(?:with|having|that\s+(?:have|has|raised|produced|generated))\s+(?:at\s+least\s+one\s+|any\s+|some\s+)?incidents?\b/.test(cleanLower) && !/\b(?:most|top|highest|count\s+of\s+incidents|how\s+many\s+incidents)\b/.test(cleanLower)) {
+      return { matched: true, targetMetric: 'CONTROLS_WITH_INCIDENTS', explanation: 'Resolved canonical metric CONTROLS_WITH_INCIDENTS.' };
+    }
+  }
   if (cleanLower.includes('assigned incident') || (cleanLower.includes('assigned') && mentionsIncidents)) {
     return { matched: true, targetMetric: 'ASSIGNED_INCIDENTS', explanation: 'Resolved canonical metric ASSIGNED_INCIDENTS.' };
   }

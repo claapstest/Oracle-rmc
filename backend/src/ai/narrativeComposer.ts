@@ -426,6 +426,15 @@ function statisticsNarrative(s: any, targetMetric?: string, category?: string, l
       ? `${b(plural(without, 'role'))} ${without === 1 ? "isn't" : "aren't"} assigned to anyone right now, which is ${pct(without, totalRoles)} of your ${fmt(totalRoles)} roles. Only ${b(fmt(withU))} roles have at least one user. In Oracle, duty roles normally reach users through job roles rather than direct assignment, so a high number here is expected.`
       : `${b(plural(withU, 'role'))} ${withU === 1 ? 'has' : 'have'} at least one user assigned, out of ${fmt(totalRoles)} roles. The other ${b(fmt(without))} aren't assigned to anyone directly.`;
   }
+  if (tm === 'CONTROLS_WITHOUT_INCIDENTS' || tm === 'CONTROLS_WITH_INCIDENTS') {
+    const tc = num(s.totalControls);
+    if (tc === 0) return null;
+    const without = num(s.controlsWithoutIncidents), withInc = num(s.controlsWithIncidents);
+    if (tm === 'CONTROLS_WITHOUT_INCIDENTS') {
+      return `${b(plural(without, 'control'))} ${without === 1 ? 'has' : 'have'} zero incidents, out of ${fmt(tc)} Advanced Controls (${pct(without, tc)}). That's ${b(plural(num(s.accessControlsWithoutIncidents), 'access control'))} and ${b(plural(num(s.transactionControlsWithoutIncidents), 'transaction control'))}. The other ${b(fmt(withInc))} controls have raised at least one incident.`;
+    }
+    return `${b(plural(withInc, 'control'))} ${withInc === 1 ? 'has' : 'have'} raised at least one incident, out of ${fmt(tc)} Advanced Controls (${pct(withInc, tc)}): ${b(fmt(num(s.accessControlsWithIncidents)))} access and ${b(fmt(num(s.transactionControlsWithIncidents)))} transaction controls. The other ${b(fmt(without))} have zero incidents.`;
+  }
   if (tm === 'ROLES_WITHOUT_PRIVILEGES') {
     const noPrivs = num(s.rolesWithoutPrivilegesCount);
     if (totalRoles === 0) return null;

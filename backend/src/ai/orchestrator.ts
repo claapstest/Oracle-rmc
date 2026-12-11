@@ -2165,6 +2165,22 @@ function buildSecurityStatisticsNarrative(
     };
   }
 
+  if (targetMetric === 'CONTROLS_WITHOUT_INCIDENTS' || targetMetric === 'CONTROLS_WITH_INCIDENTS') {
+    const without = n(s.controlsWithoutIncidents);
+    const withInc = n(s.controlsWithIncidents);
+    const isWithout = targetMetric === 'CONTROLS_WITHOUT_INCIDENTS';
+    const value = isWithout ? without : withInc;
+    const share = pct(value, totalControls);
+    const accessV = n(isWithout ? s.accessControlsWithoutIncidents : s.accessControlsWithIncidents);
+    const txV = n(isWithout ? s.transactionControlsWithoutIncidents : s.transactionControlsWithIncidents);
+    const label = isWithout ? 'Controls With Zero Incidents' : 'Controls With Incidents';
+    return {
+      summary: `${label}: **${value.toLocaleString()}**\n\n**Additional Breakdown:**\n• Share of all controls: **${value.toLocaleString()} out of ${totalControls.toLocaleString()}** (${share}%)\n• Access controls: **${accessV.toLocaleString()}**\n• Transaction controls: **${txV.toLocaleString()}**\n• ${isWithout ? 'Controls with at least one incident' : 'Controls with zero incidents'}: **${(isWithout ? withInc : without).toLocaleString()}**`,
+      keyFindings: [`${label}: ${value.toLocaleString()} of ${totalControls.toLocaleString()} controls (${share}%).`],
+      riskHighlights: []
+    };
+  }
+
   if (targetMetric === 'ROLES_WITHOUT_PRIVILEGES') {
     const share = pct(rolesNoPrivs, totalRoles);
     return {
@@ -3481,6 +3497,13 @@ function applyAccuracyRules(message: string, intentData: IntentExtraction): Inte
     return { intent: 'SECURITY_STATISTICS', parameters: { targetMetric: 'ROLES_WITHOUT_PRIVILEGES' }, explanation: 'Roles with no privileges assigned.' };
   }
 
+  if (/\bcontrols?\b.*\b(?:with\s+(?:zero|no|0)|without(?:\s+any)?|having\s+(?:zero|no|0)|that\s+(?:have|has)\s+(?:zero|no|0)|that\s+(?:do\s*n[o']?t|don'?t|does\s*n[o']?t)\s+have(?:\s+any)?)\s+incidents?\b|\bincident[\s-]*free\s+controls?\b/.test(t)) {
+    return { intent: 'SECURITY_STATISTICS', parameters: { targetMetric: 'CONTROLS_WITHOUT_INCIDENTS' }, explanation: 'Controls that have no incidents.' };
+  }
+  if (/\b(?:how\s+many|count\s+of|number\s+of|which|list)\s+(?:the\s+)?(?:access\s+|transaction\s+)?controls?\s+(?:with|having|that\s+(?:have|has|raised|produced|generated))\s+(?:at\s+least\s+one\s+|any\s+|some\s+)?incidents?\b/.test(t)) {
+    return { intent: 'SECURITY_STATISTICS', parameters: { targetMetric: 'CONTROLS_WITH_INCIDENTS' }, explanation: 'Controls that have at least one incident.' };
+  }
+
   // Roles nobody holds / roles that are in use
   if (/\broles?\b.*\b(?:with\s+no|without(?:\s+any)?|having\s+no|that\s+have\s+no|with\s+zero|not\s+assigned\s+to\s+any)\s+(?:users|members|assignments?|people|one)\b|\b(?:unassigned|unused|empty|orphan(?:ed)?)\s+roles?\b/.test(t)) {
     return { intent: 'SECURITY_STATISTICS', parameters: { targetMetric: 'ROLES_WITHOUT_USERS' }, explanation: 'Roles with no assigned users.' };
@@ -3932,7 +3955,7 @@ Analyze the user query and output a strict JSON object mapping to:
     "filterType": "For LIST_USERS, extract: 'MULTIPLE_ROLES' (if query asks for users with multiple/more than one role), 'NO_ROLES' (if users without roles), 'ADMIN_ROLES' (if security admins), 'HIGH_RISK' (if high-risk access), or 'NONE' (string, optional)",
     "roleCategory": "When query asks for specific role type assigned to a user (e.g. 'Duty Roles', 'Abstract Roles', 'Job Roles', 'Data Roles'), extract: 'DUTY', 'ABSTRACT', 'JOB', 'DATA', or omit/'ALL' for general role queries (string, optional)",
     "category": "Extracted role category for counts or distribution: 'Duty', 'Job', 'Data', 'Abstract', or 'GRC' (string, optional)",
-    "targetMetric": "Specific metric: 'TOTAL_INCIDENTS', 'ACCESS_INCIDENTS', 'TRANSACTION_INCIDENTS', 'TOTAL_CONTROLS', 'ACCESS_CONTROLS', 'TRANSACTION_CONTROLS', 'DUTY_ROLES', 'JOB_ROLES', 'DATA_ROLES', 'ABSTRACT_ROLES', 'GRC_ROLES', 'MULTIPLE_ROLE_USERS', 'USERS_WITHOUT_ROLES', 'SINGLE_ROLE_USERS', 'SECURITY_ADMINS', 'ACTIVE_USERS', 'INACTIVE_USERS', 'ROLES_WITHOUT_USERS', 'ROLES_WITH_USERS', 'ROLES_WITHOUT_PRIVILEGES', 'TOTAL_USERS', 'TOTAL_ROLES' (string, optional)",
+    "targetMetric": "Specific metric: 'TOTAL_INCIDENTS', 'ACCESS_INCIDENTS', 'TRANSACTION_INCIDENTS', 'TOTAL_CONTROLS', 'ACCESS_CONTROLS', 'TRANSACTION_CONTROLS', 'DUTY_ROLES', 'JOB_ROLES', 'DATA_ROLES', 'ABSTRACT_ROLES', 'GRC_ROLES', 'MULTIPLE_ROLE_USERS', 'USERS_WITHOUT_ROLES', 'SINGLE_ROLE_USERS', 'SECURITY_ADMINS', 'ACTIVE_USERS', 'INACTIVE_USERS', 'ROLES_WITHOUT_USERS', 'ROLES_WITH_USERS', 'ROLES_WITHOUT_PRIVILEGES', 'CONTROLS_WITHOUT_INCIDENTS', 'CONTROLS_WITH_INCIDENTS', 'TOTAL_USERS', 'TOTAL_ROLES' (string, optional)",
     "controlName": "Extracted control name or rule number like '4096: Manage HSDL...' or '4096' or 'Manage HSDL' (string, optional)",
     "controlId": "Extracted numerical control ID like '114281' (string, optional)",
     "incidentId": "Incident ID like '11067:1' (string, optional)",

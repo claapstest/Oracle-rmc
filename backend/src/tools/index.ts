@@ -2843,6 +2843,9 @@ export const TOOLS_REGISTRY: Record<string, (params: any) => Promise<ToolExecuti
     let accessInactiveControls = 0;
     let transactionActiveControls = 0;
     let transactionInactiveControls = 0;
+    let controlsWithIncidents = 0;
+    let accessControlsWithIncidents = 0;
+    let transactionControlsWithIncidents = 0;
 
     if (summariesRes.length > 0 || rawControls.length > 0) {
       totalControls = Math.max(summariesRes.length, rawControls.length);
@@ -2855,6 +2858,11 @@ export const TOOLS_REGISTRY: Record<string, (params: any) => Promise<ToolExecuti
         const isAccess = t === 173 || t === '173';
         const inc = Number(s.total_incidents || 0);
         totalIncidents += inc;
+        if (inc > 0) {
+          controlsWithIncidents++;
+          if (isAccess) accessControlsWithIncidents++;
+          else transactionControlsWithIncidents++;
+        }
         if (isAccess) {
           accessControls++;
           accessIncidents += inc;
@@ -3078,7 +3086,13 @@ export const TOOLS_REGISTRY: Record<string, (params: any) => Promise<ToolExecuti
       accessActiveControls,
       accessInactiveControls,
       transactionActiveControls,
-      transactionInactiveControls
+      transactionInactiveControls,
+      controlsWithIncidents,
+      controlsWithoutIncidents: Math.max(0, totalControls - controlsWithIncidents),
+      accessControlsWithIncidents,
+      accessControlsWithoutIncidents: Math.max(0, accessControls - accessControlsWithIncidents),
+      transactionControlsWithIncidents,
+      transactionControlsWithoutIncidents: Math.max(0, transactionControls - transactionControlsWithIncidents)
     };
 
     const modeInfo = oracleService.getModeInfo();

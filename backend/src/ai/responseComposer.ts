@@ -917,6 +917,17 @@ export function buildStructuredResponse(
             { label: 'View Roles in Catalog', actionType: 'NAVIGATE', params: { page: 'roles' } }
           ];
           riskHighlights = [];
+        } else if (targetMetric === 'CONTROLS_WITHOUT_INCIDENTS' || targetMetric === 'CONTROLS_WITH_INCIDENTS') {
+          const isWithout = targetMetric === 'CONTROLS_WITHOUT_INCIDENTS';
+          const count = num(isWithout ? s.controlsWithoutIncidents : s.controlsWithIncidents);
+          title = `${isWithout ? 'Controls With Zero Incidents' : 'Controls With Incidents'}: ${count.toLocaleString()}`;
+          table = undefined;
+          totalCount = count;
+          matchingCount = 1;
+          actions = [
+            { label: 'Open Advanced Controls', actionType: 'NAVIGATE', params: { page: 'risk' } }
+          ];
+          riskHighlights = [];
         } else if (targetMetric === 'ROLES_WITHOUT_PRIVILEGES') {
           const count = num(s.rolesWithoutPrivilegesCount);
           title = `Roles Without Privileges: ${count.toLocaleString()}`;
