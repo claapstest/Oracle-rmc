@@ -800,7 +800,7 @@ export async function getAuditHistoryTool(params: {
   }
 };
 
-// Live product-wide audit: every supported business object of a product, a few at a time,
+// Live product-wide audit: every supported business object of a product, run concurrently,
 // kept in memory for 5 minutes for follow-up questions.
 const productAuditCache = new Map<string, { at: number; value: Promise<{ logs: any[]; searched: number; withChanges: number }> }>();
 function productWideAudit(product: any, fromDate?: string, toDate?: string, username?: string, action?: string) {
@@ -811,13 +811,16 @@ function productWideAudit(product: any, fromDate?: string, toDate?: string, user
     const objects = (product.businessObjects || []).filter((b: any) => b.isSupported !== false).slice(0, 80);
     const logs: any[] = [];
     let withChanges = 0;
-    for (let i = 0; i < objects.length; i += 8) {
-      const batch = await Promise.all(objects.slice(i, i + 8).map((b: any) =>
-        oracleService.getAuditHistory({
-          product: product.displayName, businessObjectType: b.displayName, username, action,
-          fromDate, toDate, pageNumber: 1, pageSize: 500, source: 'live',
-        } as any).then((r: any) => (r && Array.isArray(r.logs) ? r.logs.map((l: any) => ({ ...l, businessObject: l.businessObject || b.displayName })) : []))
-          .catch(() => [])
+    const PER_OBJ_TIMEOUT = 25_000;
+    for (let i = 0; i < objects.length; i += 15) {
+      const batch = await Promise.all(objects.slice(i, i + 15).map((b: any) =>
+        Promise.race([
+          oracleService.getAuditHistory({
+            product: product.displayName, businessObjectType: b.displayName, username, action,
+            fromDate, toDate, pageNumber: 1, pageSize: 500, source: 'live',
+          } as any).then((r: any) => (r && Array.isArray(r.logs) ? r.logs.map((l: any) => ({ ...l, businessObject: l.businessObject || b.displayName })) : [])),
+          new Promise<any[]>(resolve => setTimeout(() => resolve([]), PER_OBJ_TIMEOUT)),
+        ]).catch(() => [])
       ));
       for (const b of batch) { if (b.length) withChanges++; logs.push(...b); }
     }
