@@ -99,11 +99,8 @@ function FloatingPaths({ position }: { position: number }) {
         } ${216 - i * 6} ${152 - i * 5 * position} ${343 - i * 6}C${616 - i * 5 * position} ${470 - i * 6} ${
           684 - i * 5 * position
         } ${875 - i * 6} ${684 - i * 5 * position} ${875 - i * 6}l120 720`,
-        // ^ the extra segment carries each curve on, in the direction it is heading, past the
-        //   bottom-right corner so no line ends inside the panel (it already starts above the top-left)
         width: 0.5 + i * 0.03,
         opacity: 0.1 + i * 0.02,
-        // Deterministic spread of speeds/offsets so the streaks never move in lockstep
         duration: 16 + ((i * 7 + (position > 0 ? 0 : 3)) % 11),
         delay: -((i * 37 + (position > 0 ? 0 : 19)) % 23),
       })),

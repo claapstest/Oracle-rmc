@@ -4510,10 +4510,8 @@ details div.glass-panel div {
    is revealed. One screen, no scrolling. Only applies when an intro is given.
    ========================================================================== */
 .auth-page--curtain {
-  /* Percentages on both ends: a grid track list only interpolates between like units,
-     so `1fr 1fr` -> `100% 0%` would snap instead of slide. */
   grid-template-columns: 50% 50%;
-  transition: grid-template-columns 0.78s cubic-bezier(0.65, 0, 0.35, 1);
+  transition: grid-template-columns 0.6s cubic-bezier(0.4, 0, 0.2, 1);
 }
 /* Animating a grid track is a layout change, so anything inside that re-lays-out or
    re-paints per frame has to be taken out of the moving phase or the slide drops frames.
@@ -4538,33 +4536,34 @@ details div.glass-panel div {
   transform-origin: left center;
   transform: scaleX(1);
   will-change: transform;
-  transition: transform 0.78s cubic-bezier(0.65, 0, 0.35, 1);
+  transition: transform 0.6s cubic-bezier(0.4, 0, 0.2, 1);
 }
 .auth-page--curtain.is-intro .auth-page-paths {
   transform: scaleX(2);
 }
 
-/* Form side: held fully hidden while the panel travels, so its backdrop-filter is not
-   re-blurred on every frame, then faded in once the panel has settled. */
+/* Form side: fades in as the panel slides back — starts partway through the slide
+   so it feels continuous, not stuck waiting. */
 .auth-page--curtain .auth-page-main {
   opacity: 1;
   visibility: visible;
-  transition: opacity 0.4s ease 0.6s, visibility 0s linear 0.6s;
+  transition: opacity 0.35s ease 0.25s, visibility 0s linear 0.25s;
 }
 .auth-page--curtain.is-intro .auth-page-main {
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
-  transition: opacity 0.2s ease, visibility 0s linear 0.2s;
+  transition: opacity 0.15s ease, visibility 0s linear 0.15s;
 }
 
 /* The brand panel's own bottom copy belongs to the signed-out form view, not the curtain. */
 .auth-page--curtain .auth-page-brand-content {
   opacity: 1;
-  transition: opacity 0.4s ease 0.66s;
+  transition: opacity 0.3s ease 0.3s;
 }
 .auth-page--curtain.is-intro .auth-page-brand-content {
   opacity: 0;
+  transition: opacity 0.15s ease;
 }
 
 /* ------------------------------------------------------------ intro block */
@@ -4586,7 +4585,7 @@ details div.glass-panel div {
   visibility: visible;
   transform: translateX(0);
   will-change: transform, opacity;
-  transition: opacity 0.32s ease, transform 0.46s cubic-bezier(0.65, 0, 0.35, 1), visibility 0s linear 0.32s;
+  transition: opacity 0.25s ease, transform 0.35s cubic-bezier(0.4, 0, 0.2, 1), visibility 0s linear 0.25s;
 }
 /* Once open: hidden outright, which also removes the CTA from the tab order. */
 .auth-page--curtain:not(.is-intro) .auth-page-intro {

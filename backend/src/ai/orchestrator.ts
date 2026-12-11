@@ -3105,16 +3105,28 @@ function applyAuditHistoryRules(message: string, intentData: IntentExtraction): 
   if (params.eventBreakdown || (params.action && !/\b(?:updat|modif|edit|insert|creat|add|new|delet|remov)/.test(t))) delete params.action;
 
   // Words like "product" or a module name are not a user.
-  if (params.username && /^(?:product|products|user|users|all|audit|auditing|system|business|object)$/i.test(String(params.username).trim())) delete params.username;
+  const AUDIT_NON_USER = /^(?:product|products|user|users|all|audit|auditing|system|business|object|risks?|controls?|ledger|payables?|receivables?|compensation|common|general|global|human|resources|security|platform|oracle|components|policies|advanced|accounting|calendar|setup|attributes?|history|trail|fusion|applications?)$/i;
+  if (params.username && AUDIT_NON_USER.test(String(params.username).trim())) delete params.username;
   if (!params.username) {
     const actorM =
       t.match(/\b(?:by|for|of)\s+(?:the\s+)?([a-z0-9_.@-]+(?:\s+[a-z0-9_.@-]+){0,3}?)\s+user\b/i) ||
-      t.match(/\b(?:by|for|of)\s+(?:the\s+)?user\s+([a-z0-9_.@-]+(?:\s+[a-z0-9_.@-]+){0,3}?)(?:\s+(?:in|during|over|for|from|between)\s+(?:the\s+)?(?:last|past|this|today|yesterday|\d)|\s*[?.!]*$)/i);
+      t.match(/\b(?:by|for|of)\s+(?:the\s+)?user\s+([a-z0-9_.@-]+(?:\s+[a-z0-9_.@-]+){0,3}?)(?:\s+(?:in|during|over|for|from|between)\s+(?:the\s+)?(?:last|past|this|today|yesterday|\d)|\s*[?.!]*$)/i) ||
+      t.match(/\b(?:changes?|modified|activity|audit)\s+(?:made\s+)?by\s+([a-z0-9_.@-]+(?:\s+[a-z0-9_.@-]+){0,2}?)(?:\s+(?:in|during|over|for|from|between)\s+|\s*[?.!]*$)/i);
     if (actorM && actorM[1]) {
       const cand = actorM[1].trim();
-      if (cand && !/^(?:product|products|user|users|all|audit|auditing|system|business|object)$/i.test(cand)) {
+      if (cand && !AUDIT_NON_USER.test(cand)) {
         params.username = cand;
       }
+    }
+  }
+
+  // "which attributes of X were modified" — X is the business object, not the attribute.
+  if (params.attribute && /\battributes?\s+(?:of|in|for)\b/.test(t) && !params.businessObjectType) {
+    const bo = matchAuditBusinessObject(t, params.product);
+    if (bo) {
+      params.businessObjectType = bo.businessObjectType;
+      if (!params.product) params.product = bo.product;
+      delete params.attribute;
     }
   }
 
@@ -3141,6 +3153,13 @@ function applyAuditHistoryRules(message: string, intentData: IntentExtraction): 
     const objWords = new Set([params.businessObjectType, params.product, prod?.displayName].filter(Boolean).join(' ').toLowerCase().split(/[^a-z0-9]+/).map(singular));
     const entWords = String(params.entity).toLowerCase().replace(/\bcal[ae]nder\b/g, 'calendar').split(/[^a-z0-9]+/).filter(Boolean).map(singular);
     if (entWords.every(w => objWords.has(w) || AUDIT_GENERIC_WORDS.has(w) || ['all', 'any', 'object', 'product'].includes(w))) delete params.entity;
+  }
+
+  // "control 31004" or "control ID 31004": the entity is a control, so the product is Risks and Controls.
+  if (!params.product && params.entity && /^\d{3,6}$/.test(String(params.entity).trim())) {
+    if (/\bcontrols?\b/.test(t)) {
+      params.product = 'Risks and Controls (RACM / RMC)';
+    }
   }
 
   // No product or object named at all: Oracle needs one, so answer from the platform security audit
@@ -3942,6 +3961,21 @@ Only output valid JSON matching the schema. Do not include markdown formatting o
   intentData = applyInheritanceRules(message, intentData);
   intentData = applyQuestionBankRules(message, intentData);
   intentData = applyAuditHistoryRules(message, intentData);
+
+  // SECURITY_CHANGES: extract actor from "changes by X" when LLM missed it.
+  if (intentData.intent === 'SECURITY_INSIGHT' && intentData.parameters?.insight === 'SECURITY_CHANGES' && !intentData.parameters?.actor) {
+    const t = (message || '').toLowerCase().replace(/\s+/g, ' ').trim();
+    const actorM =
+      t.match(/\b(?:changes?|modified|activity|audit)\s+(?:made\s+)?by\s+([a-z0-9_.@-]+(?:\s+[a-z0-9_.@-]+){0,2}?)(?:\s+(?:in|during|over|for|from|between)\s+|\s*[?.!]*$)/i) ||
+      t.match(/\bby\s+(?:the\s+)?user\s+([a-z0-9_.@-]+)/i) ||
+      t.match(/\bwhat\s+did\s+([a-z0-9_.@-]+)\s+(?:change|modify|do|update)/i);
+    if (actorM?.[1]) {
+      const AUDIT_NON_USER = /^(?:product|products|user|users|all|audit|auditing|system|business|object|risks?|controls?|ledger|payables?|receivables?|compensation|common|general|global|human|resources|security|platform|oracle|components|policies|advanced|accounting|calendar|setup|attributes?|history|trail|fusion|applications?)$/i;
+      if (!AUDIT_NON_USER.test(actorM[1].trim())) {
+        intentData = { ...intentData, parameters: { ...intentData.parameters, actor: actorM[1].trim() } };
+      }
+    }
+  }
 
   // "tell me about jdoe": a single token read as a role name may really be a username.
   if ((intentData.intent === 'ROLE_DETAILS' || intentData.intent === 'GET_ROLE') && intentData.parameters?.roleName) {
