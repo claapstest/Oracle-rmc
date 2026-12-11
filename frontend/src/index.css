@@ -4501,3 +4501,181 @@ details div.glass-panel div {
   color: #FFFFFF;
   box-shadow: none;
 }
+
+/* ==========================================================================
+   Landing curtain (components/ui/auth-page, `intro` prop).
+   The brand panel starts full-bleed with the landing copy in the middle; on
+   enter it slides back to its normal share of the grid and the sign-in form
+   is revealed. One screen, no scrolling. Only applies when an intro is given.
+   ========================================================================== */
+.auth-page--curtain {
+  /* Percentages on both ends: a grid track list only interpolates between like units,
+     so `1fr 1fr` -> `100% 0%` would snap instead of slide. */
+  grid-template-columns: 50% 50%;
+  transition: grid-template-columns 0.78s cubic-bezier(0.65, 0, 0.35, 1);
+}
+/* Animating a grid track is a layout change, so anything inside that re-lays-out or
+   re-paints per frame has to be taken out of the moving phase or the slide drops frames.
+   Three things did: the 72-path SVG, the backdrop-filter sign-in card, and the intro
+   text rewrapping. Each is handled below. */
+.auth-page--curtain.is-intro {
+  grid-template-columns: 100% 0%;
+  /* the whole curtain is a target for the swipe, and the drag must not select text */
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: pointer;
+}
+
+/* Background curves: left at the panel's own size, so the signed-out login screen looks
+   exactly as it did. To keep the slide cheap they are never re-laid-out -- the layer holds
+   a constant 50vw box (what the panel settles at) and is stretched with a composited
+   transform while the curtain is open, easing back to scaleX(1) as the panel arrives. */
+.auth-page--curtain .auth-page-paths {
+  inset: 0 auto 0 0;
+  width: 50vw;
+  height: 100%;
+  transform-origin: left center;
+  transform: scaleX(1);
+  will-change: transform;
+  transition: transform 0.78s cubic-bezier(0.65, 0, 0.35, 1);
+}
+.auth-page--curtain.is-intro .auth-page-paths {
+  transform: scaleX(2);
+}
+
+/* Form side: held fully hidden while the panel travels, so its backdrop-filter is not
+   re-blurred on every frame, then faded in once the panel has settled. */
+.auth-page--curtain .auth-page-main {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.4s ease 0.6s, visibility 0s linear 0.6s;
+}
+.auth-page--curtain.is-intro .auth-page-main {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.2s ease, visibility 0s linear 0.2s;
+}
+
+/* The brand panel's own bottom copy belongs to the signed-out form view, not the curtain. */
+.auth-page--curtain .auth-page-brand-content {
+  opacity: 1;
+  transition: opacity 0.4s ease 0.66s;
+}
+.auth-page--curtain.is-intro .auth-page-brand-content {
+  opacity: 0;
+}
+
+/* ------------------------------------------------------------ intro block */
+.auth-page-intro {
+  /* In normal flow, so it centres between the logo and the brand copy instead of sitting
+     on top of them. The width is derived from the viewport rather than the parent, which
+     is what stops the copy re-wrapping line by line while the panel narrows. */
+  position: relative;
+  z-index: 10;
+  margin: auto 0;
+  width: min(34rem, calc(100vw - 5rem));
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  opacity: 1;
+  visibility: visible;
+  transform: translateX(0);
+  will-change: transform, opacity;
+  transition: opacity 0.32s ease, transform 0.46s cubic-bezier(0.65, 0, 0.35, 1), visibility 0s linear 0.32s;
+}
+/* Once open: hidden outright, which also removes the CTA from the tab order. */
+.auth-page--curtain:not(.is-intro) .auth-page-intro {
+  opacity: 0;
+  visibility: hidden;
+  transform: translateX(-28px);
+  pointer-events: none;
+}
+
+.veyra-intro { display: flex; flex-direction: column; align-items: flex-start; }
+.veyra-intro-badge {
+  display: inline-flex; align-items: center; gap: 0.5rem;
+  padding: 0.4rem 0.9rem; margin-bottom: 1.5rem;
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  font-size: 0.78rem; font-weight: 500; letter-spacing: 0.01em;
+  color: rgba(255, 255, 255, 0.9);
+}
+.veyra-intro-title {
+  margin: 0 0 1.1rem;
+  font-family: var(--font-header);
+  font-size: clamp(2.2rem, 4.6vw, 3.9rem);
+  line-height: 1.04;
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  color: #ffffff;
+}
+.veyra-intro-grad {
+  background: linear-gradient(100deg, #60A5FA 0%, #A5B4FC 55%, #93C5FD 100%);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.veyra-intro-sub {
+  margin: 0 0 2.1rem;
+  max-width: 30rem;
+  font-size: 1.02rem;
+  line-height: 1.62;
+  color: rgba(255, 255, 255, 0.72);
+}
+.veyra-intro-points {
+  display: flex; flex-direction: column; gap: 0.75rem;
+  margin: 0 0 2.3rem; padding: 0; list-style: none;
+}
+.veyra-intro-points li {
+  display: flex; align-items: center; gap: 0.65rem;
+  font-size: 0.92rem; color: rgba(255, 255, 255, 0.82);
+}
+.veyra-intro-points svg { color: #93C5FD; flex: 0 0 auto; }
+
+.veyra-intro-cta {
+  display: inline-flex; align-items: center; gap: 0.55rem;
+  padding: 0.85rem 1.7rem;
+  font-family: var(--font-main); font-size: 0.95rem; font-weight: 600;
+  color: #0a2540; background: #ffffff;
+  border: 0; border-radius: var(--radius-pill); cursor: pointer;
+  box-shadow: 0 10px 28px -10px rgba(0, 0, 0, 0.55);
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+.veyra-intro-cta:hover { transform: translateY(-2px); box-shadow: 0 16px 34px -12px rgba(0, 0, 0, 0.65); }
+.veyra-intro-cta:focus-visible { outline: 2px solid #93C5FD; outline-offset: 3px; }
+
+.veyra-intro-hint {
+  display: inline-flex; align-items: center; gap: 0.4rem;
+  margin-top: 1.1rem;
+  font-size: 0.78rem; color: rgba(255, 255, 255, 0.45);
+}
+
+/* ----------------------------------------------------------- small screens
+   The brand panel is normally hidden below 1024px. During the curtain it has
+   to be the visible layer instead, so the roles are swapped for that state. */
+@media (max-width: 1023px) {
+  /* This block sits after the base `.auth-page { grid-template-columns: 1fr }` rule, so the
+     single-column layout has to be restated for the curtain variant or it would be overridden. */
+  .auth-page--curtain,
+  .auth-page--curtain.is-intro { grid-template-columns: 1fr; }
+  .auth-page--curtain.is-intro .auth-page-brand { display: flex; }
+  .auth-page--curtain.is-intro .auth-page-main { display: none; }
+  .auth-page-intro { width: calc(100vw - 3.5rem); }
+}
+@media (max-width: 560px) {
+  .veyra-intro-sub { font-size: 0.95rem; margin-bottom: 1.7rem; }
+  .veyra-intro-points li { font-size: 0.86rem; }
+  .veyra-intro-cta { width: 100%; justify-content: center; }
+}
+
+/* Motion-sensitive visitors get the same states without the travel. */
+@media (prefers-reduced-motion: reduce) {
+  .auth-page--curtain,
+  .auth-page--curtain .auth-page-main,
+  .auth-page--curtain .auth-page-brand-content,
+  .auth-page--curtain .auth-page-paths,
+  .auth-page-intro { transition-duration: 0.01ms; }
+  .veyra-intro-cta:hover { transform: none; }
+}
