@@ -301,7 +301,7 @@ function insightNarrative(d: any): string | null {
 // ---------------------------------------------------------------------------
 // Security statistics (counts)
 // ---------------------------------------------------------------------------
-function statisticsNarrative(s: any, targetMetric?: string, category?: string, lifecycleStatus?: string): string | null {
+function statisticsNarrative(s: any, targetMetric?: string, category?: string, lifecycleStatus?: string, controlStatus?: string): string | null {
   const totalUsers = num(s.totalUsers), active = num(s.activeUsers), inactive = num(s.inactiveUsers);
   const multi = num(s.multipleRoleUsersCount), single = num(s.singleRoleUsersCount), none = num(s.usersWithoutRolesCount);
   const admins = num(s.securityAdminsCount);
@@ -403,8 +403,18 @@ function statisticsNarrative(s: any, targetMetric?: string, category?: string, l
       formatDomainBreakdown(bd);
   }
 
+  const cs = String(controlStatus || '').toUpperCase();
+  const accActive = num(s.accessActiveControls), accInactive = num(s.accessInactiveControls);
+  const txActive = num(s.transactionActiveControls), txInactive = num(s.transactionInactiveControls);
+
   if (tm === 'TOTAL_CONTROLS' || tm === 'CONTROLS') {
     if (totalControls === 0) return "I don't see any Advanced Controls in the synced data yet.";
+    if (cs === 'ACTIVE') {
+      return `There ${activeCtl === 1 ? 'is' : 'are'} ${b(plural(activeCtl, 'active Advanced Control'))} (${pct(activeCtl, totalControls)}% of ${fmt(totalControls)} total; ${b(fmt(inactiveCtl))} inactive).`;
+    }
+    if (cs === 'INACTIVE') {
+      return `There ${inactiveCtl === 1 ? 'is' : 'are'} ${b(plural(inactiveCtl, 'inactive Advanced Control'))} (${pct(inactiveCtl, totalControls)}% of ${fmt(totalControls)} total; ${b(fmt(activeCtl))} active).`;
+    }
     let t = `You have ${b(plural(totalControls, 'Advanced Control'))} set up: ${b(fmt(accessCtl))} access controls and ${b(fmt(txCtl))} transaction controls.`;
     if (activeCtl || inactiveCtl) t += ` ${b(fmt(activeCtl))} of them ${activeCtl === 1 ? 'is' : 'are'} active and ${b(fmt(inactiveCtl))} ${inactiveCtl === 1 ? 'is' : 'are'} inactive.`;
     return t;
@@ -426,8 +436,24 @@ function statisticsNarrative(s: any, targetMetric?: string, category?: string, l
     if (openInc > 0 && totalIncidents > 0 && openInc / totalIncidents > 0.5) t += ' The open incident backlog is the biggest thing to work on.';
     return t;
   }
-  if (tm === 'ACCESS_CONTROLS') return `You have ${b(plural(accessCtl, 'access control'))}, out of ${fmt(totalControls)} controls in total.`;
-  if (tm === 'TRANSACTION_CONTROLS') return `You have ${b(plural(txCtl, 'transaction control'))}, out of ${fmt(totalControls)} controls in total.`;
+  if (tm === 'ACCESS_CONTROLS') {
+    if (cs === 'ACTIVE') {
+      return `There ${accActive === 1 ? 'is' : 'are'} ${b(plural(accActive, 'active access control'))} (${pct(accActive, accessCtl)}% of ${fmt(accessCtl)} access controls; ${b(fmt(accInactive))} inactive).`;
+    }
+    if (cs === 'INACTIVE') {
+      return `There ${accInactive === 1 ? 'is' : 'are'} ${b(plural(accInactive, 'inactive access control'))} (${pct(accInactive, accessCtl)}% of ${fmt(accessCtl)} access controls; ${b(fmt(accActive))} active).`;
+    }
+    return `You have ${b(plural(accessCtl, 'access control'))} (${b(fmt(accActive))} active and ${b(fmt(accInactive))} inactive), out of ${fmt(totalControls)} controls in total.`;
+  }
+  if (tm === 'TRANSACTION_CONTROLS') {
+    if (cs === 'ACTIVE') {
+      return `There ${txActive === 1 ? 'is' : 'are'} ${b(plural(txActive, 'active transaction control'))} (${pct(txActive, txCtl)}% of ${fmt(txCtl)} transaction controls; ${b(fmt(txInactive))} inactive).`;
+    }
+    if (cs === 'INACTIVE') {
+      return `There ${txInactive === 1 ? 'is' : 'are'} ${b(plural(txInactive, 'inactive transaction control'))} (${pct(txInactive, txCtl)}% of ${fmt(txCtl)} transaction controls; ${b(fmt(txActive))} active).`;
+    }
+    return `You have ${b(plural(txCtl, 'transaction control'))} (${b(fmt(txActive))} active and ${b(fmt(txInactive))} inactive), out of ${fmt(totalControls)} controls in total.`;
+  }
 
   return null;
 }
@@ -544,7 +570,7 @@ export function composeNarrative(intent: string, parameters: any, toolResult: To
     }
 
     case 'SECURITY_STATISTICS':
-      return statisticsNarrative(data, p.targetMetric, p.category, p.lifecycleStatus);
+      return statisticsNarrative(data, p.targetMetric, p.category, p.lifecycleStatus, p.controlStatus);
 
     case 'CONTROLS_LIST': {
       if (data.creatorsOnly || data.statusTypesOnly) return null;

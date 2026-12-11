@@ -2557,6 +2557,10 @@ export const TOOLS_REGISTRY: Record<string, (params: any) => Promise<ToolExecuti
     let transactionControls = 0;
     let activeControls = 0;
     let inactiveControls = 0;
+    let accessActiveControls = 0;
+    let accessInactiveControls = 0;
+    let transactionActiveControls = 0;
+    let transactionInactiveControls = 0;
 
     if (summariesRes.length > 0 || rawControls.length > 0) {
       totalControls = Math.max(summariesRes.length, rawControls.length);
@@ -2579,8 +2583,12 @@ export const TOOLS_REGISTRY: Record<string, (params: any) => Promise<ToolExecuti
         const statusStr = String(raw.Status ?? raw.status ?? '').trim().toLowerCase();
         if (statusStr === 'inactive') {
           inactiveControls++;
+          if (isAccess) accessInactiveControls++;
+          else transactionInactiveControls++;
         } else if (statusStr === 'active' || inc > 0) {
           activeControls++;
+          if (isAccess) accessActiveControls++;
+          else transactionActiveControls++;
         }
         const assignedN = Number(s.assigned_incidents || 0);
         const acceptedN = Number(s.accepted_incidents || 0);
@@ -2602,8 +2610,15 @@ export const TOOLS_REGISTRY: Record<string, (params: any) => Promise<ToolExecuti
           const isAccess = r.Type === 173 || r.Type === '173' || r.ControlType === 173;
           if (isAccess) accessControls++;
           else transactionControls++;
-          if (String(r.Status ?? r.status ?? '').trim().toLowerCase() === 'inactive') inactiveControls++;
-          else activeControls++;
+          if (String(r.Status ?? r.status ?? '').trim().toLowerCase() === 'inactive') {
+            inactiveControls++;
+            if (isAccess) accessInactiveControls++;
+            else transactionInactiveControls++;
+          } else {
+            activeControls++;
+            if (isAccess) accessActiveControls++;
+            else transactionActiveControls++;
+          }
         }
       }
     }
@@ -2775,7 +2790,11 @@ export const TOOLS_REGISTRY: Record<string, (params: any) => Promise<ToolExecuti
       accessControls,
       transactionControls,
       activeControls,
-      inactiveControls
+      inactiveControls,
+      accessActiveControls,
+      accessInactiveControls,
+      transactionActiveControls,
+      transactionInactiveControls
     };
 
     const modeInfo = oracleService.getModeInfo();

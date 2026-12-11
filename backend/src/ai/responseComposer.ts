@@ -724,8 +724,16 @@ export function buildStructuredResponse(
       }
 
       if (isControlQuery) {
-        const ctrlVal = targetMetric === 'ACCESS_CONTROLS' ? accessControls : targetMetric === 'TRANSACTION_CONTROLS' ? transactionControls : totalControls;
-        const ctrlLabel = targetMetric === 'ACCESS_CONTROLS' ? 'Configured Access Controls' : targetMetric === 'TRANSACTION_CONTROLS' ? 'Configured Transaction Controls' : 'Total Advanced Controls';
+        const ctrlStatus = String(toolResult.parameters?.controlStatus || '').toUpperCase();
+        let ctrlVal = targetMetric === 'ACCESS_CONTROLS' ? accessControls : targetMetric === 'TRANSACTION_CONTROLS' ? transactionControls : totalControls;
+        let ctrlLabel = targetMetric === 'ACCESS_CONTROLS' ? 'Configured Access Controls' : targetMetric === 'TRANSACTION_CONTROLS' ? 'Configured Transaction Controls' : 'Total Advanced Controls';
+        if (ctrlStatus === 'ACTIVE') {
+          ctrlVal = targetMetric === 'ACCESS_CONTROLS' ? num(s.accessActiveControls) : targetMetric === 'TRANSACTION_CONTROLS' ? num(s.transactionActiveControls) : num(s.activeControls);
+          ctrlLabel = targetMetric === 'ACCESS_CONTROLS' ? 'Active Access Controls' : targetMetric === 'TRANSACTION_CONTROLS' ? 'Active Transaction Controls' : 'Active Advanced Controls';
+        } else if (ctrlStatus === 'INACTIVE') {
+          ctrlVal = targetMetric === 'ACCESS_CONTROLS' ? num(s.accessInactiveControls) : targetMetric === 'TRANSACTION_CONTROLS' ? num(s.transactionInactiveControls) : num(s.inactiveControls);
+          ctrlLabel = targetMetric === 'ACCESS_CONTROLS' ? 'Inactive Access Controls' : targetMetric === 'TRANSACTION_CONTROLS' ? 'Inactive Transaction Controls' : 'Inactive Advanced Controls';
+        }
         title = `${ctrlLabel}: ${ctrlVal.toLocaleString()}`;
         table = undefined;
         totalCount = ctrlVal;

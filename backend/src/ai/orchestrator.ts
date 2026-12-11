@@ -689,9 +689,17 @@ export function fallbackNLU(message: string, context?: any): IntentExtraction {
       if (!isAuditLanguage && isControlCount) {
         const mentionsAccess = clean.includes('access');
         const mentionsTx = clean.includes('transaction') || clean.includes('tx');
+        const controlStatus = /\binactive\b|\bdisabled\b/.test(clean)
+          ? 'INACTIVE'
+          : /\bactive\b|\benabled\b/.test(clean)
+          ? 'ACTIVE'
+          : undefined;
         return {
           intent: 'SECURITY_STATISTICS',
-          parameters: { targetMetric: mentionsAccess ? 'ACCESS_CONTROLS' : mentionsTx ? 'TRANSACTION_CONTROLS' : 'TOTAL_CONTROLS' },
+          parameters: {
+            targetMetric: mentionsAccess ? 'ACCESS_CONTROLS' : mentionsTx ? 'TRANSACTION_CONTROLS' : 'TOTAL_CONTROLS',
+            ...(controlStatus ? { controlStatus } : {})
+          },
           explanation: 'Detected request for Advanced Controls population counts.'
         };
       }
@@ -1723,7 +1731,8 @@ function buildSecurityStatisticsNarrative(
   targetMetric?: string,
   category?: string,
   dataSource = 'PostgreSQL Authoritative Repository',
-  lifecycleStatus?: string
+  lifecycleStatus?: string,
+  controlStatus?: string
 ): { summary: string; keyFindings: string[]; riskHighlights: string[] } {
   const s = data || {};
   const n = (v: unknown): number => (typeof v === 'number' && !Number.isNaN(v) ? v : 0);
@@ -1901,7 +1910,25 @@ function buildSecurityStatisticsNarrative(
     };
   }
 
+  const ctrlStatus = String(controlStatus || '').toUpperCase();
+  const accessActiveControls = n(s.accessActiveControls);
+  const accessInactiveControls = n(s.accessInactiveControls);
+  const transactionActiveControls = n(s.transactionActiveControls);
+  const transactionInactiveControls = n(s.transactionInactiveControls);
+
   if (targetMetric === 'TOTAL_CONTROLS' || targetMetric === 'CONTROLS') {
+    if (ctrlStatus === 'ACTIVE' || ctrlStatus === 'INACTIVE') {
+      const val = ctrlStatus === 'ACTIVE' ? activeControls : inactiveControls;
+      const lbl = ctrlStatus === 'ACTIVE' ? 'Active' : 'Inactive';
+      return {
+        summary: `${lbl} Advanced Controls: **${val.toLocaleString()}** (${pct(val, totalControls)}% of ${totalControls.toLocaleString()} total)\n\n**Additional Breakdown:**\n• Status: **${activeControls.toLocaleString()}** Active · **${inactiveControls.toLocaleString()}** Inactive\n• **Access Controls**: **${accessActiveControls.toLocaleString()}** Active · **${accessInactiveControls.toLocaleString()}** Inactive\n• **Transaction Controls**: **${transactionActiveControls.toLocaleString()}** Active · **${transactionInactiveControls.toLocaleString()}** Inactive`,
+        keyFindings: [
+          `${lbl} Advanced Controls: ${val.toLocaleString()} (${pct(val, totalControls)}% of ${totalControls.toLocaleString()}).`,
+          `Access Controls: ${accessActiveControls} active, ${accessInactiveControls} inactive. Transaction Controls: ${transactionActiveControls} active, ${transactionInactiveControls} inactive.`
+        ],
+        riskHighlights: []
+      };
+    }
     return {
       summary: `Total Advanced Controls configured: **${totalControls.toLocaleString()}**\n\n**Additional Breakdown:**\n• **Access Controls**: **${accessControls.toLocaleString()}** (${pct(accessControls, totalControls)}%)\n• **Transaction Controls**: **${transactionControls.toLocaleString()}** (${pct(transactionControls, totalControls)}%)\n• Status: **${activeControls.toLocaleString()}** Active · **${inactiveControls.toLocaleString()}** Inactive\n• Total cumulative incidents identified: **${totalIncidents.toLocaleString()}**`,
       keyFindings: [
@@ -1914,17 +1941,45 @@ function buildSecurityStatisticsNarrative(
   }
 
   if (targetMetric === 'ACCESS_CONTROLS') {
+    if (ctrlStatus === 'ACTIVE' || ctrlStatus === 'INACTIVE') {
+      const val = ctrlStatus === 'ACTIVE' ? accessActiveControls : accessInactiveControls;
+      const lbl = ctrlStatus === 'ACTIVE' ? 'Active' : 'Inactive';
+      return {
+        summary: `${lbl} Access Controls: **${val.toLocaleString()}** (${pct(val, accessControls)}% of ${accessControls.toLocaleString()} Access Controls)\n\n**Additional Breakdown:**\n• Access Controls Posture: **${accessActiveControls.toLocaleString()}** Active · **${accessInactiveControls.toLocaleString()}** Inactive\n• Total Access Controls: **${accessControls.toLocaleString()} out of ${totalControls.toLocaleString()}**`,
+        keyFindings: [
+          `${lbl} Access Controls: ${val.toLocaleString()} (${pct(val, accessControls)}% of ${accessControls.toLocaleString()}).`,
+          `Access Controls Posture: ${accessActiveControls} active and ${accessInactiveControls} inactive.`
+        ],
+        riskHighlights: []
+      };
+    }
     return {
-      summary: `Configured Access Controls: **${accessControls.toLocaleString()}**\n\n**Additional Breakdown:**\n• Share of control catalog: **${accessControls} out of ${totalControls} controls** (${pct(accessControls, totalControls)}%)\n• Violations identified: **${accessIncidents.toLocaleString()} incidents**`,
-      keyFindings: [`${accessControls.toLocaleString()} Access Controls are configured.`],
+      summary: `Configured Access Controls: **${accessControls.toLocaleString()}**\n\n**Additional Breakdown:**\n• Posture: **${accessActiveControls.toLocaleString()}** Active · **${accessInactiveControls.toLocaleString()}** Inactive\n• Share of control catalog: **${accessControls} out of ${totalControls} controls** (${pct(accessControls, totalControls)}%)\n• Violations identified: **${accessIncidents.toLocaleString()} incidents**`,
+      keyFindings: [
+        `${accessControls.toLocaleString()} Access Controls are configured (${accessActiveControls} active, ${accessInactiveControls} inactive).`
+      ],
       riskHighlights: []
     };
   }
 
   if (targetMetric === 'TRANSACTION_CONTROLS') {
+    if (ctrlStatus === 'ACTIVE' || ctrlStatus === 'INACTIVE') {
+      const val = ctrlStatus === 'ACTIVE' ? transactionActiveControls : transactionInactiveControls;
+      const lbl = ctrlStatus === 'ACTIVE' ? 'Active' : 'Inactive';
+      return {
+        summary: `${lbl} Transaction Controls: **${val.toLocaleString()}** (${pct(val, transactionControls)}% of ${transactionControls.toLocaleString()} Transaction Controls)\n\n**Additional Breakdown:**\n• Transaction Controls Posture: **${transactionActiveControls.toLocaleString()}** Active · **${transactionInactiveControls.toLocaleString()}** Inactive\n• Total Transaction Controls: **${transactionControls.toLocaleString()} out of ${totalControls.toLocaleString()}**`,
+        keyFindings: [
+          `${lbl} Transaction Controls: ${val.toLocaleString()} (${pct(val, transactionControls)}% of ${transactionControls.toLocaleString()}).`,
+          `Transaction Controls Posture: ${transactionActiveControls} active and ${transactionInactiveControls} inactive.`
+        ],
+        riskHighlights: []
+      };
+    }
     return {
-      summary: `Configured Transaction Controls: **${transactionControls.toLocaleString()}**\n\n**Additional Breakdown:**\n• Share of control catalog: **${transactionControls} out of ${totalControls} controls** (${pct(transactionControls, totalControls)}%)\n• Violations identified: **${transactionIncidents.toLocaleString()} incidents**`,
-      keyFindings: [`${transactionControls.toLocaleString()} Transaction Controls are configured.`],
+      summary: `Configured Transaction Controls: **${transactionControls.toLocaleString()}**\n\n**Additional Breakdown:**\n• Posture: **${transactionActiveControls.toLocaleString()}** Active · **${transactionInactiveControls.toLocaleString()}** Inactive\n• Share of control catalog: **${transactionControls} out of ${totalControls} controls** (${pct(transactionControls, totalControls)}%)\n• Violations identified: **${transactionIncidents.toLocaleString()} incidents**`,
+      keyFindings: [
+        `${transactionControls.toLocaleString()} Transaction Controls are configured (${transactionActiveControls} active, ${transactionInactiveControls} inactive).`
+      ],
       riskHighlights: []
     };
   }
@@ -2114,7 +2169,8 @@ function generateFallbackExplanation(intent: string, parameters: any, toolResult
         parameters?.targetMetric,
         parameters?.category,
         toolResult.dataSource,
-        parameters?.lifecycleStatus
+        parameters?.lifecycleStatus,
+        parameters?.controlStatus
       ).summary;
     }
       
@@ -3918,10 +3974,16 @@ Only output valid JSON matching the schema. Do not include markdown formatting o
         };
       } else if (hasCtrl && !hasInc && !intentData.parameters?.controlId && !intentData.parameters?.controlName
         && !(intentData.parameters?.status && intentData.parameters?.type)) {
+        const csMatch = /\binactive\b|\bdisabled\b/.test(cleanMsg)
+          ? 'INACTIVE'
+          : /\bactive\b|\benabled\b/.test(cleanMsg)
+          ? 'ACTIVE'
+          : undefined;
         intentData.intent = 'SECURITY_STATISTICS';
         intentData.parameters = {
           ...intentData.parameters,
-          targetMetric: mentionsAccess ? 'ACCESS_CONTROLS' : mentionsTx ? 'TRANSACTION_CONTROLS' : 'TOTAL_CONTROLS'
+          targetMetric: mentionsAccess ? 'ACCESS_CONTROLS' : mentionsTx ? 'TRANSACTION_CONTROLS' : 'TOTAL_CONTROLS',
+          ...(csMatch ? { controlStatus: csMatch } : {})
         };
       }
     }
@@ -4033,7 +4095,8 @@ Only output valid JSON matching the schema. Do not include markdown formatting o
       intentData.parameters?.targetMetric,
       intentData.parameters?.category,
       toolResult.dataSource,
-      intentData.parameters?.lifecycleStatus
+      intentData.parameters?.lifecycleStatus,
+      intentData.parameters?.controlStatus
     );
     businessFriendlyAnswer = synthesisJson.summary;
   } else if (toolResult && toolResult.success && toolResult.data?.filteredRoleCategory && (!toolResult.data.hasMatchingRoles || !toolResult.data.assignedRoles || toolResult.data.assignedRoles.length === 0)) {
