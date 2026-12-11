@@ -367,7 +367,7 @@ export const TOOL_DESCRIPTORS: Record<string, ToolDescriptor> = {
   GET_ROLE: makeDescriptor('GET_ROLE', 'ROLES', 'Look up a single security role', { validateParams: validateRolesParams }),
   ROLE_DETAILS: makeDescriptor('ROLE_DETAILS', 'ROLES', 'Fetch detailed metadata for a security role', { validateParams: validateRolesParams }),
   USERS_BY_ROLE: makeDescriptor('USERS_BY_ROLE', 'USERS', 'List users holding one or more roles'),
-  AUDIT_HISTORY: makeDescriptor('AUDIT_HISTORY', 'AUDIT', 'Query Oracle Fusion audit trail events from Vault or Fusion API', { timeoutMs: 30_000 }),
+  AUDIT_HISTORY: makeDescriptor('AUDIT_HISTORY', 'AUDIT', 'Query Oracle Fusion audit trail events from Vault or Fusion API', { timeoutMs: 90_000, maxArrayItems: 5000, maxResultBytes: 4 * 1024 * 1024 }),
   ROLE_HIERARCHY: makeDescriptor('ROLE_HIERARCHY', 'ROLES', 'Inspect parent/child role inheritance hierarchy', { maxArrayItems: 2000 }),
   ROLE_PRIVILEGES: makeDescriptor('ROLE_PRIVILEGES', 'PRIVILEGES', 'List functional privileges granted by a security role', { maxArrayItems: 3000, maxResultBytes: 2 * 1024 * 1024 }),
   ROLES_BY_PRIVILEGE: makeDescriptor('ROLES_BY_PRIVILEGE', 'PRIVILEGES', 'Reverse lookup of roles granting a functional privilege'),

@@ -249,7 +249,7 @@ function insightNarrative(d: any): string | null {
 
     case 'SECURITY_CHANGES': {
       if (d.unavailable) return `I couldn't reach Oracle's security audit log just now (${d.message}). Please try again in a moment.`;
-      const window = num(d.days) === 1 ? 'today' : `in the last ${fmt(d.days)} days`;
+      const window = d.explicitRange ? (d.fromDate === d.toDate ? `on ${d.fromDate}` : `between ${d.fromDate} and ${d.toDate}`) : num(d.days) === 1 ? 'today' : `in the last ${fmt(d.days)} days`;
       const roleTxt = d.roleName ? ` of ${b(d.roleName)}${d.roleCodes?.length === 1 && d.roleCodes[0] !== d.roleName ? ` (\`${d.roleCodes[0]}\`)` : ''}` : '';
       const byTxt = d.actor ? ` made by ${b(d.actor)}` : '';
       const pluralNoun = d.eventFilter === 'ROLE_ADD' ? 'role assignments' : d.eventFilter === 'ROLE_REMOVE' ? 'role removals' : d.roleName ? 'changes' : 'security changes';
@@ -272,7 +272,22 @@ function insightNarrative(d: any): string | null {
         tableHint(rows.length, num(d.total), 'changes');
     }
 
+    case 'HIGH_RISK_ROLES': {
+      if (!num(d.total)) return `I don't see any high-risk roles in the synced catalog.`;
+      const top = (d.roles || []).slice(0, 3).map((r: any) => `${b(r.roleName)} (${fmt(r.members)} users)`).join(', ');
+      return `There are ${b(plural(num(d.total), 'high-risk role'))}: ${top}${num(d.total) > 3 ? ' and others' : ''}. ` +
+        `These are the security administration and IT security roles, the same set the Users page uses to flag high-risk users. ` +
+        `${b(fmt(d.usersHolding))} users hold at least one of them.` + tableHint(rows.length, num(d.total), 'roles');
+    }
+
     case 'SOD_CONFLICTS': {
+      if (d.username !== undefined && d.conflictingRoles) {
+        if (!num(d.controls)) return `${b(d.username)} has no segregation-of-duties incidents in the latest sync.`;
+        const roles: string[] = d.conflictingRoles;
+        return `${b(d.username)} has ${b(plural(num(d.incidents), 'incident'))} (${fmt(d.openIncidents)} open) on ${b(plural(num(d.controls), 'control'))}. ` +
+          `The roles involved are ${roles.slice(0, 6).map(r => b(r)).join(', ')}${roles.length > 6 ? ` and ${fmt(roles.length - 6)} more` : ''}. ` +
+          `The table shows each control with the conflicting roles and the access points behind it.`;
+      }
       const c = d.topControls?.[0];
       return `${b(plural(num(d.users), 'user'))} ${num(d.users) === 1 ? 'has' : 'have'} open segregation-of-duties conflicts, across ${b(plural(num(d.openIncidents), 'open incident'))} on ${fmt(d.controls)} controls.` +
         (rows[0] ? ` ${b(rows[0].user)} has the most, with ${fmt(rows[0].openIncidents)} open incidents on ${fmt(rows[0].controlsViolated)} controls.` : '') +
@@ -521,6 +536,10 @@ export function composeNarrative(intent: string, parameters: any, toolResult: To
           `It's worth reviewing them, since that's where privileges tend to pile up and duties can overlap.${hint}`;
       }
       if (ft === 'NONE') return `There are ${b(plural(total, 'user'))} in the directory.${hint}`;
+      if (ft === 'HIGH_RISK' || ft === 'HIGH_RISK_USERS' || ft === 'ADMIN_ROLES') {
+        return `${b(plural(total, 'user'))} ${total === 1 ? 'holds' : 'hold'} a high-risk role: a security administration or IT security role such as ` +
+          `${b('IT Security Manager')} or ${b('Access Request Security Administrator')} (the same rule the Users page uses).${hint}`;
+      }
       return null;
     }
 
@@ -595,7 +614,14 @@ export function composeNarrative(intent: string, parameters: any, toolResult: To
       const count = num(data.count ?? roles.length);
       const priv = data.privilegeName || p.privilegeName || p.privilege || '';
       if (count === 0) return null; // keep the tool's own "not found" explanation
-      return `${b(plural(count, 'role'))} ${count === 1 ? 'grants' : 'grant'} the ${b(priv)} privilege.` + tableHint(roles.length, count, 'roles');
+      const split = data.direct !== undefined ? ` ${b(fmt(data.direct))} grant it directly and ${b(fmt(data.inherited))} get it through a role they inherit.` : '';
+      if (data.approximate && Array.isArray(data.privileges) && data.privileges.length > 1) {
+        const names = data.privileges.slice(0, 4).map((x: any) => `${b(x.name)} (${fmt(x.roles)} roles)`).join(', ');
+        return `There's no privilege named exactly "${priv}", so I matched the ${fmt(data.privileges.length)} privileges with those words in their name, such as ${names}. ` +
+          `${b(plural(count, 'role'))} grant at least one of them.` + split + ' Ask about one privilege by its full name to narrow it down.' + tableHint(roles.length, count, 'roles');
+      }
+      const exactName = data.privileges?.length === 1 ? data.privileges[0].name : priv;
+      return `${b(plural(count, 'role'))} ${count === 1 ? 'grants' : 'grant'} the ${b(exactName)} privilege.` + split + tableHint(roles.length, count, 'roles');
     }
 
     case 'USERS_BY_PRIVILEGE': {
@@ -736,6 +762,12 @@ export function composeNarrative(intent: string, parameters: any, toolResult: To
         return (matching === total
           ? `All ${b(plural(total, 'campaign'))} are due in ${b(monthName)}.`
           : `${b(fmt(matching))} of your ${fmt(total)} campaigns ${matching === 1 ? 'is' : 'are'} due in ${b(monthName)}.`) + tableHint(certs.length, matching, 'campaigns');
+      }
+      const person = p.creator || p.owner;
+      if (person) {
+        if (matching === 0) return `I didn't find any access certification campaigns created by ${b(person)}.`;
+        const names = certs.slice(0, 5).map((c: any) => b(c.name || c.certificationName || c.certificate)).join(', ');
+        return `${b(person)} created ${b(plural(matching, 'access certification campaign'))}: ${names}.` + tableHint(certs.length, matching, 'campaigns');
       }
       if (matching === 0) return null;
       return (matching === total

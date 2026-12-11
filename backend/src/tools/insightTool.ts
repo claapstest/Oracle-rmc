@@ -10,6 +10,7 @@ import { userAccessReportService } from '../services/userAccessReportService.js'
 import type { ToolExecutionResult } from './index.js';
 
 export type InsightKind =
+  | 'HIGH_RISK_ROLES'
   | 'PRIVILEGE_COUNT'
   | 'CUSTOM_ROLES'
   | 'INCIDENT_STATUS'
@@ -46,6 +47,10 @@ export interface InsightParams {
   actor?: string;
   roleName?: string;
   roleCode?: string;
+  fromDate?: string;
+  toDate?: string;
+  /** SOD_CONFLICTS: one user's conflicts. */
+  username?: string;
 }
 
 const FALLBACK_HOST = 'eiiv-dev14.fa.us6.oraclecloud.com';
@@ -253,10 +258,13 @@ async function usersByAttribute(p: InsightParams) {
   const v = value.toLowerCase();
   // Exact name first, also with the suffix the question may have dropped ("US" -> "US BU").
   const exactNames = [v, `${v} bu`, `${v} business unit`, `${v} department`].filter((x, i, a) => a.indexOf(x) === i);
-  let exact: any[] = [];
-  for (const name of exactNames) {
-    exact = withValue.filter((u: any) => String(u[attr.field]).toLowerCase() === name);
-    if (exact.length) break;
+  // The name as asked wins; otherwise every suffixed form ("US1" -> "US1 BU" and "US1 Business Unit").
+  const asked = String((p as any).valueAsked || '').trim().toLowerCase();
+  let exact: any[] = asked ? withValue.filter((u: any) => String(u[attr.field]).toLowerCase() === asked) : [];
+  if (!exact.length) exact = withValue.filter((u: any) => String(u[attr.field]).toLowerCase() === v);
+  if (!exact.length) {
+    const forms = new Set(exactNames.slice(1));
+    exact = withValue.filter((u: any) => forms.has(String(u[attr.field]).toLowerCase()));
   }
   const matched = exact.length ? exact : withValue.filter((u: any) => String(u[attr.field]).toLowerCase().includes(v));
   const matchedValues = [...new Set(matched.map((u: any) => u[attr.field]))];
@@ -414,9 +422,19 @@ function fetchSecurityAudit(fromDate: string, toDate: string): Promise<any> {
 
 async function securityChanges(p: InsightParams) {
   // Oracle limits audit queries to 30 days.
-  const days = Math.min(Math.max(p.days || 7, 1), 30);
-  const to = new Date();
-  const from = new Date(Date.now() - (days - 1) * 86400000);
+  let days = Math.min(Math.max(p.days || 7, 1), 30);
+  let to = new Date();
+  let from = new Date(Date.now() - (days - 1) * 86400000);
+  // An explicit range ("01-09-26 to 30-09-26"); Oracle allows at most 30 days per query.
+  const isIso = (x?: string) => !!x && /^\d{4}-\d{2}-\d{2}$/.test(x);
+  if (isIso(p.fromDate) && isIso(p.toDate) && p.fromDate! <= p.toDate!) {
+    // Noon local time, so converting to a UTC day never moves the date.
+    from = new Date(`${p.fromDate}T12:00:00`);
+    to = new Date(`${p.toDate}T12:00:00`);
+    const span = Math.round((to.getTime() - from.getTime()) / 86400000) + 1;
+    if (span > 30) from = new Date(to.getTime() - 29 * 86400000);
+    days = Math.min(span, 30);
+  }
   const live: any = await fetchSecurityAudit(isoDay(from), isoDay(to));
   if (!live?.success) {
     return { title: 'Recent Security Changes', unavailable: true, message: live?.message || 'The Oracle audit service did not respond.', days, total: 0 };
@@ -424,7 +442,8 @@ async function securityChanges(p: InsightParams) {
   let logs: any[] = Array.isArray(live.logs) ? live.logs : [];
   // Oracle's event dates can run past the requested window; keep only the asked-for days.
   const fromKey = isoDay(from);
-  logs = logs.filter(l => !l.timestamp || String(l.timestamp).slice(0, 10) >= fromKey);
+  const toKey = isoDay(to);
+  logs = logs.filter(l => !l.timestamp || (String(l.timestamp).slice(0, 10) >= fromKey && String(l.timestamp).slice(0, 10) <= toKey));
   const f = p.eventFilter || 'ALL';
   if (f === 'ROLE_ADD') logs = logs.filter(l => l.eventType === 'RoleMembershipAdd');
   else if (f === 'ROLE_REMOVE') logs = logs.filter(l => l.eventType === 'RoleMembershipRemove');
@@ -435,9 +454,11 @@ async function securityChanges(p: InsightParams) {
   if (actor) {
     const needle = actor.toLowerCase();
     const local = needle.split('@')[0];
+    // "hub integration user" matches Hub_OracleIntegrationUser: every word appears in the name.
+    const parts = needle.split(/[^a-z0-9@.]+/).filter(w => w.length > 1);
     logs = logs.filter(l => {
       const ids = [l.userInternalName, l.userId, l.user, l.username].map(x => String(x || '').toLowerCase());
-      return ids.some(x => x && (x.includes(needle) || (local.length > 2 && x.split('@')[0] === local)));
+      return ids.some(x => x && (x.includes(needle) || (local.length > 2 && x.split('@')[0] === local) || (parts.length > 1 && parts.every(w => x.includes(w)))));
     });
   }
 
@@ -484,6 +505,7 @@ async function securityChanges(p: InsightParams) {
     fromDate: isoDay(from),
     toDate: isoDay(to),
     eventFilter: f,
+    explicitRange: !!(p.fromDate && p.toDate),
     actor: actor || undefined,
     roleName: roleLabel,
     roleCodes: roleCodes.length ? roleCodes : undefined,
@@ -501,6 +523,75 @@ async function securityChanges(p: InsightParams) {
         changedBy: l.userInternalName || l.userId || l.username,
         change: EVENT_LABEL[l.eventType] || l.eventType,
         details: String(l.description || '').replace(/\s+successful in APPLICATION scope$/i, ''),
+      })),
+    },
+  };
+}
+
+/**
+ * High-risk roles, as the Users page defines high-risk users: roles for security administration and
+ * IT security (name contains "Security Administrator", "IT Security Manager" or "AP Manager").
+ */
+const HIGH_RISK_ROLE_SQL = `(role_name LIKE '%Security Administrator%' OR role_name LIKE '%IT Security Manager%' OR role_name LIKE '%AP Manager%')`;
+async function highRiskRoles() {
+  const r = await query(
+    `SELECT role_code, role_name, category, module, COALESCE(member_count,0)::int AS members
+       FROM oracle_raw_roles WHERE ${HOST_CLAUSE} AND ${HIGH_RISK_ROLE_SQL}
+      ORDER BY COALESCE(member_count,0) DESC, role_name`,
+    [host()]
+  );
+  // Same users and same rule as the Users page's high-risk filter.
+  const dir = await userAccessReportService.getAllDirectoryUsers().catch(() => [] as any[]);
+  const holding = (dir as any[]).filter((u: any) => (u.assignedRoles || []).some((r: any) => {
+    const v = typeof r === 'string' ? r : (r.roleName || r.roleCode || '');
+    return v.includes('Security Administrator') || v.includes('IT Security Manager') || v.includes('AP Manager');
+  })).length;
+  return {
+    title: 'High-Risk Roles',
+    definition: 'Roles for security administration and IT security: names containing "Security Administrator", "IT Security Manager" or "AP Manager" (the same rule the Users page uses for high-risk users).',
+    total: r.rows.length,
+    usersHolding: holding,
+    roles: r.rows.map((x: any) => ({ roleCode: x.role_code, roleName: x.role_name, members: n(x.members) })),
+    table: {
+      type: 'roles',
+      columns: ['Role Name', 'Role Code', 'Category', 'Module', 'Users'],
+      rows: r.rows.map((x: any) => ({ id: x.role_code, displayName: x.role_name, roleName: x.role_name, roleCode: x.role_code, category: x.category || '—', module: x.module || '—', users: n(x.members) })),
+    },
+  };
+}
+
+/** One user's segregation-of-duties conflicts: each control they violate, and the roles involved. */
+async function userConflicts(p: InsightParams) {
+  const u = String(p.username || '').trim();
+  const r = await query(
+    `SELECT control_id, MAX(control_name) AS control_name, COUNT(*)::int AS incidents,
+            COUNT(*) FILTER (WHERE UPPER(status) IN ('ASSIGNED','REMEDIATION'))::int AS open_incidents,
+            array_agg(DISTINCT NULLIF(TRIM(role_name),'')) FILTER (WHERE NULLIF(TRIM(role_name),'') IS NOT NULL) AS roles,
+            array_agg(DISTINCT NULLIF(TRIM(access_point_name),'')) FILTER (WHERE NULLIF(TRIM(access_point_name),'') IS NOT NULL) AS access_points,
+            MAX(TRIM(global_user)) AS user_name
+       FROM oracle_incident_rows
+      WHERE ${HOST_CLAUSE} AND LOWER(TRIM(global_user)) = LOWER($2)
+      GROUP BY control_id ORDER BY 4 DESC, 3 DESC`,
+    [host(), u]
+  );
+  const roles = [...new Set(r.rows.flatMap((x: any) => x.roles || []))].sort();
+  return {
+    title: `Conflicts for ${u}`,
+    username: r.rows[0]?.user_name || u,
+    controls: r.rows.length,
+    incidents: r.rows.reduce((a: number, x: any) => a + n(x.incidents), 0),
+    openIncidents: r.rows.reduce((a: number, x: any) => a + n(x.open_incidents), 0),
+    conflictingRoles: roles,
+    table: {
+      type: 'insight_user_conflicts',
+      columns: ['Control', 'Conflicting Roles', 'Access Points', 'Open Incidents', 'All Incidents'],
+      rows: r.rows.map((x: any) => ({
+        id: String(x.control_id),
+        control: `${x.control_name} (${x.control_id})`,
+        conflictingRoles: (x.roles || []).join(', ') || '—',
+        accessPoints: (x.access_points || []).slice(0, 6).join(', ') + ((x.access_points || []).length > 6 ? ` +${(x.access_points || []).length - 6} more` : ''),
+        openIncidents: n(x.open_incidents),
+        allIncidents: n(x.incidents),
       })),
     },
   };
@@ -566,7 +657,8 @@ export async function securityInsightTool(params: InsightParams): Promise<ToolEx
       case 'CERT_COMPLETION': data = await certCompletion(p); break;
       case 'USERS_BY_MODULE': data = await usersByModule(p); break;
       case 'SECURITY_CHANGES': data = await securityChanges(p); break;
-      case 'SOD_CONFLICTS': data = await sodConflicts(p); break;
+      case 'SOD_CONFLICTS': data = p.username ? await userConflicts(p) : await sodConflicts(p); break;
+      case 'HIGH_RISK_ROLES': data = await highRiskRoles(); break;
       default: return result(p, false, null, `Unsupported insight "${(p as any).insight}".`);
     }
     return result(p, true, { insight: p.insight, ...data });

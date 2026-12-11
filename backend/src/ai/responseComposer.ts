@@ -151,6 +151,22 @@ export function buildStructuredResponse(
             }
           ]
         };
+        // "Which roles are assigned to X": list the roles themselves.
+        if (intent === 'ROLES_BY_USER') {
+          const roles = Array.isArray(targetUser.assignedRoles) ? targetUser.assignedRoles : [];
+          title = catFilter ? `Assigned ${catName} Roles: ${targetUser.displayName}` : `Roles assigned to ${targetUser.displayName}`;
+          table = {
+            type: 'roles',
+            columns: ['Role Name', 'Role Code', 'Category', 'Module'],
+            rows: roles.map((r: any, i: number) => {
+              const name = typeof r === 'string' ? r : (r.roleName || r.displayName || r.roleCode || '');
+              const code = typeof r === 'string' ? '' : (r.roleCode || r.code || '');
+              return { id: code || `r${i}`, displayName: name, roleName: name, roleCode: code || '—', category: (typeof r === 'string' ? '' : r.category) || '—', module: (typeof r === 'string' ? '' : r.module) || '—' };
+            })
+          };
+          totalCount = roles.length;
+          matchingCount = roles.length;
+        }
         actions = [
           { 
             label: 'Deep Investigation Workspace', 
@@ -196,7 +212,7 @@ export function buildStructuredResponse(
       matchingCount = data?.totalMatching ?? cList.length;
       table = {
         type: 'controls',
-        columns: ['Control', 'Name', 'Type', 'Status', 'State', 'Incidents'],
+        columns: ['Control', 'Name', 'Type', 'Status', 'State', 'Incidents', 'Created By', 'Creation Date'],
         rows: cList.map((c: any) => ({
           id: c.control,
           control: c.control,
@@ -204,7 +220,9 @@ export function buildStructuredResponse(
           type: c.type,
           status: c.status,
           state: c.state,
-          incidents: (c.incidents || 0).toLocaleString()
+          incidents: (c.incidents || 0).toLocaleString(),
+          createdBy: c.createdBy || '—',
+          creationDate: c.creationDate ? String(c.creationDate).replace('T', ' ').slice(0, 16) : '—'
         }))
       };
       actions = [
@@ -518,13 +536,19 @@ export function buildStructuredResponse(
       matchingCount = totalCount;
 
       table = {
-        type: 'roles_by_privilege',
-        columns: ['Role Name', 'Role Code'],
+        type: rolesList.some((r: any) => r.granted) ? 'general' : 'roles_by_privilege',
+        columns: rolesList.some((r: any) => r.granted)
+          ? ['Role Name', 'Role Code', 'Category', 'Granted', 'Inherited From', 'Privileges']
+          : ['Role Name', 'Role Code'],
         rows: rolesList.map((r: any) => ({
           id: r.roleCode,
           displayName: r.roleName,
           roleName: r.roleName,
-          roleCode: r.roleCode
+          roleCode: r.roleCode,
+          category: r.category || '—',
+          granted: r.granted || '',
+          inheritedFrom: r.inheritedFrom || '—',
+          privileges: r.privileges || ''
         }))
       };
 

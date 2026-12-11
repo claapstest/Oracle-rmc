@@ -378,3 +378,48 @@ export async function accessSearchTool(params: { privilegeOrAccess?: string; pri
     return result('userAccess', params, false, null, (err as Error).message);
   }
 }
+
+/**
+ * "Which roles have the Manage Invoice privilege": every role that grants a privilege, directly or
+ * through an inherited role. An exact privilege name or code wins; otherwise every privilege whose
+ * name contains all the words ("manage invoice" -> Manage Payables Invoices, Manage Receivables Invoice...).
+ */
+export async function rolesByPrivilegeTool(params: { privilegeName?: string; privilege?: string }): Promise<ToolExecutionResult> {
+  const phrase = String(params?.privilegeName || params?.privilege || '').trim().replace(/\s+privileges?$/i, '').replace(/^(?:the|a)\s+/i, '');
+  if (!phrase) return result('getRolesByPrivilege', params, false, null, 'Tell me which privilege, for example "Manage Payables Invoices".');
+  try {
+    const found = await userRoleRawDbService.findPrivilegeRoles(phrase);
+    if (!found || found.privileges.length === 0) {
+      return result('getRolesByPrivilege', params, true, { privilegeName: phrase, count: 0, roles: [], privileges: [], notFound: true });
+    }
+    const privs = { rows: found.privileges as any[] };
+    const approximate = found.approximate;
+    const rr = { rows: found.roles as any[] };
+    const info = new Map((await userRoleRawDbService.getRoleInfoByCodes(rr.rows.flatMap((r: any) => [r.role_code, ...(r.sources || [])]))).map(x => [x.roleCode, x] as [string, any]));
+    const roles = rr.rows.map((r: any) => {
+      const i = info.get(r.role_code) || {};
+      return {
+        roleCode: r.role_code,
+        roleName: i.roleName || r.role_code,
+        category: i.category || null,
+        granted: r.direct ? 'Direct' : 'Inherited',
+        privileges: (r.privs || []).slice(0, 5).join(', '),
+        inheritedFrom: r.direct ? '' : (r.sources || []).slice(0, 3).map((c: string) => info.get(c)?.roleName || c).join(', '),
+      };
+    }).sort((a: any, b: any) => (a.granted === b.granted ? a.roleName.localeCompare(b.roleName) : a.granted === 'Direct' ? -1 : 1));
+    const direct = roles.filter((r: any) => r.granted === 'Direct').length;
+    return result('getRolesByPrivilege', params, true, {
+      privilegeName: privs.rows.length === 1 ? privs.rows[0].name : phrase,
+      privilegeCode: privs.rows.length === 1 ? privs.rows[0].code : '',
+      approximate,
+      privileges: privs.rows.map((r: any) => ({ name: r.name, code: r.code, roles: r.roles })),
+      count: roles.length,
+      direct,
+      inherited: roles.length - direct,
+      roles,
+      matchType: approximate ? 'AGGREGATED' : 'EXACT',
+    });
+  } catch (err) {
+    return result('getRolesByPrivilege', params, false, null, (err as Error).message);
+  }
+}

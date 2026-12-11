@@ -13,7 +13,7 @@ import { topIncidentUsers, topIncidentRoles } from '../services/incidentAnalytic
 import { universalDatabaseChatbotService } from '../services/universalDatabaseChatbotService.js';
 import { userAccessReportService } from '../services/userAccessReportService.js';
 import { securityInsightTool } from './insightTool.js';
-import { rolePrivilegesTool, roleHierarchyTool, userPrivilegesTool, accessSearchTool } from './roleAccessTool.js';
+import { rolePrivilegesTool, roleHierarchyTool, userPrivilegesTool, accessSearchTool, rolesByPrivilegeTool } from './roleAccessTool.js';
 import {
   resolveCanonicalMetricId,
   normalizeDateBoundaryFilter,
@@ -507,11 +507,12 @@ export async function getAuditHistoryTool(params: {
 } = {}): Promise<ToolExecutionResult> {
   try {
     if (params.productNamesOnly) {
-      let products: string[] = [];
-      try {
-        const res = await query('SELECT DISTINCT product FROM oracle_raw_audit_records WHERE product IS NOT NULL ORDER BY product');
-        products = res.rows.map(r => r.product);
-      } catch (_) {}
+      // The products Oracle's audit trail can be queried for (the app's audit catalogue).
+      let products: string[] = auditProductCatalogService.getAllProducts()
+        .filter(p => p.restProduct)
+        .map(p => p.displayName)
+        .filter((x, i, a) => a.indexOf(x) === i)
+        .sort((a, b) => a.localeCompare(b));
       if (products.length === 0) {
         products = [
           'Applications Common Components',
@@ -555,35 +556,6 @@ export async function getAuditHistoryTool(params: {
         product: prodName,
         businessObjects: bos,
         total: bos.length
-      });
-    }
-
-    if (params.eventBreakdown) {
-      const prodName = params.product || 'Payables';
-      let breakdown: any[] = [];
-      try {
-        const res = await query(
-          `SELECT event_type, COUNT(1)::int as count FROM oracle_raw_audit_records WHERE product ILIKE $1 GROUP BY event_type`,
-          [`%${prodName}%`]
-        );
-        breakdown = res.rows;
-      } catch (_) {}
-      let inserts = 0;
-      let deletes = 0;
-      let updates = 0;
-      for (const b of breakdown) {
-        const et = (b.event_type || '').toLowerCase();
-        if (et.includes('insert') || et.includes('creat')) inserts += Number(b.count);
-        else if (et.includes('delet') || et.includes('remov')) deletes += Number(b.count);
-        else updates += Number(b.count);
-      }
-      return createResult('getAuditHistory', params, true, {
-        eventBreakdown: true,
-        product: prodName,
-        inserts,
-        deletes,
-        updates,
-        breakdown
       });
     }
 
@@ -668,7 +640,11 @@ export async function getAuditHistoryTool(params: {
       });
     }
 
-    // 1. Check PostgreSQL oracle_raw_audit_records first (contains 33,204 authoritative audit records)
+    // A product named without a business object: Oracle needs one per query, so search every
+    // business object of the product live and combine them (nothing is stored).
+    const prodRef = params.product ? auditProductCatalogService.resolveProduct(params.product) : null;
+    const fanOut = !!prodRef && prodRef.requiresBusinessObjectType && !bo
+      && (prodRef.businessObjects || []).some((b: any) => b.isSupported !== false);
     const dbResult = await auditRawDbService.getRawAuditRecords({
       product: params.product,
       businessObjectType: bo,
@@ -696,6 +672,14 @@ export async function getAuditHistoryTool(params: {
       if (params.businessObjectType && dbResult.rawItems[0]?.business_object) {
         businessObjectDisplayName = dbResult.rawItems[0].business_object;
       }
+    } else if (fanOut) {
+      const out = await productWideAudit(prodRef!, fromDate, toDate, params.username || params.userId, params.action);
+      logs = out.logs;
+      authoritativeTotal = logs.length;
+      dataSource = 'Live Oracle audit trail';
+      productDisplayName = prodRef!.displayName;
+      businessObjectDisplayName = `(all ${out.searched} business objects)`;
+      (params as any)._objectsWithChanges = out.withChanges;
     } else {
       // Fallback to live oracleService if not found in PostgreSQL
       const liveData = await oracleService.getAuditHistory({
@@ -751,19 +735,55 @@ export async function getAuditHistoryTool(params: {
       });
     }
 
+    const kind = (l: any) => {
+      const e = String(l.eventType || l.action || l.event || '').toLowerCase();
+      return /insert|creat|add/.test(e) ? 'inserts' : /delet|remov/.test(e) ? 'deletions' : 'updates';
+    };
+    const eventCounts = { inserts: 0, updates: 0, deletions: 0 };
+    const byUser: Record<string, number> = {};
+    const byObject: Record<string, number> = {};
+    for (const l of logs) {
+      eventCounts[kind(l) as 'inserts' | 'updates' | 'deletions']++;
+      const u = l.username || l.userInternalName || 'Unknown';
+      byUser[u] = (byUser[u] || 0) + 1;
+      const o = l.businessObject || l.businessObjectType || '';
+      if (o) byObject[o] = (byObject[o] || 0) + 1;
+    }
+    const topUsers = Object.entries(byUser).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([user, count]) => ({ user, count }));
+    const topObjects = Object.entries(byObject).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([object, count]) => ({ object, count }));
+
+    if (params.eventBreakdown) {
+      return createResult('getAuditHistory', params, true, {
+        eventBreakdown: true,
+        product: productDisplayName,
+        businessObject: businessObjectDisplayName,
+        breakdown: { ...eventCounts, total: logs.length },
+        topObjects,
+        dateRange: { fromDate, toDate },
+      });
+    }
+
     const flat = logs.flatMap(mapAuditLogToVaultRow);
-    const totalMatching = flat.length;
-    const finalAuthoritativeTotal = authoritativeTotal || flat.length;
-    const rows = flat.slice(0, limit);
+    const totalMatching = logs.length;
+    const finalAuthoritativeTotal = Math.max(authoritativeTotal || 0, logs.length);
+    // Every change is listed (one row per changed attribute), up to 2,000 rows so the answer stays light.
+    const rows = flat.slice(0, 2000);
 
     const res = createResult('getAuditHistory', params, true, {
-      logs: flat,
-      allLogs: flat,
-      chatRows: rows,
+      // The table reads allLogs; the other two are short samples (the same rows three times
+      // would push big answers past the payload cap and cut the table to 25 rows).
+      logs: rows.slice(0, 50),
+      allLogs: rows,
+      totalRows: flat.length,
+      chatRows: rows.slice(0, 25),
       totalMatching,
       authoritativeTotal: finalAuthoritativeTotal,
       productDisplayName,
       businessObjectDisplayName,
+      eventCounts,
+      topUsers,
+      topObjects,
+      dateRange: fromDate && toDate ? { fromDate, toDate } : undefined,
       page,
       pageSize: limit,
       filters: {
@@ -779,6 +799,35 @@ export async function getAuditHistoryTool(params: {
     return createResult('getAuditHistory', params, false, null, (err as Error).message);
   }
 };
+
+// Live product-wide audit: every supported business object of a product, a few at a time,
+// kept in memory for 5 minutes for follow-up questions.
+const productAuditCache = new Map<string, { at: number; value: Promise<{ logs: any[]; searched: number; withChanges: number }> }>();
+function productWideAudit(product: any, fromDate?: string, toDate?: string, username?: string, action?: string) {
+  const key = [product.displayName, fromDate, toDate, username || '', action || ''].join('|');
+  const hit = productAuditCache.get(key);
+  if (hit && Date.now() - hit.at < 5 * 60 * 1000) return hit.value;
+  const value = (async () => {
+    const objects = (product.businessObjects || []).filter((b: any) => b.isSupported !== false).slice(0, 80);
+    const logs: any[] = [];
+    let withChanges = 0;
+    for (let i = 0; i < objects.length; i += 8) {
+      const batch = await Promise.all(objects.slice(i, i + 8).map((b: any) =>
+        oracleService.getAuditHistory({
+          product: product.displayName, businessObjectType: b.displayName, username, action,
+          fromDate, toDate, pageNumber: 1, pageSize: 500, source: 'live',
+        } as any).then((r: any) => (r && Array.isArray(r.logs) ? r.logs.map((l: any) => ({ ...l, businessObject: l.businessObject || b.displayName })) : []))
+          .catch(() => [])
+      ));
+      for (const b of batch) { if (b.length) withChanges++; logs.push(...b); }
+    }
+    logs.sort((a, b) => String(b.timestamp || b.date || '').localeCompare(String(a.timestamp || a.date || '')));
+    return { logs, searched: objects.length, withChanges };
+  })();
+  productAuditCache.set(key, { at: Date.now(), value });
+  value.catch(() => productAuditCache.delete(key));
+  return value;
+}
 
 // Flattens one mapped audit log into 9-column vault rows (one per attribute).
 function mapAuditLogToVaultRow(l: any): any {
@@ -1175,10 +1224,12 @@ export async function listCertificationsTool(params: { status?: string; dueMonth
       list = list.filter(c => (c.due || '').startsWith(m));
     }
     if (params.owner || params.creator) {
+      // "created by X" is the campaign owner (the person who set it up); "owned by" may also mean the supervising manager.
       const o = (params.owner || params.creator || '').trim().toLowerCase();
-      list = list.filter(c => (c.owner || '').toLowerCase().includes(o) || (c.manager || '').toLowerCase().includes(o));
+      list = list.filter(c => (c.owner || '').toLowerCase() === o || (c.owner || '').toLowerCase().includes(o) || (!params.creator && (c.manager || '').toLowerCase().includes(o)));
     }
-    if (params.search) {
+    const sameAsPerson = params.search && [params.owner, params.creator].some(x => x && x.trim().toLowerCase() === params.search!.trim().toLowerCase());
+    if (params.search && !sameAsPerson) {
       const q = params.search.trim().toLowerCase();
       list = list.filter(c => c.certificate.toLowerCase().includes(q) || (c.name || '').toLowerCase().includes(q));
     }
@@ -1614,7 +1665,13 @@ export async function listControlsTool(params: {
     if (params.top) {
       items = [...items].sort((a, b) => (b.incidentCount || 0) - (a.incidentCount || 0));
     }
-    const limit = clampChatLimit(params.limit, 55);
+    // There are only a few dozen controls: always return every match.
+    const limit = params.top ? clampChatLimit(params.limit, 10, 500) : 500;
+    const creators = new Map<string, { createdBy: string | null; creationDate: string | null }>();
+    try {
+      const cr = await query(`SELECT control_id::text AS id, raw_payload->>'CreatedBy' AS created_by, raw_payload->>'CreationDate' AS creation_date FROM oracle_raw_controls`);
+      for (const r of cr.rows) creators.set(String(r.id), { createdBy: r.created_by || null, creationDate: r.creation_date || null });
+    } catch (_) {}
     const rows = items.slice(0, limit).map(c => ({
       control: c.id,
       name: c.name,
@@ -1622,8 +1679,8 @@ export async function listControlsTool(params: {
       status: c.status,
       state: c.state,
       incidents: c.incidentCount ?? 0,
-      createdBy: (c as any).createdBy || null,
-      creationDate: (c as any).creationDate || null,
+      createdBy: (c as any).createdBy || creators.get(String(c.id))?.createdBy || null,
+      creationDate: (c as any).creationDate || creators.get(String(c.id))?.creationDate || null,
       lastRun: (c as any).lastRunDate || null
     }));
 
@@ -2413,7 +2470,10 @@ export const TOOLS_REGISTRY: Record<string, (params: any) => Promise<ToolExecuti
     const r = await rolePrivilegesTool(params);
     return r.success ? r : getPrivilegesForRoleTool(params);
   },
-  ROLES_BY_PRIVILEGE: (params: { privilegeName: string }) => getRolesByPrivilegeTool(params),
+  ROLES_BY_PRIVILEGE: async (params: { privilegeName: string }) => {
+    const db = await rolesByPrivilegeTool(params);
+    return db.success && !(db.data as any)?.notFound ? db : getRolesByPrivilegeTool(params);
+  },
   USERS_BY_PRIVILEGE: getUsersByPrivilegeTool,
   PRIVILEGES_BY_USER: async (params: any) => {
     const r = await userPrivilegesTool(params);

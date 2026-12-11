@@ -820,6 +820,16 @@ export class UserRoleRawDbService {
       .filter((r, i, arr) => arr.findIndex(x => x.role_code === r.role_code) === i)
       .map(map);
     if (candidates.length === 1) return { exact: candidates[0], candidates: [] };
+    // "account payables supervisor" is "Accounts Payable Supervisor": the same words once plurals
+    // and "role" are ignored. One such candidate (or one seeded ORA_ one among several) wins.
+    const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/)
+      .filter(w => w && !['the', 'role', 'roles', 'a', 'an'].includes(w))
+      .map(w => (w.length > 3 && w.endsWith('s') ? w.slice(0, -1) : w)).join(' ');
+    const want = norm(q);
+    const same = candidates.filter(c => norm(c.roleName) === want);
+    const seeded = same.filter(c => /^ORA_/i.test(c.roleCode));
+    if (same.length === 1) return { exact: same[0], candidates: [] };
+    if (seeded.length === 1) return { exact: seeded[0], candidates: same };
     return { exact: null, candidates };
   }
 
@@ -892,6 +902,51 @@ export class UserRoleRawDbService {
       [this.getHost(), roleCode]
     );
     return res.rows.map(r => ({ roleCode: r.code, isDirect: r.is_direct === true }));
+  }
+
+  public async findPrivilegeRoles(phrase: string): Promise<{
+    approximate: boolean;
+    privileges: Array<{ name: string; code: string; roles: number }>;
+    roles: Array<{ role_code: string; direct: boolean; privs: string[]; sources: string[] | null }>;
+  } | null> {
+    const host = this.getHost();
+    const hostCond = `(s.environment_host = $1 OR s.environment_host = 'eiiv-dev14.fa.us6.oraclecloud.com')`;
+    let privs = await query<any>(
+      `SELECT e->>'privilegeName' AS name, e->>'privilegeCode' AS code, count(DISTINCT s.role_code)::int AS roles
+         FROM oracle_role_privilege_summary s, jsonb_array_elements(s.details) e
+        WHERE ${hostCond} AND (lower(e->>'privilegeName') = lower($2) OR upper(e->>'privilegeCode') = upper($2))
+        GROUP BY 1, 2 ORDER BY 3 DESC`,
+      [host, phrase]
+    );
+    let approximate = false;
+    if (privs.rows.length === 0) {
+      const words = phrase.toLowerCase().split(/[^a-z0-9]+/)
+        .filter(w => w.length > 1 && !['the', 'a', 'an', 'of', 'to', 'for', 'and', 'privilege', 'privileges', 'access', 'role', 'roles'].includes(w))
+        .map(w => (w.length > 4 && w.endsWith('ies') ? w.slice(0, -3) + 'y' : w.length > 4 && w.endsWith('s') ? w.slice(0, -1) : w));
+      if (words.length === 0) return null;
+      privs = await query<any>(
+        `SELECT e->>'privilegeName' AS name, e->>'privilegeCode' AS code, count(DISTINCT s.role_code)::int AS roles
+           FROM oracle_role_privilege_summary s, jsonb_array_elements(s.details) e
+          WHERE ${hostCond} AND ${words.map((_, i) => `(e->>'privilegeName') ILIKE $${i + 2}`).join(' AND ')}
+          GROUP BY 1, 2 ORDER BY 3 DESC LIMIT 60`,
+        [host, ...words.map(w => `%${w}%`)]
+      );
+      approximate = privs.rows.length > 0;
+    }
+    if (privs.rows.length === 0) return { approximate: false, privileges: [], roles: [] };
+    const rr = await query<any>(
+      `SELECT s.role_code,
+              bool_or(e->>'type' = 'DIRECT') AS direct,
+              array_agg(DISTINCT e->>'privilegeName') AS privs,
+              array_agg(DISTINCT src) FILTER (WHERE src IS NOT NULL) AS sources
+         FROM oracle_role_privilege_summary s
+         CROSS JOIN jsonb_array_elements(s.details) e
+         LEFT JOIN LATERAL jsonb_array_elements_text(CASE WHEN jsonb_typeof(e->'sourceRoles') = 'array' THEN e->'sourceRoles' ELSE '[]'::jsonb END) src ON true
+        WHERE ${hostCond} AND (e->>'privilegeCode') = ANY($2::text[])
+        GROUP BY s.role_code`,
+      [host, privs.rows.map((r: any) => String(r.code))]
+    );
+    return { approximate, privileges: privs.rows, roles: rr.rows };
   }
 
   /** Name, category and module for role codes (codes missing from the catalog are omitted). */

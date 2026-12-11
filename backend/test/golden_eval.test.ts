@@ -251,6 +251,7 @@ function installDatasetStubs(ds: BaselineDataset, truth: ComputedBaselineTruth) 
     }
     return (codes || []).map((c) => all.get(c)).filter(Boolean);
   };
+  (userRoleRawDbService as any).findPrivilegeRoles = async () => null;
   (userRoleRawDbService as any).getRolePrivilegeDetails = async (codes: string[]) => {
     if (activeCondition === 'DB_OUTAGE') throw new Error('connect ECONNREFUSED 127.0.0.1:5433');
     return (codes || []).map((code) => {
