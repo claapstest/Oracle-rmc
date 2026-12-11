@@ -306,7 +306,7 @@ export default function Settings({ environmentMode, setEnvironmentMode }: Settin
     { domain: 'users', label: 'Sync Users', title: 'Synchronize Oracle Users list only' },
     { domain: 'controls', label: 'Sync Controls', title: 'Synchronize Advanced Controls & Incidents only' },
     { domain: 'userAccess', label: 'Sync User Access', title: 'Synchronize User Access Report only' },
-    { domain: 'audit', label: 'Sync Audit', title: 'Synchronize Audit Trail records only' },
+    { domain: 'audit', label: 'Sync Audit', title: 'Synchronize Yesterday\'s non-confidential audit counts (Admin only)' },
     { domain: 'roleHierarchy', label: 'Sync Role Hierarchy', title: 'Synchronize Role Hierarchy & Functional Privileges (large XML payload)' },
   ];
 
@@ -928,7 +928,7 @@ export default function Settings({ environmentMode, setEnvironmentMode }: Settin
                     GLOBAL ORACLE DATA SYNCHRONIZATION (ADMIN ONLY)
                   </h3>
                   <p style={{ color: 'var(--text-secondary)', fontSize: '0.8rem', marginTop: '0.2rem' }}>
-                    Scheduled to run automatically daily at <strong>11:00 PM (Off-Peak Hours)</strong>. Continuous sync on user login is disabled to ensure instant page loads.
+                    Scheduled to run automatically daily at <strong>11:00 PM (Full Sync)</strong> and <strong>12:00 AM (Audit Counts)</strong>. Continuous sync on user login is disabled to ensure instant page loads.
                   </p>
                 </div>
               </div>
@@ -1027,7 +1027,7 @@ export default function Settings({ environmentMode, setEnvironmentMode }: Settin
                 </div>
                 <div style={{ fontSize: '0.95rem', fontWeight: 700, color: 'var(--text-primary)', marginTop: '0.25rem', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
                   <Clock size={14} style={{ color: 'var(--accent-blue)' }} />
-                  <span>Daily at 11:00 PM (Off-Peak)</span>
+                  <span>Daily at 11:00 PM (Full) &middot; 12:00 AM (Audit)</span>
                 </div>
               </div>
 

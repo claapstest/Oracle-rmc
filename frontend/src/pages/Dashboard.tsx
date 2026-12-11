@@ -27,7 +27,7 @@ import {
   RoleDistributionDonut
 } from '../components/DashboardComponents';
 import AdvancedControlsPage from './AdvancedControls';
-import { FyHead, FyRoleDistribution, FyAccountHealth } from '../components/FernlyDashboardWidgets';
+import { FyHead, FyRoleDistribution, FyAccountHealth, FyAuditActivity } from '../components/FernlyDashboardWidgets';
 
 interface DashboardProps {
   currentUser?: string;
@@ -773,6 +773,11 @@ export default function Dashboard({
         <FyRoleDistribution stats={stats} onNavigatePage={onNavigatePage} />
         <FyAccountHealth stats={stats} onNavigatePage={onNavigatePage} />
       </div>
+
+      {/* Audit Activity (Yesterday) — Compact Analytics Widget */}
+      {can('audit') && (
+        <FyAuditActivity onNavigatePage={onNavigatePage} />
+      )}
 
       {/* Risk Management & Controls — Docked Card Top-Banner */}
       <div className="fy-rise fy-card fy-controls-one" style={{ animationDelay: '0.58s' }}>
