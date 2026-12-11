@@ -1654,8 +1654,10 @@ export function fallbackNLU(message: string, context?: any): IntentExtraction {
     };
   }
 
-  // 11. List Users
+  // 11. List Users (do not hijack singular "user <name> in <business unit>" queries)
+  const hasSingularNamedUser = /\buser\s+(?!all\b|any\b|list\b|count\b|with\b|without\b|having\b)[a-z0-9_.@-]+/i.test(clean) && !/\busers\b/.test(clean);
   if (
+    !hasSingularNamedUser && (
     clean.includes('duplicate user') || clean.includes('duplicate users') ||
     clean.includes('payroll access') ||
     clean.includes('business unit') ||
@@ -1663,7 +1665,7 @@ export function fallbackNLU(message: string, context?: any): IntentExtraction {
     (clean.includes('list') && (clean.includes('users') || clean.includes('user'))) ||
     (/\b(?:active|inactive|disabled|enabled|dormant)\s+(?:users?|accounts?)\b/.test(clean) && !/\b(?:how many|count|number of|total)\b/.test(clean)) ||
     ((clean.includes('users') || clean.includes('user')) && (clean.includes('multiple') || /\bno\b/.test(clean) || clean.includes('without') || clean.includes('admin') || clean.includes('high risk') || clean.includes('high-risk')))
-  ) {
+  )) {
     let filterType = 'NONE';
     let businessUnit: string | undefined = undefined;
     if (clean.includes('duplicate')) filterType = 'DUPLICATE_USERS';
@@ -3182,6 +3184,23 @@ function detectProfileQuestion(t: string, original: string): IntentExtraction | 
     || t.match(new RegExp(`\\b(?:which|what)\\s+${fieldRe}\\s+(?:is|does|do)\\s+(?:user\\s+)?(.+?)\\s+(?:in|belong(?:\\s+to)?|work\\s+(?:in|at|for)|based\\s+in|report\\s+to)\\b`));
   if (ofUser && !/\b(?:users?|people|employees|everyone|all)\b/.test(ofUser[1])) {
     return { intent: 'GET_USER', parameters: { userId: originalCase(original, ofUser[1].replace(/[?'"]+$/g, '').trim()), targetField: field }, explanation: `The ${field} of one user.` };
+  }
+
+  // Particular user in a Business Unit / Department / Location:
+  // e.g. "show user jsmith in US1 Business Unit", "is Jane Doe in US1 BU", "details of user CASEY.BROWN in US1 Business Unit"
+  const particularUserMatch =
+    t.match(/(?:^|\b)(?:show|get|find|check|fetch|display|give(?:\s+me)?(?:\s+details?\s+(?:of|for))?|details?\s+(?:of|for)|info\s+(?:of|for)|about|is)\s+(?:the\s+)?user\s+([a-z0-9_.@-]+(?:\s+[a-z0-9_.@-]+)?)\s+(?:in|from|under|at|of)\s+(?:the\s+)?.+?\s*(?:business[\s-]*unit|bu|department|dept|location|office|site)\b/i) ||
+    t.match(/(?:^|\b)user\s+([a-z0-9_.@-]+(?:\s+[a-z0-9_.@-]+)?)\s+(?:in|from|under|at)\s+(?:the\s+)?.+?\s*(?:business[\s-]*unit|bu|department|dept|location|office|site)\b/i) ||
+    t.match(/\b(?:is|check|find)\s+([a-z0-9_.@-]+(?:\s+[a-z0-9_.@-]+)?)\s+(?:in|from|under|at)\s+(?:the\s+)?.+?\s*(?:business[\s-]*unit|bu|department|dept|location|office|site)\b/i);
+  if (particularUserMatch && particularUserMatch[1]) {
+    const candidateUser = particularUserMatch[1].replace(/[?'"]+$/g, '').trim();
+    if (candidateUser && !/\b(?:users?|people|employees?|everyone|all|any|list|how|many|count|who|which|what|active|inactive|multiple|single|without)\b/i.test(candidateUser)) {
+      return {
+        intent: 'GET_USER',
+        parameters: { userId: originalCase(original, candidateUser) },
+        explanation: `Details of user "${candidateUser}".`
+      };
+    }
   }
 
   const aboutUsers = /\b(?:users?|people|employees?|staff|accounts?|who|members?|persons?|workers?|headcount|everyone|how\s+many|count|counts|total)\b/.test(t);
