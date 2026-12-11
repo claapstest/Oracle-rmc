@@ -397,7 +397,7 @@ export function fallbackNLU(message: string, context?: any): IntentExtraction {
   const isRoleSubjectQuestion = /access controls analyst|who has .*\broles?\b|roles? .* assigned|role hierarchy|which roles|roles with|roles having|roles containing/.test(clean);
   {
     const hasControlWord = !isRoleSubjectQuestion && (clean.includes('control') || clean.includes('controls') || clean.includes('algorithm'));
-    const hasIncidentWord = clean.includes('incident') || clean.includes('incidents');
+    const hasIncidentWord = clean.includes('incident') || clean.includes('incidents') || /\bincid[ae]n?ts?\b/.test(clean);
     const stripPunct = (s: string) => s.replace(/[\?\.\!,;:\(\)"']+$/g, '').replace(/^["']+/, '').trim();
 
     if (hasControlWord || hasIncidentWord) {
@@ -620,7 +620,10 @@ export function fallbackNLU(message: string, context?: any): IntentExtraction {
       const isIncidentCountQuery = clean.includes('count') || clean.includes('how many') || clean.includes('total') || clean.includes('number of');
       if (hasIncidentWord && isIncidentCountQuery && !userF && !roleF && !apF && !stateF && !prioF && !incidentIdMatch) {
         const cName = extractControlName();
-        if (!controlNumMatch && (!cName || /^(all|any|total|all controls|controls)$/i.test(cName))) {
+        if (
+          !controlNumMatch &&
+          (!cName || /^(all|any|total|all controls|controls|access|access controls?|transaction|tx|transaction controls?|tx controls?)(?:\s+incident\s+status)?$/i.test(cName))
+        ) {
           const mentionsAccess = clean.includes('access');
           const mentionsTx = clean.includes('transaction') || clean.includes('tx');
           const lifecycleStatus = detectLifecycleStatusParam(clean);
@@ -649,11 +652,17 @@ export function fallbackNLU(message: string, context?: any): IntentExtraction {
       );
       if (wantsIncidents) {
         const params: any = {};
+        if (/\baccess\s+controls?\b/i.test(clean)) {
+          params.controlType = 'ACCESS';
+        } else if (/\b(?:transaction|tx)\s+controls?\b/i.test(clean)) {
+          params.controlType = 'TRANSACTION';
+        }
         const cName = extractControlName();
+        const isGenericDomainName = !cName || /^(all|any|total|all controls|controls|access|access controls?|transaction|tx|transaction controls?|tx controls?|accepted|assigned|remediate|resolved)$/i.test(cName);
         if (controlNumMatch && controlNumMatch[1]) {
           // Numeric control ID is authoritative; ignore name fragments.
           params.controlId = controlNumMatch[1];
-        } else if (cName && !/^\d{4,6}$/.test(cName)) {
+        } else if (!isGenericDomainName && !/^\d{4,6}$/.test(cName)) {
           params.controlName = cName;
         }
         if (userF) params.username = userF;

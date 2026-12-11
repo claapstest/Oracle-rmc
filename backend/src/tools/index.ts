@@ -1735,7 +1735,7 @@ export async function getControlDetailsTool(params: { controlId?: string; contro
 }
 
 export async function listIncidentsTool(params: {
-  controlId?: string; controlName?: string; username?: string; role?: string;
+  controlId?: string; controlName?: string; controlType?: 'ACCESS' | 'TRANSACTION'; username?: string; role?: string;
   accessPoint?: string; status?: string; state?: string; priority?: string;
   page?: number; limit?: number;
 } = {}): Promise<ToolExecutionResult> {
@@ -1771,7 +1771,15 @@ export async function listIncidentsTool(params: {
     }
     if (!scopeIds) {
       const all = await catalog.getAllControls(false);
-      scopeIds = (all.items || []).map(c => c.id);
+      let items = all.items || [];
+      if (params.controlType === 'ACCESS') {
+        items = items.filter(c => String((c as any).type) === '173');
+        scopeLabel = 'Access Controls';
+      } else if (params.controlType === 'TRANSACTION') {
+        items = items.filter(c => String((c as any).type) !== '173');
+        scopeLabel = 'Transaction Controls';
+      }
+      scopeIds = items.map(c => c.id);
     }
 
     const terms = [params.username, params.role, params.accessPoint].filter(Boolean) as string[];
