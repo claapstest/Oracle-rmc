@@ -342,12 +342,12 @@ export default function Login({ onLoginSuccess, sessionExpiredNotice }: LoginPro
             <div className="veyra-login-brand-sub">Trusted data. Deeper insights. Stronger audits.</div>
           </div>
           <div className="veyra-login-brand-features">
-            <div><Shield size={18} /> <span>Secure Access</span></div>
-            <div><Users size={18} /> <span>Role-based Experience</span></div>
-            <div><FileText size={18} /> <span>Audit-Ready Insights</span></div>
+            <div><Shield size={17} /> <span>Role &amp; Privilege Intelligence</span></div>
+            <div><Users size={17} /> <span>SoD &amp; Access Controls</span></div>
+            <div><FileText size={17} /> <span>Audit-Ready Evidence Trail</span></div>
           </div>
           <blockquote className="veyra-login-brand-quote">
-            &ldquo;From Access to Insight — Powered for Audit.&rdquo;
+            &ldquo;From Access to Insight &mdash; Powered for Audit.&rdquo;
           </blockquote>
         </div>
       }
