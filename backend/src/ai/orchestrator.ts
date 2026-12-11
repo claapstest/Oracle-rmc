@@ -2902,6 +2902,23 @@ function applyQuestionBankRules(message: string, intentData: IntentExtraction): 
     if (/\b(?:users?|people|who|persons?|accounts?)\b/.test(t)) return to('RISK_INFORMATION', { topType: 'USERS', limit: n }, 'Users with the most incidents.');
   }
 
+  // Controls: when both a status (active/inactive) and type (access/transaction) are mentioned,
+  // route to CONTROLS_LIST with both filters so the count is correct.
+  if (/\bcontrols?\b/.test(t)) {
+    const hasActive = /\bactive\b/.test(t) && !/\binactive\b/.test(t);
+    const hasInactive = /\binactive\b/.test(t);
+    const hasAccess = /\baccess\b/.test(t);
+    const hasTransaction = /\btransaction\b/.test(t);
+    if ((hasActive || hasInactive) && (hasAccess || hasTransaction)) {
+      const p: any = {};
+      if (hasActive) p.status = 'ACTIVE';
+      if (hasInactive) p.status = 'INACTIVE';
+      if (hasAccess) p.type = 'ACCESS';
+      if (hasTransaction) p.type = 'TRANSACTION';
+      return to('CONTROLS_LIST', p, `Controls filtered by status=${p.status} and type=${p.type}.`);
+    }
+  }
+
   // Controls: who created them, and which statuses exist.
   if (/\bcontrols?\b/.test(t) && /\b(?:who|names?|creators?)\b/.test(t) && /\bcreat(?:ed|ors?)\b/.test(t) && !/\b(?:list|show)\s+(?:out\s+)?all\s+(?:the\s+)?controls\b.*\b(?:along|with|and)\b/.test(t)) {
     return to('CONTROLS_LIST', { creatorsOnly: true }, 'Who created the Advanced Controls.');
@@ -3898,7 +3915,8 @@ Only output valid JSON matching the schema. Do not include markdown formatting o
           targetMetric: mentionsAccess ? 'ACCESS_INCIDENTS' : mentionsTx ? 'TRANSACTION_INCIDENTS' : 'TOTAL_INCIDENTS',
           ...(lcMatch ? { lifecycleStatus: lcMatch } : {})
         };
-      } else if (hasCtrl && !hasInc && !intentData.parameters?.controlId && !intentData.parameters?.controlName) {
+      } else if (hasCtrl && !hasInc && !intentData.parameters?.controlId && !intentData.parameters?.controlName
+        && !(intentData.parameters?.status && intentData.parameters?.type)) {
         intentData.intent = 'SECURITY_STATISTICS';
         intentData.parameters = {
           ...intentData.parameters,

@@ -1193,7 +1193,9 @@ export function buildStructuredResponse(
     role: data?.role || (data?.roleName ? { name: data.roleName, code: data.roleCode || '', category: data.category || 'Job' } : null),
     privilegeSummary: data?.summary || null,
     summaryMeta: data?.summary || null,
-    user: (intent === 'GET_USER' || intent === 'ROLES_BY_USER') && data?.displayName ? data : null,
+    user: (intent === 'GET_USER' || intent === 'ROLES_BY_USER') && data?.displayName
+      ? (parameters?.targetField ? { ...data, assignedRoles: [] } : data)
+      : null,
     metadata: {
       source,
       retrievedAt: timestamp,
