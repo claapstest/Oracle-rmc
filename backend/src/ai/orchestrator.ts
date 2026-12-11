@@ -3182,8 +3182,11 @@ function detectProfileQuestion(t: string, original: string): IntentExtraction | 
   const ofUser = t.match(new RegExp(`\\b(?:what|which|who)(?:'s|\\s+is|\\s+are)?\\s+(?:the\\s+)?${fieldRe}\\s+(?:of|for)\\s+(?:user\\s+)?(.+?)\\s*\\??$`))
     || t.match(new RegExp(`\\b(?:what|which|who)(?:'s|\\s+is)?\\s+(?:user\\s+)?([\\w.@-]+(?:\\s+[\\w.@-]+)?)'s\\s+${fieldRe}\\b`))
     || t.match(new RegExp(`\\b(?:which|what)\\s+${fieldRe}\\s+(?:is|does|do)\\s+(?:user\\s+)?(.+?)\\s+(?:in|belong(?:\\s+to)?|work\\s+(?:in|at|for)|based\\s+in|report\\s+to)\\b`));
-  if (ofUser && !/\b(?:users?|people|employees|everyone|all)\b/.test(ofUser[1])) {
-    return { intent: 'GET_USER', parameters: { userId: originalCase(original, ofUser[1].replace(/[?'"]+$/g, '').trim()), targetField: field }, explanation: `The ${field} of one user.` };
+  if (ofUser) {
+    const rawTarget = ofUser[1].replace(/[?'"]+$/g, '').replace(/^(?:the\s+)?user\s+/i, '').replace(/\s+user$/i, '').trim();
+    if (rawTarget && !/\b(?:users?|people|employees|everyone|all)\b/i.test(rawTarget)) {
+      return { intent: 'GET_USER', parameters: { userId: originalCase(original, rawTarget), targetField: field }, explanation: `The ${field} of one user.` };
+    }
   }
 
   // Particular user in a Business Unit / Department / Location:
