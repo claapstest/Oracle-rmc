@@ -893,6 +893,16 @@ export function buildStructuredResponse(
             { label: 'View Roles in Catalog', actionType: 'NAVIGATE', params: { page: 'roles' } }
           ];
           riskHighlights = [];
+        } else if (targetMetric === 'ROLES_WITHOUT_PRIVILEGES') {
+          const count = num(s.rolesWithoutPrivilegesCount);
+          title = `Roles Without Privileges: ${count.toLocaleString()}`;
+          table = undefined;
+          totalCount = count;
+          matchingCount = 1;
+          actions = [
+            { label: 'View Roles in Catalog', actionType: 'NAVIGATE', params: { page: 'roles' } }
+          ];
+          riskHighlights = [];
         } else if (targetMetric === 'ROLES_WITH_USERS') {
           const count = num(s.rolesWithUsersCount);
           title = `Roles With Users: ${count.toLocaleString()}`;

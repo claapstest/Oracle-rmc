@@ -426,6 +426,11 @@ function statisticsNarrative(s: any, targetMetric?: string, category?: string, l
       ? `${b(plural(without, 'role'))} ${without === 1 ? "isn't" : "aren't"} assigned to anyone right now, which is ${pct(without, totalRoles)} of your ${fmt(totalRoles)} roles. Only ${b(fmt(withU))} roles have at least one user. In Oracle, duty roles normally reach users through job roles rather than direct assignment, so a high number here is expected.`
       : `${b(plural(withU, 'role'))} ${withU === 1 ? 'has' : 'have'} at least one user assigned, out of ${fmt(totalRoles)} roles. The other ${b(fmt(without))} aren't assigned to anyone directly.`;
   }
+  if (tm === 'ROLES_WITHOUT_PRIVILEGES') {
+    const noPrivs = num(s.rolesWithoutPrivilegesCount);
+    if (totalRoles === 0) return null;
+    return `${b(plural(noPrivs, 'role'))} ${noPrivs === 1 ? 'has' : 'have'} no privileges assigned, which is ${pct(noPrivs, totalRoles)} of your ${fmt(totalRoles)} roles. The other ${b(fmt(totalRoles - noPrivs))} roles grant at least one privilege. Empty roles give users no access, so they are usually candidates for cleanup.`;
+  }
   if (tm === 'OVERVIEW' || tm === '') {
     if (totalUsers === 0 && totalRoles === 0) return null;
     const openInc = num(s.assignedIncidents) + num(s.remediateIncidents);

@@ -2767,6 +2767,7 @@ export const TOOLS_REGISTRY: Record<string, (params: any) => Promise<ToolExecuti
       grcRolesCount,
       otherRolesCount,
       rolesWithoutUsersCount,
+      rolesWithoutPrivilegesCount: (dbStats as any)?.rolesWithoutPrivileges,
       rolesWithUsersCount,
       highRiskRolesCount: grcRolesCount,
       auditEventsCount,

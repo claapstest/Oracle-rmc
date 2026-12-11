@@ -25,6 +25,7 @@ export type CanonicalMetricId =
   | 'DATA_ROLES'
   | 'GRC_ROLES'
   | 'ROLES_WITHOUT_USERS'
+  | 'ROLES_WITHOUT_PRIVILEGES'
   | 'ROLES_WITH_USERS'
   | 'ROLE_CATEGORIES'
   | 'TOTAL_CONTROLS'
@@ -329,6 +330,24 @@ export const METRIC_CATALOG: Record<CanonicalMetricId, MetricDefinition> = {
     valueKey: 'rolesWithoutUsersCount',
     denominatorKey: 'totalRoles',
     aliases: ['UNUSED_ROLES', 'UNASSIGNED_ROLES']
+  },
+  ROLES_WITHOUT_PRIVILEGES: {
+    id: 'ROLES_WITHOUT_PRIVILEGES',
+    category: 'ROLES',
+    displayName: 'Roles Without Privileges',
+    businessMeaning: 'Security roles that have no functional privileges assigned (directly or inherited).',
+    inclusionRules: 'oracle_raw_roles rows that have no matching role_code in oracle_role_privilege_summary.',
+    exclusionRules: 'Roles that have at least one privilege.',
+    sourceTables: ['oracle_raw_roles', 'oracle_role_privilege_summary'],
+    sourceFields: ['COUNT(1) WHERE NOT EXISTS (SELECT 1 FROM oracle_role_privilege_summary p WHERE p.role_code = r.role_code)'],
+    joins: ['LEFT anti-join on oracle_role_privilege_summary.role_code'],
+    defaultFilters: [],
+    scope: DEFAULT_SCOPE,
+    freshnessExpectation: DEFAULT_FRESHNESS,
+    owner: 'RBAC Architecture Team',
+    valueKey: 'rolesWithoutPrivilegesCount',
+    denominatorKey: 'totalRoles',
+    aliases: []
   },
   ROLES_WITH_USERS: {
     id: 'ROLES_WITH_USERS',
@@ -789,6 +808,9 @@ export function resolveMetricFromQuery(message: string): MetricQueryResolution {
     cleanLower.includes('orphan role')
   ) {
     return { matched: true, targetMetric: 'ROLES_WITHOUT_USERS', explanation: 'Resolved canonical metric ROLES_WITHOUT_USERS.' };
+  }
+  if (cleanLower.includes('roles without privilege') || cleanLower.includes('roles without privileges') || cleanLower.includes('roles with no privilege') || cleanLower.includes('roles that do not have') && cleanLower.includes('privilege') || cleanLower.includes('roles that dont have') && cleanLower.includes('privilege') || cleanLower.includes('roles that donot have') && cleanLower.includes('privilege')) {
+    return { matched: true, targetMetric: 'ROLES_WITHOUT_PRIVILEGES', explanation: 'Resolved canonical metric ROLES_WITHOUT_PRIVILEGES.' };
   }
   if (cleanLower.includes('roles with user') || cleanLower.includes('roles with users') || cleanLower.includes('assigned role') || cleanLower.includes('assigned roles') || cleanLower.includes('used role')) {
     return { matched: true, targetMetric: 'ROLES_WITH_USERS', explanation: 'Resolved canonical metric ROLES_WITH_USERS.' };
