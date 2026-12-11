@@ -6,6 +6,7 @@
 import { query } from '../db.js';
 import { oracleService } from '../services/oracleService.js';
 import { userRoleRawDbService } from '../services/userRoleRawDbService.js';
+import { auditRawDbService } from '../services/auditRawDbService.js';
 import { userAccessReportService } from '../services/userAccessReportService.js';
 import type { ToolExecutionResult } from './index.js';
 
@@ -462,28 +463,72 @@ async function securityChanges(p: InsightParams) {
 
   // Who made the change (the security log records the actor, not the person who received the role).
   const actor = String(p.actor || '').trim();
+  const resolvedNeedles = new Set<string>();
+  const needle = actor.toLowerCase();
+  const local = needle.split('@')[0];
+  // "hub integration user" matches Hub_OracleIntegrationUser: every word appears in the name.
+  const parts = needle.split(/[^a-z0-9@.]+/).filter(w => w.length > 1);
   if (actor) {
-    const needle = actor.toLowerCase();
-    const local = needle.split('@')[0];
-    // "hub integration user" matches Hub_OracleIntegrationUser: every word appears in the name.
-    const parts = needle.split(/[^a-z0-9@.]+/).filter(w => w.length > 1);
-    const resolvedNeedles = new Set<string>();
     try {
-      const cands = await userRoleRawDbService.findUserCandidates(actor, 5);
+      const cands = await userRoleRawDbService.findUserCandidates(actor, 20);
       for (const c of cands) {
         if (c.username) resolvedNeedles.add(c.username.toLowerCase());
         if (c.email) resolvedNeedles.add(c.email.toLowerCase());
+        if (c.displayName) resolvedNeedles.add(c.displayName.toLowerCase());
       }
     } catch (_) {}
-    logs = logs.filter(l => {
-      const ids = [l.userInternalName, l.userId, l.user, l.username].map(x => String(x || '').toLowerCase());
-      return ids.some(x => x && (
-        x.includes(needle) ||
-        (local.length > 2 && x.split('@')[0] === local) ||
-        (parts.length > 1 && parts.every(w => x.includes(w))) ||
-        Array.from(resolvedNeedles).some(rn => x === rn || x.includes(rn) || (rn.includes('@') && x.split('@')[0] === rn.split('@')[0]))
-      ));
-    });
+  }
+
+  const matchesActor = (l: any): boolean => {
+    if (!actor) return true;
+    const ids = [l.userInternalName, l.userId, l.user, l.username, l.userName, l.displayName, l.impersonator]
+      .map(x => String(x || '').toLowerCase());
+    return ids.some(x => x && (
+      x.includes(needle) ||
+      (local.length > 2 && x.split('@')[0] === local) ||
+      (parts.length > 1 && parts.every(w => x.includes(w))) ||
+      Array.from(resolvedNeedles).some(rn => x === rn || x.includes(rn) || (rn.includes('@') && x.split('@')[0] === rn.split('@')[0]))
+    ));
+  };
+
+  // When querying general audit changes for a specific user (not role-only), also include
+  // all synced audit records across all Oracle products in oracle_raw_audit_records, deduplicated.
+  if (actor && f === 'ALL' && !p.roleName) {
+    try {
+      const dbAudit = await auditRawDbService.getRawAuditRecords({
+        fromDate: fromKey,
+        toDate: toKey,
+        pageNumber: 1,
+        pageSize: 10000,
+      });
+      if (Array.isArray(dbAudit?.rawItems) && dbAudit.rawItems.length > 0) {
+        const seen = new Set<string>(
+          logs.map(l => `${String(l.timestamp || l.date || '').slice(0, 19)}|${String(l.userInternalName || l.userId || l.username || l.userName || '').toLowerCase()}|${String(l.eventType || '').toLowerCase()}|${String(l.description || '').toLowerCase()}`)
+        );
+        for (const item of dbAudit.rawItems) {
+          const ts = String(item.timestamp || item.eventDate || item.date || '');
+          if (ts && (ts.slice(0, 10) < fromKey || ts.slice(0, 10) > toKey)) continue;
+          if (!matchesActor(item)) continue;
+          const actorVal = item.userInternalName || item.userId || item.username || item.userName || '';
+          const evtVal = item.eventType || item.action || 'AuditEvent';
+          const descVal = item.description || [item.product, item.businessObjectType || item.objectType, item.objectName || item.contextValue].filter(Boolean).join(' · ') || '';
+          const dedupKey = `${ts.slice(0, 19)}|${String(actorVal).toLowerCase()}|${String(evtVal).toLowerCase()}|${String(descVal).toLowerCase()}`;
+          if (seen.has(dedupKey)) continue;
+          seen.add(dedupKey);
+          logs.push({
+            ...item,
+            timestamp: ts || item.timestamp,
+            userInternalName: actorVal,
+            eventType: evtVal,
+            description: descVal,
+          });
+        }
+      }
+    } catch (_) {}
+  }
+
+  if (actor) {
+    logs = logs.filter(matchesActor);
   }
 
   // Which role changed: resolve a role name to its codes (names repeat across roles).
