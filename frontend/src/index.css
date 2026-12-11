@@ -3058,8 +3058,17 @@ details div.glass-panel div {
   padding: 2.5rem;
   overflow: hidden;
   color: #ffffff;
+}
+/* The panel's whole painted surface -- gradient, curves, fade -- lives on this one
+   layer, so the landing reveal can resize it with a single composited transform
+   instead of changing any layout property. */
+.auth-page-brand-sheet {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
   background: linear-gradient(160deg, #0a2540 0%, #123a6d 55%, #1d4ed8 100%);
-  border-right: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.08);
 }
 .auth-page-brand-fade {
   position: absolute;
@@ -3519,62 +3528,86 @@ details div.glass-panel div {
    is revealed. One screen, no scrolling. Only applies when an intro is given.
    ========================================================================== */
 .auth-page--curtain {
-  /* Percentages on both ends: a grid track list only interpolates between like units,
-     so `1fr 1fr` -> `100% 0%` would snap instead of slide. */
+  /* One curve and one length for every part of the reveal, so nothing arrives early
+     or late: a long decelerating ease that settles rather than stops. */
+  --curtain-duration: 0.78s;
+  --curtain-ease: cubic-bezier(0.32, 0.72, 0, 1);
   grid-template-columns: 50% 50%;
-  transition: grid-template-columns 0.78s cubic-bezier(0.65, 0, 0.35, 1);
 }
-/* Animating a grid track is a layout change, so anything inside that re-lays-out or
-   re-paints per frame has to be taken out of the moving phase or the slide drops frames.
-   Three things did: the 72-path SVG, the backdrop-filter sign-in card, and the intro
-   text rewrapping. Each is handled below. */
+/* Nothing here animates a layout property. The panel's painted sheet is stretched
+   with a composited scaleX and everything else is opacity / transform, so the whole
+   reveal runs off the main thread: no track resize, no reflow, no per-frame repaint
+   of the 72-path SVG or of the frosted sign-in card. */
 .auth-page--curtain.is-intro {
-  grid-template-columns: 100% 0%;
   /* the whole curtain is a target for the swipe, and the drag must not select text */
   user-select: none;
   -webkit-user-select: none;
   cursor: pointer;
 }
 
-/* Background curves: left at the panel's own size, so the signed-out login screen looks
-   exactly as it did. To keep the slide cheap they are never re-laid-out -- the layer holds
-   a constant 50vw box (what the panel settles at) and is stretched with a composited
-   transform while the curtain is open, easing back to scaleX(1) as the panel arrives. */
-.auth-page--curtain .auth-page-paths {
-  inset: 0 auto 0 0;
-  width: 50vw;
-  height: 100%;
+/* Brand panel: stays exactly half the grid at all times. Its sheet is what grows to
+   cover the screen, so the panel itself must not clip it while the curtain is up. */
+.auth-page--curtain .auth-page-brand {
+  z-index: 2;
+  overflow: visible;
+}
+.auth-page--curtain .auth-page-main { z-index: 1; }
+
+.auth-page--curtain .auth-page-brand-sheet {
   transform-origin: left center;
   transform: scaleX(1);
   will-change: transform;
-  transition: transform 0.78s cubic-bezier(0.65, 0, 0.35, 1);
+  backface-visibility: hidden;
+  transition: transform var(--curtain-duration) var(--curtain-ease);
 }
-.auth-page--curtain.is-intro .auth-page-paths {
-  transform: scaleX(2);
-}
+/* 50vw panel x 2 = the full viewport. */
+.auth-page--curtain.is-intro .auth-page-brand-sheet { transform: scaleX(2); }
 
-/* Form side: held fully hidden while the panel travels, so its backdrop-filter is not
-   re-blurred on every frame, then faded in once the panel has settled. */
+/* Form side: fades up as the sheet pulls back, offset just enough to read as one
+   movement. Only opacity and transform, both composited. */
 .auth-page--curtain .auth-page-main {
   opacity: 1;
   visibility: visible;
-  transition: opacity 0.4s ease 0.6s, visibility 0s linear 0.6s;
+  transition: opacity 0.42s ease-out 0.26s, visibility 0s linear 0.26s;
+}
+.auth-page--curtain .auth-page-content {
+  transform: translate3d(0, 0, 0);
+  transition: transform var(--curtain-duration) var(--curtain-ease) 0.12s;
 }
 .auth-page--curtain.is-intro .auth-page-main {
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
-  transition: opacity 0.2s ease, visibility 0s linear 0.2s;
+  transition: opacity 0.18s ease, visibility 0s linear 0.18s;
+}
+.auth-page--curtain.is-intro .auth-page-content {
+  transform: translate3d(26px, 0, 0);
+  transition: transform 0.18s ease;
 }
 
 /* The brand panel's own bottom copy belongs to the signed-out form view, not the curtain. */
 .auth-page--curtain .auth-page-brand-content {
   opacity: 1;
-  transition: opacity 0.4s ease 0.66s;
+  transform: translate3d(0, 0, 0);
+  transition: opacity 0.4s ease-out 0.3s, transform var(--curtain-duration) var(--curtain-ease) 0.16s;
 }
 .auth-page--curtain.is-intro .auth-page-brand-content {
   opacity: 0;
+  transform: translate3d(0, 14px, 0);
+  transition: opacity 0.18s ease, transform 0.18s ease;
 }
+
+/* The flowing curves never stop -- they keep travelling right through the reveal,
+   so the panel arrives alive rather than frozen. What is suspended for those ~800ms
+   is only what cannot be seen anyway: the live backdrop blurs, which would otherwise
+   be recomputed every frame behind a card that is still fading in. */
+.auth-page.is-settling .veyra-login-card,
+.auth-page.is-settling .veyra-intro-badge {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.auth-page.is-settling .veyra-login-card { background: rgba(255, 255, 255, 0.72); }
+.auth-page.is-settling .veyra-intro-badge { background: rgba(255, 255, 255, 0.14); }
 
 /* ------------------------------------------------------------ intro block */
 .auth-page-intro {
@@ -3593,16 +3626,20 @@ details div.glass-panel div {
   align-items: flex-start;
   opacity: 1;
   visibility: visible;
-  transform: translateX(0);
+  transform: translate3d(0, 0, 0);
   will-change: transform, opacity;
-  transition: opacity 0.32s ease, transform 0.46s cubic-bezier(0.65, 0, 0.35, 1), visibility 0s linear 0.32s;
+  backface-visibility: hidden;
+  transition: opacity 0.26s ease-out, transform var(--curtain-duration, 0.78s) var(--curtain-ease, ease-out), visibility 0s linear 0s;
 }
-/* Once open: hidden outright, which also removes the CTA from the tab order. */
+/* Once open: hidden outright, which also removes the CTA from the tab order.
+   It leaves on the same curve as the sheet, so the copy travels with the panel
+   instead of snapping away ahead of it. */
 .auth-page--curtain:not(.is-intro) .auth-page-intro {
   opacity: 0;
   visibility: hidden;
-  transform: translateX(-28px);
+  transform: translate3d(-40px, 0, 0);
   pointer-events: none;
+  transition: opacity 0.26s ease-out, transform var(--curtain-duration, 0.78s) var(--curtain-ease, ease-out), visibility 0s linear 0.3s;
 }
 
 .veyra-intro { display: flex; flex-direction: column; align-items: flex-start; }
@@ -3674,7 +3711,13 @@ details div.glass-panel div {
   .auth-page--curtain.is-intro { grid-template-columns: 1fr; }
   .auth-page--curtain.is-intro .auth-page-brand { display: flex; overflow-y: auto; }
   .auth-page--curtain.is-intro .auth-page-main { display: none; }
+  /* Single column: the panel already spans the viewport, so there is nothing to stretch. */
+  .auth-page--curtain .auth-page-brand-sheet,
+  .auth-page--curtain.is-intro .auth-page-brand-sheet { transform: none; }
   .auth-page-intro { position: relative; top: auto; bottom: auto; left: auto; margin: auto 0; width: calc(100vw - 3.5rem); max-width: 100%; }
+  /* The curtain scrolls on small screens, and the sheet is only one viewport tall:
+     paint the gradient on the panel as well so the colour never runs out below. */
+  .auth-page--curtain .auth-page-brand { background: linear-gradient(160deg, #0a2540 0%, #123a6d 55%, #1d4ed8 100%); }
 }
 @media (max-width: 560px) {
   .veyra-intro-sub { font-size: 0.95rem; margin-bottom: 1.7rem; }
@@ -3685,9 +3728,10 @@ details div.glass-panel div {
 /* Motion-sensitive visitors get the same states without the travel. */
 @media (prefers-reduced-motion: reduce) {
   .auth-page--curtain,
+  .auth-page--curtain .auth-page-brand-sheet,
   .auth-page--curtain .auth-page-main,
+  .auth-page--curtain .auth-page-content,
   .auth-page--curtain .auth-page-brand-content,
-  .auth-page--curtain .auth-page-paths,
   .auth-page-intro { transition-duration: 0.01ms; }
   .veyra-intro-cta:hover { transform: none; }
 }
