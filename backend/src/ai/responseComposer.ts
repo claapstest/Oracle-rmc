@@ -948,9 +948,22 @@ export function buildStructuredResponse(
         } else if (targetMetric === 'ROLES_WITHOUT_PRIVILEGES') {
           const count = num(s.rolesWithoutPrivilegesCount);
           title = `Roles Without Privileges: ${count.toLocaleString()}`;
-          table = undefined;
+          const rList: any[] = Array.isArray(s.rolesWithoutPrivilegesList) ? s.rolesWithoutPrivilegesList : [];
+          table = rList.length > 0 ? {
+            type: 'roles',
+            columns: ['Role Name', 'Role Code', 'Category', 'Module', 'Users Assigned', 'Actions'],
+            rows: rList.map((r: any) => ({
+              id: r.roleCode,
+              displayName: r.displayName,
+              roleName: r.displayName,
+              roleCode: r.roleCode,
+              category: r.category || '—',
+              module: r.module || '—',
+              usersAssigned: Number(r.users || 0).toLocaleString()
+            }))
+          } : undefined;
           totalCount = count;
-          matchingCount = 1;
+          matchingCount = rList.length || 1;
           actions = [
             { label: 'View Roles in Catalog', actionType: 'NAVIGATE', params: { page: 'roles' } }
           ];

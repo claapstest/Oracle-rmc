@@ -389,7 +389,9 @@ export const TOOL_DESCRIPTORS: Record<string, ToolDescriptor> = {
   ACCESS_CERTIFICATIONS: makeDescriptor('ACCESS_CERTIFICATIONS', 'CERTIFICATIONS', 'List Access Certification campaigns (legacy alias)'),
   REPORTS_LIST: makeDescriptor('REPORTS_LIST', 'REPORTS', 'List generated reports with category/type/status/format/date filters and execution rollups'),
   SECURITY_STATISTICS: makeDescriptor('SECURITY_STATISTICS', 'STATISTICS', 'Deterministic security metrics & population statistics from PostgreSQL', {
-    validateParams: validateStatisticsParams
+    validateParams: validateStatisticsParams,
+    maxArrayItems: 5000,
+    maxResultBytes: 2 * 1024 * 1024
   }),
   SECURITY_INSIGHT: makeDescriptor('SECURITY_INSIGHT', 'STATISTICS', 'Targeted security insights (privilege counts, custom roles, incident status, ranked users/roles, module users, security changes, SoD conflicts)', {
     timeoutMs: 30_000,

@@ -1856,7 +1856,7 @@ class OracleService {
   }
 
   /** Single source for "roles without privileges": shared by the dashboard card and Ask VEYRA. */
-  async countRolesWithoutPrivileges(): Promise<{ count: number; catalogSize: number } | null> {
+  async countRolesWithoutPrivileges(): Promise<{ count: number; catalogSize: number; roles: Role[] } | null> {
     const privSummary = await rolePrivilegeSummaryService.getSummaryFromDb();
     if (!privSummary || privSummary.items.length === 0) return null;
     const rolesWithPrivs = new Set(
@@ -1867,13 +1867,13 @@ class OracleService {
     const catalogRes = await this.getRoles({ startIndex: 1, count: 10000 }).catch(() => null);
     const catalogRoles = Array.isArray(catalogRes?.roles) ? catalogRes!.roles : [];
     if (catalogRoles.length === 0) {
-      return { count: privSummary.items.filter((item) => item.totalCount === 0).length, catalogSize: privSummary.items.length };
+      return { count: privSummary.items.filter((item) => item.totalCount === 0).length, catalogSize: privSummary.items.length, roles: [] };
     }
-    const count = catalogRoles.filter((r: any) => {
+    const roles = catalogRoles.filter((r: any) => {
       const code = String(r.roleCode || r.id || '').trim().toLowerCase();
       return code ? !rolesWithPrivs.has(code) : false;
-    }).length;
-    return { count, catalogSize: catalogRoles.length };
+    });
+    return { count: roles.length, catalogSize: catalogRoles.length, roles };
   }
 
   async getRoles(

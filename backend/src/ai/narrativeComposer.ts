@@ -444,7 +444,24 @@ function statisticsNarrative(s: any, targetMetric?: string, category?: string, l
   if (tm === 'ROLES_WITHOUT_PRIVILEGES') {
     const noPrivs = num(s.rolesWithoutPrivilegesCount);
     if (totalRoles === 0) return null;
-    return `${b(plural(noPrivs, 'role'))} ${noPrivs === 1 ? 'has' : 'have'} no privileges assigned, which is ${pct(noPrivs, totalRoles)} of your ${fmt(totalRoles)} roles. The other ${b(fmt(totalRoles - noPrivs))} roles grant at least one privilege. Empty roles give users no access, so they are usually candidates for cleanup.`;
+    const list: any[] = Array.isArray(s.rolesWithoutPrivilegesList) ? s.rolesWithoutPrivilegesList : [];
+    let t = `${b(plural(noPrivs, 'role'))} ${noPrivs === 1 ? 'has' : 'have'} no privileges assigned, which is ${pct(noPrivs, totalRoles)} of your ${fmt(totalRoles)} roles. The other ${b(fmt(totalRoles - noPrivs))} roles grant at least one privilege.`;
+    if (list.length > 0) {
+      const byCat = new Map<string, number>();
+      for (const r of list) byCat.set(r.category || 'Other', (byCat.get(r.category || 'Other') || 0) + 1);
+      const cats = [...byCat.entries()].sort((a, c) => c[1] - a[1]).map(([c, n]) => `${b(fmt(n))} ${String(c).toLowerCase()}`).join(', ');
+      const held = list.filter(r => num(r.users) > 0);
+      t += ` By type: ${cats}.`;
+      t += held.length > 0
+        ? ` ${b(fmt(held.length))} of these roles ${held.length === 1 ? 'is' : 'are'} still assigned to users, so those users get nothing from them.`
+        : ' None of them is assigned to any user.';
+      const shown = list.slice(0, 25);
+      t += '\n\n' + shown.map((r, i) => `${i + 1}. ${b(String(r.displayName))} (\`${r.roleCode}\`, ${String(r.category || 'other').toLowerCase()}${num(r.users) > 0 ? `, ${plural(num(r.users), 'user')}` : ''})`).join('\n');
+      if (list.length > shown.length) t += `\n\nThe full list of all ${fmt(list.length)} roles is in the table below. You can search, page through and export it.`;
+    } else {
+      t += ' Empty roles give users no access, so they are usually candidates for cleanup.';
+    }
+    return t;
   }
   if (tm === 'OVERVIEW' || tm === '') {
     if (totalUsers === 0 && totalRoles === 0) return null;

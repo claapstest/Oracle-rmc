@@ -3076,6 +3076,15 @@ export const TOOLS_REGISTRY: Record<string, (params: any) => Promise<ToolExecuti
       otherRolesCount,
       rolesWithoutUsersCount,
       rolesWithoutPrivilegesCount: noPrivs?.count,
+      ...(canonicalMetric === 'ROLES_WITHOUT_PRIVILEGES' && noPrivs ? {
+        rolesWithoutPrivilegesList: noPrivs.roles.map((r: any) => ({
+          roleCode: r.roleCode || r.id,
+          displayName: r.displayName || r.roleCode,
+          category: r.category || null,
+          module: r.module || null,
+          users: Number(r.userCount ?? r.memberCount ?? r.assignedMembers ?? (Array.isArray(r.members) ? r.members.length : 0)) || 0,
+        })).sort((a: any, b: any) => b.users - a.users || String(a.displayName).localeCompare(String(b.displayName)))
+      } : {}),
       rolesWithUsersCount,
       highRiskRolesCount: grcRolesCount,
       auditEventsCount,
