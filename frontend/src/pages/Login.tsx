@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ShieldCheck, Lock, Mail, AlertCircle, ArrowLeft, Key, Check, X, Eye, EyeOff, Shield, Users, FileText, ShieldAlert, Clock } from 'lucide-react';
+import { ShieldCheck, Lock, Mail, AlertCircle, ArrowLeft, Key, Check, X, Eye, EyeOff, Shield, Users, FileText, ShieldAlert, Clock, ArrowRight } from 'lucide-react';
 import { api } from '../services/api';
 import { AuthPage } from '../components/ui/auth-page';
 import { normalizeEmail, validateLoginInputs, mapLoginError, isActiveSessionError, type LoginFieldErrors } from '../utils/loginValidation';
@@ -24,6 +24,17 @@ export default function Login({ onLoginSuccess, sessionExpiredNotice }: LoginPro
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
+
+  // The landing curtain is skipped when the form has to be shown straight away: a session that
+  // expired, or a Microsoft Entra redirect whose ?code=/?error= must reach the handler below.
+  const skipIntro = Boolean(sessionExpiredNotice) || (() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      return params.has('code') || params.has('error');
+    } catch (_) {
+      return false;
+    }
+  })();
 
   // VYR-016: Deployment-level authentication provider selection
   const [authProvider, setAuthProvider] = useState<'LOCAL' | 'ENTRA'>('LOCAL');
@@ -287,6 +298,37 @@ export default function Login({ onLoginSuccess, sessionExpiredNotice }: LoginPro
   return (
     <AuthPage
       className="veyra-login-page"
+      skipIntro={skipIntro}
+      intro={(enter) => (
+        <div className="veyra-intro">
+          <span className="veyra-intro-badge">
+            <ShieldCheck size={13} />
+            Oracle Fusion Security &amp; Risk
+          </span>
+          <h1 className="veyra-intro-title">
+            Audit Intelligence
+            <br />
+            <span className="veyra-intro-grad">for Oracle Fusion.</span>
+          </h1>
+          <p className="veyra-intro-sub">
+            Every identity, role, privilege and audit event in one place &mdash; answered in plain
+            language, with the evidence attached.
+          </p>
+          {/* Deliberately not live tenant counts: this screen is reachable without
+              authenticating, so real identity/role figures would disclose the
+              customer's security posture to anyone who loads it. */}
+          <ul className="veyra-intro-points">
+            <li><Shield size={15} /> Role &amp; privilege intelligence</li>
+            <li><ShieldAlert size={15} /> Segregation-of-duties controls</li>
+            <li><FileText size={15} /> Evidence-ready audit trail</li>
+          </ul>
+          <button type="button" className="veyra-intro-cta" onClick={enter}>
+            Enter the platform
+            <ArrowRight size={17} />
+          </button>
+          <span className="veyra-intro-hint">click anywhere, or press Enter</span>
+        </div>
+      )}
       logo={
         <span className="veyra-login-logo">
           <img src="/logo.png" alt="" draggable={false} />
@@ -300,12 +342,12 @@ export default function Login({ onLoginSuccess, sessionExpiredNotice }: LoginPro
             <div className="veyra-login-brand-sub">Trusted data. Deeper insights. Stronger audits.</div>
           </div>
           <div className="veyra-login-brand-features">
-            <div><Shield size={18} /> <span>Secure Access</span></div>
-            <div><Users size={18} /> <span>Role-based Experience</span></div>
-            <div><FileText size={18} /> <span>Audit-Ready Insights</span></div>
+            <div><Shield size={17} /> <span>Role &amp; Privilege Intelligence</span></div>
+            <div><Users size={17} /> <span>SoD &amp; Access Controls</span></div>
+            <div><FileText size={17} /> <span>Audit-Ready Evidence Trail</span></div>
           </div>
           <blockquote className="veyra-login-brand-quote">
-            &ldquo;From Access to Insight — Powered for Audit.&rdquo;
+            &ldquo;From Access to Insight &mdash; Powered for Audit.&rdquo;
           </blockquote>
         </div>
       }
