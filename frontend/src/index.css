@@ -4116,12 +4116,13 @@ details div.glass-panel div {
 .auth-page-mobile-logo .veyra-login-logo { color: #0a2540; }
 
 .veyra-login-brand-copy { display: flex; flex-direction: column; gap: 1.5rem; }
-.veyra-login-brand-title { font-size: 1.5rem; font-weight: 700; letter-spacing: -0.01em; }
+.veyra-login-brand-title { font-size: 1.55rem; font-weight: 700; letter-spacing: -0.01em; }
 .veyra-login-brand-sub { color: rgba(255, 255, 255, 0.78); font-size: 0.95rem; margin-top: 0.35rem; }
-.veyra-login-brand-features { display: flex; flex-direction: column; gap: 0.85rem; font-size: 0.92rem; }
+.veyra-login-brand-features { display: flex; flex-direction: column; gap: 0.9rem; font-size: 0.92rem; color: rgba(255, 255, 255, 0.9); }
 .veyra-login-brand-features > div { display: flex; align-items: center; gap: 0.75rem; }
+.veyra-login-brand-features svg { color: #93c5fd; flex-shrink: 0; }
 .veyra-login-brand-quote {
-  margin: 0.5rem 0 0;
+  margin: 0.25rem 0 0;
   padding-left: 0.9rem;
   border-left: 2px solid rgba(255, 255, 255, 0.35);
   font-size: 0.9rem;
@@ -4568,16 +4569,18 @@ details div.glass-panel div {
 
 /* ------------------------------------------------------------ intro block */
 .auth-page-intro {
-  /* In normal flow, so it centres between the logo and the brand copy instead of sitting
-     on top of them. The width is derived from the viewport rather than the parent, which
-     is what stops the copy re-wrapping line by line while the panel narrows. */
-  position: relative;
+  /* Taken out of flex flow via absolute positioning so that once the curtain closes,
+     the hidden intro never occupies vertical space or pushes brandContent off-screen.
+     Width stays derived from the viewport so the copy never re-wraps mid-slide. */
+  position: absolute;
+  top: 5.5rem;
+  bottom: 2.5rem;
+  left: 2.5rem;
   z-index: 10;
-  margin: auto 0;
   width: min(34rem, calc(100vw - 5rem));
-  max-width: 100%;
   display: flex;
   flex-direction: column;
+  justify-content: center;
   align-items: flex-start;
   opacity: 1;
   visibility: visible;
@@ -4660,9 +4663,9 @@ details div.glass-panel div {
      single-column layout has to be restated for the curtain variant or it would be overridden. */
   .auth-page--curtain,
   .auth-page--curtain.is-intro { grid-template-columns: 1fr; }
-  .auth-page--curtain.is-intro .auth-page-brand { display: flex; }
+  .auth-page--curtain.is-intro .auth-page-brand { display: flex; overflow-y: auto; }
   .auth-page--curtain.is-intro .auth-page-main { display: none; }
-  .auth-page-intro { width: calc(100vw - 3.5rem); }
+  .auth-page-intro { position: relative; top: auto; bottom: auto; left: auto; margin: auto 0; width: calc(100vw - 3.5rem); max-width: 100%; }
 }
 @media (max-width: 560px) {
   .veyra-intro-sub { font-size: 0.95rem; margin-bottom: 1.7rem; }
