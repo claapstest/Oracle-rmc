@@ -3037,12 +3037,35 @@ function applyQuestionBankRules(message: string, intentData: IntentExtraction): 
     }
   }
 
-  // "audit record for hub integration user", "audit history of user X": filter the security log by who made the change.
+  // "audit record for hub integration user", "changes in auditing by FIN BOOTCAMP user in last 2 days": filter the security log by who made the change.
   {
-    const m = t.match(/\baudit\s+(?:records?|history|trail|logs?|entries|events?)\s+(?:of|for|by)\s+(?:the\s+)?(?:user\s+)?(.+?)\s*[?.!]*$/);
-    const who = m?.[1]?.trim();
-    if (who && /\buser\b/.test(t) && !findAuditProduct(t) && !/\b(?:from|between|last|this|in|on)\b/.test(who) && who.split(' ').length <= 4) {
-      return to('SECURITY_INSIGHT', { insight: 'SECURITY_CHANGES', days: 30, eventFilter: 'ALL', actor: who }, `Changes made by ${who}, from the live security audit.`);
+    const extractAuditActor = (): string => {
+      const m1 = t.match(/\baudit(?:ing)?\s+(?:records?|history|trail|logs?|entries|events?)?\s*(?:of|for|by)\s+(?:the\s+)?(?:user\s+)?(.+?)(?:\s+(?:in|during|over|for|from|between)\s+(?:the\s+)?(?:last|past|this|today|yesterday|\d)|\s*[?.!]*$)/);
+      const m2 = t.match(/\b(?:changes?|modifications?|updates?|activity|actions?)\s+(?:done\s+|made\s+)?(?:in\s+audit(?:ing)?\s+)?(?:by|for|of)\s+(?:the\s+)?(?:user\s+)?([a-z0-9_.@-]+(?:\s+[a-z0-9_.@-]+){0,3}?)\s+user\b/i);
+      const m3 = t.match(/\b(?:by|for|of)\s+(?:the\s+)?user\s+([a-z0-9_.@-]+(?:\s+[a-z0-9_.@-]+){0,3}?)(?:\s+(?:in|during|over|for|from|between)\s+(?:the\s+)?(?:last|past|this|today|yesterday|\d)|\s*[?.!]*$)/i);
+      const raw = (m2?.[1] || m3?.[1] || m1?.[1] || '').replace(/\s+user$/i, '').replace(/^(?:the\s+)?user\s+/i, '').trim();
+      return raw;
+    };
+    const who = extractAuditActor();
+    if (
+      who &&
+      (/\buser\b/.test(t) || /\bchanges?\b.*\bby\b/.test(t)) &&
+      (/\baudit/i.test(t) || /\bsecurity\s+changes?\b/i.test(t)) &&
+      !findAuditProduct(t) &&
+      !/\b(?:from|between|last|this|in|on|all|any)\b/.test(who) &&
+      who.split(/\s+/).length <= 4
+    ) {
+      const range = relativeAuditRange(t);
+      return to(
+        'SECURITY_INSIGHT',
+        {
+          insight: 'SECURITY_CHANGES',
+          eventFilter: 'ALL',
+          actor: who,
+          ...(range ? { fromDate: range.fromDate, toDate: range.toDate } : { days: 30 }),
+        },
+        `Changes made by ${who}, from the live security audit.`
+      );
     }
   }
   return intentData;
@@ -3081,7 +3104,18 @@ function applyAuditHistoryRules(message: string, intentData: IntentExtraction): 
   if (params.eventBreakdown || (params.action && !/\b(?:updat|modif|edit|insert|creat|add|new|delet|remov)/.test(t))) delete params.action;
 
   // Words like "product" or a module name are not a user.
-  if (params.username && /^(?:product|products|user|users|all|audit|system|business|object)$/i.test(String(params.username).trim())) delete params.username;
+  if (params.username && /^(?:product|products|user|users|all|audit|auditing|system|business|object)$/i.test(String(params.username).trim())) delete params.username;
+  if (!params.username) {
+    const actorM =
+      t.match(/\b(?:by|for|of)\s+(?:the\s+)?([a-z0-9_.@-]+(?:\s+[a-z0-9_.@-]+){0,3}?)\s+user\b/i) ||
+      t.match(/\b(?:by|for|of)\s+(?:the\s+)?user\s+([a-z0-9_.@-]+(?:\s+[a-z0-9_.@-]+){0,3}?)(?:\s+(?:in|during|over|for|from|between)\s+(?:the\s+)?(?:last|past|this|today|yesterday|\d)|\s*[?.!]*$)/i);
+    if (actorM && actorM[1]) {
+      const cand = actorM[1].trim();
+      if (cand && !/^(?:product|products|user|users|all|audit|auditing|system|business|object)$/i.test(cand)) {
+        params.username = cand;
+      }
+    }
+  }
 
   // Product and business object from the question itself, when it names them.
   const prod = findAuditProduct(t);
@@ -3109,13 +3143,21 @@ function applyAuditHistoryRules(message: string, intentData: IntentExtraction): 
   }
 
   // No product or object named at all: Oracle needs one, so answer from the platform security audit
-  // (role, permission and security changes across all applications) for the same dates.
-  if (!params.product && !params.businessObjectType && !params.username && !params.entity) {
+  // (role, permission and security changes across all applications) for the same dates, preserving actor filter if a user was named.
+  if (!params.product && !params.businessObjectType && !params.entity) {
     return {
       ...intentData,
       intent: 'SECURITY_INSIGHT' as any,
-      parameters: { insight: 'SECURITY_CHANGES', eventFilter: 'ALL', fromDate: params.fromDate, toDate: params.toDate },
-      explanation: 'No product named: security changes across Oracle from the live platform audit.',
+      parameters: {
+        insight: 'SECURITY_CHANGES',
+        eventFilter: 'ALL',
+        fromDate: params.fromDate,
+        toDate: params.toDate,
+        ...(params.username ? { actor: params.username } : {}),
+      },
+      explanation: params.username
+        ? `Security changes by "${params.username}" from the live platform audit.`
+        : 'No product named: security changes across Oracle from the live platform audit.',
     };
   }
   return { ...intentData, parameters: params };
