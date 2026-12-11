@@ -2846,6 +2846,20 @@ export const TOOLS_REGISTRY: Record<string, (params: any) => Promise<ToolExecuti
     let controlsWithIncidents = 0;
     let accessControlsWithIncidents = 0;
     let transactionControlsWithIncidents = 0;
+    const controlIncidentRows: Array<{ control: string; name: string; type: string; status: string; state: string; incidents: number; createdBy: string | null; creationDate: string | null }> = [];
+    const toControlRow = (id: string, raw: any, inc: number) => {
+      const t = raw.Type ?? raw.ControlType ?? 173;
+      controlIncidentRows.push({
+        control: id,
+        name: String(raw.Name ?? raw.name ?? raw.ControlName ?? id),
+        type: t === 174 || t === '174' ? 'Transaction' : 'Access',
+        status: String(raw.Status ?? raw.status ?? '—'),
+        state: String(raw.State ?? raw.state ?? '—'),
+        incidents: inc,
+        createdBy: raw.CreatedBy ?? null,
+        creationDate: raw.CreationDate ?? null,
+      });
+    };
 
     if (summariesRes.length > 0 || rawControls.length > 0) {
       totalControls = Math.max(summariesRes.length, rawControls.length);
@@ -2858,6 +2872,7 @@ export const TOOLS_REGISTRY: Record<string, (params: any) => Promise<ToolExecuti
         const isAccess = t === 173 || t === '173';
         const inc = Number(s.total_incidents || 0);
         totalIncidents += inc;
+        toControlRow(String(s.control_id), raw, inc);
         if (inc > 0) {
           controlsWithIncidents++;
           if (isAccess) accessControlsWithIncidents++;
@@ -2910,6 +2925,11 @@ export const TOOLS_REGISTRY: Record<string, (params: any) => Promise<ToolExecuti
             else transactionActiveControls++;
           }
         }
+      }
+
+      const listed = new Set(controlIncidentRows.map(r => r.control));
+      for (const [id, raw] of rawMap) {
+        if (!listed.has(id)) toControlRow(id, raw, 0);
       }
     }
 
@@ -3092,7 +3112,9 @@ export const TOOLS_REGISTRY: Record<string, (params: any) => Promise<ToolExecuti
       accessControlsWithIncidents,
       accessControlsWithoutIncidents: Math.max(0, accessControls - accessControlsWithIncidents),
       transactionControlsWithIncidents,
-      transactionControlsWithoutIncidents: Math.max(0, transactionControls - transactionControlsWithIncidents)
+      transactionControlsWithoutIncidents: Math.max(0, transactionControls - transactionControlsWithIncidents),
+      controlsWithoutIncidentsList: controlIncidentRows.filter(r => r.incidents === 0),
+      controlsWithIncidentsList: controlIncidentRows.filter(r => r.incidents > 0).sort((a, b) => b.incidents - a.incidents)
     };
 
     const modeInfo = oracleService.getModeInfo();

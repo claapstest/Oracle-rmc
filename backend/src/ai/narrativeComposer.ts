@@ -430,10 +430,16 @@ function statisticsNarrative(s: any, targetMetric?: string, category?: string, l
     const tc = num(s.totalControls);
     if (tc === 0) return null;
     const without = num(s.controlsWithoutIncidents), withInc = num(s.controlsWithIncidents);
+    const nameList = (list: any, withCounts: boolean): string => {
+      if (!Array.isArray(list) || list.length === 0 || list.length > 60) return '';
+      return '\n\n' + list.map((c: any, i: number) =>
+        `${i + 1}. ${b(String(c.name))} (${c.control}, ${String(c.type).toLowerCase()}${withCounts ? `, ${fmt(num(c.incidents))} incidents` : ''})`
+      ).join('\n');
+    };
     if (tm === 'CONTROLS_WITHOUT_INCIDENTS') {
-      return `${b(plural(without, 'control'))} ${without === 1 ? 'has' : 'have'} zero incidents, out of ${fmt(tc)} Advanced Controls (${pct(without, tc)}). That's ${b(plural(num(s.accessControlsWithoutIncidents), 'access control'))} and ${b(plural(num(s.transactionControlsWithoutIncidents), 'transaction control'))}. The other ${b(fmt(withInc))} controls have raised at least one incident.`;
+      return `${b(plural(without, 'control'))} ${without === 1 ? 'has' : 'have'} zero incidents, out of ${fmt(tc)} Advanced Controls (${pct(without, tc)}). That's ${b(plural(num(s.accessControlsWithoutIncidents), 'access control'))} and ${b(plural(num(s.transactionControlsWithoutIncidents), 'transaction control'))}. The other ${b(fmt(withInc))} controls have raised at least one incident.${nameList(s.controlsWithoutIncidentsList, false)}`;
     }
-    return `${b(plural(withInc, 'control'))} ${withInc === 1 ? 'has' : 'have'} raised at least one incident, out of ${fmt(tc)} Advanced Controls (${pct(withInc, tc)}): ${b(fmt(num(s.accessControlsWithIncidents)))} access and ${b(fmt(num(s.transactionControlsWithIncidents)))} transaction controls. The other ${b(fmt(without))} have zero incidents.`;
+    return `${b(plural(withInc, 'control'))} ${withInc === 1 ? 'has' : 'have'} raised at least one incident, out of ${fmt(tc)} Advanced Controls (${pct(withInc, tc)}): ${b(fmt(num(s.accessControlsWithIncidents)))} access and ${b(fmt(num(s.transactionControlsWithIncidents)))} transaction controls. The other ${b(fmt(without))} have zero incidents.${nameList(s.controlsWithIncidentsList, true)}`;
   }
   if (tm === 'ROLES_WITHOUT_PRIVILEGES') {
     const noPrivs = num(s.rolesWithoutPrivilegesCount);

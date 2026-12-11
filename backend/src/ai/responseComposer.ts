@@ -921,9 +921,26 @@ export function buildStructuredResponse(
           const isWithout = targetMetric === 'CONTROLS_WITHOUT_INCIDENTS';
           const count = num(isWithout ? s.controlsWithoutIncidents : s.controlsWithIncidents);
           title = `${isWithout ? 'Controls With Zero Incidents' : 'Controls With Incidents'}: ${count.toLocaleString()}`;
-          table = undefined;
+          const cList: any[] = Array.isArray(isWithout ? s.controlsWithoutIncidentsList : s.controlsWithIncidentsList)
+            ? (isWithout ? s.controlsWithoutIncidentsList : s.controlsWithIncidentsList)
+            : [];
+          table = cList.length > 0 ? {
+            type: 'controls',
+            columns: ['Control', 'Name', 'Type', 'Status', 'State', 'Incidents', 'Created By', 'Creation Date'],
+            rows: cList.map((c: any) => ({
+              id: c.control,
+              control: c.control,
+              name: c.name,
+              type: c.type,
+              status: c.status,
+              state: c.state,
+              incidents: (c.incidents || 0).toLocaleString(),
+              createdBy: c.createdBy || '—',
+              creationDate: c.creationDate ? String(c.creationDate).replace('T', ' ').slice(0, 16) : '—'
+            }))
+          } : undefined;
           totalCount = count;
-          matchingCount = 1;
+          matchingCount = cList.length || 1;
           actions = [
             { label: 'Open Advanced Controls', actionType: 'NAVIGATE', params: { page: 'risk' } }
           ];
