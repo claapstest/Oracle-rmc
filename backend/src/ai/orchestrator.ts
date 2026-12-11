@@ -1659,8 +1659,8 @@ export function fallbackNLU(message: string, context?: any): IntentExtraction {
     else if (clean.includes('admin')) filterType = 'ADMIN_ROLES';
     else if (clean.includes('high risk') || clean.includes('high-risk')) filterType = 'HIGH_RISK';
 
-    const buM = clean.match(/business\s+unit\s+([a-zA-Z0-9]+)/i);
-    if (buM && buM[1]) businessUnit = buM[1].toUpperCase();
+    const buM = clean.match(/business\s+unit\s+([a-zA-Z0-9][a-zA-Z0-9\s_-]*?)(?:\s*\?|$)/i);
+    if (buM && buM[1]) businessUnit = buM[1].trim();
 
     return {
       intent: 'LIST_USERS',
@@ -3083,7 +3083,8 @@ function detectProfileQuestion(t: string, original: string): IntentExtraction | 
     && !/\b(?:reports?\s+to|reporting\s+to|managed\s+by|direct\s+reports|managers?\s+(?:of|is|for|wise|name)|(?:by|per|each|every|their|whose|his|her)\s+(?:line\s+)?manager)\b/.test(t)) return null;
   // Certifier worksheets, controls, incidents and audit have their own business-unit filters.
   if (/\b(?:certif|worksheet|campaign|incidents?|controls?|audit|privileges?)\b/.test(t)) return null;
-  const strip = (v: string) => v.replace(/^(?:the|a|an)\s+/, '').replace(/\s+(?:business[\s-]*units?|bu|departments?|dept|locations?|office|site|team)$/, '').replace(/[?.!'"]+$/g, '').trim();
+  const strip = (v: string) => v.replace(/^(?:the|a|an)\s+/, '').replace(/\s+(?:departments?|dept|locations?|office|site|team)$/, '').replace(/[?.!'"]+$/g, '').trim();
+  const stripTrailingBuKeyword = (v: string) => v.replace(/\s+(?:business[\s-]*units?|bu)$/, '').trim();
 
   // Manager: "who reports to X", "direct reports of X", "users managed by X", "X's team"
   const mgr = t.match(/\b(?:reports?\s+to|reporting\s+to|managed\s+by|direct\s+reports\s+(?:of|for)|team\s+of|under\s+manager)\s+(.+?)\s*\??$/);
@@ -3100,27 +3101,40 @@ function detectProfileQuestion(t: string, original: string): IntentExtraction | 
     return { intent: 'GET_USER', parameters: { userId: originalCase(original, ofUser[1].replace(/[?'"]+$/g, '').trim()), targetField: field }, explanation: `The ${field} of one user.` };
   }
 
-  const aboutUsers = /\b(?:users?|people|employees?|staff|accounts?|who|members?|persons?|workers?|headcount|everyone)\b/.test(t);
+  const aboutUsers = /\b(?:users?|people|employees?|staff|accounts?|who|members?|persons?|workers?|headcount|everyone|how\s+many|count|counts|total)\b/.test(t);
   const breakdown = /\b(?:by|per|each|every|wise|breakdown|break\s+down|distribution|split|grouped|group\s+by|across|summary|counts?|totals?|list\s+(?:of\s+)?(?:all\s+)?(?:the\s+)?(?:business\s+units|departments|locations|jobs|managers)|how\s+many\s+(?:business\s+units|departments|locations|jobs|managers)|which\s+(?:business\s+units|departments|locations)\s+(?:have|has)\s+the\s+most)\b/.test(t);
   if (!aboutUsers && !breakdown && !/\b(?:all|list|show)\b/.test(t)) return null;
 
   // A named value: "in the X business unit", "in business unit X", "in X department", "located in X", "with job X"
+  // Keep "Business Unit" / "BU" when it is part of the named value (e.g. "US1 Business Unit" vs "US1 BU").
   const valuePats: RegExp[] = [
-    /\b(?:in|from|of|at|under|within|for)\s+(?:the\s+)?(.+?)\s+(?:business[\s-]*unit|bu|department|dept|location|office|site)\b/,
+    /\b(?:in|from|of|at|under|within|for|about)\s+(?:the\s+)?(.+?\s+(?:business[\s-]*unit|bu))\b/,
+    /\b(?:in|from|of|at|under|within|for|about)\s+(?:the\s+)?(.+?)\s+(?:department|dept|location|office|site)\b/,
     /\b(?:business[\s-]*unit|bu|department|dept|location|office|site|job(?:\s*title)?|position)\s+(?:is\s+|of\s+|named\s+|called\s+|=\s*)?["']?(.+?)["']?\s*\??$/,
     /\b(?:located|based|working|work)\s+(?:in|at)\s+(?:the\s+)?(.+?)\s*\??$/,
     /\b(?:with|having)\s+(?:the\s+)?job\s+(?:title\s+)?(?:of\s+)?(.+?)\s*\??$/,
+    /^([a-z0-9][a-z0-9\s_-]*?\s+(?:business[\s-]*unit|bu))(?:\s+(?:count|users?|headcount|total))?\s*\??$/,
   ];
   let value = '';
   let asked = '';
   for (const re of valuePats) {
     const m = t.match(re);
-    const v = m?.[1] ? strip(m[1]) : '';
-    if (v && !/^(?:each|every|all|any|which|what|their|its|my|our|the|a|this|that|same|different|other|by|per)$/.test(v) && !/\b(?:each|every|which|how many|their|wise|count|counts|total|totals|summary|breakdown|number|distribution|users?)\b/.test(v)) {
-      value = originalCase(original, v);
-      // "US BU" as written: an exact business unit name wins over every "US ..." unit.
-      const withSuffix = t.match(new RegExp(`\\b${v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s+(business[\\s-]*unit|bu|department|dept)\\b`));
-      if (withSuffix) asked = originalCase(original, `${v} ${withSuffix[1]}`);
+    const rawMatch = m?.[1] ? strip(m[1]) : '';
+    const vNoBu = stripTrailingBuKeyword(rawMatch);
+    const checkWord = vNoBu || rawMatch;
+    if (
+      rawMatch &&
+      checkWord &&
+      !/^(?:each|every|all|any|which|what|their|its|my|our|the|a|this|that|same|different|other|by|per|business[\s-]*units?|bu)$/.test(checkWord) &&
+      !/\b(?:each|every|which|how many|their|wise|count|counts|total|totals|summary|breakdown|number|distribution|users?)\b/.test(checkWord)
+    ) {
+      value = originalCase(original, rawMatch);
+      if (/\s+(?:business[\s-]*unit|bu|department|dept)$/i.test(rawMatch)) {
+        asked = value;
+      } else if (vNoBu) {
+        const withSuffix = t.match(new RegExp(`\\b${vNoBu.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s+(business[\\s-]*unit|bu|department|dept)\\b`));
+        if (withSuffix) asked = originalCase(original, `${vNoBu} ${withSuffix[1]}`);
+      }
       break;
     }
   }

@@ -520,8 +520,13 @@ export class UserRoleRawDbService {
     // VYR-036: Use indexed metadata columns instead of JSONB operators.
     if (options.businessUnit) {
       const buClean = options.businessUnit.trim();
-      params.push(`%${buClean}%`);
-      conditions.push(`business_unit ILIKE $${params.length}`);
+      if (/\s+(?:bu|business[\s-]*unit)$/i.test(buClean)) {
+        params.push(buClean);
+        conditions.push(`LOWER(TRIM(business_unit)) = LOWER($${params.length})`);
+      } else {
+        params.push(`%${buClean}%`);
+        conditions.push(`business_unit ILIKE $${params.length}`);
+      }
     }
 
     const ft = (options.filterType || '').toUpperCase();
@@ -569,12 +574,15 @@ export class UserRoleRawDbService {
           const parsed = JSON.parse(raw);
           const rows: any[] = Array.isArray(parsed) ? parsed : (parsed.data || parsed.rows || []);
           const buNorm = (options.businessUnit || '').toLowerCase().replace(/\s+/g, '');
+          const hasExactBu = options.businessUnit
+            ? rows.some((r) => (r.businessUnit || '').toLowerCase().replace(/\s+/g, '') === buNorm)
+            : false;
           const matchingUsers = new Map<string, any>();
           for (const r of rows) {
             let matches = false;
             if (options.businessUnit) {
               const rowBu = (r.businessUnit || '').toLowerCase().replace(/\s+/g, '');
-              if (rowBu.includes(buNorm)) matches = true;
+              if (hasExactBu ? rowBu === buNorm : rowBu.includes(buNorm)) matches = true;
             } else if (ft === 'PAYROLL_ACCESS') {
               const rName = (r.roleName || '').toLowerCase();
               const rCode = (r.roleCode || '').toLowerCase();

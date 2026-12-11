@@ -255,16 +255,26 @@ async function usersByAttribute(p: InsightParams) {
     };
   }
 
-  const v = value.toLowerCase();
-  // Exact name first, also with the suffix the question may have dropped ("US" -> "US BU").
-  const exactNames = [v, `${v} bu`, `${v} business unit`, `${v} department`].filter((x, i, a) => a.indexOf(x) === i);
-  // The name as asked wins; otherwise every suffixed form ("US1" -> "US1 BU" and "US1 Business Unit").
-  const asked = String((p as any).valueAsked || '').trim().toLowerCase();
-  let exact: any[] = asked ? withValue.filter((u: any) => String(u[attr.field]).toLowerCase() === asked) : [];
-  if (!exact.length) exact = withValue.filter((u: any) => String(u[attr.field]).toLowerCase() === v);
+  const v = value.toLowerCase().replace(/\s+/g, ' ').trim();
+  const asked = String((p as any).valueAsked || '').toLowerCase().replace(/\s+/g, ' ').trim();
+  const hasExplicitBuSuffix = /\s+(?:bu|business[\s-]*unit|department)$/.test(asked || v);
+  // 1. Exact match on the asked name / requested value first (keeps "US1 BU" and "US1 Business Unit" strictly separate).
+  let exact: any[] = asked
+    ? withValue.filter((u: any) => String(u[attr.field]).toLowerCase().replace(/\s+/g, ' ').trim() === asked)
+    : [];
   if (!exact.length) {
-    const forms = new Set(exactNames.slice(1));
-    exact = withValue.filter((u: any) => forms.has(String(u[attr.field]).toLowerCase()));
+    exact = withValue.filter((u: any) => String(u[attr.field]).toLowerCase().replace(/\s+/g, ' ').trim() === v);
+  }
+  if (!exact.length && !hasExplicitBuSuffix) {
+    // Only expand suffix-less queries ("US1") to matching suffixed values, collecting all exact suffix hits.
+    const suffixCandidates = [`${v} bu`, `${v} business unit`, `${v} department`];
+    exact = withValue.filter((u: any) => suffixCandidates.includes(String(u[attr.field]).toLowerCase().replace(/\s+/g, ' ').trim()));
+  } else if (!exact.length && hasExplicitBuSuffix) {
+    // If user wrote "the X business unit" where Oracle literally stores "X" (without suffix), match exact "X" only.
+    const bare = (asked || v).replace(/\s+(?:bu|business[\s-]*unit|department)$/, '').trim();
+    if (bare) {
+      exact = withValue.filter((u: any) => String(u[attr.field]).toLowerCase().replace(/\s+/g, ' ').trim() === bare);
+    }
   }
   const matched = exact.length ? exact : withValue.filter((u: any) => String(u[attr.field]).toLowerCase().includes(v));
   const matchedValues = [...new Set(matched.map((u: any) => u[attr.field]))];
@@ -280,8 +290,9 @@ async function usersByAttribute(p: InsightParams) {
     manager: u.manager || '—',
     roles: Array.isArray(u.assignedRoles) ? u.assignedRoles.length : 0,
   }));
+  const titleTarget = matchedValues.length === 1 ? matchedValues[0] : value;
   return {
-    ...base, mode: 'LIST', title: `Users with ${attr.label} "${value}"`, value, matchedValues,
+    ...base, mode: 'LIST', title: `Users with ${attr.label} "${titleTarget}": ${rows.length.toLocaleString()}`, value, matchedValues,
     total: rows.length, active: rows.filter(r => r.active).length,
     table: { type: 'insight_users', columns: PROFILE_COLUMNS, rows },
   };
