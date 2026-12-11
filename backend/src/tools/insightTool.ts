@@ -467,9 +467,22 @@ async function securityChanges(p: InsightParams) {
     const local = needle.split('@')[0];
     // "hub integration user" matches Hub_OracleIntegrationUser: every word appears in the name.
     const parts = needle.split(/[^a-z0-9@.]+/).filter(w => w.length > 1);
+    const resolvedNeedles = new Set<string>();
+    try {
+      const cands = await userRoleRawDbService.findUserCandidates(actor, 5);
+      for (const c of cands) {
+        if (c.username) resolvedNeedles.add(c.username.toLowerCase());
+        if (c.email) resolvedNeedles.add(c.email.toLowerCase());
+      }
+    } catch (_) {}
     logs = logs.filter(l => {
       const ids = [l.userInternalName, l.userId, l.user, l.username].map(x => String(x || '').toLowerCase());
-      return ids.some(x => x && (x.includes(needle) || (local.length > 2 && x.split('@')[0] === local) || (parts.length > 1 && parts.every(w => x.includes(w)))));
+      return ids.some(x => x && (
+        x.includes(needle) ||
+        (local.length > 2 && x.split('@')[0] === local) ||
+        (parts.length > 1 && parts.every(w => x.includes(w))) ||
+        Array.from(resolvedNeedles).some(rn => x === rn || x.includes(rn) || (rn.includes('@') && x.split('@')[0] === rn.split('@')[0]))
+      ));
     });
   }
 

@@ -2816,7 +2816,7 @@ const AUDIT_NOT_A_NAME = /^(?:the|a|an|any|anyone|anybody|someone|somebody|who|w
 function looksLikeUserRef(v: string, userKeyword: boolean): boolean {
   if (!v || AUDIT_NOT_A_NAME.test(v) || v.length > 80) return false;
   if (/[@._]|\d/.test(v)) return true;
-  if (userKeyword && /^\S+$/.test(v)) return true;
+  if (userKeyword && v.split(/\s+/).length <= 4 && !/\b(?:from|between|last|past|this|today|yesterday)\b/i.test(v)) return true;
   return /^[A-Z][a-z]+\s+[A-Z][a-z]+$/.test(v);
 }
 
@@ -2829,13 +2829,14 @@ function detectAuditFilters(message: string): { actor?: string; roleName?: strin
   const actorPats: Array<[RegExp, boolean]> = [
     [/\bwhat\s+(?:did|has|have|does)\s+(?:the\s+)?(user\s+)?(.+?)\s+(?:change|changed|modify|modified|do|done|update|updated|touch|touched|assign|assigned|remove|removed)\b/i, false],
     [/\b(?:has|did)\s+(?:the\s+)?(user\s+)?(\S+(?:\s+[A-Z][a-z]+)?)\s+(?:made|make)\s+(?:any\s+)?(?:changes?|modifications?)\b/i, false],
-    [/\b(?:changes?|activity|actions?|modifications?|events?|audit(?:\s+(?:history|trail|logs?|records?|activity))?)\s+(?:made\s+|done\s+|performed\s+)?(?:by|of|for)\s+(?:the\s+)?(user\s+)?([A-Za-z0-9._@'-]+(?:\s+[A-Z][a-z]+)?)/i, false],
+    [/\b(?:by|for|of)\s+(?:the\s+)?()([A-Za-z0-9._@'-]+(?:\s+[A-Za-z0-9._@'-]+){0,3}?)\s+user\b/i, true],
+    [/\b(?:changes?|activity|actions?|modifications?|events?|audit(?:ing)?(?:\s+(?:history|trail|logs?|records?|activity))?)\s+(?:(?:are|were)\s+)?(?:made\s+|done\s+|performed\s+)?(?:in\s+audit(?:ing)?\s+)?(?:by|of|for)\s+(?:the\s+)?(user\s+)?([A-Za-z0-9._@'-]+(?:\s+[A-Za-z0-9._@'-]+){0,3}?)(?:\s+user\b|\s+(?:in|during|over|for|from|between)\s+(?:the\s+)?(?:last|past|this|today|yesterday|\d)|\s*$)/i, false],
     [/\b(?:roles?|access)\s+(?:assigned|given|granted|removed|revoked)\s+by\s+(?:the\s+)?(user\s+)?([A-Za-z0-9._@'-]+(?:\s+[A-Z][a-z]+)?)/i, false],
   ];
-  for (const [re] of actorPats) {
+  for (const [re, forceUserKw] of actorPats) {
     const hit = m.match(re);
-    const v = hit?.[2]?.trim().replace(/['’]s$/, '');
-    if (v && looksLikeUserRef(v, !!hit?.[1])) { out.actor = v; break; }
+    const v = hit?.[2]?.trim().replace(/['’]s$/, '').replace(/\s+user$/i, '').trim();
+    if (v && looksLikeUserRef(v, forceUserKw || !!hit?.[1])) { out.actor = v; break; }
   }
 
   // A role that was assigned/removed, asked about in time ("recently", "this week", "to anyone").
