@@ -2,6 +2,7 @@ import { oracleSyncService } from './oracleSyncService.js';
 
 export class ScheduledSyncService {
   private timer: NodeJS.Timeout | null = null;
+  private auditTimer: NodeJS.Timeout | null = null;
   private isInitialized = false;
 
   /**
@@ -20,7 +21,8 @@ export class ScheduledSyncService {
     const validHour = isNaN(hour) || hour < 0 || hour > 23 ? 23 : hour;
 
     this.scheduleNextRun(oracleService, validHour);
-    console.log(`[ScheduledSyncService] Initialized off-peak synchronization schedule for ${validHour}:00 daily.`);
+    this.scheduleAuditMidnightRun(oracleService, 0);
+    console.log(`[ScheduledSyncService] Initialized off-peak synchronization schedule for ${validHour}:00 daily, and audit count sync at 00:00 (12:00 AM) daily.`);
   }
 
   private scheduleNextRun(oracleService: any, targetHour: number): void {
@@ -60,10 +62,52 @@ export class ScheduledSyncService {
     }
   }
 
+  private scheduleAuditMidnightRun(oracleService: any, targetHour = 0): void {
+    const now = new Date();
+    const nextRun = new Date();
+    nextRun.setHours(targetHour, 0, 0, 0);
+
+    if (now.getTime() >= nextRun.getTime()) {
+      nextRun.setDate(nextRun.getDate() + 1);
+    }
+
+    const delayMs = nextRun.getTime() - now.getTime();
+    const hoursAway = (delayMs / (1000 * 60 * 60)).toFixed(1);
+
+    console.log(`[ScheduledSyncService] Next midnight audit count sync scheduled at ${nextRun.toLocaleString()} (~${hoursAway} hours from now).`);
+
+    this.auditTimer = setTimeout(async () => {
+      console.log('[ScheduledSyncService] Midnight window reached (00:00). Initiating Yesterday audit count synchronization...');
+      try {
+        const { ingestionPipeline } = await import('./ingestionPipelineService.js');
+        const syncResult = await ingestionPipeline.run({
+          triggeredBy: 'SCHEDULED_MIDNIGHT_AUDIT',
+          oracleService,
+          domains: ['audit']
+        });
+        if (!syncResult.success && syncResult.message?.includes('already in progress')) {
+          console.log('[ScheduledSyncService] Midnight audit sync skipped: another sync currently holds the distributed lock.');
+        }
+      } catch (err: any) {
+        console.error('[ScheduledSyncService] Midnight audit count synchronization encountered error:', err.message);
+      } finally {
+        this.scheduleAuditMidnightRun(oracleService, targetHour);
+      }
+    }, delayMs);
+
+    if (this.auditTimer && typeof (this.auditTimer as any).unref === 'function') {
+      (this.auditTimer as any).unref();
+    }
+  }
+
   public stop(): void {
     if (this.timer) {
       clearTimeout(this.timer);
       this.timer = null;
+    }
+    if (this.auditTimer) {
+      clearTimeout(this.auditTimer);
+      this.auditTimer = null;
     }
     this.isInitialized = false;
   }

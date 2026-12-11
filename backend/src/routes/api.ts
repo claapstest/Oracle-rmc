@@ -1314,8 +1314,8 @@ apiRouter.get('/dashboard/product-activity', requireAuditManagerDashboard, async
   }
 });
 
-// POST /api/dashboard/product-activity/sync - Trigger background product-by-product Yesterday count sync
-apiRouter.post('/dashboard/product-activity/sync', requireAuditManagerDashboard, async (req: Request, res: Response) => {
+// POST /api/dashboard/product-activity/sync - Trigger background product-by-product Yesterday count sync (Admin Only)
+apiRouter.post('/dashboard/product-activity/sync', requireAdmin, async (req: Request, res: Response) => {
   try {
     const productId = req.body?.productId ? String(req.body.productId) : undefined;
     const result = auditCountSyncService.startBackgroundSync(oracleService, { productId });

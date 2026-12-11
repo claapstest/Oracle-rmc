@@ -1377,6 +1377,34 @@
         "isSupported": true,
         "status": "SUPPORTED",
         "restBusinessObjectType": "oracle.apps.fnd.applcore.lookups.lookupService.view.StandardLookupTypeVO"
+      },
+      {
+        "id": "external_bank_account_owner",
+        "displayName": "External Bank Account Owner",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.payments.shared.bankAccounts.bankAccountService.view.ExternalBankAccountOwnerVO"
+      },
+      {
+        "id": "bank_account_usage",
+        "displayName": "Bank Account Usage",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.payments.shared.payeePayerInstruments.externalPayeeService.view.BankAccountAssingmentServiceVO"
+      },
+      {
+        "id": "external_bank_account",
+        "displayName": "External Bank Account",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.payments.shared.bankAccounts.bankAccountService.view.ExternalBankAccountVO"
+      },
+      {
+        "id": "external_payees",
+        "displayName": "External Payees",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.financials.payments.shared.payeePayerInstruments.externalPayeeService.view.ExternalPayeeVO"
       }
     ]
   },
@@ -1553,6 +1581,20 @@
         "isSupported": true,
         "status": "SUPPORTED",
         "restBusinessObjectType": "oracle.apps.fnd.applcore.profiles.profileService.view.ProfileOptionVO"
+      },
+      {
+        "id": "contact",
+        "displayName": "Contact",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.cdm.foundation.parties.personService.view.PersonDVO"
+      },
+      {
+        "id": "sales_account_territory",
+        "displayName": "Sales Account Territory",
+        "isSupported": true,
+        "status": "SUPPORTED",
+        "restBusinessObjectType": "oracle.apps.crmCommon.salesParties.salesPartiesService.view.SalesAccountTerritoryVO"
       }
     ]
   },
@@ -7166,192 +7208,6 @@
         "isSupported": true,
         "status": "SUPPORTED",
         "restBusinessObjectType": "oracle.apps.financials.receivables.transactions.shared.restModel.view.InterfaceLineAuditVO"
-      }
-    ]
-  },
-  {
-    "sno": 56,
-    "id": "recruiting",
-    "displayName": "Recruiting",
-    "productName": "Recruiting",
-    "shortCodes": [
-      "IRC"
-    ],
-    "aliases": [
-      "Recruiting",
-      "IRC",
-      "recruiting",
-      "Recruiting (IRC)"
-    ],
-    "instanceProductName": "IRC",
-    "restProduct": "Receivables",
-    "productId": null,
-    "mappingStatus": "CONFIRMED",
-    "requiresBusinessObjectType": true,
-    "businessObjects": [
-      {
-        "id": "form_functions",
-        "displayName": "Form Functions",
-        "isSupported": false,
-        "status": "UNSUPPORTED"
-      },
-      {
-        "id": "grants",
-        "displayName": "Grants",
-        "isSupported": false,
-        "status": "UNSUPPORTED"
-      },
-      {
-        "id": "menu_entries",
-        "displayName": "Menu Entries",
-        "isSupported": false,
-        "status": "UNSUPPORTED"
-      },
-      {
-        "id": "menus",
-        "displayName": "Menus",
-        "isSupported": false,
-        "status": "UNSUPPORTED"
-      },
-      {
-        "id": "object_instance_sets",
-        "displayName": "Object Instance Sets",
-        "isSupported": false,
-        "status": "UNSUPPORTED"
-      },
-      {
-        "id": "objects",
-        "displayName": "Objects",
-        "isSupported": false,
-        "status": "UNSUPPORTED"
-      },
-      {
-        "id": "descriptive_flexfield_secondary_usage",
-        "displayName": "Descriptive Flexfield Secondary Usage",
-        "isSupported": false,
-        "status": "UNSUPPORTED"
-      },
-      {
-        "id": "descriptive_flexfield",
-        "displayName": "Descriptive Flexfield",
-        "isSupported": false,
-        "status": "UNSUPPORTED"
-      },
-      {
-        "id": "relatedvaluesetvo",
-        "displayName": "RelatedValueSetVO",
-        "isSupported": false,
-        "status": "UNSUPPORTED"
-      },
-      {
-        "id": "relatedvaluesetvaluevo",
-        "displayName": "RelatedValueSetValueVO",
-        "isSupported": false,
-        "status": "UNSUPPORTED"
-      },
-      {
-        "id": "value_set",
-        "displayName": "Value Set",
-        "isSupported": false,
-        "status": "UNSUPPORTED"
-      },
-      {
-        "id": "value_set_value",
-        "displayName": "Value Set Value",
-        "isSupported": false,
-        "status": "UNSUPPORTED"
-      },
-      {
-        "id": "worker_assignment_grade_step",
-        "displayName": "Worker Assignment Grade Step",
-        "isSupported": false,
-        "status": "UNSUPPORTED"
-      },
-      {
-        "id": "worker_assignment_supervisor",
-        "displayName": "Worker Assignment Supervisor",
-        "isSupported": false,
-        "status": "UNSUPPORTED"
-      },
-      {
-        "id": "worker_assignment_work_measure",
-        "displayName": "Worker Assignment Work Measure",
-        "isSupported": false,
-        "status": "UNSUPPORTED"
-      },
-      {
-        "id": "worker_assignment",
-        "displayName": "Worker Assignment",
-        "isSupported": false,
-        "status": "UNSUPPORTED"
-      },
-      {
-        "id": "worker_work_term",
-        "displayName": "Worker Work Term",
-        "isSupported": false,
-        "status": "UNSUPPORTED"
-      },
-      {
-        "id": "worker_employment_contract",
-        "displayName": "Worker Employment Contract",
-        "isSupported": false,
-        "status": "UNSUPPORTED"
-      },
-      {
-        "id": "worker_work_relationship",
-        "displayName": "Worker Work Relationship",
-        "isSupported": false,
-        "status": "UNSUPPORTED"
-      },
-      {
-        "id": "questionnaire_participant",
-        "displayName": "Questionnaire Participant",
-        "isSupported": false,
-        "status": "UNSUPPORTED"
-      },
-      {
-        "id": "questionnaire_response",
-        "displayName": "Questionnaire Response",
-        "isSupported": false,
-        "status": "UNSUPPORTED"
-      },
-      {
-        "id": "question_response",
-        "displayName": "Question Response",
-        "isSupported": false,
-        "status": "UNSUPPORTED"
-      },
-      {
-        "id": "requisitionauditvo",
-        "displayName": "RequisitionAuditVO",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restProduct": "47110F64AC2708E2E040449823C60DB6",
-        "restBusinessObjectType": "oracle.apps.hcm.recruiting.hiring.requisitions.core.protectedModel.view.RequisitionAuditVO"
-      },
-      {
-        "id": "descriptionvo",
-        "displayName": "DescriptionVO",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restProduct": "47110F64AC2708E2E040449823C60DB6",
-        "restBusinessObjectType": "oracle.apps.hcm.recruiting.hiring.requisitions.setup.uiModel.view.DescriptionVO"
-      },
-      {
-        "id": "descriptionversionvo",
-        "displayName": "DescriptionVersionVO",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restProduct": "47110F64AC2708E2E040449823C60DB6",
-        "restBusinessObjectType": "oracle.apps.hcm.recruiting.hiring.requisitions.setup.uiModel.view.DescriptionVersionVO"
-      },
-      {
-        "id": "livactivationconfigauditvo",
-        "displayName": "LivactivationConfigAuditVO",
-        "isSupported": true,
-        "status": "SUPPORTED",
-        "restProduct": "47110F64AC2708E2E040449823C60DB6",
-        "restBusinessObjectType": "oracle.apps.hcm.recruiting.sourcing.profileImport.protectedUiModel.view.LiActivationConfigAuditVO"
       }
     ]
   },
