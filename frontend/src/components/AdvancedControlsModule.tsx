@@ -549,8 +549,11 @@ export const AdvancedControlsModule: React.FC<AdvancedControlsModuleProps> = ({
     });
   }, [activeSubSection, accessControls, transactionControls, incidentCounts]);
 
-  // Domain top-violators analytics (follows the active domain tab)
-  const domainRankings = useIncidentRankings(activeSubsectionControls.map((c) => c.id));
+  // Domain top-violators analytics (follows the active domain tab; only Access Controls has Incident Analytics)
+  const domainRankings = useIncidentRankings(
+    activeSubsectionControls.map((c) => c.id),
+    activeSubSection === 'ACCESS'
+  );
   const domainScopeCaption = `${activeSubSection === 'ACCESS' ? 'Access' : 'Transaction'} domain · ${activeSubsectionControls.length} controls`;
   // Clicked Top-10 bar (user or role) -> incident drill-down modal scoped to this domain.
   const [rankingSelection, setRankingSelection] = useState<RankingSelection | null>(null);
@@ -3960,84 +3963,86 @@ export const AdvancedControlsModule: React.FC<AdvancedControlsModuleProps> = ({
             </div>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
-              <div role="tablist" aria-label="Domain analytics view" style={{ display: 'inline-flex', gap: '0.6rem' }}>
-                <button className="veyra-pill"
-                  type="button"
-                  role="tab"
-                  aria-selected={domainChartView === 'LIFECYCLE'}
-                  onClick={() => setDomainChartView('LIFECYCLE')}
-                  onMouseEnter={(e) => {
-                    if (domainChartView === 'LIFECYCLE') {
-                      e.currentTarget.style.boxShadow = '0 6px 24px rgba(30, 64, 175, 0.4), 0 2px 8px rgba(0, 0, 0, 0.1)';
-                    } else {
-                      e.currentTarget.style.background = 'linear-gradient(135deg, #BFDBFE 0%, #93C5FD 100%)';
-                      e.currentTarget.style.boxShadow = '0 4px 16px rgba(37, 99, 235, 0.25), 0 1px 4px rgba(0, 0, 0, 0.06)';
-                    }
-                  }}
-                  onMouseLeave={(e) => {
-                    if (domainChartView === 'LIFECYCLE') {
-                      e.currentTarget.style.boxShadow = '0 3px 12px rgba(30, 64, 175, 0.3), 0 1px 4px rgba(0, 0, 0, 0.08)';
-                    } else {
-                      e.currentTarget.style.background = 'linear-gradient(135deg, #DBEAFE 0%, #BFDBFE 100%)';
-                      e.currentTarget.style.boxShadow = '0 2px 8px rgba(37, 99, 235, 0.15), 0 1px 3px rgba(0, 0, 0, 0.05)';
-                    }
-                  }}
-                  style={{
-                    display: 'inline-flex', alignItems: 'center', gap: '0.4rem',
-                    fontSize: '0.78rem', fontWeight: 800, padding: '0.45rem 1rem',
-                    borderRadius: '10px', border: 'none', cursor: 'pointer',
-                    background: domainChartView === 'LIFECYCLE'
-                      ? 'linear-gradient(135deg, #2563EB 0%, #1D4ED8 100%)'
-                      : 'linear-gradient(135deg, #DBEAFE 0%, #BFDBFE 100%)',
-                    color: domainChartView === 'LIFECYCLE' ? '#ffffff' : '#1E3A8A',
-                    boxShadow: domainChartView === 'LIFECYCLE'
-                      ? '0 3px 12px rgba(30, 64, 175, 0.3), 0 1px 4px rgba(0, 0, 0, 0.08)'
-                      : '0 2px 8px rgba(37, 99, 235, 0.15), 0 1px 3px rgba(0, 0, 0, 0.05)',
-                    transition: 'all 250ms cubic-bezier(0.4, 0, 0.2, 1)'
-                  }}
-                  title="Show lifecycle donut charts"
-                >
-                  <PieChart size={14} style={{ color: domainChartView === 'LIFECYCLE' ? '#ffffff' : '#1D4ED8', transition: 'color 250ms ease' }} /> Lifecycle View
-                </button>
-                <button className="veyra-pill"
-                  type="button"
-                  role="tab"
-                  aria-selected={domainChartView === 'ANALYTICS'}
-                  onClick={() => setDomainChartView('ANALYTICS')}
-                  onMouseEnter={(e) => {
-                    if (domainChartView === 'ANALYTICS') {
-                      e.currentTarget.style.boxShadow = '0 6px 24px rgba(4, 120, 87, 0.4), 0 2px 8px rgba(0, 0, 0, 0.1)';
-                    } else {
-                      e.currentTarget.style.background = 'linear-gradient(135deg, #A7F3D0 0%, #6EE7B7 100%)';
-                      e.currentTarget.style.boxShadow = '0 4px 16px rgba(16, 185, 129, 0.25), 0 1px 4px rgba(0, 0, 0, 0.06)';
-                    }
-                  }}
-                  onMouseLeave={(e) => {
-                    if (domainChartView === 'ANALYTICS') {
-                      e.currentTarget.style.boxShadow = '0 3px 12px rgba(4, 120, 87, 0.3), 0 1px 4px rgba(0, 0, 0, 0.08)';
-                    } else {
-                      e.currentTarget.style.background = 'linear-gradient(135deg, #D1FAE5 0%, #A7F3D0 100%)';
-                      e.currentTarget.style.boxShadow = '0 2px 8px rgba(16, 185, 129, 0.15), 0 1px 3px rgba(0, 0, 0, 0.05)';
-                    }
-                  }}
-                  style={{
-                    display: 'inline-flex', alignItems: 'center', gap: '0.4rem',
-                    fontSize: '0.78rem', fontWeight: 800, padding: '0.45rem 1rem',
-                    borderRadius: '10px', border: 'none', cursor: 'pointer',
-                    background: domainChartView === 'ANALYTICS'
-                      ? 'linear-gradient(135deg, #10B981 0%, #059669 100%)'
-                      : 'linear-gradient(135deg, #D1FAE5 0%, #A7F3D0 100%)',
-                    color: domainChartView === 'ANALYTICS' ? '#ffffff' : '#064E3B',
-                    boxShadow: domainChartView === 'ANALYTICS'
-                      ? '0 3px 12px rgba(4, 120, 87, 0.3), 0 1px 4px rgba(0, 0, 0, 0.08)'
-                      : '0 2px 8px rgba(16, 185, 129, 0.15), 0 1px 3px rgba(0, 0, 0, 0.05)',
-                    transition: 'all 250ms cubic-bezier(0.4, 0, 0.2, 1)'
-                  }}
-                  title="Show top violators bar charts for this domain"
-                >
-                  <BarChart3 size={14} style={{ color: domainChartView === 'ANALYTICS' ? '#ffffff' : '#047857', transition: 'color 250ms ease' }} /> Incident Analytics
-                </button>
-              </div>
+              {activeSubSection === 'ACCESS' && (
+                <div role="tablist" aria-label="Domain analytics view" style={{ display: 'inline-flex', gap: '0.6rem' }}>
+                  <button className="veyra-pill"
+                    type="button"
+                    role="tab"
+                    aria-selected={domainChartView === 'LIFECYCLE'}
+                    onClick={() => setDomainChartView('LIFECYCLE')}
+                    onMouseEnter={(e) => {
+                      if (domainChartView === 'LIFECYCLE') {
+                        e.currentTarget.style.boxShadow = '0 6px 24px rgba(30, 64, 175, 0.4), 0 2px 8px rgba(0, 0, 0, 0.1)';
+                      } else {
+                        e.currentTarget.style.background = 'linear-gradient(135deg, #BFDBFE 0%, #93C5FD 100%)';
+                        e.currentTarget.style.boxShadow = '0 4px 16px rgba(37, 99, 235, 0.25), 0 1px 4px rgba(0, 0, 0, 0.06)';
+                      }
+                    }}
+                    onMouseLeave={(e) => {
+                      if (domainChartView === 'LIFECYCLE') {
+                        e.currentTarget.style.boxShadow = '0 3px 12px rgba(30, 64, 175, 0.3), 0 1px 4px rgba(0, 0, 0, 0.08)';
+                      } else {
+                        e.currentTarget.style.background = 'linear-gradient(135deg, #DBEAFE 0%, #BFDBFE 100%)';
+                        e.currentTarget.style.boxShadow = '0 2px 8px rgba(37, 99, 235, 0.15), 0 1px 3px rgba(0, 0, 0, 0.05)';
+                      }
+                    }}
+                    style={{
+                      display: 'inline-flex', alignItems: 'center', gap: '0.4rem',
+                      fontSize: '0.78rem', fontWeight: 800, padding: '0.45rem 1rem',
+                      borderRadius: '10px', border: 'none', cursor: 'pointer',
+                      background: domainChartView === 'LIFECYCLE'
+                        ? 'linear-gradient(135deg, #2563EB 0%, #1D4ED8 100%)'
+                        : 'linear-gradient(135deg, #DBEAFE 0%, #BFDBFE 100%)',
+                      color: domainChartView === 'LIFECYCLE' ? '#ffffff' : '#1E3A8A',
+                      boxShadow: domainChartView === 'LIFECYCLE'
+                        ? '0 3px 12px rgba(30, 64, 175, 0.3), 0 1px 4px rgba(0, 0, 0, 0.08)'
+                        : '0 2px 8px rgba(37, 99, 235, 0.15), 0 1px 3px rgba(0, 0, 0, 0.05)',
+                      transition: 'all 250ms cubic-bezier(0.4, 0, 0.2, 1)'
+                    }}
+                    title="Show lifecycle donut charts"
+                  >
+                    <PieChart size={14} style={{ color: domainChartView === 'LIFECYCLE' ? '#ffffff' : '#1D4ED8', transition: 'color 250ms ease' }} /> Lifecycle View
+                  </button>
+                  <button className="veyra-pill"
+                    type="button"
+                    role="tab"
+                    aria-selected={domainChartView === 'ANALYTICS'}
+                    onClick={() => setDomainChartView('ANALYTICS')}
+                    onMouseEnter={(e) => {
+                      if (domainChartView === 'ANALYTICS') {
+                        e.currentTarget.style.boxShadow = '0 6px 24px rgba(4, 120, 87, 0.4), 0 2px 8px rgba(0, 0, 0, 0.1)';
+                      } else {
+                        e.currentTarget.style.background = 'linear-gradient(135deg, #A7F3D0 0%, #6EE7B7 100%)';
+                        e.currentTarget.style.boxShadow = '0 4px 16px rgba(16, 185, 129, 0.25), 0 1px 4px rgba(0, 0, 0, 0.06)';
+                      }
+                    }}
+                    onMouseLeave={(e) => {
+                      if (domainChartView === 'ANALYTICS') {
+                        e.currentTarget.style.boxShadow = '0 3px 12px rgba(4, 120, 87, 0.3), 0 1px 4px rgba(0, 0, 0, 0.08)';
+                      } else {
+                        e.currentTarget.style.background = 'linear-gradient(135deg, #D1FAE5 0%, #A7F3D0 100%)';
+                        e.currentTarget.style.boxShadow = '0 2px 8px rgba(16, 185, 129, 0.15), 0 1px 3px rgba(0, 0, 0, 0.05)';
+                      }
+                    }}
+                    style={{
+                      display: 'inline-flex', alignItems: 'center', gap: '0.4rem',
+                      fontSize: '0.78rem', fontWeight: 800, padding: '0.45rem 1rem',
+                      borderRadius: '10px', border: 'none', cursor: 'pointer',
+                      background: domainChartView === 'ANALYTICS'
+                        ? 'linear-gradient(135deg, #10B981 0%, #059669 100%)'
+                        : 'linear-gradient(135deg, #D1FAE5 0%, #A7F3D0 100%)',
+                      color: domainChartView === 'ANALYTICS' ? '#ffffff' : '#064E3B',
+                      boxShadow: domainChartView === 'ANALYTICS'
+                        ? '0 3px 12px rgba(4, 120, 87, 0.3), 0 1px 4px rgba(0, 0, 0, 0.08)'
+                        : '0 2px 8px rgba(16, 185, 129, 0.15), 0 1px 3px rgba(0, 0, 0, 0.05)',
+                      transition: 'all 250ms cubic-bezier(0.4, 0, 0.2, 1)'
+                    }}
+                    title="Show top violators bar charts for this domain"
+                  >
+                    <BarChart3 size={14} style={{ color: domainChartView === 'ANALYTICS' ? '#ffffff' : '#047857', transition: 'color 250ms ease' }} /> Incident Analytics
+                  </button>
+                </div>
+              )}
               {lastRefreshed && (
                 <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
                   Catalog synced: {lastRefreshed}
@@ -4053,7 +4058,7 @@ export const AdvancedControlsModule: React.FC<AdvancedControlsModuleProps> = ({
               marginBottom: '1.75rem',
             }}
           >
-            {domainChartView === 'ANALYTICS' ? (
+            {activeSubSection === 'ACCESS' && domainChartView === 'ANALYTICS' ? (
               <>
                 {/* Analytics Card: Top 10 Users (replaces Posture donut) */}
                 <div
