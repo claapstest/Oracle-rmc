@@ -6,6 +6,7 @@ import { controlRawDbService } from '../services/controlRawDbService.js';
 import { userRoleRawDbService } from '../services/userRoleRawDbService.js';
 import { entitlementService } from '../services/entitlementService.js';
 import { auditRawDbService } from '../services/auditRawDbService.js';
+import { auditCountSyncService } from '../services/auditCountSyncService.js';
 import { certificateHybridRagService } from '../services/certificateHybridRagService.js';
 import { query } from '../db.js';
 import { auditProductCatalogService } from '../services/auditProductCatalogService.js';
@@ -484,6 +485,28 @@ export async function getUsersByRoleTool(params: { roleName?: string; roles?: st
   }
 }
 
+const AUDIT_LIVE_CACHE_TTL_MS = 3 * 60 * 1000;
+const AUDIT_LIVE_CACHE_MAX = 50;
+const auditLiveCache = new Map<string, { expiresAt: number; value: any }>();
+
+function getCachedAuditLive(key: string): any | null {
+  const entry = auditLiveCache.get(key);
+  if (!entry) return null;
+  if (Date.now() > entry.expiresAt) {
+    auditLiveCache.delete(key);
+    return null;
+  }
+  return entry.value;
+}
+
+function setCachedAuditLive(key: string, value: any): void {
+  if (auditLiveCache.size >= AUDIT_LIVE_CACHE_MAX) {
+    const firstKey = auditLiveCache.keys().next().value;
+    if (firstKey) auditLiveCache.delete(firstKey);
+  }
+  auditLiveCache.set(key, { expiresAt: Date.now() + AUDIT_LIVE_CACHE_TTL_MS, value });
+}
+
 export async function getAuditHistoryTool(params: {
   product?: string;
   businessObjectType?: string;
@@ -505,6 +528,7 @@ export async function getAuditHistoryTool(params: {
   securityUpdatesOnly?: boolean;
   lastWeek?: boolean;
   withinOneWeek?: boolean;
+  countOnly?: boolean;
 } = {}): Promise<ToolExecutionResult> {
   try {
     if (params.productNamesOnly) {
@@ -544,7 +568,7 @@ export async function getAuditHistoryTool(params: {
         if (resolved?.businessObjects) {
           bos = resolved.businessObjects.map((b: any) => b.displayName);
         }
-      } catch (_) {}
+      } catch (_) { }
       if (bos.length === 0) {
         bos = [
           'Pages and business object modifications',
@@ -652,7 +676,7 @@ export async function getAuditHistoryTool(params: {
           username: u,
           events: res.rows.filter(r => r.username === u).map(r => `${r.event_type} (${r.product})`).slice(0, 3)
         }));
-      } catch (_) {}
+      } catch (_) { }
       return createResult('getAuditHistory', params, true, {
         securityUpdatesOnly: true,
         users,
@@ -720,65 +744,199 @@ export async function getAuditHistoryTool(params: {
       });
     }
 
-    // A product named without a business object: Oracle needs one per query, so search every
-    // business object of the product live and combine them (nothing is stored).
-    const prodRef = params.product ? auditProductCatalogService.resolveProduct(params.product) : null;
-    const fanOut = !!prodRef && prodRef.requiresBusinessObjectType && !bo
-      && (prodRef.businessObjects || []).some((b: any) => b.isSupported !== false);
-    const dbResult = await auditRawDbService.getRawAuditRecords({
-      product: params.product,
-      businessObjectType: bo,
+    // 1. Live-First Oracle Fusion Audit Query (matches Audit Trail page behavior)
+    let logs: any[] = [];
+    let authoritativeTotal = 0;
+    let dataSource = 'Live Oracle Fusion REST API';
+    let productDisplayName = params.product || 'All Enterprise Products';
+    let businessObjectDisplayName = bo || 'All Business Objects';
+    let resolvedDateRange: { fromDate: string; toDate: string } | undefined =
+      fromDate && toDate ? { fromDate, toDate } : undefined;
+    let fanOutInfo: { totalObjects: number; succeededCount: number; failedObjects: string[] } | undefined;
+
+    const resolvedProduct = params.product ? auditProductCatalogService.resolveProduct(params.product) : null;
+    const supportedBOs = resolvedProduct?.businessObjects?.filter(
+      (b: any) => b.isSupported !== false && b.status !== 'UNSUPPORTED'
+    ) || [];
+
+    // Rule 2: Route "yesterday" aggregate/event-count queries (even without product/BO)
+    // to the pre-synced Yesterday Audit Analytics tables (oracle_audit_daily_counts / oracle_audit_daily_event_counts).
+    const yesterdayDate = new Date();
+    yesterdayDate.setUTCDate(yesterdayDate.getUTCDate() - 1);
+    const yesterdayIso = yesterdayDate.toISOString().slice(0, 10);
+    const isYesterdayQuery = fromDate === yesterdayIso && toDate === yesterdayIso;
+    const hasRowLevelFilter = Boolean(params.username || params.userId || params.entity || params.attribute || params.newValue);
+    if (isYesterdayQuery && !hasRowLevelFilter && (params.countOnly || params.eventBreakdown || (!params.product && !bo))) {
+      try {
+        const ySummary = await auditCountSyncService.getYesterdayCountsSummary();
+        if (ySummary && (ySummary.totalRecords > 0 || ySummary.totalBusinessObjects > 0)) {
+          let filteredItems = ySummary.items;
+          let scopedTotal = ySummary.totalRecords;
+          if (resolvedProduct) {
+            const pKey = resolvedProduct.id.toLowerCase();
+            const pNameLower = (resolvedProduct.displayName || resolvedProduct.productName || '').toLowerCase();
+            filteredItems = ySummary.items.filter(
+              (it) => it.productId.toLowerCase() === pKey || it.productName.toLowerCase() === pNameLower
+            );
+            if (bo) {
+              const boLower = bo.toLowerCase();
+              filteredItems = filteredItems.filter((it) => it.businessObjectName.toLowerCase() === boLower);
+            }
+            scopedTotal = filteredItems.reduce((s, it) => s + (Number(it.recordCount) || 0), 0);
+          }
+
+          const res = createResult('getAuditHistory', params, true, {
+            yesterdayAnalytics: true,
+            targetDate: ySummary.targetDate,
+            product: resolvedProduct ? (resolvedProduct.displayName || resolvedProduct.productName) : 'All Enterprise Products',
+            businessObject: bo || undefined,
+            totalRecords: scopedTotal,
+            analytics: ySummary.analytics,
+            topProducts: ySummary.analytics.topProducts,
+            actionFilter: params.action || null,
+            items: filteredItems.slice(0, 25),
+            dateRange: { fromDate: ySummary.targetDate, toDate: ySummary.targetDate }
+          });
+          res.dataSource = 'PostgreSQL Yesterday Audit Analytics (oracle_audit_daily_counts)';
+          return res;
+        }
+      } catch (e: any) {
+        console.warn('[AuditHistoryTool] Yesterday analytics lookup note:', e?.message || e);
+      }
+    }
+
+    // Rule 1: Require Product + Business Object (when product requires one) + Date Range (<= 30 days)
+    if (!params.product) {
+      const availableProducts = auditProductCatalogService.getAllProducts()
+        .filter((p: any) => p.mappingStatus === 'CONFIRMED')
+        .map((p: any) => p.displayName || p.productName)
+        .slice(0, 15);
+      return createResult('getAuditHistory', params, true, {
+        clarificationRequired: true,
+        missingFields: ['product', 'businessObjectType', 'dateRange'],
+        availableProducts,
+        message: `To query live Oracle Fusion audit trail records, please specify **Product**, **Business Object**, and **Date Range (up to 30 days)**.\n\n**Available Products:** ${availableProducts.join(', ')}\n\n**Example:** *"Show audit records for Global Human Resources, Business Functions for last 2 days"*`
+      });
+    }
+
+    if (!resolvedProduct) {
+      const availableProducts = auditProductCatalogService.getAllProducts()
+        .filter((p: any) => p.mappingStatus === 'CONFIRMED')
+        .map((p: any) => p.displayName || p.productName)
+        .slice(0, 15);
+      return createResult('getAuditHistory', params, true, {
+        clarificationRequired: true,
+        missingFields: ['product'],
+        availableProducts,
+        message: `Product **"${params.product}"** was not recognized in the Oracle Fusion audit catalog. Please choose one of: ${availableProducts.join(', ')}.`
+      });
+    }
+
+    const pCleanName = (resolvedProduct.displayName || resolvedProduct.productName || params.product).replace(/\s*\([^)]*\)$/, '').trim();
+    if (resolvedProduct.requiresBusinessObjectType && !bo) {
+      const boNames = supportedBOs.map((b: any) => b.displayName);
+      const missingDate = !fromDate || !toDate;
+      return createResult('getAuditHistory', params, true, {
+        clarificationRequired: true,
+        missingFields: ['businessObjectType', ...(missingDate ? ['dateRange'] : [])],
+        product: pCleanName,
+        availableBusinessObjects: boNames,
+        message: `Please specify a **Business Object** for **${pCleanName}**${missingDate ? ' and a **Date Range (up to 30 days)**' : ''} so we can query Oracle Fusion directly.\n\n**Supported Business Objects (${boNames.length}):** ${boNames.slice(0, 12).join(', ')}${boNames.length > 12 ? `, ... (+${boNames.length - 12} more)` : ''}`
+      });
+    }
+
+    if (!fromDate || !toDate) {
+      return createResult('getAuditHistory', params, true, {
+        clarificationRequired: true,
+        missingFields: ['dateRange'],
+        product: pCleanName,
+        businessObjectType: bo,
+        message: `Please specify a **Date Range (up to 30 days)** for **${pCleanName}**${bo ? ` (${bo})` : ''} — for example: *"yesterday"*, *"last 7 days"*, *"last 30 days"*, or *"from 2026-12-01 to 2026-12-11"*.`
+      });
+    }
+
+    const rangeDays = Math.round((Date.parse(toDate) - Date.parse(fromDate)) / 86400000);
+    if (Number.isNaN(rangeDays) || rangeDays < 0 || rangeDays > 30) {
+      return createResult('getAuditHistory', params, true, {
+        clarificationRequired: true,
+        rangeExceeded: true,
+        missingFields: ['dateRange'],
+        product: pCleanName,
+        businessObjectType: bo,
+        message: `Oracle Fusion Audit Trail allows a maximum window of **30 days** per query${rangeDays > 30 ? ` (requested ${rangeDays + 1} days: ${fromDate} to ${toDate})` : ''}. Please narrow your date range to 30 days or less.`
+      });
+    }
+
+    const cacheKey = JSON.stringify({
+      product: resolvedProduct.id || params.product || '',
+      bo: bo || '',
       fromDate,
       toDate,
-      username: params.username || params.userId,
-      action: params.action,
-      pageNumber: page,
-      pageSize: 500
-    }).catch(() => ({ rawItems: [], totalCount: 0 }));
+      action: params.action || '',
+      username: params.username || params.userId || ''
+    });
 
-    let logs: any[] = [];
-    let authoritativeTotal = dbResult.totalCount;
-    let dataSource = 'PostgreSQL Authoritative Audit Vault (33,204 Records)';
-    let productDisplayName = params.product || 'All Enterprise Products';
-    let businessObjectDisplayName = params.businessObjectType || 'All Business Objects';
-
-    if (dbResult.totalCount > 0) {
-      logs = dbResult.rawItems.flatMap((a: any, idx: number) =>
-        oracleService.mapRawAuditItemToRows(a, idx, a.business_object || a.product || 'Oracle Fusion')
-      );
-      if (params.product && dbResult.rawItems[0]?.product) {
-        productDisplayName = dbResult.rawItems[0].product;
-      }
-      if (params.businessObjectType && dbResult.rawItems[0]?.business_object) {
-        businessObjectDisplayName = dbResult.rawItems[0].business_object;
-      }
-    } else if (fanOut) {
-      const out = await productWideAudit(prodRef!, fromDate, toDate, params.username || params.userId, params.action);
-      logs = out.logs;
-      authoritativeTotal = logs.length;
-      dataSource = 'Live Oracle audit trail';
-      productDisplayName = prodRef!.displayName;
-      businessObjectDisplayName = `(all ${out.searched} business objects)`;
-      (params as any)._objectsWithChanges = out.withChanges;
+    const cachedLive = getCachedAuditLive(cacheKey);
+    if (cachedLive) {
+      logs = cachedLive.logs;
+      authoritativeTotal = cachedLive.authoritativeTotal;
+      dataSource = `${cachedLive.dataSource} (cached)`;
+      productDisplayName = cachedLive.productDisplayName;
+      businessObjectDisplayName = cachedLive.businessObjectDisplayName;
+      resolvedDateRange = cachedLive.resolvedDateRange;
     } else {
-      // Fallback to live oracleService if not found in PostgreSQL
-      const liveData = await oracleService.getAuditHistory({
-        product: params.product,
-        businessObjectType: params.businessObjectType,
-        username: params.username || params.userId,
-        action: params.action,
-        fromDate: params.fromDate,
-        toDate: params.toDate,
-        pageNumber: page,
-        pageSize: 500
-      }).catch(() => null);
+      // Single-call live Oracle Fusion REST query (matches Audit Trail page 1:1)
+      let liveOk = false;
+      try {
+        const liveData = await oracleService.getAuditHistory({
+          product: params.product,
+          businessObjectType: bo,
+          username: params.username || params.userId,
+          action: params.action,
+          fromDate,
+          toDate,
+          pageNumber: page,
+          pageSize: 500
+        });
+        if (liveData && liveData.success && Array.isArray(liveData.logs)) {
+          liveOk = true;
+          logs = liveData.logs;
+          authoritativeTotal = liveData.totalRecords || logs.length;
+          dataSource = liveData.dataSource || 'Live Oracle Fusion REST API';
+          productDisplayName = liveData.productDisplayName || productDisplayName;
+          businessObjectDisplayName = liveData.businessObjectDisplayName || businessObjectDisplayName;
+          if (liveData.dateRange) resolvedDateRange = liveData.dateRange;
+          setCachedAuditLive(cacheKey, {
+            logs,
+            authoritativeTotal,
+            dataSource,
+            productDisplayName,
+            businessObjectDisplayName,
+            resolvedDateRange
+          });
+        }
+      } catch (_) {
+        liveOk = false;
+      }
 
-      if (liveData && Array.isArray(liveData.logs)) {
-        logs = liveData.logs;
-        authoritativeTotal = liveData.totalRecords || logs.length;
-        dataSource = liveData.dataSource;
-        productDisplayName = liveData.productDisplayName || productDisplayName;
-        businessObjectDisplayName = liveData.businessObjectDisplayName || businessObjectDisplayName;
+      if (!liveOk) {
+        const dbResult = await auditRawDbService.getRawAuditRecords({
+          product: params.product,
+          businessObjectType: bo,
+          fromDate,
+          toDate,
+          username: params.username || params.userId,
+          action: params.action,
+          pageNumber: page,
+          pageSize: 500
+        }).catch(() => ({ rawItems: [], totalCount: 0 }));
+        authoritativeTotal = dbResult.totalCount;
+        dataSource = 'PostgreSQL Audit Vault Fallback';
+        if (dbResult.totalCount > 0) {
+          logs = dbResult.rawItems.flatMap((a: any, idx: number) =>
+            oracleService.mapRawAuditItemToRows(a, idx, a.business_object || a.product || 'Oracle Fusion')
+          );
+        }
       }
     }
 
@@ -863,7 +1021,8 @@ export async function getAuditHistoryTool(params: {
       eventCounts,
       topUsers,
       topObjects,
-      dateRange: fromDate && toDate ? { fromDate, toDate } : undefined,
+      dateRange: resolvedDateRange || (fromDate && toDate ? { fromDate, toDate } : undefined),
+      ...(fanOutInfo ? { fanOut: fanOutInfo } : {}),
       page,
       pageSize: limit,
       filters: {
@@ -916,10 +1075,10 @@ function productWideAudit(product: any, fromDate?: string, toDate?: string, user
 function mapAuditLogToVaultRow(l: any): any {
   const base = {
     date: l.timestamp || l.date || null,
-    user: l.username || null,
-    userid: l.userInternalName || (l.raw && (l.raw.userId || l.raw.userInternalName)) || null,
-    event: l.event || l.action || null,
-    object: l.businessObject || null,
+    user: l.username || l.user || null,
+    userid: l.userInternalName || l.userId || (l.raw && (l.raw.userId || l.raw.userInternalName)) || null,
+    event: l.event || l.eventType || l.action || null,
+    object: l.businessObject || l.businessObjectType || null,
     description: l.identifier && l.details && l.identifier !== l.details
       ? `${l.identifier} — ${l.details}` : (l.details || l.identifier || null)
   };
@@ -1005,11 +1164,11 @@ export async function getPrivilegesForRoleTool(params: { roleName: string }): Pr
           };
           const taggedPrivileges = Array.isArray(privDetail.details) && privDetail.details.length > 0
             ? privDetail.details.map((d: any) => ({
-                name: d.privilegeName || d.privilegeCode,
-                code: d.privilegeCode,
-                type: d.type,
-                inheritedFrom: d.type === 'DIRECT' ? 'Direct' : (d.sourceRoles || 'Inherited'),
-              }))
+              name: d.privilegeName || d.privilegeCode,
+              code: d.privilegeCode,
+              type: d.type,
+              inheritedFrom: d.type === 'DIRECT' ? 'Direct' : (d.sourceRoles || 'Inherited'),
+            }))
             : (Array.isArray(baseData.privileges) ? baseData.privileges : []);
 
           data = {
@@ -1068,7 +1227,7 @@ export async function getRiskIncidentsTool(params: {
           `SELECT DISTINCT el->>'Role' as role FROM oracle_control_incidents t, LATERAL jsonb_array_elements(t.raw_incidents) as el WHERE el->>'IsIntraRoleViol' = '1' LIMIT 50`
         );
         intraRoles = res.rows.map(r => r.role).filter(Boolean);
-      } catch (_) {}
+      } catch (_) { }
       if (intraRoles.length === 0) {
         intraRoles = [
           'Payroll Manager Data',
@@ -1101,7 +1260,7 @@ export async function getRiskIncidentsTool(params: {
           [`%${uSearch}%`]
         );
         conflicts = res.rows;
-      } catch (_) {}
+      } catch (_) { }
       return createResult('getRiskIncidents', params, true, {
         conflictsForUser: true,
         user: uSearch,
@@ -1693,12 +1852,12 @@ export async function listControlsTool(params: {
       try {
         const res = await query(`SELECT DISTINCT raw_payload->>'CreatedBy' as created_by FROM oracle_raw_controls WHERE raw_payload->>'CreatedBy' IS NOT NULL`);
         creators = res.rows.map(r => r.created_by).filter(Boolean);
-      } catch (_) {}
+      } catch (_) { }
       let totalControls = 0;
       try {
         const cnt = await query(`SELECT count(*)::int AS n FROM oracle_raw_controls`);
         totalControls = Number(cnt.rows[0]?.n || 0);
-      } catch (_) {}
+      } catch (_) { }
       return createResult('listControls', params, true, {
         creatorsOnly: true,
         creators,
@@ -1714,7 +1873,7 @@ export async function listControlsTool(params: {
       try {
         const sc = await query(`SELECT COALESCE(NULLIF(raw_payload->>'Status', ''), NULLIF(status, ''), 'Unknown') AS status, count(*)::int AS n FROM oracle_raw_controls GROUP BY 1 ORDER BY 2 DESC`);
         controlStatusCounts = sc.rows.map((r: any) => ({ status: String(r.status), count: Number(r.n) }));
-      } catch (_) {}
+      } catch (_) { }
       return createResult('listControls', params, true, {
         statusTypesOnly: true,
         controlStatusCounts,
@@ -1754,7 +1913,7 @@ export async function listControlsTool(params: {
     try {
       const cr = await query(`SELECT control_id::text AS id, raw_payload->>'CreatedBy' AS created_by, raw_payload->>'CreationDate' AS creation_date FROM oracle_raw_controls`);
       for (const r of cr.rows) creators.set(String(r.id), { createdBy: r.created_by || null, creationDate: r.creation_date || null });
-    } catch (_) {}
+    } catch (_) { }
     const rows = items.slice(0, limit).map(c => ({
       control: c.id,
       name: c.name,
@@ -1782,7 +1941,11 @@ export async function getControlDetailsTool(params: { controlId?: string; contro
       return createResult('getControlDetails', params, false, null, 'Control ID or name is required.');
     }
     const catalog = oracleService.getControlCatalogService();
-    const resolved = catalog.resolveControl(query);
+    let resolved = catalog.resolveControl(query);
+    if (!resolved) {
+      await catalog.getAllControls(false);
+      resolved = catalog.resolveControl(query);
+    }
     const id = resolved ? resolved.id : (/^\d{3,7}$/.test(query) ? query : null);
     if (!id) {
       return createResult('getControlDetails', params, true, {
@@ -1828,7 +1991,11 @@ export async function listIncidentsTool(params: {
     let scopeLabel = 'all controls';
     const q = (params.controlId || params.controlName || '').trim();
     if (q) {
-      const resolved = catalog.resolveControl(q);
+      let resolved = catalog.resolveControl(q);
+      if (!resolved) {
+        await catalog.getAllControls(false);
+        resolved = catalog.resolveControl(q);
+      }
       if (resolved) {
         scopeIds = [resolved.id];
         scopeLabel = `control ${resolved.id} (${resolved.name})`;
@@ -1884,13 +2051,13 @@ export async function listIncidentsTool(params: {
       const all = await catalog.getAllControls(false);
       const counts = new Map((all.items || []).map(c => [c.id, c.incidentCount || 0]));
       authoritativeTotal = scopeIds.reduce((s, id) => s + (counts.get(id) || 0), 0);
-    } catch (_) {}
+    } catch (_) { }
 
     const nameMap = new Map<string, string>();
     try {
       const all = await catalog.getAllControls(false);
       for (const c of all.items || []) nameMap.set(c.id, c.name);
-    } catch (_) {}
+    } catch (_) { }
 
     const incidents = pg.rows.map(r => {
       const n = catalog.normalizeIncident(r.raw, r.control_id, nameMap.get(r.control_id));
@@ -2063,16 +2230,16 @@ export async function getApplicationKnowledgeTool(params: { topic?: string; quer
   if (!rawCachedCounts) rawCachedCounts = (oracleService as any).getCachedCounts ? (oracleService as any).getCachedCounts() : null;
   const counts = rawCachedCounts
     ? {
-        totalUsers: rawCachedCounts.totalUsers ?? 0,
-        activeUsers: rawCachedCounts.activeUsers ?? 0,
-        inactiveUsers: rawCachedCounts.inactiveUsers ?? 0,
-        totalRoles: rawCachedCounts.totalRoles ?? 0,
-        jobRolesCount: rawCachedCounts.jobRolesCount ?? 0,
-        dutyRolesCount: rawCachedCounts.dutyRolesCount ?? 0,
-        dataRolesCount: rawCachedCounts.dataRolesCount ?? 0,
-        abstractRolesCount: rawCachedCounts.abstractRolesCount ?? 0,
-        grcRolesCount: rawCachedCounts.grcRolesCount ?? 0
-      }
+      totalUsers: rawCachedCounts.totalUsers ?? 0,
+      activeUsers: rawCachedCounts.activeUsers ?? 0,
+      inactiveUsers: rawCachedCounts.inactiveUsers ?? 0,
+      totalRoles: rawCachedCounts.totalRoles ?? 0,
+      jobRolesCount: rawCachedCounts.jobRolesCount ?? 0,
+      dutyRolesCount: rawCachedCounts.dutyRolesCount ?? 0,
+      dataRolesCount: rawCachedCounts.dataRolesCount ?? 0,
+      abstractRolesCount: rawCachedCounts.abstractRolesCount ?? 0,
+      grcRolesCount: rawCachedCounts.grcRolesCount ?? 0
+    }
     : null;
   const fmtShare = (part: number, total: number): string =>
     total > 0 ? `${((part / total) * 100).toFixed(1)}%` : '0.0%';
@@ -2809,9 +2976,9 @@ export const TOOLS_REGISTRY: Record<string, (params: any) => Promise<ToolExecuti
       controlRawDbService.getAllRawControls(),
       hasDateFilter
         ? userRoleRawDbService.getSecurityStatistics({
-            fromDate: dateCheck.fromDateIso,
-            toDate: dateCheck.toDateIso
-          })
+          fromDate: dateCheck.fromDateIso,
+          toDate: dateCheck.toDateIso
+        })
         : userRoleRawDbService.getSecurityStatistics()
     ]);
 

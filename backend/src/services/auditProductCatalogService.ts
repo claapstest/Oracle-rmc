@@ -192,7 +192,14 @@ export class AuditProductCatalogService {
 
     // Priority 0: Explicit check for HCM / Global Human Resources (ensuring separation from HCM Common Architecture)
     if (!clean.includes('common architecture')) {
-      if (clean === 'hcm' || clean.includes('global human resources') || clean.includes('human resources') || clean.includes('per / hcm')) {
+      if (
+        clean === 'hcm' ||
+        clean.includes('global human resources') ||
+        clean.includes('human resources') ||
+        clean.includes('global resources') ||
+        clean.includes('global resouces') ||
+        clean.includes('per / hcm')
+      ) {
         const hcmProd = this.products.find(p => p.id === 'hcm' || p.sno === 32);
         if (hcmProd) return hcmProd;
       }
@@ -246,6 +253,10 @@ export class AuditProductCatalogService {
       if (rawName && (clean.includes(rawName) || rawName.includes(clean))) return true;
       return (p.aliases || []).some(a => {
         const aLower = a.toLowerCase();
+        if (aLower.length <= 5) {
+          const escaped = aLower.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+          return new RegExp(`\\b${escaped}\\b`).test(clean) || aLower === clean;
+        }
         return clean.includes(aLower) || aLower.includes(clean);
       });
     });
@@ -316,6 +327,49 @@ export class AuditProductCatalogService {
    * Full end-to-end resolution of product & business object from parameters.
    * Enforces that unsupported business objects return a clean NOT_CONFIGURED status.
    */
+  /**
+   * Finds a supported Business Object mentioned in a natural-language message
+   * (even when the user omits labels like "product" / "business object type" or uses "prod : bo").
+   */
+  public resolveBusinessObjectFromMessage(
+    message: string,
+    preferredProductQuery?: string | null
+  ): { product: AuditProduct; businessObject: AuditBusinessObject } | null {
+    if (!message) return null;
+    const clean = message.toLowerCase();
+    const preferred = preferredProductQuery ? this.resolveProduct(preferredProductQuery) : null;
+
+    const candidates: Array<{ product: AuditProduct; bo: AuditBusinessObject; score: number }> = [];
+    for (const p of this.products) {
+      if (p.mappingStatus !== 'CONFIRMED') continue;
+      for (const bo of p.businessObjects || []) {
+        if (bo.isSupported === false || bo.status === 'UNSUPPORTED') continue;
+        const boLower = bo.displayName.toLowerCase();
+        const escapedBo = boLower.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const matchedName = boLower.length >= 4 && new RegExp(`\\b${escapedBo}\\b`).test(clean);
+        const matchedAlias = (bo.aliases || []).some((a) => {
+          const al = a.toLowerCase();
+          if (al.length < 4) return false;
+          const esc = al.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+          return new RegExp(`\\b${esc}\\b`).test(clean);
+        });
+        if (!matchedName && !matchedAlias) continue;
+
+        let score = boLower.length;
+        if (preferred && preferred.id === p.id) score += 50;
+        const pWords = (p.displayName || '').toLowerCase().split(/\s+/).filter((w) => w.length >= 4);
+        for (const w of pWords) {
+          if (clean.includes(w)) score += 20;
+        }
+        candidates.push({ product: p, bo, score });
+      }
+    }
+
+    if (candidates.length === 0) return null;
+    candidates.sort((a, b) => b.score - a.score);
+    return { product: candidates[0].product, businessObject: candidates[0].bo };
+  }
+
   public resolveAuditRequest(productQuery?: string, boQuery?: string): ProductResolutionResult {
     // Default to Global Human Resources (HCM) if product is omitted
     const effectiveProductQuery = (productQuery || 'Global Human Resources').trim();

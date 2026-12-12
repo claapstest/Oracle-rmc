@@ -388,6 +388,36 @@ export function buildStructuredResponse(
     }
 
     case 'AUDIT_HISTORY': {
+      if (data?.clarificationRequired) {
+        title = 'Audit Scope Required';
+        table = undefined;
+        totalCount = 0;
+        matchingCount = 0;
+        actions = [
+          { label: 'Open Audit Trail Viewer', actionType: 'NAVIGATE', params: { page: 'audit' } }
+        ];
+        break;
+      }
+      if (data?.yesterdayAnalytics) {
+        const tp: any[] = Array.isArray(data.topProducts) ? data.topProducts : [];
+        title = `Yesterday Audit Activity (${data.targetDate})`;
+        totalCount = Number(data.totalRecords || 0);
+        matchingCount = tp.length || 1;
+        table = parameters?.countOnly ? undefined : {
+          type: 'general',
+          columns: ['Product', 'Events', 'Share'],
+          rows: tp.map((p: any, idx: number) => ({
+            id: `ya_${idx}`,
+            product: p.productName,
+            events: Number(p.recordCount || 0).toLocaleString(),
+            share: `${p.sharePct ?? 0}%`
+          }))
+        };
+        actions = [
+          { label: 'Open Audit Trail Viewer', actionType: 'NAVIGATE', params: { page: 'audit' } }
+        ];
+        break;
+      }
       // One person's audited business objects: the header and table are about the user, not a product.
       if (data?.businessObjectsForUser) {
         const who = data.user || parameters.username || parameters.userId || 'User';
@@ -1304,6 +1334,10 @@ export function buildStructuredResponse(
       ];
       break;
     }
+  }
+
+  if (parameters?.countOnly) {
+    table = undefined;
   }
 
   return {
