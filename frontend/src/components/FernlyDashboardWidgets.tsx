@@ -763,7 +763,7 @@ export function FyAuditActivity(_props: { onNavigatePage?: Nav }) {
                   Yesterday Policy Coverage ({targetDate})
                 </h3>
                 <p style={{ margin: '0.2rem 0 0 0', fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-                  {activeBOs} active and {silentBOs} silent business objects
+                  {activeBOs} active and {silentBOs} silent business objects · Showing objects with records only
                 </p>
               </div>
               <button type="button" className="fy-chip" onClick={() => setShowCoverageModal(false)}>
@@ -780,18 +780,30 @@ export function FyAuditActivity(_props: { onNavigatePage?: Nav }) {
                   </tr>
                 </thead>
                 <tbody>
-                  {data.items.map((item) => (
-                    <tr
-                      key={`${item.productId}::${item.businessObjectId}`}
-                      style={{ borderBottom: '1px solid var(--border-color)' }}
-                    >
-                      <td style={{ padding: '0.45rem 0.5rem', fontWeight: 600 }}>{item.productName}</td>
-                      <td style={{ padding: '0.45rem 0.5rem' }}>{item.businessObjectName}</td>
-                      <td style={{ padding: '0.45rem 0.5rem', textAlign: 'right', fontWeight: 700, color: item.recordCount > 0 ? '#2563EB' : '#94A3B8' }}>
-                        {item.recordCount.toLocaleString()}
-                      </td>
-                    </tr>
-                  ))}
+                  {(() => {
+                    const activeItems = data.items.filter((item) => item.recordCount > 0);
+                    if (activeItems.length === 0) {
+                      return (
+                        <tr>
+                          <td colSpan={3} style={{ padding: '1.25rem 0.5rem', textAlign: 'center', color: 'var(--text-muted)' }}>
+                            No business objects recorded events for {targetDate}.
+                          </td>
+                        </tr>
+                      );
+                    }
+                    return activeItems.map((item) => (
+                      <tr
+                        key={`${item.productId}::${item.businessObjectId}`}
+                        style={{ borderBottom: '1px solid var(--border-color)' }}
+                      >
+                        <td style={{ padding: '0.45rem 0.5rem', fontWeight: 600 }}>{item.productName}</td>
+                        <td style={{ padding: '0.45rem 0.5rem' }}>{item.businessObjectName}</td>
+                        <td style={{ padding: '0.45rem 0.5rem', textAlign: 'right', fontWeight: 700, color: '#2563EB' }}>
+                          {item.recordCount.toLocaleString()}
+                        </td>
+                      </tr>
+                    ));
+                  })()}
                 </tbody>
               </table>
             </div>
