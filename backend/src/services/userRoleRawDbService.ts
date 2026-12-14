@@ -858,6 +858,44 @@ export class UserRoleRawDbService {
     const seeded = same.filter(c => /^ORA_/i.test(c.roleCode));
     if (same.length === 1) return { exact: same[0], candidates: [] };
     if (seeded.length === 1) return { exact: seeded[0], candidates: same };
+
+    if (candidates.length === 0) {
+      try {
+        const privRes = await query<any>(
+          `SELECT role_name, role_code FROM oracle_role_privilege_summary
+           WHERE ${hostCond} AND (lower(role_name) = lower($2) OR lower(role_code) = lower($2))
+           LIMIT 1`,
+          [host, q]
+        );
+        if (privRes.rows.length > 0) {
+          const row = privRes.rows[0];
+          return {
+            exact: { roleName: row.role_name || row.role_code, roleCode: row.role_code, category: null },
+            candidates: []
+          };
+        }
+        const hierRes = await query<any>(
+          `SELECT CASE WHEN lower(parent_role_name) = lower($2) THEN parent_role_name
+                       ELSE COALESCE(NULLIF(TRIM(child_role_name), ''), parent_role_name) END AS role_name,
+                  COALESCE(NULLIF(TRIM(role_code), ''), '') AS role_code
+             FROM oracle_raw_role_hierarchy
+            WHERE ${hostCond}
+              AND (lower(parent_role_name) = lower($2) OR lower(child_role_name) = lower($2) OR lower(role_code) = lower($2))
+            LIMIT 1`,
+          [host, q]
+        );
+        if (hierRes.rows.length > 0) {
+          const row = hierRes.rows[0];
+          return {
+            exact: { roleName: row.role_name || q, roleCode: row.role_code || '', category: null },
+            candidates: []
+          };
+        }
+      } catch (_) {
+        // Ignore if auxiliary privilege/hierarchy tables are unavailable.
+      }
+    }
+
     return { exact: null, candidates };
   }
 
