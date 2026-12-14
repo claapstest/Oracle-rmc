@@ -54,7 +54,7 @@ export function buildStructuredResponse(
 
       table = {
         type: 'users',
-        columns: ['Display Name', 'Username', 'Status', 'Business Unit', 'Department', 'Job', 'Location', 'Manager', 'Assigned Roles', 'Risk Level', 'Actions'],
+        columns: ['Display Name', 'Risk Level', 'Username', 'Status', 'Business Unit', 'Department', 'Job', 'Location', 'Manager', 'Assigned Roles', 'Actions'],
         rows: userArray.map((u: any) => ({
           id: u.userName,
           displayName: u.displayName,
@@ -101,7 +101,7 @@ export function buildStructuredResponse(
       matchingCount = totalCount;
       table = {
         type: 'users',
-        columns: ['Display Name', 'Username', 'Status', 'Business Unit', 'Department', 'Job', 'Location', 'Manager', 'Assigned Roles', 'Risk Level', 'Actions'],
+        columns: ['Display Name', 'Risk Level', 'Username', 'Status', 'Business Unit', 'Department', 'Job', 'Location', 'Manager', 'Assigned Roles', 'Actions'],
         rows: memberArray.map((u: any) => ({
           id: u.userName,
           displayName: u.displayName,
