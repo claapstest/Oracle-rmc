@@ -1018,9 +1018,15 @@ export function buildStructuredResponse(
           ];
           riskHighlights = [];
         } else {
-          title = `Enterprise Roles: ${totalRoles.toLocaleString()}`;
+          const catTotal = (dutyCount + jobCount + abstractCount + dataCount + (grcCount > 0 ? grcCount : 0)) || totalRoles;
+          title = targetMetric === 'ROLE_CATEGORIES'
+            ? `Role Categories in Dashboard: ${catTotal.toLocaleString()}`
+            : `Enterprise Roles: ${catTotal.toLocaleString()}`;
           riskHighlights = [];
-          const wantsDistribution = parameters?.rawQuery?.includes('distribution') || parameters?.rawQuery?.includes('breakdown');
+          const wantsDistribution =
+            targetMetric === 'ROLE_CATEGORIES' ||
+            parameters?.rawQuery?.includes('distribution') ||
+            parameters?.rawQuery?.includes('breakdown');
           if (wantsDistribution) {
             table = {
               type: 'role_distribution',
@@ -1031,7 +1037,7 @@ export function buildStructuredResponse(
                   roleCategory: 'Duty Roles',
                   category: 'Duty',
                   roleCount: dutyCount.toLocaleString(),
-                  percentage: pct(dutyCount, totalRoles),
+                  percentage: pct(dutyCount, catTotal),
                   nature: 'Modular functional privilege bundles inherited by Job Roles'
                 },
                 {
@@ -1039,7 +1045,7 @@ export function buildStructuredResponse(
                   roleCategory: 'Job Roles',
                   category: 'Job',
                   roleCount: jobCount.toLocaleString(),
-                  percentage: pct(jobCount, totalRoles),
+                  percentage: pct(jobCount, catTotal),
                   nature: 'Primary business personae assigned directly to identity users'
                 },
                 {
@@ -1047,7 +1053,7 @@ export function buildStructuredResponse(
                   roleCategory: 'Abstract Roles',
                   category: 'Abstract',
                   roleCount: abstractCount.toLocaleString(),
-                  percentage: pct(abstractCount, totalRoles),
+                  percentage: pct(abstractCount, catTotal),
                   nature: 'Enterprise worker personae (e.g. Employee, Contingent Worker)'
                 },
                 {
@@ -1055,25 +1061,25 @@ export function buildStructuredResponse(
                   roleCategory: 'Data Roles',
                   category: 'Data',
                   roleCount: dataCount.toLocaleString(),
-                  percentage: pct(dataCount, totalRoles),
+                  percentage: pct(dataCount, catTotal),
                   nature: 'Dimension-scoped roles enforcing data security boundaries'
                 },
-                {
+                ...(grcCount > 0 ? [{
                   id: 'grc',
                   roleCategory: 'GRC Roles',
                   category: 'GRC',
                   roleCount: grcCount.toLocaleString(),
-                  percentage: pct(grcCount, totalRoles),
+                  percentage: pct(grcCount, catTotal),
                   nature: 'Governance, Risk & Compliance administrative and auditor access'
-                }
+                }] : [])
               ]
             };
 
-            totalCount = totalRoles;
+            totalCount = catTotal;
             matchingCount = table.rows.length;
           } else {
             table = undefined;
-            totalCount = totalRoles;
+            totalCount = catTotal;
             matchingCount = 1;
           }
           actions = [

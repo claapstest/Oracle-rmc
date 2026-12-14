@@ -336,18 +336,31 @@ function statisticsNarrative(s: any, targetMetric?: string, category?: string, l
     [cat === 'Data' || tm === 'DATA_ROLES', data, 'data role'],
     [cat === 'GRC' || tm === 'GRC_ROLES', grc, 'GRC role']
   ];
+  const catTotal = (duty + job + abstract + data + (grc > 0 ? grc : 0)) || totalRoles;
   for (const [hit, count, label] of roleCat) {
-    if (hit) return `There are ${b(plural(count, label))} configured, which is ${pct(count, totalRoles)} of all ${fmt(totalRoles)} security roles.`;
+    if (hit) return `There are ${b(plural(count, label))} configured, which is ${pct(count, catTotal)} of all ${fmt(catTotal)} security roles.`;
   }
-  if (tm === 'TOTAL_ROLES' || tm === 'ROLES' || tm === 'ROLE_CATEGORIES') {
-    if (totalRoles === 0) return "I don't see any roles in the synced data yet.";
+  if (tm === 'ROLE_CATEGORIES') {
+    if (catTotal === 0) return "I don't see any roles in the synced data yet.";
+    return `Your dashboard organizes ${b(plural(catTotal, 'security role'))} across ${grc > 0 ? '5' : '4'} categories: ` +
+      `${b(fmt(duty))} Duty (${pct(duty, catTotal)}), ${b(fmt(job))} Job (${pct(job, catTotal)}), ${b(fmt(abstract))} Abstract (${pct(abstract, catTotal)}), and ${b(fmt(data))} Data (${pct(data, catTotal)})` +
+      (grc > 0 ? `, plus ${b(fmt(grc))} GRC (${pct(grc, catTotal)})` : '') + '.\n\n' +
+      `• **Job Roles (${fmt(job)})**: Assigned directly to users, defining primary business personae (e.g., Accounts Payable Manager, IT Security Manager).\n` +
+      `• **Duty Roles (${fmt(duty)})**: Modular functional privilege bundles inherited by Job Roles to enforce Segregation of Duties (SoD).\n` +
+      `• **Abstract Roles (${fmt(abstract)})**: Universal enterprise baseline personae (e.g., Employee, Contingent Worker, Line Manager).\n` +
+      `• **Data Roles (${fmt(data)})**: Dimension-scoped roles binding job duties to Ledgers, Business Units, or Inventory Organizations.` +
+      (grc > 0 ? `\n• **GRC Roles (${fmt(grc)})**: Specialized administrative and auditor access for risk and compliance teams.` : '') +
+      '\n\nThe full category breakdown is in the table below.';
+  }
+  if (tm === 'TOTAL_ROLES' || tm === 'ROLES') {
+    if (catTotal === 0) return "I don't see any roles in the synced data yet.";
     const parts: string[] = [];
     if (duty) parts.push(`${b(fmt(duty))} duty roles`);
     if (job) parts.push(`${b(fmt(job))} job roles`);
     if (abstract) parts.push(`${b(fmt(abstract))} abstract roles`);
     if (data) parts.push(`${b(fmt(data))} data roles`);
     if (grc) parts.push(`${b(fmt(grc))} GRC roles`);
-    return `There are ${b(plural(totalRoles, 'security role'))} configured.` +
+    return `There are ${b(plural(catTotal, 'security role'))} configured.` +
       (parts.length ? ` They break down into ${parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0]}.` : '');
   }
 
