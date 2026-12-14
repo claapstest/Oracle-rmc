@@ -1,6 +1,8 @@
 import crypto from 'crypto';
 import { query } from '../db.js';
 import { config } from '../config.js';
+import { encryptRawField, trackingColumns } from '../security/encryptedRecordWriter.js';
+import { decryptRawRows } from '../security/decryptedRecordReader.js';
 
 export interface RawAuditRecord {
   id: number;
@@ -204,7 +206,13 @@ export class AuditRawDbService {
 
       const username = item.userInternalName || item.userName || item.userId || null;
       const eventType = item.eventType || item.action || null;
-      const rawJson = JSON.stringify(item);
+
+      const write = await encryptRawField(
+        'oracle_raw_audit_records',
+        { record_unique_hash: hash },
+        item,
+        host
+      );
 
       const sql = `
         INSERT INTO oracle_raw_audit_records (
@@ -215,9 +223,13 @@ export class AuditRawDbService {
           event_timestamp,
           username,
           event_type,
-          raw_payload
+          raw_payload,
+          is_encrypted,
+          encryption_format_version,
+          encryption_key_id,
+          encrypted_at
         )
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10, $11, $12)
         ON CONFLICT (environment_host, product, business_object, record_unique_hash)
         DO NOTHING
         RETURNING id;
@@ -232,7 +244,8 @@ export class AuditRawDbService {
           eventDate,
           username,
           eventType,
-          rawJson
+          write.rawValue,
+          ...trackingColumns(write)
         ]);
         if (res.rowCount && res.rowCount > 0) {
           insertedCount++;
@@ -314,18 +327,19 @@ export class AuditRawDbService {
     );
     const totalCount = parseInt(countRes.rows[0]?.count || '0', 10);
 
-    // 2. Fetch paginated raw_payload
+    // 2. Fetch paginated raw_payload (VYR-035: include is_encrypted for decryption)
     const querySql = `
-      SELECT raw_payload 
-      FROM oracle_raw_audit_records 
+      SELECT raw_payload, is_encrypted, record_unique_hash
+      FROM oracle_raw_audit_records
       WHERE ${whereClause}
       ORDER BY event_timestamp DESC NULLS LAST, id DESC
       LIMIT $${paramIdx} OFFSET $${paramIdx + 1}
     `;
     values.push(pageSize, offset);
 
-    const dataRes = await query<{ raw_payload: any }>(querySql, values);
-    const rawItems = dataRes.rows.map(r => r.raw_payload);
+    const dataRes = await query<{ raw_payload: any; is_encrypted: boolean; record_unique_hash: string }>(querySql, values);
+    const decryptedRows = await decryptRawRows('oracle_raw_audit_records', 'raw_payload', dataRes.rows, host);
+    const rawItems = decryptedRows.map(r => r.raw_payload);
 
     return {
       rawItems,
@@ -747,12 +761,57 @@ export class AuditRawDbService {
     };
   }
 
-  private schedulerTimer: NodeJS.Timeout | null = null;
+  // schedulerTimer removed — VYR-040: dead code, sync runs via ingestion pipeline
 
   /**
    * Synchronizes audit trail records for a specific product on-demand.
    * Uses rolling window from the product's last_synced_at to now.
    */
+  /**
+   * Builds a complete Oracle getAuditHistory payload from a resolved catalog entry,
+   * preserving product, businessObjectType, and all 5 attribute/child query flags.
+   */
+  private buildAuditQueryPayload(
+    resolution: { product?: any; businessObject?: any },
+    fromDateStr: string,
+    toDateStr: string,
+    fallbackProductName: string
+  ): Record<string, any> {
+    const template = resolution.businessObject?.payloadTemplate || resolution.product?.defaultPayloadTemplate;
+    const restProduct =
+      resolution.businessObject?.restProduct ||
+      resolution.product?.restProduct ||
+      resolution.product?.shortCodes?.[0] ||
+      fallbackProductName;
+    const restBO = resolution.businessObject?.restBusinessObjectType || resolution.businessObject?.restValue;
+    const isZeroBo = !resolution.product?.requiresBusinessObjectType;
+
+    const payload: Record<string, any> = {
+      fromDate: fromDateStr,
+      toDate: toDateStr,
+      eventType: 'ALL',
+    };
+
+    if (template?.productId) payload.productId = template.productId;
+    else if (resolution.product?.productId) payload.productId = resolution.product.productId;
+
+    if (template?.product) payload.product = String(template.product).trim();
+    else if (!payload.productId && restProduct) payload.product = String(restProduct).trim();
+
+    if (template?.businessObjectType !== undefined) payload.businessObjectType = template.businessObjectType;
+    else if (restBO) payload.businessObjectType = restBO;
+
+    payload.timeZone = template?.timeZone || 'UTC';
+    payload.includeChildObjects = template?.includeChildObjects ?? (isZeroBo ? 'false' : 'true');
+    payload.includeImpersonator = template?.includeImpersonator ?? 'false';
+    payload.includeAttributes = template?.includeAttributes ?? (isZeroBo ? 'false' : 'true');
+    payload.attributeDetailMode = template?.attributeDetailMode ?? (isZeroBo ? 'false' : 'true');
+    payload.includeExtendedObjectIdentiferColumns =
+      template?.includeExtendedObjectIdentiferColumns ?? (isZeroBo ? 'false' : 'true');
+
+    return payload;
+  }
+
   public async syncProduct(
     productName: string,
     oracleClient?: any,
@@ -806,26 +865,7 @@ export class AuditRawDbService {
         const resolution = catalogService?.resolveAuditRequest(normalizedProduct, boItem.businessObject);
         if (!resolution || resolution.status !== 'CONFIRMED') continue;
 
-        const template = resolution.businessObject?.payloadTemplate || resolution.product?.defaultPayloadTemplate;
-        const restProduct = resolution.product?.restProduct || resolution.product?.shortCodes?.[0] || normalizedProduct;
-        const restBO = resolution.businessObject?.restBusinessObjectType || resolution.businessObject?.restValue;
-
-        const payload: any = {
-          fromDate: fromDateStr,
-          toDate: toDateStr,
-          eventType: 'ALL'
-        };
-
-        if (template?.productId) payload.productId = template.productId;
-        else if (resolution.product?.productId) payload.productId = resolution.product.productId;
-
-        if (template?.product) payload.product = template.product;
-        else if (!payload.productId && restProduct) payload.product = restProduct;
-
-        if (template?.businessObjectType) payload.businessObjectType = template.businessObjectType;
-        else if (restBO) payload.businessObjectType = restBO;
-
-        if (template?.timeZone) payload.timeZone = template.timeZone;
+        const payload = this.buildAuditQueryPayload(resolution, fromDateStr, toDateStr, normalizedProduct);
 
         const resp = await client.getAuditHistory(payload, { pageNumber: 1, pageSize: 500 });
         const rawItems = Array.isArray(resp?.auditData) ? resp.auditData : (resp?.auditHistory || resp?.items || []);
@@ -975,26 +1015,7 @@ export class AuditRawDbService {
         const resolution = catalogService?.resolveAuditRequest(t.product, t.businessObject);
         if (!resolution || resolution.status !== 'CONFIRMED') continue;
 
-        const template = resolution.businessObject?.payloadTemplate || resolution.product?.defaultPayloadTemplate;
-        const restProduct = resolution.product?.restProduct || resolution.product?.shortCodes?.[0] || t.product;
-        const restBO = resolution.businessObject?.restBusinessObjectType || resolution.businessObject?.restValue;
-
-        const payload: any = {
-          fromDate: fromDateStr,
-          toDate: toDateStr,
-          eventType: 'ALL'
-        };
-
-        if (template?.productId) payload.productId = template.productId;
-        else if (resolution.product?.productId) payload.productId = resolution.product.productId;
-
-        if (template?.product) payload.product = template.product;
-        else if (!payload.productId && restProduct) payload.product = restProduct;
-
-        if (template?.businessObjectType) payload.businessObjectType = template.businessObjectType;
-        else if (restBO) payload.businessObjectType = restBO;
-
-        if (template?.timeZone) payload.timeZone = template.timeZone;
+        const payload = this.buildAuditQueryPayload(resolution, fromDateStr, toDateStr, t.product);
 
         const resp = await client.getAuditHistory(payload, { pageNumber: 1, pageSize: 500 });
         const rawItems = Array.isArray(resp?.auditData) ? resp.auditData : (resp?.auditHistory || resp?.items || []);
@@ -1022,24 +1043,8 @@ export class AuditRawDbService {
     };
   }
 
-  /**
-   * Starts recurring 24-hour background scheduler.
-   */
-  public startDailyScheduler(oracleClient: any, catalogService: any, intervalHours = 24): void {
-    if (this.schedulerTimer) return;
-    const intervalMs = intervalHours * 60 * 60 * 1000;
-    console.log(`[AuditRawDbService] Automated daily sync scheduler active (every ${intervalHours} hours). Next run scheduled.`);
-
-    this.schedulerTimer = setInterval(() => {
-      this.runDailyIncrementalSync(oracleClient, catalogService).catch(e => {
-        console.error('[Audit Daily Sync Error]:', e.message);
-      });
-    }, intervalMs);
-
-    if (this.schedulerTimer.unref) {
-      this.schedulerTimer.unref();
-    }
-  }
+  // startDailyScheduler removed — VYR-040: dead code, never had a caller.
+  // Audit sync now runs through the shared ingestion pipeline.
 }
 
 export const auditRawDbService = new AuditRawDbService();

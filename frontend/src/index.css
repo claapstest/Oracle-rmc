@@ -38,7 +38,7 @@
   --accent-blue-subtle: rgba(37, 99, 235, 0.05);
   
   /* Secondary Accent */
-  --accent-purple: #6366F1;      /* Secondary Accent for AI & Analytics */
+  --accent-purple: #6366F1;      /* Secondary Accent for Analytics */
   --accent-purple-hover: #4F46E5;
   --accent-purple-light: rgba(99, 102, 241, 0.08);
   
@@ -835,107 +835,6 @@ h1, h2, h3, h4, h5, h6 {
   color: #fff;
 }
 
-/* Chat Assistant Panel */
-.chat-container {
-  display: flex;
-  flex-direction: column;
-  height: calc(100vh - 56px);
-  max-width: 1400px;
-  margin: 0 auto;
-  width: 100%;
-  padding: 0.75rem 1.5rem;
-}
-
-.chat-messages {
-  flex: 1;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 1.25rem;
-  padding: 1rem 0;
-}
-
-.message-row {
-  display: flex;
-  width: 100%;
-}
-
-.message-row.user { justify-content: flex-end; }
-.message-row.assistant { justify-content: flex-start; }
-
-.message-bubble {
-  max-width: 90%;
-  padding: 1rem 1.35rem;
-  border-radius: 14px;
-  line-height: 1.5;
-  font-size: 0.92rem;
-  box-shadow: var(--shadow-md);
-}
-
-.message-row.user .message-bubble,
-.main-content .message-row.user .message-bubble {
-  background: var(--accent-blue) !important;
-  color: #ffffff !important;
-  border-bottom-right-radius: 4px;
-  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.3);
-}
-
-.message-row.user .message-bubble p,
-.message-row.user .message-bubble span,
-.message-row.user .message-bubble div,
-.main-content .message-row.user .message-bubble p {
-  color: #ffffff !important;
-}
-
-.message-row.user .message-bubble svg,
-.main-content .message-row.user .message-bubble svg {
-  color: #ffffff !important;
-  stroke: #ffffff !important;
-}
-
-.message-row.assistant .message-bubble {
-  max-width: 100%;
-  width: 100%;
-  background-color: #ffffff !important;
-  border: 1px solid var(--border-color);
-  color: var(--text-primary) !important;
-  border-bottom-left-radius: 2px;
-  box-shadow: var(--shadow-float);
-}
-
-.message-row.assistant .message-bubble p {
-  color: var(--text-primary) !important;
-}
-
-.chat-input-bar {
-  display: flex;
-  gap: 0.75rem;
-  background-color: #ffffff;
-  border: 1px solid var(--border-color);
-  padding: 0.75rem 1rem;
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-float);
-  position: relative;
-  transition: all 0.2s ease;
-}
-
-.chat-input-bar:focus-within {
-  border-color: var(--accent-blue);
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12), 0 4px 16px rgba(37, 99, 235, 0.08);
-}
-
-.chat-input-textarea {
-  flex: 1;
-  background: transparent;
-  border: none;
-  outline: none;
-  color: var(--text-primary);
-  font-family: var(--font-main);
-  font-size: 0.95rem;
-  resize: none;
-  height: 24px;
-}
-
 /* Collapsible technical details block */
 details {
   color: var(--text-secondary) !important;
@@ -1254,17 +1153,6 @@ details div.glass-panel div {
   max-width: 100%;
 }
 
-.users-roles-detail-panel {
-  width: 420px;
-  max-width: 100%;
-  flex-shrink: 0;
-  height: fit-content;
-  position: sticky;
-  top: 1.5rem;
-  align-self: flex-start;
-  box-sizing: border-box;
-}
-
 /* Responsive Filter & Pagination Toolbars */
 .filter-bar-responsive {
   display: flex;
@@ -1370,39 +1258,6 @@ details div.glass-panel div {
   gap: 1rem;
 }
 
-/* Assistant Hero */
-.assistant-hero-title {
-  font-size: 2.85rem;
-  font-weight: 800;
-  font-family: var(--font-header);
-  color: #ffffff;
-  letter-spacing: -0.025em;
-  margin-bottom: 0.65rem;
-  line-height: 1.15;
-}
-
-.assistant-search-box {
-  position: relative;
-  display: flex;
-  align-items: center;
-  background-color: #ffffff;
-  border-radius: 9999px;
-  padding: 0.45rem 0.65rem 0.45rem 1.4rem;
-  box-shadow: 0 14px 38px -4px rgba(30, 64, 175, 0.3), 0 4px 14px rgba(0, 0, 0, 0.08);
-  width: 100%;
-  max-width: 820px;
-  margin: 0 auto;
-  transition: all 0.2s ease;
-  border: 1px solid rgba(255, 255, 255, 0.8);
-  box-sizing: border-box;
-}
-
-.assistant-categories-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-  gap: 1.25rem;
-}
-
 /* Deep Investigation Workspace */
 .investigation-workspace-grid {
   display: grid;
@@ -1431,12 +1286,6 @@ details div.glass-panel div {
   .users-roles-layout-container {
     flex-direction: column;
     gap: 1.5rem;
-  }
-
-  .users-roles-detail-panel {
-    width: 100% !important;
-    max-width: 100% !important;
-    position: static !important;
   }
 }
 
@@ -1600,18 +1449,6 @@ details div.glass-panel div {
     font-size: 0.85rem !important;
   }
 
-  .assistant-hero-title {
-    font-size: 2rem !important;
-  }
-
-  .assistant-search-box {
-    padding: 0.35rem 0.5rem 0.35rem 1rem;
-  }
-
-  .assistant-categories-grid {
-    grid-template-columns: 1fr;
-  }
-
   .stat-card {
     padding: 1.15rem 1.25rem;
   }
@@ -1673,14 +1510,6 @@ details div.glass-panel div {
     max-height: 92vh !important;
     border-radius: 12px !important;
   }
-
-  .assistant-hero-title {
-    font-size: 1.65rem !important;
-  }
-
-  .assistant-search-box {
-    padding: 0.3rem 0.4rem 0.3rem 0.75rem;
-  }
 }
 
 @media (max-width: 480px) {
@@ -1709,4 +1538,2228 @@ details div.glass-panel div {
   .topbar-env-pill span {
     font-size: 0.7rem;
   }
+}
+
+/* ==========================================================
+   VEYRA DASHBOARD SURFACE (scoped — Dashboard page only)
+   Fernly-inspired card grid on the existing VEYRA palette.
+   ========================================================== */
+.page-container.veyra-dash {
+  background: #edf1f7;
+  border-radius: 26px;
+  padding: 22px 24px 30px;
+  max-width: 1480px;
+}
+
+.veyra-dash .veyra-dash-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.veyra-dash .veyra-dash-title {
+  font-family: var(--font-header);
+  font-size: clamp(1.6rem, 2.2vw, 2.1rem);
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  line-height: 1.08;
+  margin: 0;
+}
+
+.veyra-dash .veyra-dash-sub {
+  color: var(--text-secondary) !important;
+  font-size: 0.95rem;
+  margin: 0.4rem 0 0;
+  font-weight: 500;
+}
+
+.veyra-dash-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 999px;
+  padding: 0.45rem 0.9rem;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+.veyra-dash-live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #10b981;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.16);
+}
+
+.veyra-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+@media (max-width: 1100px) {
+  .veyra-stat-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-height: 740px) and (min-width: 1024px) {
+  .auth-page-intro { top: 5.75rem; bottom: 1.5rem; }
+  .veyra-intro-badge { margin-bottom: 1rem; }
+  .veyra-intro-title { font-size: clamp(2rem, 4.1vw, 3.2rem); margin-bottom: 0.75rem; }
+  .veyra-intro-sub { margin-bottom: 1.35rem; font-size: 0.96rem; line-height: 1.52; }
+  .veyra-intro-points { gap: 0.55rem; margin-bottom: 1.5rem; }
+  .veyra-intro-hint { margin-top: 0.75rem; }
+}
+@media (max-width: 560px) {
+  .veyra-stat-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.veyra-stat {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 150px;
+  background: #ffffff;
+  border: 1px solid #e6ecf4;
+  border-radius: 20px;
+  padding: 1.1rem 1.2rem;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 12px 28px -20px rgba(15, 23, 42, 0.35);
+  cursor: pointer;
+  overflow: hidden;
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.veyra-stat:hover {
+  transform: translateY(-3px);
+  border-color: #cbd9ec;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 18px 40px -20px rgba(37, 99, 235, 0.45);
+}
+
+.veyra-stat--hero {
+  background: linear-gradient(135deg, #1e3a8a 0%, #1d4ed8 55%, #2563eb 100%);
+  border-color: transparent;
+  color: #ffffff;
+}
+
+.veyra-stat--hero::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(90% 80% at 100% 100%, rgba(96, 165, 250, 0.45), transparent 60%);
+}
+
+.veyra-stat-top {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+
+.veyra-stat-title {
+  font-size: 0.95rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.veyra-stat--hero .veyra-stat-title {
+  color: #ffffff;
+}
+
+.veyra-stat-arrow {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  flex: none;
+  border: 1.5px solid rgba(15, 23, 42, 0.14);
+  color: var(--text-secondary);
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.2s ease, color 0.2s ease;
+}
+
+.veyra-stat--hero .veyra-stat-arrow {
+  background: rgba(255, 255, 255, 0.16);
+  border-color: transparent;
+  color: #ffffff;
+}
+
+.veyra-stat:hover .veyra-stat-arrow {
+  transform: rotate(45deg);
+}
+
+.veyra-stat-value {
+  position: relative;
+  z-index: 1;
+  margin-top: auto;
+  padding-top: 0.8rem;
+  font-family: var(--font-header);
+  font-size: 2.6rem;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  line-height: 1;
+}
+
+.veyra-stat--hero .veyra-stat-value {
+  color: #ffffff;
+}
+
+.veyra-stat-note {
+  position: relative;
+  z-index: 1;
+  margin-top: 0.45rem;
+  font-size: 0.76rem;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.veyra-stat--hero .veyra-stat-note {
+  color: rgba(255, 255, 255, 0.8);
+}
+
+/* Fernly-style rounding for every card on the dashboard */
+.veyra-dash .glass-panel,
+.veyra-dash .stat-card {
+  border-radius: 20px;
+  border: 1px solid #e6ecf4;
+  background: #ffffff !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 12px 28px -20px rgba(15, 23, 42, 0.35);
+}
+
+.veyra-dash .glass-panel:hover,
+.veyra-dash .stat-card:hover {
+  border-color: #cbd9ec;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 18px 40px -20px rgba(37, 99, 235, 0.35);
+}
+
+@media (max-width: 640px) {
+  .page-container.veyra-dash {
+    border-radius: 18px;
+    padding: 16px 14px 24px;
+  }
+
+  .veyra-stat {
+    min-height: 132px;
+  }
+}
+
+/* Fernly-style cards for the Advanced Controls summary embedded on the Dashboard.
+   The module sets radius/border/shadow inline, so these need !important. */
+.fy-dash .advanced-controls-module .glass-panel {
+  border-radius: 20px !important;
+  border-top: 1px solid #e6ecf4 !important;
+  border-right: 1px solid #e6ecf4 !important;
+  border-bottom: 1px solid #e6ecf4 !important;
+  background: #ffffff !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 12px 28px -20px rgba(15, 23, 42, 0.35) !important;
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.fy-dash .advanced-controls-module .glass-panel:hover {
+  border-top-color: #cbd9ec !important;
+  border-right-color: #cbd9ec !important;
+  border-bottom-color: #cbd9ec !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 18px 40px -20px rgba(37, 99, 235, 0.35) !important;
+}
+
+/* Inner metric tiles (Active/Inactive, Assigned/Accepted...) get the softer Fernly radius */
+.fy-dash .advanced-controls-module .glass-panel .glass-panel,
+.fy-dash .advanced-controls-module .glass-panel [role="button"] {
+  border-radius: 14px !important;
+}
+
+/* Access / Transaction selector cards: Fernly pill-ish radius */
+.fy-dash .advanced-controls-module [role="tab"] {
+  border-radius: 18px !important;
+}
+
+/* Lifecycle View / Incident Analytics buttons become Fernly pills */
+.fy-dash .advanced-controls-module .veyra-pill {
+  border-radius: 999px !important;
+}
+
+/* ==========================================================================
+   FERNLY DASHBOARD (scoped to .fy-dash — Dashboard page only)
+   Fernly project-dashboard look, tinted with the VEYRA blue palette.
+   ========================================================================== */
+.page-container.fy-dash {
+  --fy-950: #172554;
+  --fy-800: #1e3a8a;
+  --fy-700: #1d4ed8;
+  --fy-600: #2563eb;
+  --fy-400: #60a5fa;
+  --fy-100: #dbeafe;
+  --fy-soft: #eff6ff;
+  --fy-board: #eef2f8;
+  --fy-hatch: #94a3b8;
+  --fy-shadow: 0 1px 2px rgb(15 23 42 / .04), 0 8px 24px -12px rgb(15 23 42 / .14);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 1480px;
+  margin: 0.75rem auto 1.5rem;
+  padding: 28px 26px 26px;
+  background: var(--fy-board);
+  border-radius: 26px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* --- entrance motion (Fernly rise) --- */
+@keyframes fy-rise-kf { from { opacity: 0; transform: translateY(28px) scale(.985); } to { opacity: 1; transform: none; } }
+@keyframes fy-char-kf { from { transform: translateY(115%); } to { transform: none; } }
+@keyframes fy-bar-kf { from { transform: translateY(101%); } to { transform: none; } }
+@keyframes fy-gauge-kf { from { stroke-dasharray: 0 100; } }
+.fy-dash .fy-rise { opacity: 0; animation: fy-rise-kf .85s cubic-bezier(.22,1,.36,1) forwards; }
+@media (prefers-reduced-motion: reduce) {
+  .fy-dash .fy-rise, .fy-dash .fy-char, .fy-dash .fy-bar, .fy-dash .fy-g-seg { animation: none !important; opacity: 1 !important; }
+}
+
+/* --- head --- */
+.fy-dash .fy-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px 24px; margin-bottom: 6px; }
+.fy-dash .fy-title { margin: 0; font-family: var(--font-header); font-size: clamp(30px, 2.6vw, 40px); font-weight: 700; line-height: 1.1; letter-spacing: -0.035em; color: #0f172a; }
+.fy-dash .fy-word { display: inline-block; overflow: hidden; padding-bottom: .08em; margin-bottom: -.08em; vertical-align: top; }
+.fy-dash .fy-char { display: inline-block; transform: translateY(115%); animation: fy-char-kf .85s cubic-bezier(.16,1,.3,1) forwards; }
+.fy-dash .fy-sub { margin: 6px 0 0; color: #64748b; font-size: 15px; font-weight: 500; }
+.fy-dash .fy-actions { display: flex; flex-wrap: wrap; gap: 12px; }
+
+.fy-dash .fy-btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; height: 48px; padding: 0 24px; border: 0; border-radius: 999px; font-size: 15px; font-weight: 600; cursor: pointer; white-space: nowrap; transition: background .2s ease, box-shadow .2s ease, transform .2s ease; }
+.fy-dash .fy-btn:hover { transform: translateY(-2px); }
+.fy-dash .fy-btn:focus-visible, .fy-dash .fy-lift:focus-visible, .fy-dash .fy-bar:focus-visible, .fy-dash .fy-swirl-btn:focus-visible { outline: none; box-shadow: 0 0 0 3px #fff, 0 0 0 5px var(--fy-600); }
+.fy-dash .fy-btn-primary { color: #f8fbff; background: linear-gradient(180deg, var(--fy-600), var(--fy-950)); box-shadow: 0 10px 22px -12px rgb(29 78 216 / .7); }
+.fy-dash .fy-btn-primary:hover { background: linear-gradient(180deg, var(--fy-400), var(--fy-800)); }
+.fy-dash .fy-btn-ghost { color: #0f172a; background: #fff; box-shadow: inset 0 0 0 1.5px var(--fy-950); }
+.fy-dash .fy-btn-ghost:hover { background: var(--fy-soft); }
+
+/* --- cards --- */
+.fy-dash .fy-card { position: relative; min-width: 0; height: 100%; background: #fff; border-radius: 20px; padding: 20px; box-shadow: var(--fy-shadow); box-sizing: border-box; }
+.fy-dash .fy-lift { cursor: pointer; transition: transform .45s cubic-bezier(.22,1,.36,1), box-shadow .3s ease; }
+.fy-dash .fy-lift:hover { transform: translateY(-4px); box-shadow: 0 1px 2px rgb(15 23 42 / .04), 0 22px 40px -18px rgb(29 78 216 / .35); }
+.fy-dash .fy-card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.fy-dash .fy-card-title { margin: 0; font-size: 18px; font-weight: 600; letter-spacing: -0.02em; color: #0f172a; }
+.fy-dash .fy-chip-static { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px; border-radius: 999px; font-size: 13px; color: #334155; box-shadow: inset 0 0 0 1.5px var(--fy-950); }
+.fy-dash .fy-chip-static b { color: var(--fy-700); }
+
+/* --- grid --- */
+.fy-dash .fy-grid { display: grid; gap: 16px; grid-template-columns: repeat(2, minmax(0,1fr)); grid-template-areas: "s1 s2" "s3 s4" "an an" "pg ct"; }
+@media (min-width: 1280px) {
+  .fy-dash .fy-grid { grid-template-columns: repeat(12, minmax(0,1fr)); grid-template-areas: "s1 s1 s1 s2 s2 s2 s3 s3 s3 s4 s4 s4" "an an an an an an pg pg pg ct ct ct"; }
+}
+@media (max-width: 640px) {
+  .page-container.fy-dash { padding: 18px 12px; border-radius: 20px; }
+  .fy-dash .fy-grid { grid-template-columns: minmax(0,1fr); grid-template-areas: "s1" "s2" "s3" "s4" "an" "pg" "ct"; }
+  .fy-dash .fy-actions { width: 100%; }
+  .fy-dash .fy-actions > * { flex: 1; }
+}
+
+/* --- stat cards --- */
+.fy-dash .fy-stat { display: flex; flex-direction: column; min-height: 164px; margin: 0; }
+.fy-dash .fy-stat-top { position: relative; z-index: 1; display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.fy-dash .fy-stat-title { margin: 0; font-size: 16.5px; font-weight: 600; letter-spacing: -0.015em; color: inherit; }
+.fy-dash .fy-arrow { display: grid; place-items: center; flex: none; width: 38px; height: 38px; border-radius: 999px; box-shadow: inset 0 0 0 1.5px currentColor; transition: transform .3s cubic-bezier(.22,1,.36,1), background .2s ease, color .2s ease; }
+.fy-dash .fy-lift:hover .fy-arrow { transform: rotate(45deg); background: #0f172a; color: #fff; box-shadow: none; }
+.fy-dash .fy-stat-value { position: relative; z-index: 1; margin: auto 0 8px; padding-top: 12px; font-family: var(--font-header); font-size: 48px; font-weight: 700; line-height: 1; letter-spacing: -0.04em; color: inherit; }
+.fy-dash .fy-stat-note { position: relative; z-index: 1; margin: 0; font-size: 13px; color: #64748b; }
+.fy-dash .fy-hero { color: #f8fbff; background: linear-gradient(135deg, var(--fy-800) 0%, var(--fy-950) 100%); box-shadow: 0 14px 30px -16px rgb(23 37 84 / .7); }
+.fy-dash .fy-hero::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; background: radial-gradient(90% 80% at 100% 100%, rgb(96 165 250 / .35), transparent 60%); }
+.fy-dash .fy-hero .fy-stat-note { color: #bfdbfe; }
+.fy-dash .fy-hero .fy-arrow { background: #f8fbff; color: var(--fy-950); box-shadow: none; }
+.fy-dash .fy-hero.fy-lift:hover .fy-arrow { background: var(--fy-400); color: var(--fy-950); }
+
+/* --- bars --- */
+.fy-dash .fy-bars-card { display: flex; flex-direction: column; min-height: 300px; }
+.fy-dash .fy-bars { list-style: none; margin: 20px 0 0; padding: 0; flex: 1; display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 14px; min-height: 190px; }
+.fy-dash .fy-bars li { display: grid; grid-template-rows: 1fr auto; gap: 10px; min-width: 0; }
+.fy-dash .fy-bar { position: relative; align-self: end; width: 100%; min-height: 40px; border: 0; padding: 0; border-radius: 999px; overflow: hidden; cursor: pointer; transform: translateY(101%); animation: fy-bar-kf 1s cubic-bezier(.16,1,.3,1) forwards; transition: filter .2s ease; }
+.fy-dash .fy-bar:hover, .fy-dash .fy-bar.is-on { filter: brightness(1.08); }
+.fy-dash .fy-bar-mid { background: var(--fy-700); }
+.fy-dash .fy-bar-dark { background: var(--fy-950); }
+.fy-dash .fy-bar-light { background: var(--fy-400); }
+.fy-dash .fy-bar-plan { background: repeating-linear-gradient(-45deg, var(--fy-hatch) 0 2.4px, transparent 2.4px 8px); box-shadow: inset 0 0 0 1.5px rgb(148 163 184 / .35); }
+.fy-dash .fy-bar-val { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); font-size: 12px; font-weight: 700; color: #fff; white-space: nowrap; }
+.fy-dash .fy-bar-plan .fy-bar-val { color: #0f172a; background: #fff; padding: 1px 6px; border-radius: 6px; }
+.fy-dash .fy-bar-label { text-align: center; font-size: 14px; color: #64748b; }
+.fy-dash .fy-bar-label.is-on { color: #0f172a; font-weight: 700; }
+
+/* --- gauge --- */
+.fy-dash .fy-gauge-card { display: flex; flex-direction: column; min-height: 300px; }
+.fy-dash .fy-gauge { position: relative; flex: 1; display: grid; place-items: end center; width: 100%; max-width: 290px; margin: 14px auto 0; }
+.fy-dash .fy-gauge svg { width: 100%; height: auto; overflow: visible; }
+.fy-dash .fy-g-seg { animation: fy-gauge-kf 1.3s cubic-bezier(.65,0,.35,1) .45s backwards; }
+.fy-dash .fy-g-single { stroke: var(--fy-700); }
+.fy-dash .fy-g-multi { stroke: var(--fy-950); }
+.fy-dash .fy-g-none { stroke: url(#fy-hatch-pat); }
+.fy-dash .fy-gauge-num { position: absolute; inset: auto 0 0 0; display: grid; justify-items: center; margin: 0; }
+.fy-dash .fy-gauge-num span { font-family: var(--font-header); font-size: 44px; font-weight: 700; line-height: 1; letter-spacing: -0.05em; color: #0f172a; }
+.fy-dash .fy-gauge-num small { margin-top: 4px; font-size: 13px; color: #64748b; }
+.fy-dash .fy-legend { list-style: none; margin: 18px 0 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 16px; font-size: 13px; color: #64748b; }
+.fy-dash .fy-legend li { display: inline-flex; align-items: center; gap: 8px; }
+.fy-dash .fy-dot { display: inline-block; width: 16px; height: 16px; border-radius: 999px; }
+.fy-dash .fy-g-single-bg { background: var(--fy-700); }
+.fy-dash .fy-g-multi-bg { background: var(--fy-950); }
+.fy-dash .fy-hatch-dot { background: repeating-linear-gradient(-45deg, var(--fy-hatch) 0 2px, transparent 2px 5px); box-shadow: inset 0 0 0 1px rgb(148 163 184 / .4); }
+
+/* --- swirl CTA --- */
+.fy-dash .fy-swirl { position: relative; isolation: isolate; overflow: hidden; height: 100%; min-height: 300px; box-sizing: border-box; display: flex; flex-direction: column; padding: 22px 20px 20px; border-radius: 20px; color: #eef4ff; background: #0b1533; box-shadow: var(--fy-shadow); }
+.fy-dash .fy-swirl::before { content: ""; position: absolute; inset: -40%; z-index: -1; background:
+  repeating-radial-gradient(circle at 78% 70%, transparent 0 14px, rgb(96 165 250 / .2) 15px 16px),
+  radial-gradient(70% 60% at 85% 85%, var(--fy-700), transparent 70%),
+  radial-gradient(60% 50% at 10% 0%, var(--fy-950), transparent 70%); }
+.fy-dash .fy-swirl-icon { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 999px; background: #eef4ff; color: var(--fy-950); }
+.fy-dash .fy-swirl-title { margin: 14px 0 0; max-width: 11em; font-size: 22px; line-height: 1.15; letter-spacing: -0.02em; font-weight: 600; }
+.fy-dash .fy-swirl-sub { margin: 8px 0 0; font-size: 13px; color: #bfd3f5; }
+.fy-dash .fy-swirl-btn { margin-top: auto; display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 100%; height: 46px; border: 0; border-radius: 999px; background: var(--fy-800); color: #f8fbff; font-size: 14px; font-weight: 600; cursor: pointer; transition: background .2s ease; }
+.fy-dash .fy-swirl-btn:hover { background: var(--fy-700); }
+
+/* --- existing widgets & controls summary as Fernly cards --- */
+.fy-dash .dashboard-grid-2 { gap: 16px; }
+.fy-dash .glass-panel,
+.fy-dash .stat-card {
+  border-radius: 20px !important;
+  border-top-color: transparent !important;
+  border-right-color: transparent !important;
+  border-bottom-color: transparent !important;
+  background: #fff !important;
+  box-shadow: var(--fy-shadow) !important;
+}
+.fy-dash .glass-panel:hover { box-shadow: 0 1px 2px rgb(15 23 42 / .04), 0 22px 40px -18px rgb(29 78 216 / .3) !important; }
+.fy-dash .advanced-controls-module .glass-panel .glass-panel { box-shadow: none !important; background: #f8fafc !important; }
+
+/* --- Fernly panels: Role Distribution & User Account Health --- */
+@keyframes fy-ring-kf { from { stroke-dasharray: 0 1000; } }
+@keyframes fy-row-kf { from { opacity: 0; transform: translateX(18px); } to { opacity: 1; transform: none; } }
+.fy-dash .fy-row-in { opacity: 0; animation: fy-row-kf .55s cubic-bezier(.22,1,.36,1) forwards; }
+.fy-dash .fy-panel { display: flex; flex-direction: column; gap: 18px; padding: 22px; }
+.fy-dash .fy-panel-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.fy-dash .fy-panel-sub { margin: 4px 0 0; font-size: 13px; color: #64748b; }
+.fy-dash .fy-panel-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.fy-dash .fy-chip { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border: 0; border-radius: 999px; background: #fff; color: #0f172a; font-size: 13.5px; font-weight: 600; cursor: pointer; box-shadow: inset 0 0 0 1.5px var(--fy-950); transition: background .2s ease; white-space: nowrap; }
+.fy-dash .fy-chip:hover { background: var(--fy-soft); }
+.fy-dash .fy-chip:focus-visible, .fy-dash .fy-legend-row:focus-visible, .fy-dash .fy-insight:focus-visible { outline: none; box-shadow: 0 0 0 3px #fff, 0 0 0 5px var(--fy-600); }
+.fy-dash .fy-panel-body { flex: 1; display: grid; grid-template-columns: 200px minmax(0,1fr); align-items: center; gap: 24px; }
+.fy-dash .fy-health-body { grid-template-columns: minmax(200px, 0.9fr) minmax(0, 1.1fr); align-items: stretch; }
+.fy-dash .fy-health-left { display: flex; flex-direction: column; align-items: center; gap: 14px; justify-content: center; }
+.fy-dash .fy-health-left .fy-legend-list { width: 100%; }
+@media (max-width: 760px) {
+  .fy-dash .fy-panel-body, .fy-dash .fy-health-body { grid-template-columns: minmax(0,1fr); }
+}
+
+.fy-dash .fy-donut { position: relative; width: 200px; max-width: 100%; aspect-ratio: 1; margin: 0 auto; }
+.fy-dash .fy-donut svg { width: 100%; height: 100%; overflow: visible; }
+.fy-dash .fy-ring-seg { cursor: pointer; transition: stroke-width .25s ease, opacity .25s ease; animation: fy-ring-kf 1.2s cubic-bezier(.65,0,.35,1) backwards; }
+.fy-dash .fy-ring-seg.is-dim { opacity: .35; }
+.fy-dash .fy-donut-center { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; pointer-events: none; }
+.fy-dash .fy-donut-center span { font-family: var(--font-header); font-size: 34px; font-weight: 700; letter-spacing: -0.04em; line-height: 1; color: #0f172a; }
+.fy-dash .fy-donut-center small { margin-top: 6px; font-size: 11.5px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: #64748b; }
+
+/* palette: VEYRA blues + hatch, red kept for the risk segment */
+.fy-dash .fy-c1 { stroke: var(--fy-600); } .fy-dash .fy-c1-bg { background: var(--fy-600); }
+.fy-dash .fy-c2 { stroke: var(--fy-950); } .fy-dash .fy-c2-bg { background: var(--fy-950); }
+.fy-dash .fy-c3 { stroke: var(--fy-400); } .fy-dash .fy-c3-bg { background: var(--fy-400); }
+.fy-dash .fy-c4 { stroke: url(#fy-hatch-ring); } .fy-dash .fy-c4-bg { background: repeating-linear-gradient(-45deg, var(--fy-hatch) 0 2px, transparent 2px 5px); box-shadow: inset 0 0 0 1px rgb(148 163 184 / .4); }
+.fy-dash .fy-c-risk { stroke: #e05252; } .fy-dash .fy-c-risk-bg { background: #e05252; }
+
+.fy-dash .fy-legend-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; min-width: 0; }
+.fy-dash .fy-legend-row { display: grid; grid-template-columns: 14px minmax(0,1fr) auto 52px; align-items: center; gap: 12px; width: 100%; padding: 10px 12px; border: 0; border-radius: 14px; background: transparent; text-align: left; cursor: pointer; font-size: 14.5px; color: #334155; transition: background .2s ease; }
+.fy-dash .fy-legend-row:hover, .fy-dash .fy-legend-row.is-on { background: var(--fy-soft); }
+.fy-dash .fy-legend-row b { font-size: 15px; color: #0f172a; }
+.fy-dash .fy-legend-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.fy-dash .fy-legend-pct { justify-self: end; font-size: 12.5px; font-weight: 600; color: #64748b; }
+.fy-dash .fy-swatch { width: 14px; height: 14px; border-radius: 999px; }
+
+.fy-dash .fy-insights { list-style: none; margin: 0; padding: 0 0 0 20px; border-left: 1px solid #e8edf5; display: grid; gap: 8px; align-content: center; min-width: 0; }
+@media (max-width: 760px) { .fy-dash .fy-insights { padding: 0; border: 0; } }
+.fy-dash .fy-insight { display: flex; align-items: center; gap: 14px; width: 100%; padding: 8px 10px; border: 0; border-radius: 14px; background: transparent; text-align: left; cursor: pointer; transition: background .2s ease, transform .3s cubic-bezier(.22,1,.36,1); }
+.fy-dash .fy-insight:hover { background: #f5f8fd; transform: translateX(3px); }
+.fy-dash .fy-insight-icon { display: grid; place-items: center; flex: none; width: 42px; height: 42px; border-radius: 999px; }
+.fy-dash .fy-insight-text { display: grid; min-width: 0; flex: 1; }
+.fy-dash .fy-insight-text b { font-size: 14.5px; font-weight: 600; color: #0f172a; }
+.fy-dash .fy-insight-text small { font-size: 12.5px; color: #64748b; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fy-dash .fy-pill { flex: none; padding: 2px 9px; border-radius: 7px; font-size: 12px; font-weight: 700; box-shadow: inset 0 0 0 1px currentColor; background: transparent; }
+.fy-dash .fy-tone-risk { color: #c23b3b; background-color: #fdeceb; }
+.fy-dash .fy-tone-info { color: var(--fy-700); background-color: var(--fy-soft); }
+.fy-dash .fy-tone-ok { color: #047857; background-color: #ecfdf5; }
+.fy-dash .fy-tone-warn { color: #b06d0a; background-color: #fdf3e2; }
+
+/* --- Fernly look for Controls Posture & Incident Status panels (Dashboard only) --- */
+.fy-dash .fy-x-panel { padding: 22px !important; gap: 4px; }
+.fy-dash .fy-x-panel h4 { font-size: 18px !important; font-weight: 600 !important; letter-spacing: -0.02em; }
+.fy-dash .fy-x-panel h4 + .badge,
+.fy-dash .fy-x-panel .badge {
+  border-radius: 7px !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: inset 0 0 0 1px currentColor;
+  padding: 2px 9px !important;
+}
+.fy-dash .fy-x-panel > div:first-child p { font-size: 13px !important; color: #64748b !important; margin-top: 4px !important; }
+.fy-dash .fy-x-panel .btn { border-radius: 999px !important; }
+
+/* rings: bigger, Fernly thickness, rounded caps feel */
+.fy-dash .fy-x-donut { width: 170px !important; height: 170px !important; }
+.fy-dash .fy-x-donut:not(.fy-x-rdonut) svg circle:first-child { stroke: #eef2f8 !important; opacity: 1 !important; }
+.fy-dash .fy-x-donut:not(.fy-x-rdonut) > div > span:first-child { font-size: 22px !important; letter-spacing: -0.03em; font-family: var(--font-header); max-width: 96px; }
+.fy-dash .fy-x-donut:not(.fy-x-rdonut) svg circle { stroke-width: 11px; }
+.fy-dash .fy-x-donut:not(.fy-x-rdonut) svg circle:hover { stroke-width: 14px; }
+.fy-dash .fy-x-donut:not(.fy-x-rdonut) > div > span:last-child { font-size: 10px !important; font-weight: 600; letter-spacing: .06em !important; }
+
+/* tiles: soft rounded Fernly list cards */
+.fy-dash .fy-x-tile {
+  border: 0 !important;
+  border-radius: 16px !important;
+  padding: 14px 16px !important;
+  background: #f5f8fd !important;
+  box-shadow: none !important;
+  transition: background .2s ease, transform .35s cubic-bezier(.22,1,.36,1), box-shadow .25s ease !important;
+}
+.fy-dash .fy-x-tile:hover { background: #fff !important; transform: translateY(-3px); box-shadow: 0 0 0 1.5px var(--fy-100), 0 16px 30px -18px rgb(29 78 216 / .4) !important; }
+.fy-dash .fy-x-tile.is-on { background: #fff !important; box-shadow: inset 0 0 0 2px var(--fy-600) !important; }
+.fy-dash .fy-x-tile > div:first-child span { font-size: 14px !important; }
+.fy-dash .fy-x-tile > div:nth-child(2) > span:first-child { font-size: 26px !important; font-weight: 700 !important; letter-spacing: -0.03em; }
+.fy-dash .fy-x-tile > div:last-child { height: 6px !important; border-radius: 999px !important; background: #e5ebf4 !important; margin-top: 10px !important; }
+.fy-dash .fy-x-tile > div:last-child > div { border-radius: 999px !important; }
+
+/* ==========================================================================
+   FERNLY DASHBOARD — ORIGINAL VEYRA COLOURS
+   Restores the previous (lighter) dashboard palette on top of the Fernly layout.
+   ========================================================================== */
+.page-container.fy-dash {
+  --fy-950: #1D4ED8;
+  --fy-800: #2563EB;
+  --fy-700: #2563EB;
+  --fy-600: #3B82F6;
+  --fy-400: #60A5FA;
+  --fy-100: #DBEAFE;
+  --fy-soft: #EFF6FF;
+  --fy-board: #F1F5FB;
+}
+
+/* hero stat card: original bright blue banner gradient */
+.fy-dash .fy-hero { background: linear-gradient(135deg, #1E40AF 0%, #2563EB 55%, #3B82F6 100%); box-shadow: 0 12px 28px -14px rgb(37 99 235 / .55); }
+.fy-dash .fy-hero .fy-stat-note { color: #DBEAFE; }
+.fy-dash .fy-hero .fy-arrow { color: #2563EB; }
+
+/* buttons */
+.fy-dash .fy-btn-primary { background: #2563EB; box-shadow: 0 6px 16px -8px rgb(37 99 235 / .6); }
+.fy-dash .fy-btn-primary:hover { background: #1D4ED8; }
+.fy-dash .fy-btn-ghost, .fy-dash .fy-chip, .fy-dash .fy-chip-static { box-shadow: inset 0 0 0 1.5px #CBD5E1; }
+.fy-dash .fy-btn-ghost:hover, .fy-dash .fy-chip:hover { box-shadow: inset 0 0 0 1.5px #93C5FD; }
+.fy-dash .fy-chip { color: #2563EB; }
+.fy-dash .fy-lift:hover .fy-arrow { background: #2563EB; }
+
+/* role colours exactly as the original Role Distribution donut */
+.fy-dash .fy-c1 { stroke: #2563EB; } .fy-dash .fy-c1-bg { background: #2563EB; }
+.fy-dash .fy-c2 { stroke: #EC4899; } .fy-dash .fy-c2-bg { background: #EC4899; }
+.fy-dash .fy-c3 { stroke: #F59E0B; } .fy-dash .fy-c3-bg { background: #F59E0B; }
+.fy-dash .fy-c4 { stroke: #8B5CF6; } .fy-dash .fy-c4-bg { background: #8B5CF6; box-shadow: none; }
+.fy-dash .fy-c-risk { stroke: #EF4444; } .fy-dash .fy-c-risk-bg { background: #EF4444; }
+
+/* Role Mix bars use the same role colours */
+.fy-dash .fy-bar-mid { background: #2563EB; }
+.fy-dash .fy-bar-dark { background: #EC4899; }
+.fy-dash .fy-bar-light { background: #F59E0B; }
+.fy-dash .fy-bar-plan { background: #8B5CF6; box-shadow: none; }
+.fy-dash .fy-bar-plan .fy-bar-val { color: #fff; background: transparent; padding: 0; }
+
+/* Role Coverage gauge: original single / multiple / no-role colours */
+.fy-dash .fy-g-single, .fy-dash .fy-g-single-bg { stroke: #10B981; background: #10B981; }
+.fy-dash .fy-g-multi, .fy-dash .fy-g-multi-bg { stroke: #2563EB; background: #2563EB; }
+.fy-dash .fy-g-none { stroke: #EF4444; }
+.fy-dash .fy-hatch-dot { background: #EF4444; box-shadow: none; }
+
+/* CTA card: lighter original blue instead of near-black */
+.fy-dash .fy-swirl { background: #1D4ED8; color: #fff; }
+.fy-dash .fy-swirl::before { background:
+  repeating-radial-gradient(circle at 78% 70%, transparent 0 14px, rgb(255 255 255 / .12) 15px 16px),
+  radial-gradient(70% 60% at 85% 85%, #60A5FA, transparent 70%),
+  radial-gradient(60% 50% at 10% 0%, #1E40AF, transparent 70%); }
+.fy-dash .fy-swirl-icon { color: #2563EB; }
+.fy-dash .fy-swirl-sub { color: #DBEAFE; }
+.fy-dash .fy-swirl-btn { background: #fff; color: #1D4ED8; }
+.fy-dash .fy-swirl-btn:hover { background: #EFF6FF; }
+
+/* CTA card text must stay readable on the blue background (global p colour overrides it) */
+.fy-dash .fy-swirl .fy-swirl-title { color: #ffffff !important; font-weight: 700; text-shadow: 0 1px 2px rgb(15 23 42 / .25); }
+.fy-dash .fy-swirl .fy-swirl-sub { color: #E0ECFF !important; font-size: 13.5px; line-height: 1.45; }
+
+/* ==========================================================================
+   components/ui chart + dashboardcn DonutChart (plain-CSS stand-ins for the
+   shadcn Tailwind classes). Used by the Dashboard ring charts.
+   ========================================================================== */
+.ui-chart { display: flex; justify-content: center; font-size: 12px; }
+.ui-chart .recharts-layer, .ui-chart .recharts-sector, .ui-chart .recharts-surface { outline: none; }
+.ui-donut { width: 100%; aspect-ratio: 1; margin: 0 auto; }
+.ui-donut-center-value { fill: #0f172a; font-family: var(--font-header); font-size: 28px; font-weight: 700; letter-spacing: -0.03em; }
+.ui-donut-center-label { fill: #64748b; font-size: 10.5px; font-weight: 600; letter-spacing: .06em; }
+.ui-chart-tip { display: grid; gap: 6px; min-width: 8rem; padding: 6px 10px; background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; font-size: 12px; box-shadow: 0 12px 28px -12px rgb(15 23 42 / .3); }
+.ui-chart-tip-label { font-weight: 600; }
+.ui-chart-tip-items { display: grid; gap: 6px; }
+.ui-chart-tip-item { display: flex; width: 100%; align-items: center; gap: 8px; }
+.ui-chart-tip-ind { flex: none; width: 10px; height: 10px; border-radius: 2px; }
+.ui-chart-tip-ind--line { width: 4px; height: auto; }
+.ui-chart-tip-ind--dashed { width: 0; border: 1.5px dashed; background: transparent !important; }
+.ui-chart-tip-row { display: flex; flex: 1; justify-content: space-between; align-items: center; line-height: 1; }
+.ui-chart-tip-name { display: grid; gap: 6px; color: #64748b; }
+.ui-chart-tip-value { font-family: ui-monospace, monospace; font-weight: 600; color: #0f172a; font-variant-numeric: tabular-nums; }
+.ui-donut-tip { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 16px; }
+.ui-donut-tip-name { color: #64748b; }
+.ui-donut-tip-value { font-family: ui-monospace, monospace; font-weight: 600; color: #0f172a; font-variant-numeric: tabular-nums; }
+.ui-chart-legend { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 16px; }
+.ui-chart-legend.is-top { padding-bottom: 12px; } .ui-chart-legend.is-bottom { padding-top: 12px; }
+.ui-chart-legend-item { display: flex; align-items: center; gap: 6px; }
+.ui-chart-legend-dot { width: 8px; height: 8px; border-radius: 2px; flex: none; }
+/* the old SVG-overlay centre is no longer used by the Dashboard donut */
+.fy-dash .fy-donut .fy-donut-center { display: none; }
+
+/* recharts rings inside the controls summary on the Dashboard */
+.fy-dash .fy-x-rdonut { width: 170px !important; height: 170px !important; }
+.fy-dash .fy-x-rdonut .ui-donut-center-value { font-size: 24px; }
+
+/* ==========================================================================
+   Dashboard: whole Advanced Controls summary inside ONE Fernly card.
+   Inner boxes become flat sections separated by hairlines.
+   ========================================================================== */
+/* ---------- docked card top-banner for Risk Management & Controls ---------- */
+.fy-dash .fy-controls-one {
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid #e2e8f0;
+}
+.fy-dash .fy-controls-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+  padding: 16px 24px;
+  background: linear-gradient(90deg, rgba(239, 246, 255, 0.95) 0%, rgba(239, 246, 255, 0.35) 55%, #ffffff 100%);
+  border-bottom: 1px solid #e8edf5;
+}
+.fy-dash .fy-controls-banner-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.fy-dash .fy-controls-banner-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #2563eb;
+  flex-shrink: 0;
+}
+.fy-dash .fy-controls-banner-text {
+  min-width: 0;
+}
+.fy-dash .fy-controls-banner-title {
+  margin: 0;
+  font-size: 1.1rem;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+  color: #0f172a;
+}
+.fy-dash .fy-controls-banner-sub {
+  margin: 2px 0 0;
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: #64748b;
+}
+.fy-dash .fy-controls-view-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid #bfdbfe;
+  background: #ffffff;
+  color: #2563eb;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+}
+.fy-dash .fy-controls-view-all svg {
+  transition: transform 0.18s ease;
+}
+.fy-dash .fy-controls-view-all:hover {
+  background: #eff6ff;
+  border-color: #93c5fd;
+  color: #1d4ed8;
+}
+.fy-dash .fy-controls-view-all:hover svg {
+  transform: translateX(2px);
+}
+.fy-dash .fy-controls-view-all:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+.fy-dash .fy-controls-body {
+  padding: 20px 24px 22px;
+}
+.fy-dash .fy-controls-one .advanced-controls-module .glass-panel {
+  background: transparent !important;
+  box-shadow: none !important;
+  border-top: 0 !important;
+  border-right: 0 !important;
+  border-bottom: 0 !important;
+  border-radius: 0 !important;
+  backdrop-filter: none !important;
+  margin-bottom: 0 !important;
+}
+.fy-dash .fy-controls-one .advanced-controls-module .glass-panel:hover { box-shadow: none !important; }
+
+/* 1. Access / Transaction selector: no box padding, sits at the top */
+.fy-dash .fy-controls-one .advanced-controls-module > .glass-panel:first-child,
+.fy-dash .fy-controls-one .advanced-controls-module > div > .glass-panel:first-child { padding: 0 0 18px !important; }
+
+/* 3. Posture + Incident Status: flat, side by side, split by a hairline */
+.fy-dash .fy-controls-one .fy-x-panel { padding: 20px 4px 4px !important; border-left: 0 !important; }
+.fy-dash .fy-controls-one .fy-x-panel + .fy-x-panel { border-left: 1px solid #e8edf5 !important; padding-left: 24px !important; }
+.fy-dash .fy-controls-one .fy-x-panel:hover { box-shadow: none !important; }
+.fy-dash .fy-controls-one .advanced-controls-module div:has(> .fy-x-panel) { gap: 0 !important; margin-bottom: 0 !important; border-top: 1px solid #e8edf5; margin-top: 18px; }
+.fy-dash .fy-controls-one .fy-x-panel:first-child { padding-right: 24px !important; }
+.fy-dash .fy-controls-one .advanced-controls-module > div:last-child { margin-bottom: 0 !important; }
+
+/* ==========================================================================
+   components/ui card + TanStack ranked bar chart (plain-CSS stand-ins for Tailwind)
+   ========================================================================== */
+.ui-card { border: 1px solid #e2e8f0; border-radius: 14px; background: #fff; color: #0f172a; box-shadow: 0 1px 2px rgb(15 23 42 / .05); }
+.ui-card-header { display: flex; flex-direction: column; gap: 6px; padding: 24px; }
+.ui-card-title { margin: 0; font-size: 1.25rem; font-weight: 600; line-height: 1; letter-spacing: -0.02em; }
+.ui-card-description { font-size: 14px; color: #64748b; }
+.ui-card-content { padding: 0 24px 24px; }
+.ui-card-footer { display: flex; align-items: center; padding: 0 24px 24px; }
+.ui-card-footer-row { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500; }
+.ui-ranked { width: 100%; }
+.ui-ranked-chart { width: 100%; margin-top: 8px; }
+.ui-ranked-chart.is-clickable { cursor: pointer; }
+.ui-ranked-chart svg text { font-family: inherit; font-size: 11.5px; }
+.ui-ranked-hint { display: flex; align-items: center; gap: .3rem; margin-top: .6rem; font-size: .72rem; color: var(--text-muted); }
+
+/* ==========================================================================
+   components/ui/donut-chart (framer-motion) — plain-CSS stand-ins for Tailwind
+   ========================================================================== */
+.ui-donut2 { position: relative; display: flex; align-items: center; justify-content: center; margin: 0 auto; }
+.ui-donut2-svg { overflow: visible; transform: rotate(-90deg); }
+.ui-donut2-center { position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none; }
+.ui-donut2-center-inner { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 2px; }
+.ui-donut2-center-label { max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: #64748b; }
+.ui-donut2-center-value { font-family: var(--font-header); font-size: 30px; font-weight: 700; letter-spacing: -0.03em; line-height: 1.05; color: #0f172a; }
+.ui-donut2-center-sub { font-size: 13px; font-weight: 600; color: #64748b; }
+.fy-dash .fy-x-rdonut .ui-donut2-center-value { font-size: 24px; }
+.fy-dash .fy-x-rdonut .ui-donut2-center-label { max-width: 100px; font-size: 10px; }
+
+/* --- Role Mix v2: slim bars in soft tracks, value label above each bar --- */
+.fy-dash .fy-bars { gap: 10px; min-height: 210px; margin-top: 14px; }
+.fy-dash .fy-bars li { grid-template-rows: 1fr auto; gap: 10px; justify-items: center; }
+.fy-dash .fy-bar-col { all: unset; box-sizing: border-box; display: flex; justify-content: center; width: 100%; height: 100%; cursor: pointer; border-radius: 16px; }
+.fy-dash .fy-bar-col:focus-visible { outline: none; box-shadow: 0 0 0 3px #fff, 0 0 0 5px var(--fy-600); }
+.fy-dash .fy-bar-track { position: relative; display: flex; align-items: flex-end; width: 100%; max-width: 64px; height: 100%; padding-top: 26px; box-sizing: border-box; border-radius: 16px; background: #F1F5F9; transition: background .2s ease; }
+.fy-dash .fy-bar-col:hover .fy-bar-track, .fy-dash .fy-bar-col.is-on .fy-bar-track { background: #E8EEF7; }
+.fy-dash .fy-bar-track .fy-bar {
+  position: relative; display: block; width: 100%; min-height: 0; padding: 0;
+  border-radius: 16px; overflow: visible;
+  transform-origin: bottom; transform: scaleY(0);
+  animation: fy-barv2-kf .9s cubic-bezier(.16,1,.3,1) forwards;
+}
+@keyframes fy-barv2-kf { to { transform: scaleY(1); } }
+.fy-dash .fy-bar-col:not(.is-on) .fy-bar { filter: saturate(.85) brightness(1.03); }
+.fy-dash .fy-bar-col.is-on .fy-bar { box-shadow: 0 10px 20px -10px currentColor; }
+.fy-dash .fy-bar-track .fy-bar-val,
+.fy-dash .fy-bar-plan .fy-bar-val {
+  position: absolute; left: 50%; top: auto; bottom: calc(100% + 6px); transform: translateX(-50%);
+  padding: 0; background: transparent; color: #0F172A; font-size: 12.5px; font-weight: 700; white-space: nowrap;
+}
+.fy-dash .fy-bar-label { display: grid; justify-items: center; gap: 1px; line-height: 1.2; }
+.fy-dash .fy-bar-label small { font-size: 11px; font-weight: 600; color: #94A3B8; }
+@media (prefers-reduced-motion: reduce) { .fy-dash .fy-bar-track .fy-bar { transform: none; animation: none; } }
+
+/* recharts posture / incident rings outside the Dashboard (Risk Management page) */
+.fy-x-rdonut { width: 170px; height: 170px; }
+
+/* ==========================================================================
+   components/ui/c-chart-20 status donut (Controls Posture / Incident Status)
+   ========================================================================== */
+.fy-x-c20 { flex: 0 0 auto; width: 220px; margin: 0 auto; }
+.ui-c20 { width: 100%; }
+.ui-c20 .recharts-sector { outline: none; transition: opacity .2s ease; }
+.ui-c20-center-value { fill: #0f172a; font-family: var(--font-header); font-size: 28px; font-weight: 700; letter-spacing: -0.03em; }
+.ui-c20-center-label { fill: #64748b; font-size: 12px; font-weight: 500; }
+.ui-c20 .ui-chart-legend { flex-wrap: wrap; gap: 4px 12px; padding-top: 4px; font-size: 11.5px; color: #475569; }
+.ui-c20 .ui-chart-legend-dot { width: 9px; height: 9px; border-radius: 3px; }
+.ui-c20-tip { min-width: 10rem; gap: 10px; }
+.ui-c20-tip-row { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 8px; }
+.ui-c20-tip-name { display: flex; align-items: center; gap: 6px; color: #64748b; }
+.ui-c20-tip-swatch { width: 10px; height: 10px; flex: none; border-radius: 3px; background: var(--color-bg); }
+.ui-c20-tip-value { font-weight: 600; color: #0f172a; font-variant-numeric: tabular-nums; }
+.ui-c20-tip-value small { font-weight: 500; color: #94a3b8; }
+
+/* ==========================================================================
+   Dashboard: compact segmented Access / Transaction switch + slim domain row
+   ========================================================================== */
+.fy-seg-wrap { display: flex; }
+.fy-seg {
+  position: relative; display: grid; grid-template-columns: 1fr 1fr; width: 100%;
+  padding: 5px; border-radius: 999px; background: #F1F5F9; box-shadow: inset 0 0 0 1px #E2E8F0;
+}
+.fy-seg-pill {
+  position: absolute; top: 5px; bottom: 5px; left: 5px; width: calc(50% - 5px);
+  border-radius: 999px; background: linear-gradient(135deg, #2563EB, #3B82F6);
+  box-shadow: 0 8px 18px -10px rgb(37 99 235 / .7);
+  transition: transform .45s cubic-bezier(.22,1,.36,1), background .35s ease, box-shadow .35s ease;
+}
+.fy-seg--transaction .fy-seg-pill {
+  transform: translateX(100%);
+  background: linear-gradient(135deg, #059669, #10B981);
+  box-shadow: 0 8px 18px -10px rgb(5 150 105 / .7);
+}
+.fy-dash .advanced-controls-module .fy-seg .fy-seg-btn,
+.fy-seg .fy-seg-btn {
+  position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+  height: 46px; padding: 0 18px; border: 0 !important; border-radius: 999px !important;
+  background: transparent !important; box-shadow: none !important; transform: none !important;
+  color: #475569 !important; font-size: 14.5px; font-weight: 600; cursor: pointer;
+  transition: color .3s ease !important;
+}
+.fy-seg .fy-seg-btn:hover { color: #0F172A !important; }
+.fy-seg .fy-seg-btn[aria-selected="true"] { color: #FFFFFF !important; }
+.fy-seg .fy-seg-btn:focus-visible { outline: none; box-shadow: 0 0 0 2px #fff, 0 0 0 4px #2563EB !important; }
+.fy-seg-count {
+  min-width: 30px; padding: 2px 9px; border-radius: 999px; font-size: 12.5px; font-weight: 700;
+  background: #FFFFFF; color: #334155; box-shadow: inset 0 0 0 1px #E2E8F0;
+  transition: background .3s ease, color .3s ease;
+}
+.fy-seg .fy-seg-btn[aria-selected="true"] .fy-seg-count { background: rgb(255 255 255 / .22); color: #FFFFFF; box-shadow: none; }
+@media (max-width: 640px) { .fy-seg-text { font-size: 13px; } .fy-seg .fy-seg-btn { gap: 6px; padding: 0 8px; } }
+
+/* slim domain row (Dashboard only) */
+.fy-dash .fy-controls-one .advanced-controls-module .glass-panel.fy-domain-bar {
+  margin: 14px 0 4px !important; padding: 10px 4px 12px !important;
+  background: transparent !important; border-left: 0 !important; border-radius: 0 !important;
+  border-bottom: 1px solid #E8EDF5 !important;
+}
+.fy-dash .fy-domain-bar > div:first-child > span { font-size: 11px !important; letter-spacing: .06em !important; }
+.fy-dash .fy-domain-bar > div:first-child > div { font-size: 13.5px !important; color: #475569 !important; }
+/* Lifecycle / Analytics as a small segmented control */
+.fy-dash .fy-domain-bar [aria-label="Domain analytics view"] {
+  gap: 2px !important; padding: 4px; border-radius: 999px; background: #F1F5F9; box-shadow: inset 0 0 0 1px #E2E8F0;
+}
+.fy-dash .fy-domain-bar .veyra-pill {
+  background: transparent !important; color: #475569 !important; box-shadow: none !important;
+  padding: .42rem .95rem !important; font-weight: 700 !important; transform: none !important;
+}
+.fy-dash .fy-domain-bar .veyra-pill svg { color: currentColor !important; }
+.fy-dash .fy-domain-bar .veyra-pill[aria-selected="true"] {
+  background: #FFFFFF !important; color: #1D4ED8 !important;
+  box-shadow: 0 1px 2px rgb(15 23 42 / .08), 0 4px 10px -6px rgb(15 23 42 / .25) !important;
+}
+
+/* selected / hover label colours must beat the base .fy-seg-btn rule above */
+.fy-dash .advanced-controls-module .fy-seg .fy-seg-btn:hover { color: #0F172A !important; }
+.fy-dash .advanced-controls-module .fy-seg .fy-seg-btn[aria-selected="true"],
+.fy-dash .advanced-controls-module .fy-seg .fy-seg-btn[aria-selected="true"]:hover {
+  color: #FFFFFF !important;
+  text-shadow: 0 1px 1px rgb(15 23 42 / .18);
+}
+.fy-dash .advanced-controls-module .fy-seg .fy-seg-btn[aria-selected="true"] svg { color: #FFFFFF !important; }
+
+/* Access / Transaction as two separate pill buttons with a small gap */
+.fy-seg { gap: 10px; padding: 0; background: transparent; box-shadow: none; }
+.fy-seg-pill { display: none; }
+.fy-dash .advanced-controls-module .fy-seg .fy-seg-btn {
+  background: #F1F5F9 !important;
+  box-shadow: inset 0 0 0 1px #E2E8F0 !important;
+  transition: background .3s ease, box-shadow .3s ease, color .3s ease, transform .3s cubic-bezier(.22,1,.36,1) !important;
+}
+.fy-dash .advanced-controls-module .fy-seg .fy-seg-btn:hover {
+  background: #E8EEF7 !important;
+  transform: translateY(-1px) !important;
+}
+.fy-dash .advanced-controls-module .fy-seg .fy-seg-btn#tab-access-controls[aria-selected="true"] {
+  background: linear-gradient(135deg, #2563EB, #3B82F6) !important;
+  box-shadow: 0 8px 18px -10px rgb(37 99 235 / .7) !important;
+}
+.fy-dash .advanced-controls-module .fy-seg .fy-seg-btn#tab-transaction-controls[aria-selected="true"] {
+  background: linear-gradient(135deg, #059669, #10B981) !important;
+  box-shadow: 0 8px 18px -10px rgb(5 150 105 / .7) !important;
+}
+.fy-dash .advanced-controls-module .fy-seg .fy-seg-btn:focus-visible { box-shadow: 0 0 0 2px #fff, 0 0 0 4px #2563EB !important; }
+
+/* Dashboard switch: both buttons use their own colour gradient (blue = Access, green = Transaction);
+   the unselected one is a soft tint of the same gradient, the selected one is full strength. */
+.fy-dash .advanced-controls-module .fy-seg .fy-seg-btn#tab-access-controls {
+  background: linear-gradient(135deg, #DBEAFE, #EFF6FF) !important;
+  box-shadow: inset 0 0 0 1px #BFDBFE !important;
+  color: #1D4ED8 !important;
+}
+.fy-dash .advanced-controls-module .fy-seg .fy-seg-btn#tab-transaction-controls {
+  background: linear-gradient(135deg, #D1FAE5, #ECFDF5) !important;
+  box-shadow: inset 0 0 0 1px #A7F3D0 !important;
+  color: #047857 !important;
+}
+.fy-dash .advanced-controls-module .fy-seg .fy-seg-btn#tab-access-controls svg { color: #2563EB !important; }
+.fy-dash .advanced-controls-module .fy-seg .fy-seg-btn#tab-transaction-controls svg { color: #059669 !important; }
+.fy-dash .advanced-controls-module .fy-seg .fy-seg-btn#tab-access-controls .fy-seg-count { background: #FFFFFF; color: #1D4ED8; box-shadow: inset 0 0 0 1px #BFDBFE; }
+.fy-dash .advanced-controls-module .fy-seg .fy-seg-btn#tab-transaction-controls .fy-seg-count { background: #FFFFFF; color: #047857; box-shadow: inset 0 0 0 1px #A7F3D0; }
+.fy-dash .advanced-controls-module .fy-seg .fy-seg-btn#tab-access-controls:hover { background: linear-gradient(135deg, #BFDBFE, #DBEAFE) !important; }
+.fy-dash .advanced-controls-module .fy-seg .fy-seg-btn#tab-transaction-controls:hover { background: linear-gradient(135deg, #A7F3D0, #D1FAE5) !important; }
+
+.fy-dash .advanced-controls-module .fy-seg .fy-seg-btn#tab-access-controls[aria-selected="true"],
+.fy-dash .advanced-controls-module .fy-seg .fy-seg-btn#tab-access-controls[aria-selected="true"]:hover {
+  background: linear-gradient(135deg, #1D4ED8, #3B82F6 60%, #60A5FA) !important;
+  box-shadow: 0 8px 20px -8px rgb(37 99 235 / .6) !important;
+  color: #FFFFFF !important;
+}
+.fy-dash .advanced-controls-module .fy-seg .fy-seg-btn#tab-transaction-controls[aria-selected="true"],
+.fy-dash .advanced-controls-module .fy-seg .fy-seg-btn#tab-transaction-controls[aria-selected="true"]:hover {
+  background: linear-gradient(135deg, #047857, #10B981 60%, #34D399) !important;
+  box-shadow: 0 8px 20px -8px rgb(5 150 105 / .6) !important;
+  color: #FFFFFF !important;
+}
+.fy-dash .advanced-controls-module .fy-seg .fy-seg-btn[aria-selected="true"] svg { color: #FFFFFF !important; }
+.fy-dash .advanced-controls-module .fy-seg .fy-seg-btn[aria-selected="true"] .fy-seg-count {
+  background: rgb(255 255 255 / .25); color: #FFFFFF; box-shadow: none;
+}
+
+/* Lifecycle View (blue) / Incident Analytics (green): gapped gradient pills matching the Access/Transaction buttons */
+.fy-dash .fy-domain-bar [aria-label="Domain analytics view"] {
+  gap: 8px !important; padding: 0 !important; background: transparent !important; box-shadow: none !important;
+}
+.fy-dash .fy-domain-bar .veyra-pill[title^="Show lifecycle"] {
+  background: linear-gradient(135deg, #DBEAFE, #EFF6FF) !important;
+  box-shadow: inset 0 0 0 1px #BFDBFE !important; color: #1D4ED8 !important;
+}
+.fy-dash .fy-domain-bar .veyra-pill[title^="Show top violators"] {
+  background: linear-gradient(135deg, #D1FAE5, #ECFDF5) !important;
+  box-shadow: inset 0 0 0 1px #A7F3D0 !important; color: #047857 !important;
+}
+.fy-dash .fy-domain-bar .veyra-pill[title^="Show lifecycle"]:hover { background: linear-gradient(135deg, #BFDBFE, #DBEAFE) !important; }
+.fy-dash .fy-domain-bar .veyra-pill[title^="Show top violators"]:hover { background: linear-gradient(135deg, #A7F3D0, #D1FAE5) !important; }
+.fy-dash .fy-domain-bar .veyra-pill[title^="Show lifecycle"][aria-selected="true"],
+.fy-dash .fy-domain-bar .veyra-pill[title^="Show lifecycle"][aria-selected="true"]:hover {
+  background: linear-gradient(135deg, #1D4ED8, #3B82F6 60%, #60A5FA) !important;
+  box-shadow: 0 6px 16px -6px rgb(37 99 235 / .6) !important; color: #FFFFFF !important;
+}
+.fy-dash .fy-domain-bar .veyra-pill[title^="Show top violators"][aria-selected="true"],
+.fy-dash .fy-domain-bar .veyra-pill[title^="Show top violators"][aria-selected="true"]:hover {
+  background: linear-gradient(135deg, #047857, #10B981 60%, #34D399) !important;
+  box-shadow: 0 6px 16px -6px rgb(5 150 105 / .6) !important; color: #FFFFFF !important;
+}
+
+/* Incident Analytics pill: violet gradient */
+.fy-dash .fy-domain-bar .veyra-pill[title^="Show top violators"] {
+  background: linear-gradient(135deg, #EDE9FE, #F5F3FF) !important;
+  box-shadow: inset 0 0 0 1px #DDD6FE !important; color: #6D28D9 !important;
+}
+.fy-dash .fy-domain-bar .veyra-pill[title^="Show top violators"]:hover { background: linear-gradient(135deg, #DDD6FE, #EDE9FE) !important; }
+.fy-dash .fy-domain-bar .veyra-pill[title^="Show top violators"][aria-selected="true"],
+.fy-dash .fy-domain-bar .veyra-pill[title^="Show top violators"][aria-selected="true"]:hover {
+  background: linear-gradient(135deg, #6D28D9, #8B5CF6 60%, #A78BFA) !important;
+  box-shadow: 0 6px 16px -6px rgb(124 58 237 / .6) !important; color: #FFFFFF !important;
+}
+
+/* ==========================================================================
+   Hover-expand sidebar rail (components/ui/sidebar.tsx) — desktop only.
+   When the sidebar is collapsed it stays as a 68px icon rail; hovering slides
+   it open to full width over the page (the page itself does not reflow).
+   ========================================================================== */
+.ui-sb-logo-mark { display: none; }
+.ui-sb-rail-slot {
+  position: relative; width: 68px; flex-shrink: 0;
+  height: 100vh; height: 100dvh; z-index: 60;
+}
+.sidebar.ui-sb-rail {
+  position: absolute; top: 0; left: 0; bottom: 0; height: 100%;
+  overflow: hidden; padding: 1.25rem .7rem 1rem .7rem;
+  transition: box-shadow .2s ease;
+}
+.sidebar.ui-sb-rail[data-open="true"] { box-shadow: 10px 0 32px -8px rgb(15 23 42 / .22) !important; }
+/* Blurred, dimmed page behind the expanded hover sidebar (below the rail, z-index 60) */
+.sidebar-rail-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+  background: rgba(15, 23, 42, 0.18);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity .2s ease, visibility 0s linear .2s;
+}
+.sidebar-rail-backdrop.is-open {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto; /* catches the pointer outside the rail so it can close */
+  transition: opacity .2s ease, visibility 0s;
+}
+.sidebar.ui-sb-rail .nav-link > span { white-space: nowrap; }
+
+/* closed rail: icons only */
+.sidebar.ui-sb-rail[data-open="false"] .logo-text,
+.sidebar.ui-sb-rail[data-open="false"] .sidebar-footer,
+.sidebar.ui-sb-rail[data-open="false"] .nav-link > span,
+.sidebar.ui-sb-rail[data-open="false"] .nav-link > span ~ svg,
+.sidebar.ui-sb-rail[data-open="false"] [role="group"] { display: none !important; }
+.sidebar.ui-sb-rail[data-open="false"] .logo-container { justify-content: center !important; padding-left: 0; padding-right: 0; }
+.sidebar.ui-sb-rail[data-open="false"] .ui-sb-logo-mark {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 34px; height: 34px; border-radius: 10px; cursor: pointer;
+  background: linear-gradient(135deg, #1D4ED8, #3B82F6); color: #FFFFFF;
+  font-weight: 800; font-size: 1rem; box-shadow: 0 4px 12px -4px rgb(37 99 235 / .6);
+}
+.sidebar.ui-sb-rail[data-open="false"] .nav-link { justify-content: center; padding: .6rem 0 !important; gap: 0; }
+
+/* generic .ui-sb-* classes for standalone use of the component */
+.ui-sb-desktop { height: 100%; display: flex; flex-direction: column; flex-shrink: 0; padding: 1rem; background: #F5F5F5; }
+.ui-sb-link { display: flex; align-items: center; gap: .5rem; padding: .5rem 0; text-decoration: none; color: #404040; }
+.ui-sb-label { font-size: .875rem; white-space: pre; transition: transform .15s ease; }
+.ui-sb-link:hover .ui-sb-label { transform: translateX(4px); }
+.ui-sb-mobile-bar { display: none; }
+@media (max-width: 767px) {
+  .ui-sb-desktop { display: none; }
+  .ui-sb-mobile-bar { display: flex; align-items: center; justify-content: space-between; height: 40px; padding: 1rem; background: #F5F5F5; width: 100%; }
+  .ui-sb-mobile-toggle { display: flex; justify-content: flex-end; width: 100%; z-index: 20; }
+  .ui-sb-mobile-icon { color: #262626; cursor: pointer; }
+  .ui-sb-mobile-panel { position: fixed; inset: 0; z-index: 100; background: #FFFFFF; padding: 2.5rem; display: flex; flex-direction: column; justify-content: space-between; }
+  .ui-sb-mobile-close { position: absolute; right: 2.5rem; top: 2.5rem; z-index: 50; color: #262626; cursor: pointer; }
+}
+
+/* Desktop uses the hover rail, so the sidebar toggle is only shown on phones/tablets */
+@media (min-width: 1024px) {
+  .topbar-menu-btn.topbar-sidebar-toggle { display: none !important; }
+}
+
+/* ==========================================================================
+   Sidebar account card + upward "flow" menu (moved from the top bar)
+   ========================================================================== */
+.sb-profile { position: relative; margin: .5rem 0 .75rem; padding-top: .75rem; border-top: 1px solid #E2E8F0; }
+.sb-profile-btn {
+  display: flex; align-items: center; gap: .65rem; width: 100%;
+  padding: .5rem .55rem; border: 1px solid transparent; border-radius: 12px;
+  background: transparent; cursor: pointer; text-align: left;
+  transition: background .15s ease, border-color .15s ease, box-shadow .15s ease;
+}
+.sb-profile-btn:hover, .sb-profile-btn.is-open { background: #F1F5F9; border-color: #E2E8F0; }
+.sb-profile-btn.is-open { box-shadow: 0 0 0 3px rgb(37 99 235 / .12); }
+.sb-profile-avatar {
+  width: 34px; height: 34px; border-radius: 50%; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+  background: linear-gradient(135deg, #1D4ED8, #3B82F6); color: #FFFFFF;
+  font-size: .78rem; font-weight: 800; box-shadow: 0 3px 8px -2px rgb(37 99 235 / .5);
+}
+.sb-profile-text { display: flex; flex-direction: column; min-width: 0; flex: 1; line-height: 1.2; }
+.sb-profile-name { font-size: .85rem; font-weight: 700; color: #0F172A; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sb-profile-role { font-size: .72rem; font-weight: 500; color: #64748B; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sb-profile-chevron { color: #94A3B8; flex-shrink: 0; transition: transform .2s ease; transform: rotate(180deg); }
+.sb-profile-btn.is-open .sb-profile-chevron { transform: rotate(0deg); color: #2563EB; }
+
+.sb-profile-menu {
+  position: absolute; left: 0; right: 0; bottom: calc(100% + 4px); z-index: 1000;
+  background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 14px; padding: .5rem;
+  box-shadow: 0 -12px 32px -8px rgb(15 23 42 / .22), 0 -2px 8px -4px rgb(15 23 42 / .08);
+  transform-origin: bottom center;
+}
+.sb-profile-menu-head { padding: .6rem .75rem .6rem; border-bottom: 1px solid #F1F5F9; margin-bottom: .35rem; }
+.sb-profile-menu-name { font-size: .88rem; font-weight: 700; color: #0F172A; }
+.sb-profile-menu-email { font-size: .75rem; color: #64748B; margin-top: .15rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sb-profile-menu-role {
+  display: inline-block; margin-top: .45rem; font-size: .66rem; font-weight: 700;
+  padding: .15rem .5rem; border-radius: 999px; background: #F1F5F9; color: #475569; border: 1px solid #E2E8F0;
+}
+.sb-profile-menu-role.is-admin { background: #EFF6FF; color: #1D4ED8; border-color: #BFDBFE; }
+.sb-profile-menu-sep { height: 1px; background: #F1F5F9; margin: .35rem 0; }
+.veyra-menu-btn {
+  display: flex; align-items: center; gap: .65rem; width: 100%;
+  padding: .6rem .75rem; border-radius: 8px; border: none; background: transparent;
+  color: #0F172A; font-size: .85rem; font-weight: 500; cursor: pointer; text-align: left;
+  transition: background .15s ease;
+}
+.veyra-menu-btn:hover { background-color: #F1F5F9; }
+.veyra-menu-logout { color: #DC2626 !important; }
+.veyra-menu-logout:hover { background-color: #FEF2F2 !important; }
+
+/* closed rail: avatar only */
+.sidebar.ui-sb-rail[data-open="false"] .sb-profile-text,
+.sidebar.ui-sb-rail[data-open="false"] .sb-profile-chevron { display: none; }
+.sidebar.ui-sb-rail[data-open="false"] .sb-profile-btn { justify-content: center; padding: .4rem 0; }
+
+/* Rail logo: the "V" mark is always shown; the CLAAPS VEYRA name slides in beside it when open */
+.sidebar.ui-sb-rail .logo-container { justify-content: flex-start !important; gap: .65rem; padding-left: .1rem; padding-right: 0; flex-wrap: nowrap; padding-left: .35rem !important; }
+.sidebar.ui-sb-rail .ui-sb-logo-mark {
+  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+  width: 34px; height: 34px; border-radius: 10px; cursor: pointer;
+  background: linear-gradient(135deg, #1D4ED8, #3B82F6); color: #FFFFFF;
+  font-weight: 800; font-size: 1rem; box-shadow: 0 4px 12px -4px rgb(37 99 235 / .6);
+}
+.sidebar.ui-sb-rail .logo-text { white-space: nowrap; animation: sb-logo-in .25s ease-out; }
+@keyframes sb-logo-in { from { opacity: 0; transform: translateX(-6px); } to { opacity: 1; transform: none; } }
+.sidebar.ui-sb-rail[data-open="false"] .logo-container { justify-content: flex-start !important; padding-left: .35rem !important; }
+
+/* Rail logo mark uses the CLAAPS VEYRA logo image instead of the "V" tile */
+.sidebar.ui-sb-rail .ui-sb-logo-mark,
+.sidebar.ui-sb-rail[data-open="false"] .ui-sb-logo-mark {
+  background: transparent; box-shadow: none; border-radius: 0; width: 36px; height: 36px;
+}
+.ui-sb-logo-mark img { width: 100%; height: 100%; object-fit: contain; display: block; }
+
+/* LOGO ANIMATION — trial 1: orbit spin each time the sidebar rail opens */
+@keyframes sb-logo-spin {
+  from { transform: rotate(0deg) scale(.92); }
+  60%  { transform: rotate(330deg) scale(1.06); }
+  to   { transform: rotate(360deg) scale(1); }
+}
+/* trial 1 rule removed while testing trial 2 */
+@media (prefers-reduced-motion: reduce) {
+  .sidebar.ui-sb-rail .ui-sb-logo-mark img { animation: none !important; }
+}
+
+/* LOGO ANIMATION — trial 2: the red dot hops (idle every ~3s; a bigger double hop when the rail opens) */
+.ui-sb-logo-mark { position: relative; }
+.ui-sb-logo-mark .sb-logo-body,
+.ui-sb-logo-mark .sb-logo-dot { position: absolute; inset: 0; }
+.ui-sb-logo-mark .sb-logo-dot { transform-origin: 74% 22%; animation: sb-dot-idle 3s cubic-bezier(.33,0,.2,1) infinite; }
+.sidebar.ui-sb-rail[data-open="true"] .ui-sb-logo-mark .sb-logo-dot { animation: sb-dot-hop .9s cubic-bezier(.33,0,.2,1); }
+@keyframes sb-dot-idle {
+  0%, 70%, 100% { transform: translateY(0) scale(1, 1); }
+  76% { transform: translateY(1%) scale(1.12, .86); }
+  84% { transform: translateY(-16%) scale(.94, 1.08); }
+  92% { transform: translateY(0) scale(1.1, .9); }
+  96% { transform: translateY(-3%) scale(1, 1); }
+}
+@keyframes sb-dot-hop {
+  0%   { transform: translateY(0) scale(1, 1); }
+  12%  { transform: translateY(1%) scale(1.14, .84); }
+  32%  { transform: translateY(-24%) scale(.92, 1.1); }
+  50%  { transform: translateY(0) scale(1.12, .88); }
+  66%  { transform: translateY(-9%) scale(.97, 1.04); }
+  82%  { transform: translateY(0) scale(1.05, .95); }
+  100% { transform: translateY(0) scale(1, 1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui-sb-logo-mark .sb-logo-dot { animation: none !important; }
+}
+
+/* ==========================================================================
+   shadcn Skeleton + skeleton-10 stat-card grid (components/ui/skeleton*.tsx)
+   ========================================================================== */
+@keyframes ui-skeleton-pulse { 50% { opacity: .5; } }
+.ui-skeleton { border-radius: 6px; background: #E8EEF6; animation: ui-skeleton-pulse 2s cubic-bezier(.4,0,.6,1) infinite; }
+.ui-sk10 { display: grid; width: 100%; gap: .75rem; }
+.ui-sk10-card { display: flex; flex-direction: column; gap: .75rem; border: 1px solid #E2E8F0; border-radius: 8px; padding: 1rem; background: #FFFFFF; }
+.ui-sk10-row { display: flex; align-items: center; justify-content: space-between; }
+.ui-sk10-label { height: 12px; width: 80px; }
+.ui-sk10-icon { width: 28px; height: 28px; border-radius: 6px; }
+.ui-sk10-value { height: 28px; width: 96px; }
+.ui-sk10-note { height: 12px; width: 64px; }
+/* Reports KPI row: same size/spacing as the real cards it stands in for */
+.ui-sk10.ui-sk10--reports { gap: 1rem; margin-bottom: 1.5rem; }
+.ui-sk10--reports .ui-sk10-card { padding: 1.25rem; min-height: 112px; box-sizing: border-box; box-shadow: 0 4px 20px -2px rgba(15, 23, 42, 0.04); }
+@media (prefers-reduced-motion: reduce) { .ui-skeleton { animation: none; } }
+
+/* ==========================================================================
+   REPORTS PAGE redesign (UI only) — scoped to .rp-page
+   Domain colours: RISK = violet, SECURITY = blue, AUDIT = green
+   ========================================================================== */
+.rp-page [data-domain="RISK"]     { --rp-c1: #6D28D9; --rp-c2: #8B5CF6; --rp-c3: #A78BFA; --rp-soft: #F5F3FF; --rp-line: #DDD6FE; --rp-ink: #5B21B6; }
+.rp-page [data-domain="SECURITY"] { --rp-c1: #1D4ED8; --rp-c2: #3B82F6; --rp-c3: #60A5FA; --rp-soft: #EFF6FF; --rp-line: #BFDBFE; --rp-ink: #1E40AF; }
+.rp-page [data-domain="AUDIT"]    { --rp-c1: #047857; --rp-c2: #10B981; --rp-c3: #34D399; --rp-soft: #ECFDF5; --rp-line: #A7F3D0; --rp-ink: #065F46; }
+
+/* (1) catalog board + Fernly cards */
+.rp-catalog {
+  background: #EEF2F8; border-radius: 26px; padding: 26px 26px 30px;
+  gap: 1.75rem !important;
+}
+.rp-catalog-head h2 { font-size: clamp(22px, 2vw, 28px) !important; letter-spacing: -0.03em; }
+.rp-domain-head { gap: .55rem !important; }
+.rp-domain-dot { width: 10px; height: 10px; border-radius: 50%; background: linear-gradient(135deg, var(--rp-c1), var(--rp-c3)); box-shadow: 0 0 0 4px var(--rp-soft); flex-shrink: 0; }
+.rp-domain-label { color: var(--rp-ink) !important; }
+.rp-domain-count {
+  font-size: .7rem; font-weight: 700; padding: .18rem .6rem; border-radius: 999px;
+  background: #FFFFFF; color: var(--rp-ink); box-shadow: inset 0 0 0 1px var(--rp-line); white-space: nowrap;
+}
+.rp-domain-line { background: linear-gradient(90deg, var(--rp-line), transparent) !important; }
+
+@keyframes rp-rise-kf { from { opacity: 0; transform: translateY(24px) scale(.985); } to { opacity: 1; transform: none; } }
+.rp-page .rp-card {
+  border-radius: 20px !important; border: 1px solid transparent !important;
+  background: #FFFFFF !important;
+  box-shadow: 0 1px 2px rgb(15 23 42 / .04), 0 8px 24px -12px rgb(15 23 42 / .14) !important;
+  opacity: 0; animation: rp-rise-kf .75s cubic-bezier(.22,1,.36,1) forwards;
+  transition: transform .4s cubic-bezier(.22,1,.36,1), box-shadow .3s ease, border-color .3s ease !important;
+}
+.rp-page .rp-card:hover {
+  transform: translateY(-4px);
+  border-color: var(--rp-line) !important;
+  box-shadow: 0 1px 2px rgb(15 23 42 / .04), 0 22px 40px -18px color-mix(in srgb, var(--rp-c1) 45%, transparent) !important;
+}
+
+/* (2) gradient icon tiles + "Open report" pill */
+.rp-page .rp-icon {
+  width: 46px !important; height: 46px !important; border-radius: 14px !important;
+  background: linear-gradient(135deg, var(--rp-c1), var(--rp-c2) 60%, var(--rp-c3)) !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 8px 18px -8px color-mix(in srgb, var(--rp-c1) 70%, transparent);
+  transition: transform .4s cubic-bezier(.22,1,.36,1);
+}
+.rp-page .rp-card:hover .rp-icon { transform: rotate(-6deg) scale(1.06); }
+.rp-page .rp-card-foot { border-top-color: #EEF2F7 !important; color: #64748B !important; }
+.rp-open-pill {
+  display: inline-flex; align-items: center; gap: .35rem;
+  padding: .38rem .8rem; border-radius: 999px; font-size: .76rem; font-weight: 700;
+  background: var(--rp-soft); color: var(--rp-ink); box-shadow: inset 0 0 0 1px var(--rp-line);
+  transition: background .25s ease, color .25s ease, box-shadow .25s ease;
+}
+.rp-open-arrow { transition: transform .3s cubic-bezier(.22,1,.36,1); }
+.rp-page .rp-card:hover .rp-open-pill {
+  background: linear-gradient(135deg, var(--rp-c1), var(--rp-c2)); color: #FFFFFF; box-shadow: 0 6px 14px -6px var(--rp-c1);
+}
+.rp-page .rp-card:hover .rp-open-arrow { transform: translateX(4px); }
+
+/* (4) opened-report header */
+.rp-page .rp-head { border-bottom-color: #EEF2F7 !important; align-items: center !important; }
+.rp-page .rp-head h2 { font-size: clamp(20px, 1.8vw, 26px) !important; letter-spacing: -0.025em; }
+.rp-page .rp-head-icon {
+  width: 52px !important; height: 52px !important; border-radius: 16px !important; flex-shrink: 0;
+  background: linear-gradient(135deg, var(--rp-c1), var(--rp-c2) 60%, var(--rp-c3)) !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 10px 22px -10px color-mix(in srgb, var(--rp-c1) 75%, transparent);
+  margin-right: .25rem;
+}
+.rp-page .rp-head-icon svg { width: 24px; height: 24px; }
+/* Refresh (direct child) and the Export trigger (first button of its wrapper) as gradient pills */
+.rp-page .rp-head-actions > .btn,
+.rp-page .rp-head-actions > div > button.btn:first-child {
+  border-radius: 999px !important; border: none !important;
+  padding: .55rem 1.1rem !important; font-weight: 700 !important;
+  transition: transform .2s ease, box-shadow .2s ease, background .2s ease !important;
+}
+.rp-page .rp-head-actions > .btn {
+  background: linear-gradient(135deg, #DBEAFE, #EFF6FF) !important; color: #1D4ED8 !important;
+  box-shadow: inset 0 0 0 1px #BFDBFE !important;
+}
+.rp-page .rp-head-actions > div > button.btn:first-child {
+  background: linear-gradient(135deg, #047857, #10B981 60%, #34D399) !important; color: #FFFFFF !important;
+  box-shadow: 0 8px 18px -8px rgb(5 150 105 / .6) !important;
+}
+.rp-page .rp-head-actions > div > button.btn:first-child svg { color: #FFFFFF !important; }
+.rp-page .rp-head-actions > .btn:hover:not(:disabled),
+.rp-page .rp-head-actions > div > button.btn:first-child:hover:not(:disabled) { transform: translateY(-2px); }
+.rp-page .rp-head-actions > .btn:disabled,
+.rp-page .rp-head-actions > div > button.btn:first-child:disabled { opacity: .6; transform: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .rp-page .rp-card { animation: none !important; opacity: 1 !important; }
+}
+
+/* ==========================================================================
+   RESPONSIVE PASS for the redesigned widgets (Dashboard, controls, Reports)
+   ========================================================================== */
+/* never let a widget push the page sideways */
+.fy-dash, .fy-dash *, .rp-page, .rp-page .rp-card { min-width: 0; }
+.fy-dash img, .fy-dash svg, .rp-page svg { max-width: 100%; }
+.ui-ranked, .ui-ranked-chart { width: 100%; min-width: 0; }
+
+/* Access / Transaction buttons: labels shrink, then stack on phones */
+.fy-seg .fy-seg-btn { min-width: 0; }
+.fy-seg .fy-seg-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* tablets & small laptops */
+@media (max-width: 1024px) {
+  .page-container.fy-dash { padding: 22px 18px; border-radius: 22px; }
+  .rp-page { padding: 1.5rem 1.25rem 3rem !important; }
+  .rp-catalog { padding: 22px 18px 24px; border-radius: 22px; }
+}
+
+/* large phones / portrait tablets */
+@media (max-width: 768px) {
+  .fy-dash .fy-x-panel { padding: 1rem !important; }
+  .rp-page .rp-head { align-items: flex-start !important; }
+  .rp-page .rp-head-actions { width: 100%; flex-wrap: wrap; }
+  .rp-page .rp-head-actions > .btn,
+  .rp-page .rp-head-actions > div { flex: 1 1 auto; }
+  .rp-page .rp-head-actions > div > button.btn:first-child { width: 100%; justify-content: center; }
+  .rp-page .rp-head-icon { width: 44px !important; height: 44px !important; border-radius: 14px !important; }
+}
+
+/* phones */
+@media (max-height: 740px) and (min-width: 1024px) {
+  .auth-page-intro { top: 5.75rem; bottom: 1.5rem; }
+  .veyra-intro-badge { margin-bottom: 1rem; }
+  .veyra-intro-title { font-size: clamp(2rem, 4.1vw, 3.2rem); margin-bottom: 0.75rem; }
+  .veyra-intro-sub { margin-bottom: 1.35rem; font-size: 0.96rem; line-height: 1.52; }
+  .veyra-intro-points { gap: 0.55rem; margin-bottom: 1.5rem; }
+  .veyra-intro-hint { margin-top: 0.75rem; }
+}
+@media (max-width: 560px) {
+  .fy-seg { flex-direction: column; }
+  .fy-seg .fy-seg-btn { width: 100%; }
+  .fy-dash .fy-domain-bar [aria-label="Domain analytics view"] { width: 100%; }
+  .fy-dash .fy-domain-bar .veyra-pill { flex: 1 1 0; justify-content: center; }
+  .ui-c20 { height: 220px !important; }
+  .rp-page { padding: 1rem .75rem 2.5rem !important; }
+  .rp-catalog { padding: 16px 12px 20px; border-radius: 18px; gap: 1.25rem !important; }
+  .rp-page .rp-card { padding: 1.15rem !important; }
+  .rp-domain-head { flex-wrap: wrap; }
+  .rp-domain-line { display: none; }
+  .rp-page .rp-card-foot { flex-wrap: wrap; gap: .5rem; }
+  .rp-page .rp-head h2 { font-size: 19px !important; }
+}
+
+/* very wide screens: keep content comfortably centred */
+@media (min-width: 1800px) {
+  .page-container.fy-dash { max-width: 1640px; }
+  .rp-page { max-width: 1560px !important; }
+}
+
+/* ==========================================================================
+   APP-WIDE RESPONSIVE LAYER
+   Many pages lay out with inline styles, which class-based media queries can't
+   reach. These rules match those inline layouts (by their style attribute) and
+   relax them on smaller screens. Desktop layouts are unchanged.
+   ========================================================================== */
+
+/* --- global safety: nothing may widen the page beyond the screen --- */
+#root { max-width: 100%; }
+.main-content img, .main-content video, .main-content canvas { max-width: 100%; height: auto; }
+.main-content pre, .main-content code { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* wide data tables scroll sideways inside their own box instead of stretching the page */
+.main-content .table-container, .main-content .table-responsive { max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+/* modals / slide-overs never exceed the viewport */
+.main-content [style*="position: fixed"] > div[style*="max-width"],
+.responsive-modal-card { max-width: calc(100vw - 24px) !important; }
+
+/* --- small laptops & tablets landscape (≤ 1100px) --- */
+@media (max-width: 1100px) {
+  .main-content [style*="grid-template-columns: repeat(4, 1fr)"] { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+}
+
+/* --- tablets portrait (≤ 900px) --- */
+@media (max-width: 900px) {
+  .main-content [style*="grid-template-columns: repeat(3, 1fr)"] { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  .main-content [style*="padding: 2rem; max-width: 1400px"] { padding: 1.25rem 1rem 2.5rem !important; }
+  .main-content [style*="padding: 2.5rem"] { padding: 1.5rem !important; }
+  .main-content [style*="padding: 3rem"] { padding: 1.75rem !important; }
+}
+
+/* --- phones (≤ 640px) --- */
+@media (max-width: 640px) {
+  .main-content [style*="grid-template-columns: 1fr 1fr"],
+  .main-content [style*="grid-template-columns: repeat(2, 1fr)"],
+  .main-content [style*="grid-template-columns: repeat(3, 1fr)"],
+  .main-content [style*="grid-template-columns: repeat(4, 1fr)"] { grid-template-columns: minmax(0, 1fr) !important; }
+  .main-content [style*="padding: 2rem; max-width: 1400px"] { padding: 1rem .75rem 2rem !important; }
+  .main-content [style*="padding: 2rem"]:not(.rp-page) { padding-left: 1rem !important; padding-right: 1rem !important; }
+  .main-content [style*="padding: 2.5rem"] { padding: 1.15rem !important; }
+  .main-content [style*="padding: 3rem"] { padding: 1.25rem !important; }
+  /* inline flex rows that never wrap: let them wrap on phones */
+  .main-content [style*="justify-content: space-between"][style*="display: flex"]:not([style*="flex-wrap"]) { flex-wrap: wrap; row-gap: .5rem; }
+  /* big inline headings */
+  .main-content h1[style*="font-size: 1.85rem"], .main-content h1[style*="font-size: 2rem"] { font-size: 1.35rem !important; }
+  .main-content h2[style*="font-size: 1.35rem"], .main-content h2[style*="font-size: 1.5rem"] { font-size: 1.15rem !important; }
+}
+
+/* --- small phones (≤ 420px) --- */
+@media (max-width: 420px) {
+  .main-content [style*="grid-template-columns: 130px 1fr"] { grid-template-columns: minmax(0, 1fr) !important; row-gap: .15rem !important; }
+  .main-content [style*="min-width: 320px"]:not(td):not(th) { min-width: 0 !important; width: 100% !important; }
+}
+
+/* ==========================================================================
+   WIDGET POSITIONING PASS 2 — widgets adapt to their OWN width (container
+   queries), not just the screen width. A panel in a narrow grid column on a
+   wide monitor now gets the compact layout too.
+   ========================================================================== */
+
+/* Role Distribution / User Account Health panels */
+.fy-dash .fy-panel { container-type: inline-size; container-name: fy-panel; }
+@container fy-panel (max-width: 560px) {
+  .fy-panel-body, .fy-health-body { grid-template-columns: minmax(0, 1fr) !important; gap: 18px !important; }
+  .fy-insights { padding: 14px 0 0 !important; border-left: 0 !important; border-top: 1px solid #E8EDF5; }
+  .fy-donut { width: min(200px, 70%); }
+}
+@container fy-panel (max-width: 380px) {
+  .fy-legend-row { grid-template-columns: 12px minmax(0, 1fr) auto !important; gap: 8px !important; padding: 8px !important; }
+  .fy-legend-pct { display: none; }
+  .fy-panel-actions { width: 100%; }
+  .fy-panel-actions > * { flex: 1 1 0; justify-content: center; }
+}
+
+/* Controls Posture / Incident Status panels (Dashboard + Advanced Controls page) */
+.fy-x-panel { container-type: inline-size; container-name: fy-x; }
+@container fy-x (max-width: 540px) {
+  .fy-x-c20 { width: min(240px, 100%) !important; }
+  .fy-x-tiles { flex-basis: 100% !important; }
+}
+@container fy-x (max-width: 360px) {
+  .fy-x-tiles[style*="repeat(2"] { grid-template-columns: minmax(0, 1fr) !important; }
+  .fy-x-c20 .ui-c20 { height: 210px !important; }
+}
+
+/* Top-10 ranked chart cards: header row wraps instead of pushing the badge off */
+.fy-dash .advanced-controls-module h4 { overflow-wrap: anywhere; }
+
+/* --- phones: fixed-width search boxes, selects and popovers --- */
+@media (max-width: 480px) {
+  /* search inputs inside filter rows ("flex: 1; min-width: 2xx/3xx px") take the full row */
+  .main-content [style*="flex: 1"][style*="min-width: 2"],
+  .main-content [style*="flex: 1"][style*="min-width: 3"],
+  .main-content [style*="min-width: 2"][style*="position: relative"],
+  .main-content [style*="min-width: 3"][style*="position: relative"] { min-width: 0 !important; flex: 1 1 100% !important; }
+  /* fixed-width selects in toolbars */
+  .main-content select[style*="width: 2"], .main-content select[style*="width: 3"] { width: 100% !important; }
+  /* dropdown popovers / filter menus never wider than the screen */
+  .main-content [style*="position: absolute"][style^="width: 2"],
+  .main-content [style*="position: absolute"][style^="width: 3"],
+  .main-content [style*="position: absolute"][style*="; width: 2"],
+  .main-content [style*="position: absolute"][style*="; width: 3"] { max-width: calc(100vw - 24px) !important; }
+  .main-content [style*="position: relative"][style^="width: 320px"] { width: 100% !important; }
+}
+
+/* ==========================================================================
+   Account Settings panel (components/AccountSettingsModal.tsx)
+   ========================================================================== */
+.acct-overlay {
+  position: fixed; inset: 0; z-index: 2000; display: flex; align-items: center; justify-content: center;
+  padding: 16px; background: rgb(15 23 42 / .45); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
+}
+.acct-card {
+  width: 100%; max-width: 560px; max-height: calc(100dvh - 32px); display: flex; flex-direction: column;
+  background: #FFFFFF; border-radius: 22px; overflow: hidden;
+  box-shadow: 0 30px 60px -20px rgb(15 23 42 / .45), 0 0 0 1px rgb(15 23 42 / .04);
+}
+.acct-hero {
+  position: relative; display: flex; align-items: center; gap: 16px; padding: 26px 24px 22px;
+  background: linear-gradient(135deg, #1D4ED8, #3B82F6 60%, #60A5FA); color: #FFFFFF;
+}
+.acct-close {
+  position: absolute; top: 14px; right: 14px; width: 34px; height: 34px; border-radius: 50%; border: 0; cursor: pointer;
+  display: grid; place-items: center; background: rgb(255 255 255 / .18); color: #FFFFFF; transition: background .2s ease;
+}
+.acct-close:hover { background: rgb(255 255 255 / .3); }
+.acct-avatar {
+  width: 64px; height: 64px; border-radius: 50%; flex-shrink: 0; display: grid; place-items: center;
+  background: #FFFFFF; color: #1D4ED8; font-size: 1.3rem; font-weight: 800; box-shadow: 0 8px 20px -8px rgb(15 23 42 / .5);
+}
+.acct-hero-text { min-width: 0; padding-right: 36px; }
+.acct-hero-text h2 { margin: 0; font-size: 1.3rem; font-weight: 800; color: #FFFFFF !important; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.acct-hero-mail { margin-top: 2px; font-size: .86rem; color: rgb(255 255 255 / .85); overflow-wrap: anywhere; }
+.acct-role {
+  display: inline-block; margin-top: 8px; padding: .2rem .65rem; border-radius: 999px; font-size: .7rem; font-weight: 700;
+  letter-spacing: .04em; text-transform: uppercase; background: rgb(255 255 255 / .2); color: #FFFFFF;
+}
+.acct-role.is-admin { background: #FFFFFF; color: #1D4ED8; }
+.acct-body { padding: 8px 24px 8px; overflow-y: auto; }
+.acct-section { padding: 16px 0; border-bottom: 1px solid #F1F5F9; }
+.acct-section:last-child { border-bottom: 0; }
+.acct-section h3 {
+  display: flex; align-items: center; gap: 6px; margin: 0 0 12px; font-size: .74rem; font-weight: 800;
+  letter-spacing: .07em; text-transform: uppercase; color: #64748B;
+}
+.acct-section h3 em { font-style: normal; padding: .05rem .5rem; border-radius: 999px; background: #EFF6FF; color: #1D4ED8; letter-spacing: 0; }
+.acct-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.acct-item { display: flex; align-items: flex-start; gap: 10px; padding: 12px; border-radius: 14px; background: #F8FAFC; min-width: 0; }
+.acct-item > svg { color: #2563EB; flex-shrink: 0; margin-top: 2px; }
+.acct-item > div { display: flex; flex-direction: column; min-width: 0; }
+.acct-item small { font-size: .7rem; font-weight: 600; color: #64748B; }
+.acct-item span { font-size: .86rem; font-weight: 700; color: #0F172A; overflow-wrap: anywhere; }
+.acct-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.acct-chip { padding: .3rem .7rem; border-radius: 999px; font-size: .76rem; font-weight: 600; background: #EFF6FF; color: #1E40AF; box-shadow: inset 0 0 0 1px #BFDBFE; }
+.acct-muted { font-size: .84rem; color: #94A3B8; }
+.acct-note { margin: 0; font-size: .86rem; line-height: 1.55; color: #475569 !important; }
+.acct-note b { color: #0F172A; }
+.acct-alert { display: flex; align-items: center; gap: 8px; margin-top: 12px; padding: 10px 12px; border-radius: 12px; background: #FEF2F2; color: #B91C1C; font-size: .82rem; font-weight: 600; }
+.acct-foot { display: flex; justify-content: flex-end; gap: 10px; padding: 14px 24px 18px; border-top: 1px solid #F1F5F9; }
+.acct-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 40px; padding: 0 18px;
+  border-radius: 999px; border: 0; font-size: .86rem; font-weight: 700; cursor: pointer; transition: background .2s ease, transform .2s ease;
+}
+.acct-btn:hover { transform: translateY(-1px); }
+.acct-btn-ghost { background: #F1F5F9; color: #0F172A; }
+.acct-btn-ghost:hover { background: #E2E8F0; }
+.acct-btn-danger { background: #FEF2F2; color: #DC2626; box-shadow: inset 0 0 0 1px #FECACA; }
+.acct-btn-danger:hover { background: #FEE2E2; }
+@media (max-width: 520px) {
+  .acct-overlay { padding: 0; align-items: flex-end; }
+  .acct-card { max-width: none; border-radius: 22px 22px 0 0; max-height: 92dvh; }
+  .acct-hero { padding: 22px 18px 18px; }
+  .acct-avatar { width: 52px; height: 52px; font-size: 1.1rem; }
+  .acct-body { padding: 4px 18px; }
+  .acct-grid { grid-template-columns: minmax(0, 1fr); }
+  .acct-foot { padding: 12px 18px calc(14px + env(safe-area-inset-bottom)); }
+  .acct-foot .acct-btn { flex: 1 1 0; }
+}
+
+/* ==========================================================================
+   DASHBOARD — final responsive pass
+   ========================================================================== */
+/* domain bar (description + Lifecycle/Analytics pills) wraps instead of colliding */
+.fy-dash .fy-domain-bar { flex-wrap: wrap !important; gap: .75rem 1rem; }
+.fy-dash .fy-domain-bar > div:first-child { flex: 1 1 260px; min-width: 0; }
+.fy-dash .fy-domain-bar > div:last-child { flex: 0 1 auto; }
+
+/* controls card + panels breathe less on small screens */
+@media (max-width: 1024px) {
+  .fy-dash .fy-controls-one { padding: 0 !important; }
+  .fy-dash .fy-controls-banner { padding: 14px 16px !important; }
+  .fy-dash .fy-controls-body { padding: 16px !important; }
+  .fy-dash .dashboard-grid-2 { gap: 14px !important; }
+}
+@media (max-width: 640px) {
+  .fy-dash { gap: 12px !important; }
+  .fy-dash .fy-controls-one { padding: 0 !important; border-radius: 18px !important; }
+  .fy-dash .fy-controls-banner { padding: 12px 14px !important; }
+  .fy-dash .fy-controls-body { padding: 12px !important; }
+  .fy-dash .fy-panel { padding: 16px !important; }
+  .fy-dash .fy-domain-bar > div { flex: 1 1 100% !important; }
+  .fy-dash .fy-domain-bar [aria-label="Domain analytics view"] { display: flex !important; width: 100%; }
+  .fy-dash .fy-head { margin-bottom: 0; }
+  .fy-dash .fy-title { font-size: 26px !important; }
+  .fy-dash .fy-sub { font-size: 13.5px !important; }
+  /* trust footer: badges stack neatly */
+  .fy-dash .fy-trust { justify-content: center !important; text-align: center; }
+  .fy-dash .fy-trust > div { justify-content: center; }
+}
+@media (max-width: 380px) {
+  .page-container.fy-dash { padding: 14px 8px !important; border-radius: 16px; }
+  .fy-dash .fy-controls-one { padding: 0 !important; }
+  .fy-dash .fy-controls-banner { padding: 10px 12px !important; }
+  .fy-dash .fy-controls-body { padding: 8px !important; }
+  .fy-dash .fy-x-panel { padding: .8rem !important; }
+}
+
+/* ==========================================================================
+   Auth page (components/ui/auth-page): plain-CSS port of the Tailwind layout,
+   in the CLAAPS VEYRA login colours (navy -> blue brand panel, light blue form side)
+   ========================================================================== */
+.auth-page {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  min-height: 100vh;
+  min-height: 100dvh;
+  width: 100%;
+  background: #eaf1fb;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+@media (min-width: 768px) {
+  .auth-page { height: 100vh; height: 100dvh; overflow: hidden; }
+}
+
+/* Brand panel */
+.auth-page-brand {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 2.5rem;
+  overflow: hidden;
+  color: #ffffff;
+}
+/* The panel's whole painted surface -- gradient, curves, fade -- lives on this one
+   layer, so the landing reveal can resize it with a single composited transform
+   instead of changing any layout property. */
+.auth-page-brand-sheet {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  background: linear-gradient(160deg, #0a2540 0%, #123a6d 55%, #1d4ed8 100%);
+  box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.08);
+}
+.auth-page-brand-fade {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+  background: linear-gradient(to top, rgba(10, 37, 64, 0.85) 0%, rgba(10, 37, 64, 0.25) 45%, transparent 75%);
+}
+.auth-page-brand-logo { position: relative; z-index: 10; }
+.auth-page-brand-content { position: relative; z-index: 10; margin-top: auto; }
+.auth-page-paths { position: absolute; inset: 0; color: rgba(255, 255, 255, 0.7); }
+.auth-page-paths-layer { position: absolute; inset: 0; pointer-events: none; }
+.auth-page-paths-svg { width: 100%; height: 100%; }
+.auth-page-path-flow {
+  stroke-dasharray: 160 840; /* a streak 16% of the line long, pathLength = 1000 */
+  animation-name: auth-page-path-flow;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+@keyframes auth-page-path-flow {
+  from { stroke-dashoffset: 1000; }
+  to { stroke-dashoffset: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .auth-page-path-flow { animation: none; stroke-dasharray: none; }
+}
+
+/* Form side */
+.auth-page-main {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: 1rem;
+  overflow-y: auto;
+}
+/* Soft blue glow in the top-right, painted on the panel itself (no layered/transformed shapes) */
+.auth-page-main {
+  background:
+    radial-gradient(ellipse 55% 65% at 100% 0%, rgba(29, 78, 216, 0.12) 0%, rgba(29, 78, 216, 0.04) 45%, transparent 75%),
+    radial-gradient(ellipse 30% 50% at 92% 10%, rgba(96, 165, 250, 0.12) 0%, transparent 70%),
+    #eaf1fb;
+}
+.auth-page-content { width: 100%; max-width: 24rem; margin: 0 auto; display: flex; flex-direction: column; gap: 1rem; }
+.auth-page-mobile-logo { display: none; }
+
+@media (max-width: 1023px) {
+  .auth-page { grid-template-columns: 1fr; }
+  .auth-page-brand { display: none; }
+  .auth-page-mobile-logo { display: block; }
+}
+
+/* CLAAPS VEYRA login content inside the auth layout */
+.veyra-login-logo { display: inline-flex; align-items: center; gap: 0.6rem; font-size: 1.25rem; font-weight: 800; letter-spacing: 0.04em; }
+.veyra-login-logo img {
+  width: 36px; height: 36px; object-fit: contain; padding: 4px;
+  border-radius: 10px; background: #ffffff; box-shadow: 0 4px 14px rgba(10, 37, 64, 0.25);
+}
+.auth-page-brand .veyra-login-logo { color: #ffffff; }
+.auth-page-mobile-logo .veyra-login-logo { color: #0a2540; }
+
+.veyra-login-brand-copy { display: flex; flex-direction: column; gap: 1.5rem; }
+.veyra-login-brand-title { font-size: 1.55rem; font-weight: 700; letter-spacing: -0.01em; }
+.veyra-login-brand-sub { color: rgba(255, 255, 255, 0.78); font-size: 0.95rem; margin-top: 0.35rem; }
+.veyra-login-brand-features { display: flex; flex-direction: column; gap: 0.9rem; font-size: 0.92rem; color: rgba(255, 255, 255, 0.9); }
+.veyra-login-brand-features > div { display: flex; align-items: center; gap: 0.75rem; }
+.veyra-login-brand-features svg { color: #93c5fd; flex-shrink: 0; }
+.veyra-login-brand-quote {
+  margin: 0.25rem 0 0;
+  padding-left: 0.9rem;
+  border-left: 2px solid rgba(255, 255, 255, 0.35);
+  font-size: 0.9rem;
+  font-style: italic;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.8);
+}
+
+/* Sign-in form in a frosted-glass box with a light border */
+.veyra-login-page .auth-page-main {
+  /* soft brand-coloured blobs behind the card give the glass something to blur */
+  background:
+    radial-gradient(circle at 30% 28%, rgba(59, 130, 246, 0.30) 0%, transparent 28%),
+    radial-gradient(circle at 74% 70%, rgba(99, 102, 241, 0.26) 0%, transparent 30%),
+    radial-gradient(circle at 70% 22%, rgba(14, 165, 233, 0.20) 0%, transparent 24%),
+    radial-gradient(circle at 28% 80%, rgba(239, 68, 68, 0.12) 0%, transparent 22%),
+    radial-gradient(ellipse 55% 65% at 100% 0%, rgba(29, 78, 216, 0.12) 0%, transparent 75%),
+    #eaf1fb;
+}
+.veyra-login-page .veyra-login-card {
+  width: 100%;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.62) 0%, rgba(255, 255, 255, 0.38) 100%);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  backdrop-filter: blur(22px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.75);
+  border-radius: 18px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    0 1px 2px rgba(15, 23, 42, 0.04),
+    0 24px 48px -24px rgba(10, 37, 64, 0.28);
+  padding: 2.25rem 2rem;
+  box-sizing: border-box;
+}
+/* Inputs: frosted too, so they sit in the glass instead of looking pasted on */
+.veyra-login-page .veyra-login-card .form-input {
+  background-color: rgba(255, 255, 255, 0.7) !important;
+  border-color: rgba(203, 213, 225, 0.7);
+}
+.veyra-login-page .veyra-login-card .form-input:focus { background-color: rgba(255, 255, 255, 0.92) !important; }
+/* Browsers without backdrop-filter get a solid light card instead */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .veyra-login-page .veyra-login-card { background: rgba(255, 255, 255, 0.94); }
+}
+.veyra-login-page .auth-page-content { max-width: 27rem; }
+@media (max-width: 480px) {
+  .veyra-login-page .veyra-login-card { padding: 1.75rem 1.25rem; }
+}
+.veyra-login-page .veyra-login-card h1 { font-size: 1.6rem !important; letter-spacing: 0.01em; }
+.veyra-login-page .form-input { border-color: #e2e8f0; }
+.veyra-login-page .form-input:focus { border-color: #1d4ed8; box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.15); }
+
+/* ==========================================================================
+   StatCard (21st.dev "card-10"): separate rounded KPI cards with a count-up
+   figure, a title, and a tinted icon circle beside a description line.
+   Component: src/components/ui/card-10.tsx. Colours come from each card's
+   own accent / value colour, so they match what the page used before.
+   ========================================================================== */
+.ui-stat-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 1.25rem 1.35rem 1.1rem;
+  background: #ffffff;
+  border: 1px solid var(--border-color, #E2E8F0);
+  border-radius: 14px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  transition: box-shadow 0.2s ease, border-color 0.2s ease;
+}
+.ui-stat-card:hover {
+  border-color: color-mix(in srgb, var(--stat-accent) 35%, var(--border-color, #E2E8F0));
+  box-shadow: 0 12px 28px -14px rgba(15, 23, 42, 0.22);
+}
+.ui-stat-card { transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease; }
+.ui-stat-card:hover { transform: translateY(-4px); }
+.ui-stat-card.is-clickable { cursor: pointer; }
+.ui-stat-card-value {
+  display: flex;
+  align-items: baseline;
+  min-height: 2.4rem;
+  font-family: var(--font-header, inherit);
+  font-size: 2rem;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: #0F172A;
+}
+.ui-stat-card-suffix { font-size: 1.1rem; margin-left: 0.15rem; color: var(--text-muted); }
+.ui-stat-card-title {
+  margin-top: 0.2rem;
+  font-size: 0.85rem;
+  font-weight: 500;
+  color: #64748B;
+}
+.ui-stat-card-foot {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin-top: auto;
+  padding-top: 0.9rem;
+}
+.ui-stat-card-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  color: var(--stat-accent);
+  background: color-mix(in srgb, var(--stat-accent) 12%, white);
+}
+.ui-stat-card-icon svg { width: 15px; height: 15px; }
+.ui-stat-card-desc {
+  min-width: 0;
+  font-size: 0.75rem;
+  line-height: 1.35;
+  color: #94A3B8;
+}
+/* Option B: colour lives only in the icon chip and the share pill; figures stay ink */
+.ui-stat-card-pill {
+  align-self: center;
+  margin-left: 0.5rem;
+  padding: 0.12rem 0.5rem;
+  border-radius: 999px;
+  font-family: inherit;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0;
+  color: var(--stat-accent);
+  background: color-mix(in srgb, var(--stat-accent) 12%, white);
+}
+/* Glass StatCards, same recipe as the login card: frosted translucent white,
+   light white border, inset highlight. The row gets soft brand-blue blobs
+   behind it and each card a faint wash of its own accent, so there is
+   something for the glass to blur. */
+.ui-stat-card-grid { position: relative; isolation: isolate; }
+.ui-stat-card-grid::before {
+  content: '';
+  position: absolute;
+  inset: -28px -24px;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 12% 30%, rgba(59, 130, 246, 0.22) 0%, transparent 32%),
+    radial-gradient(circle at 48% 85%, rgba(99, 102, 241, 0.16) 0%, transparent 30%),
+    radial-gradient(circle at 82% 25%, rgba(14, 165, 233, 0.18) 0%, transparent 30%),
+    radial-gradient(circle at 96% 90%, rgba(29, 78, 216, 0.12) 0%, transparent 28%);
+  /* static mask fades the glow out before the box edge (no live blur needed) */
+  -webkit-mask-image: radial-gradient(ellipse closest-side, #000 55%, transparent 100%);
+  mask-image: radial-gradient(ellipse closest-side, #000 55%, transparent 100%);
+}
+.ui-stat-card {
+  isolation: isolate;
+  overflow: hidden;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.82) 0%, rgba(255, 255, 255, 0.58) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  border-radius: 18px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 1px 2px rgba(15, 23, 42, 0.04),
+    0 18px 36px -22px rgba(10, 37, 64, 0.28);
+}
+.ui-stat-card::before {
+  content: '';
+  position: absolute;
+  top: -40%;
+  right: -25%;
+  width: 70%;
+  height: 120%;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--stat-accent) 18%, transparent) 0%, transparent 100%);
+}
+.ui-stat-card:hover {
+  border-color: rgba(255, 255, 255, 0.95);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 1px 2px rgba(15, 23, 42, 0.04),
+    0 24px 44px -22px rgba(10, 37, 64, 0.34);
+}
+.ui-stat-card .ui-stat-card-icon,
+.ui-stat-card .ui-stat-card-pill { background: color-mix(in srgb, var(--stat-accent) 14%, rgba(255, 255, 255, 0.7)); }
+
+/* ==========================================================================
+   Glass card for clickable tiles (admin dashboard cards), same recipe as the
+   glass StatCard and login card. Doubled class beats ".fy-dash .glass-panel".
+   ========================================================================== */
+.ui-glass-card.ui-glass-card {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.82) 0%, rgba(255, 255, 255, 0.58) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  border-radius: 18px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 1px 2px rgba(15, 23, 42, 0.04),
+    0 18px 36px -22px rgba(10, 37, 64, 0.28);
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+.ui-glass-card.ui-glass-card::before {
+  content: '';
+  position: absolute;
+  top: -40%;
+  right: -20%;
+  width: 60%;
+  height: 120%;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--stat-accent, #2563EB) 18%, transparent) 0%, transparent 100%);
+}
+.ui-glass-card.ui-glass-card:hover {
+  transform: translateY(-4px);
+  border-color: rgba(255, 255, 255, 0.95);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 1px 2px rgba(15, 23, 42, 0.04),
+    0 24px 44px -22px rgba(10, 37, 64, 0.34);
+}
+/* Readable text on the glass: dark ink title, slate subtitle */
+.ui-admin-card-title {
+  font-size: 1.02rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #0F172A;
+}
+.ui-admin-card-sub {
+  margin-top: 0.35rem;
+  font-size: 0.82rem;
+  line-height: 1.45;
+  color: #475569;
+}
+
+/* Spinner utility (used by lucide icons across the app; no Tailwind here) */
+@keyframes veyra-spin { to { transform: rotate(360deg); } }
+.animate-spin { animation: veyra-spin 1s linear infinite; transform-origin: center; }
+@media (prefers-reduced-motion: reduce) { .animate-spin { animation-duration: 2.5s; } }
+
+/* Settings / Oracle Integration: glowing glass section boxes (glow lives on the box, not the page; static, no live blur) */
+.settings-ambient .glass-panel.settings-glass {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background:
+    linear-gradient(135deg, rgba(255, 255, 255, 0.86) 0%, rgba(239, 246, 255, 0.70) 55%, rgba(224, 242, 254, 0.62) 100%) !important;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border-top: 1px solid rgba(147, 197, 253, 0.65);
+  border-right: 1px solid rgba(147, 197, 253, 0.65);
+  border-bottom: 1px solid rgba(147, 197, 253, 0.65);
+  border-radius: 18px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.45),
+    0 0 0 4px rgba(59, 130, 246, 0.06),
+    0 0 28px -4px rgba(59, 130, 246, 0.28),
+    0 18px 40px -20px rgba(29, 78, 216, 0.35);
+  transition: box-shadow 0.25s ease, border-color 0.25s ease;
+}
+.settings-ambient .glass-panel.settings-glass:not([style*="border-left"]) {
+  border-left: 1px solid rgba(147, 197, 253, 0.65);
+}
+.settings-ambient .glass-panel.settings-glass:hover {
+  border-top-color: rgba(96, 165, 250, 0.8);
+  border-right-color: rgba(96, 165, 250, 0.8);
+  border-bottom-color: rgba(96, 165, 250, 0.8);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.5),
+    0 0 0 4px rgba(59, 130, 246, 0.09),
+    0 0 40px -2px rgba(59, 130, 246, 0.38),
+    0 22px 46px -20px rgba(29, 78, 216, 0.42);
+}
+/* inner glow: blue bloom top-left, cyan bloom bottom-right, glass sheen along the top */
+.settings-ambient .glass-panel.settings-glass::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: inherit;
+  background:
+    radial-gradient(ellipse 45% 80% at 0% 0%, rgba(59, 130, 246, 0.16) 0%, transparent 100%),
+    radial-gradient(ellipse 45% 80% at 100% 100%, rgba(14, 165, 233, 0.14) 0%, transparent 100%);
+}
+.settings-ambient .glass-panel.settings-glass::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 8%;
+  right: 8%;
+  height: 1px;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 1), rgba(147, 197, 253, 0.9), rgba(255, 255, 255, 1), transparent);
+}
+
+/* Incidents Detailed: individual domain switcher buttons (rounded rectangle, light default / dark active gradient) */
+.rp-incident-domain-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.82rem;
+  font-weight: 700;
+  padding: 0.52rem 1.05rem;
+  border-radius: 8px;
+  border: none;
+  cursor: pointer;
+  max-width: 100%;
+  transition: background 0.25s ease, box-shadow 0.25s ease, color 0.25s ease, transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.rp-incident-domain-btn:hover {
+  transform: translateY(-1px);
+}
+.rp-incident-domain-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 0.12rem 0.5rem;
+  border-radius: 9999px;
+}
+
+.rp-incident-domain-btn.is-access {
+  background: linear-gradient(135deg, #DBEAFE, #EFF6FF);
+  box-shadow: inset 0 0 0 1px #BFDBFE;
+  color: #1D4ED8;
+}
+.rp-incident-domain-btn.is-access svg { color: #2563EB; }
+.rp-incident-domain-btn.is-access .rp-incident-domain-count {
+  background: #FFFFFF;
+  color: #1D4ED8;
+  box-shadow: inset 0 0 0 1px #BFDBFE;
+}
+.rp-incident-domain-btn.is-access:hover {
+  background: linear-gradient(135deg, #BFDBFE, #DBEAFE);
+}
+.rp-incident-domain-btn.is-access[aria-pressed="true"],
+.rp-incident-domain-btn.is-access[aria-pressed="true"]:hover {
+  background: linear-gradient(135deg, #1D4ED8, #3B82F6 60%, #60A5FA);
+  box-shadow: 0 8px 20px -8px rgba(37, 99, 235, 0.6);
+  color: #FFFFFF;
+}
+.rp-incident-domain-btn.is-access[aria-pressed="true"] svg { color: #FFFFFF; }
+.rp-incident-domain-btn.is-access[aria-pressed="true"] .rp-incident-domain-count {
+  background: rgba(255, 255, 255, 0.25);
+  color: #FFFFFF;
+  box-shadow: none;
+}
+
+.rp-incident-domain-btn.is-transaction {
+  background: linear-gradient(135deg, #D1FAE5, #ECFDF5);
+  box-shadow: inset 0 0 0 1px #A7F3D0;
+  color: #047857;
+}
+.rp-incident-domain-btn.is-transaction svg { color: #059669; }
+.rp-incident-domain-btn.is-transaction .rp-incident-domain-count {
+  background: #FFFFFF;
+  color: #047857;
+  box-shadow: inset 0 0 0 1px #A7F3D0;
+}
+.rp-incident-domain-btn.is-transaction:hover {
+  background: linear-gradient(135deg, #A7F3D0, #D1FAE5);
+}
+.rp-incident-domain-btn.is-transaction[aria-pressed="true"],
+.rp-incident-domain-btn.is-transaction[aria-pressed="true"]:hover {
+  background: linear-gradient(135deg, #047857, #10B981 60%, #34D399);
+  box-shadow: 0 8px 20px -8px rgba(5, 150, 105, 0.6);
+  color: #FFFFFF;
+}
+.rp-incident-domain-btn.is-transaction[aria-pressed="true"] svg { color: #FFFFFF; }
+.rp-incident-domain-btn.is-transaction[aria-pressed="true"] .rp-incident-domain-count {
+  background: rgba(255, 255, 255, 0.25);
+  color: #FFFFFF;
+  box-shadow: none;
+}
+
+/* ==========================================================================
+   Landing curtain (components/ui/auth-page, `intro` prop).
+   The brand panel starts full-bleed with the landing copy in the middle; on
+   enter it slides back to its normal share of the grid and the sign-in form
+   is revealed. One screen, no scrolling. Only applies when an intro is given.
+   ========================================================================== */
+.auth-page--curtain {
+  /* One curve and one length for every part of the reveal, so nothing arrives early
+     or late: a long decelerating ease that settles rather than stops. */
+  --curtain-duration: 0.78s;
+  --curtain-ease: cubic-bezier(0.32, 0.72, 0, 1);
+  grid-template-columns: 50% 50%;
+}
+/* Nothing here animates a layout property. The panel's painted sheet is stretched
+   with a composited scaleX and everything else is opacity / transform, so the whole
+   reveal runs off the main thread: no track resize, no reflow, no per-frame repaint
+   of the 72-path SVG or of the frosted sign-in card. */
+.auth-page--curtain.is-intro {
+  /* the whole curtain is a target for the swipe, and the drag must not select text */
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: pointer;
+}
+
+/* Brand panel: stays exactly half the grid at all times. Its sheet is what grows to
+   cover the screen, so the panel itself must not clip it while the curtain is up. */
+.auth-page--curtain .auth-page-brand {
+  z-index: 2;
+  overflow: visible;
+}
+.auth-page--curtain .auth-page-main { z-index: 1; }
+
+.auth-page--curtain .auth-page-brand-sheet {
+  transform-origin: left center;
+  transform: scaleX(1);
+  will-change: transform;
+  backface-visibility: hidden;
+  transition: transform var(--curtain-duration) var(--curtain-ease);
+}
+/* 50vw panel x 2 = the full viewport. */
+.auth-page--curtain.is-intro .auth-page-brand-sheet { transform: scaleX(2); }
+
+/* Form side: fades up as the sheet pulls back, offset just enough to read as one
+   movement. Only opacity and transform, both composited. */
+.auth-page--curtain .auth-page-main {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.42s ease-out 0.26s, visibility 0s linear 0.26s;
+}
+.auth-page--curtain .auth-page-content {
+  transform: translate3d(0, 0, 0);
+  transition: transform var(--curtain-duration) var(--curtain-ease) 0.12s;
+}
+.auth-page--curtain.is-intro .auth-page-main {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.18s ease, visibility 0s linear 0.18s;
+}
+.auth-page--curtain.is-intro .auth-page-content {
+  transform: translate3d(26px, 0, 0);
+  transition: transform 0.18s ease;
+}
+
+/* The brand panel's own bottom copy belongs to the signed-out form view, not the curtain. */
+.auth-page--curtain .auth-page-brand-content {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+  transition: opacity 0.4s ease-out 0.3s, transform var(--curtain-duration) var(--curtain-ease) 0.16s;
+}
+.auth-page--curtain.is-intro .auth-page-brand-content {
+  opacity: 0;
+  transform: translate3d(0, 14px, 0);
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
+/* The flowing curves never stop -- they keep travelling right through the reveal,
+   so the panel arrives alive rather than frozen. What is suspended for those ~800ms
+   is only what cannot be seen anyway: the live backdrop blurs, which would otherwise
+   be recomputed every frame behind a card that is still fading in. */
+.auth-page.is-settling .veyra-login-card,
+.auth-page.is-settling .veyra-intro-badge {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.auth-page.is-settling .veyra-login-card { background: rgba(255, 255, 255, 0.72); }
+.auth-page.is-settling .veyra-intro-badge { background: rgba(255, 255, 255, 0.14); }
+
+/* ------------------------------------------------------------ intro block */
+.auth-page-intro {
+  /* Taken out of flex flow via absolute positioning so that once the curtain closes,
+     the hidden intro never occupies vertical space or pushes brandContent off-screen.
+     Width stays derived from the viewport so the copy never re-wraps mid-slide. */
+  position: absolute;
+  top: 6rem;
+  bottom: 2.25rem;
+  left: 2.5rem;
+  z-index: 10;
+  width: min(34rem, calc(100vw - 5rem));
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  align-items: flex-start;
+  overflow-y: auto;
+  scrollbar-width: none;
+  opacity: 1;
+  visibility: visible;
+  transform: translate3d(0, 0, 0);
+  will-change: transform, opacity;
+  backface-visibility: hidden;
+  transition: opacity 0.26s ease-out, transform var(--curtain-duration, 0.78s) var(--curtain-ease, ease-out), visibility 0s linear 0s;
+}
+.auth-page-intro::-webkit-scrollbar { display: none; }
+/* Once open: hidden outright, which also removes the CTA from the tab order.
+   It leaves on the same curve as the sheet, so the copy travels with the panel
+   instead of snapping away ahead of it. */
+.auth-page--curtain:not(.is-intro) .auth-page-intro {
+  opacity: 0;
+  visibility: hidden;
+  transform: translate3d(-40px, 0, 0);
+  pointer-events: none;
+  transition: opacity 0.26s ease-out, transform var(--curtain-duration, 0.78s) var(--curtain-ease, ease-out), visibility 0s linear 0.3s;
+}
+
+/* Center vertically when space permits, but clamp top to 0 so short viewports never push into the logo. */
+.veyra-intro { display: flex; flex-direction: column; align-items: flex-start; margin: auto 0; }
+.veyra-intro-badge {
+  display: inline-flex; align-items: center; gap: 0.5rem;
+  padding: 0.4rem 0.9rem; margin-bottom: 1.5rem;
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  font-size: 0.78rem; font-weight: 500; letter-spacing: 0.01em;
+  color: rgba(255, 255, 255, 0.9);
+}
+.veyra-intro-title {
+  margin: 0 0 1.1rem;
+  font-family: var(--font-header);
+  font-size: clamp(2.2rem, 4.6vw, 3.9rem);
+  line-height: 1.04;
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  color: #ffffff;
+}
+.veyra-intro-grad {
+  background: linear-gradient(100deg, #60A5FA 0%, #A5B4FC 55%, #93C5FD 100%);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.veyra-intro-sub {
+  margin: 0 0 2.1rem;
+  max-width: 30rem;
+  font-size: 1.02rem;
+  line-height: 1.62;
+  color: rgba(255, 255, 255, 0.72);
+}
+.veyra-intro-points {
+  display: flex; flex-direction: column; gap: 0.75rem;
+  margin: 0 0 2.3rem; padding: 0; list-style: none;
+}
+.veyra-intro-points li {
+  display: flex; align-items: center; gap: 0.65rem;
+  font-size: 0.92rem; color: rgba(255, 255, 255, 0.82);
+}
+.veyra-intro-points svg { color: #93C5FD; flex: 0 0 auto; }
+
+.veyra-intro-cta {
+  display: inline-flex; align-items: center; gap: 0.55rem;
+  padding: 0.85rem 1.7rem;
+  font-family: var(--font-main); font-size: 0.95rem; font-weight: 600;
+  color: #0a2540; background: #ffffff;
+  border: 0; border-radius: var(--radius-pill); cursor: pointer;
+  box-shadow: 0 10px 28px -10px rgba(0, 0, 0, 0.55);
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+.veyra-intro-cta:hover { transform: translateY(-2px); box-shadow: 0 16px 34px -12px rgba(0, 0, 0, 0.65); }
+.veyra-intro-cta:focus-visible { outline: 2px solid #93C5FD; outline-offset: 3px; }
+
+.veyra-intro-hint {
+  display: inline-flex; align-items: center; gap: 0.4rem;
+  margin-top: 1.1rem;
+  font-size: 0.78rem; color: rgba(255, 255, 255, 0.45);
+}
+
+/* ----------------------------------------------------------- small screens
+   The brand panel is normally hidden below 1024px. During the curtain it has
+   to be the visible layer instead, so the roles are swapped for that state. */
+@media (max-width: 1023px) {
+  /* This block sits after the base `.auth-page { grid-template-columns: 1fr }` rule, so the
+     single-column layout has to be restated for the curtain variant or it would be overridden. */
+  .auth-page--curtain,
+  .auth-page--curtain.is-intro { grid-template-columns: 1fr; }
+  .auth-page--curtain.is-intro .auth-page-brand { display: flex; overflow-y: auto; }
+  .auth-page--curtain.is-intro .auth-page-main { display: none; }
+  /* Single column: the panel already spans the viewport, so there is nothing to stretch. */
+  .auth-page--curtain .auth-page-brand-sheet,
+  .auth-page--curtain.is-intro .auth-page-brand-sheet { transform: none; }
+  .auth-page-intro { position: relative; top: auto; bottom: auto; left: auto; margin: auto 0; padding-top: 1.5rem; width: calc(100vw - 3.5rem); max-width: 100%; }
+  /* The curtain scrolls on small screens, and the sheet is only one viewport tall:
+     paint the gradient on the panel as well so the colour never runs out below. */
+  .auth-page--curtain .auth-page-brand { background: linear-gradient(160deg, #0a2540 0%, #123a6d 55%, #1d4ed8 100%); }
+}
+@media (max-height: 740px) and (min-width: 1024px) {
+  .auth-page-intro { top: 5.75rem; bottom: 1.5rem; }
+  .veyra-intro-badge { margin-bottom: 1rem; }
+  .veyra-intro-title { font-size: clamp(2rem, 4.1vw, 3.2rem); margin-bottom: 0.75rem; }
+  .veyra-intro-sub { margin-bottom: 1.35rem; font-size: 0.96rem; line-height: 1.52; }
+  .veyra-intro-points { gap: 0.55rem; margin-bottom: 1.5rem; }
+  .veyra-intro-hint { margin-top: 0.75rem; }
+}
+@media (max-width: 560px) {
+  .veyra-intro-sub { font-size: 0.95rem; margin-bottom: 1.7rem; }
+  .veyra-intro-points li { font-size: 0.86rem; }
+  .veyra-intro-cta { width: 100%; justify-content: center; }
+}
+
+/* Motion-sensitive visitors get the same states without the travel. */
+@media (prefers-reduced-motion: reduce) {
+  .auth-page--curtain,
+  .auth-page--curtain .auth-page-brand-sheet,
+  .auth-page--curtain .auth-page-main,
+  .auth-page--curtain .auth-page-content,
+  .auth-page--curtain .auth-page-brand-content,
+  .auth-page-intro { transition-duration: 0.01ms; }
+  .veyra-intro-cta:hover { transform: none; }
 }

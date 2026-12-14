@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
-import { ShieldCheck, Lock, Mail, AlertCircle, ArrowLeft, Key, Check, X, Eye, EyeOff, Shield, Users, FileText, ShieldAlert, Clock } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { ShieldCheck, Lock, Mail, AlertCircle, ArrowLeft, Key, Check, X, Eye, EyeOff, Shield, Users, FileText, ShieldAlert, Clock, ArrowRight } from 'lucide-react';
 import { api } from '../services/api';
+import { AuthPage } from '../components/ui/auth-page';
 import { normalizeEmail, validateLoginInputs, mapLoginError, isActiveSessionError, type LoginFieldErrors } from '../utils/loginValidation';
 
 interface LoginProps {
@@ -8,7 +9,7 @@ interface LoginProps {
     username: string,
     token: string,
     envMode?: 'DEMO' | 'ORACLE_FUSION',
-    auth?: { role?: string; permissions?: string[]; isAdmin?: boolean }
+    auth?: { role?: string; permissions?: string[]; isAdmin?: boolean; sessionTimeoutMinutes?: number }
   ) => void;
   sessionExpiredNotice?: string;
 }
@@ -23,6 +24,107 @@ export default function Login({ onLoginSuccess, sessionExpiredNotice }: LoginPro
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
+
+  // The landing curtain is skipped when the form has to be shown straight away: a session that
+  // expired, or a Microsoft Entra redirect whose ?code=/?error= must reach the handler below.
+  const skipIntro = Boolean(sessionExpiredNotice) || (() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      return params.has('code') || params.has('error');
+    } catch (_) {
+      return false;
+    }
+  })();
+
+  // VYR-016: Deployment-level authentication provider selection
+  const [authProvider, setAuthProvider] = useState<'LOCAL' | 'ENTRA'>('LOCAL');
+  const [entraEnabled, setEntraEnabled] = useState(false);
+  const [entraLoading, setEntraLoading] = useState(false);
+  const entraCallbackHandled = useRef(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    api.getAuthConfig()
+      .then((res: any) => {
+        if (!cancelled) {
+          setEntraEnabled(Boolean(res?.entraEnabled));
+          if (res?.provider === 'ENTRA' || res?.provider === 'LOCAL') {
+            setAuthProvider(res.provider);
+          }
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setEntraEnabled(false);
+          setAuthProvider('LOCAL');
+        }
+      });
+    return () => { cancelled = true; };
+  }, []);
+
+  // Handles the IdP redirect once. The code/state are exchanged server-side.
+  useEffect(() => {
+    if (entraCallbackHandled.current) return;
+    const params = new URLSearchParams(window.location.search);
+    const code = params.get('code');
+    const state = params.get('state');
+    const oauthError = params.get('error');
+    if (!code && !oauthError) return;
+
+    entraCallbackHandled.current = true;
+
+    // Strip IdP params so a refresh cannot replay the callback.
+    const url = new URL(window.location.href);
+    ['code', 'state', 'session_state', 'error', 'error_description'].forEach((key) => url.searchParams.delete(key));
+    window.history.replaceState({}, '', url.toString());
+
+    if (oauthError) {
+      setError(oauthError === 'access_denied'
+        ? 'Microsoft sign-in was cancelled. Please try again.'
+        : 'Microsoft sign-in could not be completed. Please try again.');
+      return;
+    }
+
+    if (!code || !state) {
+      setError('Microsoft sign-in could not be completed. Please try again.');
+      return;
+    }
+
+    setLoading(true);
+    api.completeEntraLogin({ code, state })
+      .then((res: any) => {
+        if (res?.success && res.token) {
+          onLoginSuccess(res.email, res.token, res.environmentMode, {
+            role: res.role,
+            permissions: res.permissions,
+            isAdmin: res.isAdmin,
+            sessionTimeoutMinutes: res.sessionTimeoutMinutes
+          });
+        } else {
+          setError(mapLoginError(res));
+        }
+      })
+      .catch((err: any) => setError(mapLoginError(err)))
+      .finally(() => setLoading(false));
+  }, [onLoginSuccess]);
+
+  const handleEntraLogin = async () => {
+    if (entraLoading || loading) return;
+    setError('');
+    setEntraLoading(true);
+    try {
+      const res = await api.startEntraLogin();
+      if (res?.authorizationUrl) {
+        window.location.assign(res.authorizationUrl);
+        return;
+      }
+      setError('Microsoft sign-in could not be started. Please try again.');
+    } catch (err: any) {
+      setError(mapLoginError(err));
+    } finally {
+      setEntraLoading(false);
+    }
+  };
 
   // View control: 'LOGIN', 'RESET_PASSWORD', or 'ACTIVE_SESSION'
   const [view, setView] = useState<'LOGIN' | 'RESET_PASSWORD' | 'ACTIVE_SESSION'>('LOGIN');
@@ -60,11 +162,13 @@ export default function Login({ onLoginSuccess, sessionExpiredNotice }: LoginPro
     try {
       const cleanEmail = normalizeEmail(email);
       const res = await api.login({ email: cleanEmail, password: pw, force: true });
-      if (res.success && res.token) {
-        onLoginSuccess(res.email, res.token, res.environmentMode, {
+      const token = res.token || res.accessToken;
+      if (res.success && token) {
+        onLoginSuccess(res.email, token, res.environmentMode, {
           role: res.role,
           permissions: res.permissions,
-          isAdmin: res.isAdmin
+          isAdmin: res.isAdmin,
+          sessionTimeoutMinutes: res.sessionTimeoutMinutes
         });
       } else {
         setError(mapLoginError(res));
@@ -101,11 +205,13 @@ export default function Login({ onLoginSuccess, sessionExpiredNotice }: LoginPro
       // Entra ID here; admin@admin.com must always stay on this local VEYRA flow.
       // AC5 — local VEYRA auth only; frontend never touches the database directly.
       const res = await api.login({ email: cleanEmail, password });
-      if (res.success && res.token) {
-        onLoginSuccess(res.email, res.token, res.environmentMode, {
+      const token = res.token || res.accessToken;
+      if (res.success && token) {
+        onLoginSuccess(res.email, token, res.environmentMode, {
           role: res.role,
           permissions: res.permissions,
-          isAdmin: res.isAdmin
+          isAdmin: res.isAdmin,
+          sessionTimeoutMinutes: res.sessionTimeoutMinutes
         });
       } else if (isActiveSessionError(res)) {
         // Backend returned active session conflict in 200 payload wrapper
@@ -190,55 +296,63 @@ export default function Login({ onLoginSuccess, sessionExpiredNotice }: LoginPro
   };
 
   return (
-    <div className="veyra-login-page">
+    <AuthPage
+      className="veyra-login-page"
+      skipIntro={skipIntro}
+      intro={(enter) => (
+        <div className="veyra-intro">
+          <span className="veyra-intro-badge">
+            <ShieldCheck size={13} />
+            Oracle Fusion Security &amp; Risk
+          </span>
+          <h1 className="veyra-intro-title">
+            Audit Intelligence
+            <br />
+            <span className="veyra-intro-grad">for Oracle Fusion.</span>
+          </h1>
+          <p className="veyra-intro-sub">
+            Every identity, role, privilege and audit event in one place &mdash; answered in plain
+            language, with the evidence attached.
+          </p>
+          {/* Deliberately not live tenant counts: this screen is reachable without
+              authenticating, so real identity/role figures would disclose the
+              customer's security posture to anyone who loads it. */}
+          <ul className="veyra-intro-points">
+            <li><Shield size={15} /> Role &amp; privilege intelligence</li>
+            <li><ShieldAlert size={15} /> Segregation-of-duties controls</li>
+            <li><FileText size={15} /> Evidence-ready audit trail</li>
+          </ul>
+          <button type="button" className="veyra-intro-cta" onClick={enter}>
+            Enter the platform
+            <ArrowRight size={17} />
+          </button>
+          <span className="veyra-intro-hint">click anywhere, or press Enter</span>
+        </div>
+      )}
+      logo={
+        <span className="veyra-login-logo">
+          <img src="/logo.png" alt="" draggable={false} />
+          <span>CLAAPS VEYRA</span>
+        </span>
+      }
+      brandContent={
+        <div className="veyra-login-brand-copy">
+          <div>
+            <div className="veyra-login-brand-title">Audit Intelligence Platform</div>
+            <div className="veyra-login-brand-sub">Trusted data. Deeper insights. Stronger audits.</div>
+          </div>
+          <div className="veyra-login-brand-features">
+            <div><Shield size={17} /> <span>Role &amp; Privilege Intelligence</span></div>
+            <div><Users size={17} /> <span>SoD &amp; Access Controls</span></div>
+            <div><FileText size={17} /> <span>Audit-Ready Evidence Trail</span></div>
+          </div>
+          <blockquote className="veyra-login-brand-quote">
+            &ldquo;From Access to Insight &mdash; Powered for Audit.&rdquo;
+          </blockquote>
+        </div>
+      }
+    >
       <style>{`
-        .veyra-login-page {
-          display: flex;
-          min-height: 100vh;
-          width: 100vw;
-          background: #eaf1fb;
-          font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-          box-sizing: border-box;
-        }
-        .veyra-login-brand {
-          flex: 1 1 42%;
-          background: linear-gradient(160deg, #0a2540 0%, #123a6d 55%, #1d4ed8 100%);
-          color: #fff;
-          padding: 3rem 2.5rem;
-          display: flex;
-          flex-direction: column;
-          justify-content: center;
-          gap: 1.75rem;
-          position: relative;
-          overflow: hidden;
-        }
-        .veyra-login-brand::after {
-          content: "";
-          position: absolute;
-          inset: auto -6rem -6rem auto;
-          width: 22rem;
-          height: 22rem;
-          border-radius: 50%;
-          background: rgba(255, 255, 255, 0.08);
-        }
-        .veyra-login-form-wrap {
-          flex: 1 1 58%;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          padding: 2rem 1.5rem;
-          box-sizing: border-box;
-        }
-        .veyra-login-card {
-          background: #fff;
-          border: 1px solid #dbe5f3;
-          border-radius: 12px;
-          box-shadow: 0 20px 40px -18px rgba(10, 37, 64, 0.25);
-          max-width: 430px;
-          width: 100%;
-          padding: 2.25rem 2rem;
-          box-sizing: border-box;
-        }
         .veyra-field-error {
           color: #dc2626;
           font-size: 0.78rem;
@@ -247,42 +361,7 @@ export default function Login({ onLoginSuccess, sessionExpiredNotice }: LoginPro
         .veyra-input-invalid {
           border-color: #dc2626 !important;
         }
-        @media (max-width: 860px) {
-          .veyra-login-brand { display: none; }
-        }
       `}</style>
-
-      {/* Left brand panel — Mock Screen 1 */}
-      <div className="veyra-login-brand">
-        <div style={{ display: 'flex', alignItems: 'center' }}>
-          <span style={{ fontSize: '1.9rem', fontWeight: 800, letterSpacing: '0.04em', color: '#FFFFFF' }}>
-            CLAAPS VEYRA
-          </span>
-        </div>
-        <div>
-          <div style={{ fontSize: '1.25rem', fontWeight: 700 }}>Audit Intelligence Platform</div>
-          <div style={{ color: 'rgba(255,255,255,0.75)', fontSize: '0.9rem', marginTop: '0.35rem' }}>
-            Trusted data. Deeper insights. Stronger audits.
-          </div>
-        </div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', fontSize: '0.92rem' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-            <Shield size={18} /> <span>Secure Access</span>
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-            <Users size={18} /> <span>Role-based Experience</span>
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-            <FileText size={18} /> <span>Audit-Ready Insights</span>
-          </div>
-        </div>
-        <div style={{ color: 'rgba(255,255,255,0.6)', fontSize: '0.78rem', marginTop: '1rem' }}>
-          From Access to Insight — Powered for Audit.
-        </div>
-      </div>
-
-      {/* Right sign-in card */}
-      <div className="veyra-login-form-wrap">
         <div className="veyra-login-card animate-fade-in">
           {view !== 'ACTIVE_SESSION' && (
             <div style={{ marginBottom: '1.5rem' }}>
@@ -585,10 +664,55 @@ export default function Login({ onLoginSuccess, sessionExpiredNotice }: LoginPro
                 {loading ? 'Signing in…' : 'Sign In'}
               </button>
 
+              {entraEnabled && (
+                <>
+                  <div style={{ display: 'flex', alignItems: 'center', margin: '0.25rem 0', color: '#94a3b8' }}>
+                    <div style={{ flex: 1, height: '1px', background: '#e2e8f0' }} />
+                    <span style={{ padding: '0 0.75rem', fontSize: '0.72rem', fontWeight: 600, color: '#64748b' }}>OR</span>
+                    <div style={{ flex: 1, height: '1px', background: '#e2e8f0' }} />
+                  </div>
+
+                  <button
+                    type="button"
+                    id="veyra-entra-login-btn"
+                    onClick={handleEntraLogin}
+                    disabled={entraLoading || loading}
+                    style={{
+                      width: '100%',
+                      padding: '0.65rem',
+                      background: '#ffffff',
+                      border: '1px solid #cbd5e1',
+                      borderRadius: '6px',
+                      color: '#0f172a',
+                      fontWeight: 600,
+                      fontSize: '0.85rem',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '0.6rem',
+                      cursor: (entraLoading || loading) ? 'not-allowed' : 'pointer',
+                      boxShadow: '0 1px 2px 0 rgba(0, 0, 0, 0.05)',
+                    }}
+                  >
+                    <svg width="18" height="18" viewBox="0 0 21 21" fill="none" xmlns="http://www.w3.org/2000/svg">
+                      <rect x="1" y="1" width="9" height="9" fill="#F25022"/>
+                      <rect x="11" y="1" width="9" height="9" fill="#7FBA00"/>
+                      <rect x="1" y="11" width="9" height="9" fill="#00A4EF"/>
+                      <rect x="11" y="11" width="9" height="9" fill="#FFB900"/>
+                    </svg>
+                    <span>{entraLoading ? 'Connecting to Microsoft…' : 'Sign in with Microsoft Entra'}</span>
+                  </button>
+                </>
+              )}
+
               <div style={{ fontSize: '0.75rem', color: '#64748b', lineHeight: 1.5, borderTop: '1px solid #e2e8f0', paddingTop: '1rem' }}>
                 <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'flex-start' }}>
                   <ShieldCheck size={14} style={{ flexShrink: 0, marginTop: '0.15rem', color: '#1d4ed8' }} />
-                  <span>Your organization&apos;s security policies apply. Microsoft Entra ID sign-in arrives in a future phase — Site Admin (admin@admin.com) always signs in here.</span>
+                  <span>
+                    {entraEnabled
+                      ? 'Single Sign-On is managed by Microsoft Entra ID. Site Admin (admin@admin.com) can sign in using local credentials above.'
+                      : 'Your organization\'s security policies apply. Site Admin (admin@admin.com) always signs in here.'}
+                  </span>
                 </div>
               </div>
             </form>
@@ -708,7 +832,6 @@ export default function Login({ onLoginSuccess, sessionExpiredNotice }: LoginPro
             </form>
           )}
         </div>
-      </div>
-    </div>
+    </AuthPage>
   );
 }

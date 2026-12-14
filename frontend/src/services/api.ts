@@ -67,11 +67,16 @@ export function prepareInvestigationTabBridge(investigationId: string) {
       user: user || '',
       expiresAt: Date.now() + 15000 // 15 seconds validity
     }));
-  } catch (_) {}
+  } catch (_) { }
+}
+
+export function updateActiveAuthToken(token: string) {
+  if (!token) return;
+  sessionStorage.setItem('authToken', token.trim());
 }
 
 export function setActiveAuthSession(token: string, email: string, role?: string, permissions?: string[]) {
-  sessionStorage.setItem('authToken', token);
+  sessionStorage.setItem('authToken', token.trim());
   sessionStorage.setItem('currentUser', email);
   if (role !== undefined) sessionStorage.setItem('userRole', role);
   if (permissions !== undefined) sessionStorage.setItem('userPermissions', JSON.stringify(permissions));
@@ -121,13 +126,63 @@ export class ApiError extends Error {
   }
 }
 
-export async function apiRequest(endpoint: string, options: RequestInit = {}) {
+export interface ApiRequestOptions extends RequestInit {
+  _isRetry?: boolean;
+}
+
+/** Extracts JWT `exp` in ms without verifying signature (display/pre-refresh hint only). */
+function getJwtExpiryMs(token: string): number | null {
+  try {
+    const parts = token.split('.');
+    if (parts.length !== 3) return null;
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4);
+    const payload = JSON.parse(atob(padded));
+    return typeof payload?.exp === 'number' ? payload.exp * 1000 : null;
+  } catch {
+    return null;
+  }
+}
+
+let inFlightRefreshPromise: Promise<string | null> | null = null;
+
+async function refreshTokenSingleFlight(fallbackToken?: string): Promise<string | null> {
+  if (inFlightRefreshPromise) return inFlightRefreshPromise;
+  inFlightRefreshPromise = (async () => {
+    try {
+      const currentToken = getActiveAuthToken() || fallbackToken;
+      if (!currentToken) return null;
+      const refreshRes = await fetch(`${API_BASE}/auth/refresh`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${currentToken}`,
+        },
+      });
+      if (!refreshRes.ok) return null;
+      const refreshData = await refreshRes.json();
+      const freshToken = refreshData?.token || refreshData?.accessToken;
+      if (freshToken) {
+        updateActiveAuthToken(freshToken);
+        return freshToken;
+      }
+      return null;
+    } catch {
+      return null;
+    } finally {
+      inFlightRefreshPromise = null;
+    }
+  })();
+  return inFlightRefreshPromise;
+}
+
+export async function apiRequest(endpoint: string, options: ApiRequestOptions = {}) {
   const method = options.method || 'GET';
   const body = options.body ? String(options.body) : '';
   const requestKey = `${method}:${endpoint}:${body}`;
 
-  // Instant response from client-side cache for GET requests within 2 minutes
-  if (method === 'GET') {
+  // Instant response from client-side cache for GET requests within 2 minutes (bypass for /users, /members, and /admin/sync)
+  if (method === 'GET' && !endpoint.startsWith('/users') && !endpoint.startsWith('/admin/sync/') && !endpoint.includes('/members')) {
     const cached = clientCache.get(requestKey);
     if (cached && Date.now() - cached.timestamp < 2 * 60 * 1000) {
       return cached.data;
@@ -135,39 +190,89 @@ export async function apiRequest(endpoint: string, options: RequestInit = {}) {
   }
 
   if (inflightRequests.has(requestKey)) {
-    console.log(`[API Service] Deduplicating in-flight request: ${requestKey}`);
+    // Zero sensitive data logged: log only HTTP method and path, never request body
+    console.log(`[API Service] Deduplicating in-flight request: ${method} ${endpoint}`);
     return inflightRequests.get(requestKey);
   }
 
   const promise = (async () => {
     try {
-      const token = getActiveAuthToken();
+      const isAuthEndpoint =
+        endpoint.startsWith('/auth/login') ||
+        endpoint.startsWith('/auth/logout') ||
+        endpoint.startsWith('/auth/refresh') ||
+        endpoint.startsWith('/auth/entra') ||
+        endpoint.startsWith('/auth/reset-password');
+
+      let token = getActiveAuthToken();
+      if (token && !isAuthEndpoint && !options._isRetry) {
+        const expMs = getJwtExpiryMs(token);
+        const remainingMs = expMs !== null ? expMs - Date.now() : null;
+        // Proactively renew when the JWT is within 90s of expiry while the user is actively making requests
+        if (remainingMs !== null && remainingMs > 0 && remainingMs < 90_000) {
+          const fresh = await refreshTokenSingleFlight(token);
+          if (fresh) token = fresh;
+        }
+      }
+
+      const mergedHeaders: Record<string, string> = {
+        'Content-Type': 'application/json',
+        ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
+        ...((options.headers as Record<string, string>) || {}),
+      };
+
       const res = await fetch(`${API_BASE}${endpoint}`, {
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': token ? `Bearer ${token}` : '',
-          ...options.headers,
-        },
         ...options,
+        headers: mergedHeaders,
       });
-      
+
       if (!res.ok) {
         const errorData = await res.json().catch(() => ({}));
         const message = errorData.message || errorData.error || `Request failed with status ${res.status}`;
         const code = errorData.code || errorData.errorCode || errorData.error_code;
 
-        if (res.status === 401 && endpoint !== '/auth/login') {
-          const isExplicitSessionExpiry = code === 'SESSION_EXPIRED' || code === 'INVALID_TOKEN' || endpoint === '/auth/status' || endpoint === '/auth/refresh';
+        // AC3: Transparent token renewal for 401 on protected endpoints (excluding auth routes)
+        // Hard guarantee: _isRetry prevents infinite retry loops
+        if (res.status === 401 && !isAuthEndpoint && !options._isRetry) {
+          const freshToken = await refreshTokenSingleFlight(token || undefined);
+          if (freshToken) {
+            const retryHeaders = {
+              ...options.headers,
+              'Authorization': `Bearer ${freshToken}`,
+            };
+            return await apiRequest(endpoint, {
+              ...options,
+              headers: retryHeaders,
+              _isRetry: true,
+            });
+          }
+        }
+
+        if (res.status === 401 && endpoint !== '/auth/login' && endpoint !== '/auth/entra/callback') {
+          const isExplicitSessionExpiry =
+            code === 'SESSION_EXPIRED' ||
+            code === 'INVALID_TOKEN' ||
+            endpoint === '/auth/status' ||
+            endpoint === '/auth/refresh' ||
+            options._isRetry;
           if (isExplicitSessionExpiry) {
             console.warn('[API Service] Explicit session expiration received. Redirecting to login.');
             clearActiveAuthSession();
             window.dispatchEvent(new CustomEvent('auth:expired'));
           }
+        } else if (res.status === 403 && (code === 'USER_DISABLED' || code === 'ACCOUNT_INACTIVE')) {
+          console.warn('[API Service] User account inactive or disabled. Revoking active session.');
+          clearActiveAuthSession();
+          window.dispatchEvent(new CustomEvent('auth:disabled', { detail: { message } }));
         }
         throw new ApiError(message, res.status, code, errorData);
       }
-      
+
       const data = await res.json();
+
+      if (token && !endpoint.startsWith('/auth/logout') && !endpoint.startsWith('/auth/refresh')) {
+        window.dispatchEvent(new CustomEvent('app:api-activity'));
+      }
 
       // Store successful GET responses in fast client memory cache
       if (method === 'GET') {
@@ -178,14 +283,16 @@ export async function apiRequest(endpoint: string, options: RequestInit = {}) {
         clientCache.set(requestKey, { data, timestamp: Date.now() });
       } else if (method === 'POST' || method === 'PUT' || method === 'DELETE') {
         // Invalidate cache on mutations
-        if (!endpoint.includes('/investigations') && !endpoint.includes('/chat')) {
+        if (!endpoint.includes('/investigations')) {
           clientCache.clear();
         }
       }
 
       return data;
     } catch (err) {
-      console.error(`[API Service Error] Endpoint: ${endpoint}, Detail:`, err);
+      // AC3: Zero sensitive data logged. Only log error message string, never raw headers or payload
+      const safeDetail = err instanceof ApiError ? `HTTP ${err.status} (${err.code || 'UNKNOWN'})` : (err as Error)?.message || 'Unknown error';
+      console.error(`[API Service Error] Endpoint: ${endpoint}, Detail: ${safeDetail}`);
       throw err;
     } finally {
       inflightRequests.delete(requestKey);
@@ -226,6 +333,17 @@ export const api = {
     return apiRequest(`/dashboard/product-activity${query}`);
   },
 
+  async syncProductActivityCounts(productId?: string) {
+    return apiRequest('/dashboard/product-activity/sync', {
+      method: 'POST',
+      body: JSON.stringify(productId ? { productId } : {})
+    });
+  },
+
+  async getProductActivitySyncStatus() {
+    return apiRequest('/dashboard/product-activity/sync-status');
+  },
+
   // On-demand Product-Level Audit Sync
   async syncProductActivity(product: string, options?: { businessObject?: string; fromDate?: string; toDate?: string }) {
     return apiRequest('/audit/sync/product', {
@@ -241,28 +359,27 @@ export const api = {
     return apiRequest(`/dashboard/metrics${query}`);
   },
 
-  // Assistant Chat
-  async sendMessage(message: string, context?: any) {
-    return apiRequest('/chat', {
-      method: 'POST',
-      body: JSON.stringify({ message, context }),
-    });
-  },
-
   // Capabilities
   async getCapabilities() {
     return apiRequest('/capabilities');
   },
 
   // Users
-  async getUsers(filter?: string, startIndex?: number, count?: number, category?: string, status?: string) {
+  async getUsers(
+    filter?: string,
+    startIndex?: number,
+    count?: number,
+    category?: string,
+    status?: string,
+    source: 'oracle' | 'database' = 'oracle'
+  ) {
     const params = new URLSearchParams();
     if (filter) params.append('filter', filter);
     if (category && category !== 'ALL') params.append('category', category);
     if (status && status !== 'ALL') params.append('status', status);
     if (startIndex) params.append('startIndex', String(startIndex));
     if (count) params.append('count', String(count));
-    params.append('source', 'oracle');
+    params.append('source', source);
     const query = params.toString() ? `?${params.toString()}` : '';
     return apiRequest(`/users${query}`);
   },
@@ -275,10 +392,11 @@ export const api = {
   },
 
   // Roles
-  async getRoles(filter?: string, category?: string, startIndex?: number, count?: number) {
+  async getRoles(filter?: string, category?: string, startIndex?: number, count?: number, module?: string) {
     const params = new URLSearchParams();
     if (filter) params.append('filter', filter);
     if (category && category !== 'ALL') params.append('category', category);
+    if (module && module !== 'ALL') params.append('module', module);
     if (startIndex) params.append('startIndex', String(startIndex));
     if (count) params.append('count', String(count));
     params.append('source', 'oracle');
@@ -307,8 +425,39 @@ export const api = {
     return apiRequest(`/roles/${encodeURIComponent(roleName)}/hierarchy`);
   },
 
+  async getCompletePrivilegeCount(roleNameOrCode: string, forceRefresh = false) {
+    const qs = forceRefresh ? '?refresh=true' : '';
+    return apiRequest(`/roles/${encodeURIComponent(roleNameOrCode)}/privilege-count${qs}`);
+  },
+
+  async getRolePrivilegeSummary(forceRefresh = false) {
+    const qs = forceRefresh ? '?refresh=true' : '';
+    return apiRequest(`/reports/role-privilege-summary${qs}`);
+  },
+
+  async getRoleHierarchyXlsxExportData(roleCodes: string[]) {
+    return apiRequest('/reports/role-hierarchy/export-xlsx-data', {
+      method: 'POST',
+      body: JSON.stringify({ roleCodes })
+    });
+  },
+
   async getRoleHierarchyReport(forceRefresh = false) {
-    return apiRequest(`/reports/role-hierarchy${forceRefresh ? '?refresh=true' : ''}`);
+    const res = await apiRequest(`/reports/role-hierarchy${forceRefresh ? '?refresh=true' : ''}`);
+    if (res && Array.isArray(res.items) && Array.isArray(res.privilegesCatalog) && Array.isArray(res.privilegeSets)) {
+      const resolvedSets = res.privilegeSets.map((ids: number[]) =>
+        Array.isArray(ids) ? ids.map((id: number) => res.privilegesCatalog[id]).filter(Boolean) : []
+      );
+      res.items = res.items.map((item: any) => {
+        if (Array.isArray(item.privileges)) return item;
+        const setId = typeof item.privSetId === 'number' ? item.privSetId : -1;
+        return {
+          ...item,
+          privileges: setId >= 0 ? (resolvedSets[setId] || []) : []
+        };
+      });
+    }
+    return res;
   },
 
   async syncRoleHierarchy() {
@@ -339,6 +488,33 @@ export const api = {
     return apiRequest('/audit/products');
   },
 
+  async startAuditHistoryExportJob(payload: {
+    products: Array<{
+      productId: string;
+      businessObjectMode: 'ALL' | 'SELECTED';
+      businessObjectIds?: string[];
+    }>;
+    fromDate: string;
+    toDate: string;
+    eventType?: string;
+    username?: string;
+  }) {
+    return apiRequest('/reports/audit-history/export-jobs', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
+  },
+
+  async getAuditHistoryExportJob(jobId: string) {
+    return apiRequest(`/reports/audit-history/export-jobs/${encodeURIComponent(jobId)}`);
+  },
+
+  async cancelAuditHistoryExportJob(jobId: string) {
+    return apiRequest(`/reports/audit-history/export-jobs/${encodeURIComponent(jobId)}`, {
+      method: 'DELETE'
+    });
+  },
+
   async getAuditLogs(
     filterOrParams?: string | {
       product?: string;
@@ -349,8 +525,10 @@ export const api = {
       action?: string;
       pageNumber?: number;
       pageSize?: number;
+      source?: 'live' | 'database';
     },
-    legacyAction?: string
+    legacyAction?: string,
+    requestOptions?: { signal?: AbortSignal }
   ) {
     const params = new URLSearchParams();
     if (typeof filterOrParams === 'string') {
@@ -365,9 +543,10 @@ export const api = {
       if (filterOrParams.action && filterOrParams.action !== 'ALL') params.append('action', filterOrParams.action);
       if (filterOrParams.pageNumber) params.append('pageNumber', String(filterOrParams.pageNumber));
       if (filterOrParams.pageSize) params.append('pageSize', String(filterOrParams.pageSize));
+      if (filterOrParams.source) params.append('source', filterOrParams.source);
     }
     const query = params.toString() ? `?${params.toString()}` : '';
-    return apiRequest(`/audit${query}`);
+    return apiRequest(`/audit${query}`, requestOptions?.signal ? { signal: requestOptions.signal } : undefined);
   },
 
   async syncAuditTrail(payload?: {
@@ -409,8 +588,38 @@ export const api = {
     return apiRequest(`/risk/controls/${encodeURIComponent(controlId)}${refresh ? '?refresh=true' : ''}`);
   },
 
-  async getControlIncidents(controlId: string, pageOrOptions?: number | { page?: number; limit?: number; refresh?: boolean }, limit?: number, refresh?: boolean) {
+  async getControlIncidents(
+    controlId: string,
+    pageOrOptions?: number | {
+      page?: number;
+      limit?: number;
+      refresh?: boolean;
+      filters?: {
+        statuses?: string[];
+        states?: string[];
+        search?: string;
+        globalUser?: string;
+        role?: string;
+        accessEntitlement?: string;
+        accessPointName?: string;
+        accessPointType?: string;
+        priority?: string;
+        groupingValue?: string;
+        group?: string;
+        dataSource?: string;
+        incidentInformation?: string;
+        createdBy?: string;
+        investigator?: string;
+        lastUpdatedBy?: string;
+      };
+    },
+    limit?: number,
+    refresh?: boolean,
+    filters?: Record<string, any>
+  ) {
     const params = new URLSearchParams();
+    let effectiveFilters: Record<string, any> | undefined = filters;
+
     if (typeof pageOrOptions === 'number') {
       params.append('page', String(pageOrOptions));
       if (limit) params.append('limit', String(limit));
@@ -419,9 +628,46 @@ export const api = {
       if (pageOrOptions.page) params.append('page', String(pageOrOptions.page));
       if (pageOrOptions.limit) params.append('limit', String(pageOrOptions.limit));
       if (pageOrOptions.refresh) params.append('refresh', 'true');
+      effectiveFilters = pageOrOptions.filters || effectiveFilters;
     }
+
+    if (effectiveFilters) {
+      if (Array.isArray(effectiveFilters.statuses) && effectiveFilters.statuses.length > 0) {
+        params.append('statuses', effectiveFilters.statuses.join(','));
+      }
+      if (Array.isArray(effectiveFilters.states) && effectiveFilters.states.length > 0) {
+        params.append('states', effectiveFilters.states.join(','));
+      }
+      const strKeys = [
+        'search',
+        'globalUser',
+        'role',
+        'accessEntitlement',
+        'accessPointName',
+        'accessPointType',
+        'priority',
+        'groupingValue',
+        'group',
+        'dataSource',
+        'incidentInformation',
+        'createdBy',
+        'investigator',
+        'lastUpdatedBy'
+      ];
+      for (const k of strKeys) {
+        const val = typeof effectiveFilters[k] === 'string' ? effectiveFilters[k].trim() : '';
+        if (val && val.toUpperCase() !== 'ALL') {
+          params.append(k, val);
+        }
+      }
+    }
+
     const query = params.toString() ? `?${params.toString()}` : '';
     return apiRequest(`/risk/controls/${encodeURIComponent(controlId)}/incidents${query}`);
+  },
+
+  async getControlIncidentFacets(controlId: string) {
+    return apiRequest(`/risk/controls/${encodeURIComponent(controlId)}/incidents/facets`);
   },
 
   async getControlIncidentCounts(sync?: boolean) {
@@ -455,7 +701,7 @@ export const api = {
     return apiRequest('/risk/capabilities');
   },
 
-  async getRiskIncidents(options?: { controlId?: string; controls?: string[]; user?: string; role?: string; refresh?: boolean; page?: number; limit?: number; search?: string; status?: string; state?: string }) {
+  async getRiskIncidents(options?: { controlId?: string; controls?: string[]; user?: string; role?: string; refresh?: boolean; page?: number; limit?: number; search?: string; status?: string; state?: string; domain?: string }) {
     const params = new URLSearchParams();
     if (options?.controlId) params.append('controlId', options.controlId);
     if (options?.controls && options.controls.length > 0) params.append('controls', options.controls.join(','));
@@ -467,6 +713,7 @@ export const api = {
     if (options?.search && options.search.trim()) params.append('search', options.search.trim());
     if (options?.status && options.status !== 'ALL') params.append('status', options.status);
     if (options?.state && options.state !== 'ALL') params.append('state', options.state);
+    if (options?.domain && options.domain !== 'ALL') params.append('domain', options.domain);
     const query = params.toString() ? `?${params.toString()}` : '';
     return apiRequest(`/risk/incidents${query}`);
   },
@@ -529,7 +776,6 @@ export const api = {
     username?: string;
     password?: string;
     token?: string;
-    groqModel?: string;
   }) {
     return apiRequest('/settings/toggle-mode', {
       method: 'POST',
@@ -548,12 +794,50 @@ export const api = {
     });
   },
 
+  async startAdminRolesSync() {
+    return apiRequest('/admin/sync/roles', {
+      method: 'POST'
+    });
+  },
+
+  async startAdminDomainSync(domain: string) {
+    return apiRequest(`/admin/sync/domain/${encodeURIComponent(domain)}`, {
+      method: 'POST'
+    });
+  },
+
   // Authentication APIs
+  async getAuthConfig() {
+    return apiRequest('/auth/config');
+  },
+
+  async startEntraLogin() {
+    return apiRequest('/auth/entra/start', { credentials: 'include' });
+  },
+
+  async completeEntraLogin(params: { code: string; state: string }) {
+    const res = await apiRequest('/auth/entra/callback', {
+      method: 'POST',
+      credentials: 'include',
+      body: JSON.stringify(params),
+    });
+    const token = res?.token || res?.accessToken;
+    if (res?.success && token) {
+      setActiveAuthSession(token, res.email, res.role, res.permissions);
+    }
+    return res;
+  },
+
   async login(params: { email: string; password?: string; force?: boolean }) {
-    return apiRequest('/auth/login', {
+    const res = await apiRequest('/auth/login', {
       method: 'POST',
       body: JSON.stringify(params),
     });
+    const token = res?.token || res?.accessToken;
+    if (res?.success && token) {
+      setActiveAuthSession(token, res.email || params.email, res.role, res.permissions);
+    }
+    return res;
   },
 
   async getSessionStatus() {
@@ -561,15 +845,35 @@ export const api = {
   },
 
   async refreshSession() {
-    return apiRequest('/auth/refresh', {
+    const res = await apiRequest('/auth/refresh', {
       method: 'POST',
     });
+    const freshToken = res?.token || res?.accessToken;
+    if (res?.success && freshToken) {
+      updateActiveAuthToken(freshToken);
+    }
+    return res;
   },
 
-  async logout() {
-    return apiRequest('/auth/logout', {
-      method: 'POST',
-    });
+  async logout(params?: { postLogoutRedirectUri?: string; upstream?: boolean }) {
+    try {
+      const token = getActiveAuthToken();
+      const email = getActiveUserEmail();
+      await apiRequest('/auth/logout', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...(params || {}),
+          token: token || undefined,
+          email: email || undefined,
+        }),
+      });
+    } catch (err) {
+      console.warn('[API Service] Logout request notice:', (err as Error)?.message || err);
+    } finally {
+      clearActiveAuthSession();
+      clearClientApiCache();
+    }
   },
 
   async resetPassword(params: { email: string; resetCode: string; newPassword?: string }) {

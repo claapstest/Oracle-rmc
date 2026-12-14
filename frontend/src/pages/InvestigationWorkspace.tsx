@@ -4,8 +4,7 @@ import {
   Users, 
   KeyRound, 
   FileText, 
-  Sparkles, 
-  X, 
+  X,
   Download, 
   Bookmark, 
   BookmarkCheck, 
@@ -25,8 +24,10 @@ import {
   RefreshCw,
   CheckCircle2
 } from 'lucide-react';
+import { StatCard } from '../components/ui/card-10';
 import { api } from '../services/api';
 import { TableExportControl } from '../components/TableExportControl';
+import { EnterpriseExportControl } from '../components/EnterpriseExportControl';
 import { TableLoadingState } from '../components/TableLoadingState';
 
 // Global in-memory cache of user profiles to prevent repeated or N+1 lookups
@@ -99,8 +100,6 @@ export default function InvestigationWorkspace({
   // User assigned roles search
   const [rolesSearch, setRolesSearch] = useState('');
 
-  // Role briefing status & note (isolated from core role data)
-  const [briefingNote, setBriefingNote] = useState<string | null>(null);
 
   // Decoupled background loading states
   const [privilegeLoading, setPrivilegeLoading] = useState(false);
@@ -108,9 +107,19 @@ export default function InvestigationWorkspace({
   const [hierarchyLoading, setHierarchyLoading] = useState(false);
   const [auditLoading, setAuditLoading] = useState(false);
 
+  // Complete Privilege & Hierarchy Data (Direct & Indirect)
+  const [completePrivilegeResult, setCompletePrivilegeResult] = useState<{
+    directCount: number;
+    indirectCount: number;
+    totalCount: number;
+    roleCode?: string;
+    roleName?: string;
+    details: any[];
+  } | null>(null);
+
   // Functional Privileges Filtering and Pagination States
   const [privilegeSearch, setPrivilegeSearch] = useState('');
-  const [privilegeTypeFilter, setPrivilegeTypeFilter] = useState<'ALL' | 'FUNCTION' | 'DATA'>('ALL');
+  const [privilegeInheritanceFilter, setPrivilegeInheritanceFilter] = useState<'ALL' | 'DIRECT' | 'INDIRECT'>('ALL');
   const [privilegePage, setPrivilegePage] = useState(1);
   const [privilegePageSize, setPrivilegePageSize] = useState(25);
 
@@ -149,16 +158,17 @@ export default function InvestigationWorkspace({
       setError('');
       setHierarchyData(null);
       setPrivilegeData(null);
+      setCompletePrivilegeResult(null);
       setPrivilegeError('');
       setAuditData([]);
       setPrivilegePage(1);
       setPrivilegeSearch('');
+      setPrivilegeInheritanceFilter('ALL');
       setMembersData(null);
       setMembersLoading(false);
       setMembersSearch('');
       setMembersPage(1);
       setRolesSearch('');
-      setBriefingNote(null);
 
       if (entity.type === 'role') {
         // Step 1: Fast Initial Base Metadata Resolution (0ms in-memory cache lookup, avoids full /api/roles catalog download)
@@ -209,7 +219,7 @@ export default function InvestigationWorkspace({
         api.getRoleMembers(targetRoleParam)
           .then(res => {
             if (!isMounted) return;
-            if (res?.members && res.members.length > 0) {
+            if (Array.isArray(res?.members)) {
               setMembersData(res.members);
               // Seed global user lookup cache
               res.members.forEach((m: any) => {
@@ -232,16 +242,45 @@ export default function InvestigationWorkspace({
           .catch(err => console.warn('Hierarchy fetch error:', err))
           .finally(() => { if (isMounted) setHierarchyLoading(false); });
 
-        // Parallel Independent Task 3: Functional Privileges & AI Briefing (12s timeout, decoupled)
+        // Parallel Independent Task 3: Complete Privileges & Hierarchy Inheritance (Direct & Indirect)
         setPrivilegeLoading(true);
-        api.getRolePrivileges(entity.name)
-          .then(privs => {
+        const targetCode = entity.id || entity.name;
+        api.getCompletePrivilegeCount(targetCode)
+          .then(res => {
             if (!isMounted) return;
-            setPrivilegeData(privs);
-            if (privs?.briefingUnavailable) {
-              setBriefingNote(privs.briefingNote || 'Role intelligence summary is temporarily unavailable.');
+            if (res && res.success && Array.isArray(res.details)) {
+              const resolvedRoleName = (res.roleName && String(res.roleName).trim().toLowerCase() !== String(targetCode).trim().toLowerCase())
+                ? res.roleName
+                : entity.name;
+              setCompletePrivilegeResult({
+                directCount: res.directCount ?? 0,
+                indirectCount: res.indirectCount ?? 0,
+                totalCount: res.totalCount ?? res.details.length,
+                roleCode: res.roleCode || targetCode,
+                roleName: resolvedRoleName,
+                details: res.details
+              });
+              setPrivilegeData({
+                success: true,
+                roleCode: res.roleCode || targetCode,
+                roleName: resolvedRoleName,
+                privileges: res.details.map((d: any) => ({
+                  code: d.privilegeCode,
+                  name: d.privilegeName || d.privilegeCode,
+                  type: d.type || 'DIRECT',
+                  inheritedFrom: d.sourceRoles || targetCode,
+                  roleCode: res.roleCode || targetCode,
+                  roleName: resolvedRoleName
+                }))
+              });
             } else {
-              setBriefingNote(null);
+              // Fallback to legacy getRolePrivileges if needed
+              api.getRolePrivileges(entity.name)
+                .then(privs => {
+                  if (!isMounted) return;
+                  setPrivilegeData(privs);
+                })
+                .catch(() => {});
             }
           })
           .catch(err => {
@@ -254,10 +293,10 @@ export default function InvestigationWorkspace({
           });
 
       } else {
-        // User identity investigation
+        // User identity investigation: load from PostgreSQL report (oracle_raw_user_access) first
         setLoading(true);
         try {
-          const userRes = await api.getUser(entity.id);
+          const userRes = await api.getUser(entity.id, 'database');
           const userObj = userRes?.user || userRes;
           if (isMounted && userObj) {
             setData(userObj);
@@ -276,7 +315,9 @@ export default function InvestigationWorkspace({
 
     loadWorkspaceData();
     const initTab = (entity as any).initialTab;
-    if (!isRole && (initTab === 'PRIVILEGES' || initTab === 'AUDIT' || initTab === 'MEMBERS' || initTab === 'HIERARCHY')) {
+    if (initTab === 'HIERARCHY') {
+      setActiveTab('PRIVILEGES');
+    } else if (!isRole && (initTab === 'PRIVILEGES' || initTab === 'AUDIT' || initTab === 'MEMBERS' || initTab === 'HIERARCHY')) {
       setActiveTab('OVERVIEW');
     } else {
       setActiveTab(initTab || 'OVERVIEW');
@@ -392,22 +433,42 @@ export default function InvestigationWorkspace({
   const roleCategory = data?.category || 'Job';
 
   // Memoized Functional Privileges filtering & pagination (Must precede any conditional early returns)
-  const allPrivileges: any[] = privilegeData?.privileges || [];
-  
-  const functionPrivilegesCount = useMemo(() => {
-    return allPrivileges.filter((p: any) => (p.type || 'Function').toLowerCase() !== 'data').length;
-  }, [allPrivileges]);
+  const allPrivileges: any[] = useMemo(() => {
+    if (completePrivilegeResult?.details && completePrivilegeResult.details.length > 0) {
+      return completePrivilegeResult.details.map((d: any) => ({
+        code: d.privilegeCode,
+        name: d.privilegeName || d.privilegeCode,
+        description: '',
+        type: d.type || 'DIRECT',
+        inheritedFrom: d.sourceRoles || entity.id || entity.name,
+        roleCode: completePrivilegeResult.roleCode || entity.id || entity.name,
+        roleName: completePrivilegeResult.roleName || entity.name
+      }));
+    }
+    return privilegeData?.privileges || [];
+  }, [completePrivilegeResult, privilegeData, entity]);
 
-  const dataPrivilegesCount = useMemo(() => {
-    return allPrivileges.filter((p: any) => (p.type || '').toLowerCase() === 'data').length;
-  }, [allPrivileges]);
+  const directPrivilegesCount = useMemo(() => {
+    if (completePrivilegeResult) return completePrivilegeResult.directCount;
+    return allPrivileges.filter((p: any) => p.type === 'DIRECT').length;
+  }, [completePrivilegeResult, allPrivileges]);
+
+  const indirectPrivilegesCount = useMemo(() => {
+    if (completePrivilegeResult) return completePrivilegeResult.indirectCount;
+    return allPrivileges.filter((p: any) => p.type === 'INDIRECT').length;
+  }, [completePrivilegeResult, allPrivileges]);
+
+  const totalPrivilegesCount = useMemo(() => {
+    if (completePrivilegeResult) return completePrivilegeResult.totalCount;
+    return allPrivileges.length;
+  }, [completePrivilegeResult, allPrivileges]);
 
   const filteredPrivileges = useMemo(() => {
     let list = allPrivileges;
-    if (privilegeTypeFilter === 'FUNCTION') {
-      list = list.filter((p: any) => (p.type || 'Function').toLowerCase() !== 'data');
-    } else if (privilegeTypeFilter === 'DATA') {
-      list = list.filter((p: any) => (p.type || '').toLowerCase() === 'data');
+    if (privilegeInheritanceFilter === 'DIRECT') {
+      list = list.filter((p: any) => p.type === 'DIRECT');
+    } else if (privilegeInheritanceFilter === 'INDIRECT') {
+      list = list.filter((p: any) => p.type === 'INDIRECT');
     }
     if (privilegeSearch.trim()) {
       const term = privilegeSearch.trim().toLowerCase();
@@ -415,11 +476,13 @@ export default function InvestigationWorkspace({
         (p.name && p.name.toLowerCase().includes(term)) ||
         (p.code && p.code.toLowerCase().includes(term)) ||
         (p.description && p.description.toLowerCase().includes(term)) ||
-        (p.inheritedFrom && p.inheritedFrom.toLowerCase().includes(term))
+        (p.inheritedFrom && p.inheritedFrom.toLowerCase().includes(term)) ||
+        (p.roleCode && p.roleCode.toLowerCase().includes(term)) ||
+        (p.roleName && p.roleName.toLowerCase().includes(term))
       );
     }
     return list;
-  }, [allPrivileges, privilegeSearch, privilegeTypeFilter]);
+  }, [allPrivileges, privilegeSearch, privilegeInheritanceFilter]);
 
   const totalPages = privilegePageSize === -1 ? 1 : Math.max(1, Math.ceil(filteredPrivileges.length / privilegePageSize));
   const startIndex = privilegePageSize === -1 ? 0 : (privilegePage - 1) * privilegePageSize;
@@ -428,7 +491,7 @@ export default function InvestigationWorkspace({
 
   // Memoized Assigned Members resolution, filtering & pagination (Must precede conditional early return)
   const resolvedMemberList: any[] = useMemo(() => {
-    if (membersData && membersData.length > 0) {
+    if (membersData !== null) {
       return membersData;
     }
     // Fallback: If data.members is available from initial role load
@@ -573,16 +636,16 @@ export default function InvestigationWorkspace({
               <span style={{ color: 'var(--text-primary)', fontWeight: 600 }}>{entity.name}</span>
             </>
           ) : (
-            // Default / Ask VEYRA
+            // Default / Dashboard
             <>
               <span 
                 style={{ cursor: 'pointer', color: 'var(--text-secondary, #64748b)', transition: 'color 0.15s ease' }} 
-                onClick={() => onNavigateToPage?.('assistant')} 
-                title="Back to Ask VEYRA"
+                onClick={() => onNavigateToPage?.('dashboard')} 
+                title="Back to Dashboard"
                 onMouseEnter={(e) => (e.currentTarget.style.color = 'var(--accent-blue, #2563eb)')}
                 onMouseLeave={(e) => (e.currentTarget.style.color = 'var(--text-secondary, #64748b)')}
               >
-                Ask VEYRA
+                Dashboard
               </span>
               <span>&gt;</span>
               {isRole ? (
@@ -691,32 +754,13 @@ export default function InvestigationWorkspace({
               <h1 style={{ fontSize: '1.85rem', fontWeight: 800, fontFamily: 'var(--font-header)', marginTop: '0.5rem', color: '#ffffff' }}>
                 {entity.name}
               </h1>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', marginTop: '0.25rem', fontSize: '0.88rem', color: '#E0E7FF' }}>
-                <span>Identifier: <code style={{ color: '#ffffff', background: 'rgba(255,255,255,0.15)', padding: '0.1rem 0.4rem', borderRadius: '4px' }}>{entity.id}</code></span>
-                {isRole ? (
-                  <>
-                    <span>•</span>
-                    <span>Assigned Users: {membersLoading ? (data?.members?.length || '...') : resolvedMemberList.length}</span>
-                  </>
-                ) : (
-                  <>
-                    <span>•</span>
-                    <span>Email: {data?.email || 'N/A'}</span>
-                    {data?.userCategory && (
-                      <>
-                        <span>•</span>
-                        <span>Category: {data.userCategory}</span>
-                      </>
-                    )}
-                    <span>•</span>
-                    <span>Status: 
-                      <span className={`badge ${data?.active ? 'badge-active' : 'badge-inactive'}`} style={{ marginLeft: '0.3rem', fontSize: '0.65rem' }}>
-                        {data?.active ? 'Active' : 'Inactive'}
-                      </span>
-                    </span>
-                  </>
-                )}
-              </div>
+              {isRole && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', marginTop: '0.25rem', fontSize: '0.88rem', color: '#E0E7FF' }}>
+                  <span>Identifier: <code style={{ color: '#ffffff', background: 'rgba(255,255,255,0.15)', padding: '0.1rem 0.4rem', borderRadius: '4px' }}>{entity.id}</code></span>
+                  <span>•</span>
+                  <span>Assigned Users: {membersLoading ? (data?.members?.length || '...') : resolvedMemberList.length}</span>
+                </div>
+              )}
             </div>
 
             <div style={{ fontSize: '0.8rem', color: '#E0E7FF', textAlign: 'right' }}>
@@ -748,11 +792,10 @@ export default function InvestigationWorkspace({
               show: isRole 
             },
             { id: 'ROLES', label: 'Assigned Roles', show: !isRole },
-            { id: 'HIERARCHY', label: 'Role Hierarchy', show: isRole },
             { 
               id: 'PRIVILEGES', 
               label: isRole 
-                ? `Privileges Matrix (${privilegeLoading ? '...' : (privilegeData?.privileges?.length || hierarchyData?.privileges?.length || 0)})`
+                ? `Privileges & Inheritance (${privilegeLoading ? '...' : totalPrivilegesCount})`
                 : 'Privileges Matrix', 
               show: isRole 
             },
@@ -795,80 +838,78 @@ export default function InvestigationWorkspace({
         </div>
 
         {/* Right Side: Tab Viewport Content */}
-        <div className="glass-panel animate-fade-in" style={{ minHeight: '400px', display: 'flex', flexDirection: 'column' }}>
+        <div className="glass-panel animate-fade-in" style={{ display: 'flex', flexDirection: 'column' }}>
           
           {/* Tab 1: Overview */}
           {activeTab === 'OVERVIEW' && (
             <div>
-              <h3 style={{ fontSize: '1.1rem', fontWeight: 600, marginBottom: '1.25rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+              <h3 style={{ fontSize: '1rem', fontWeight: 600, marginBottom: '0.75rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                 <Shield size={18} style={{ color: 'var(--accent-blue)' }} />
                 <span>Entity Security Health Summary</span>
               </h3>
 
               {isRole ? (
-                <div className="dashboard-grid-3" style={{ marginBottom: '2rem' }}>
-                  <div 
-                    className="glass-panel" 
+                <div className="ui-stat-card-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '0.75rem', marginBottom: '1.25rem' }}>
+                  <StatCard
                     onClick={() => setActiveTab('MEMBERS')}
-                    style={{ padding: '1.25rem 1rem', textAlign: 'center', border: '1px solid var(--border-color)', backgroundColor: 'var(--bg-tertiary)', cursor: 'pointer', transition: 'all 0.2s ease' }}
-                    title="Click to view assigned accounts"
-                  >
-                    <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>Direct Members</div>
-                    <div style={{ fontSize: '1.8rem', fontWeight: 700, margin: '0.25rem 0', color: 'var(--accent-blue)' }}>
-                      {membersLoading ? (data?.members?.length || '...') : resolvedMemberList.length}
-                    </div>
-                    <span style={{ fontSize: '0.7rem', color: 'var(--accent-blue)' }}>Assigned Accounts (Click to view)</span>
-                  </div>
+                    tooltip="Click to view assigned accounts"
+                    title="Assigned Members"
+                    value={membersLoading ? (data?.members?.length || '...') : resolvedMemberList.length}
+                    icon={<Users />}
+                    accent="var(--accent-blue)"
+                    description="Assigned Accounts (Click to view)"
+                  />
 
-                  <div 
-                    className="glass-panel" 
-                    onClick={() => setActiveTab('HIERARCHY')}
-                    style={{ padding: '1.25rem 1rem', textAlign: 'center', border: '1px solid var(--border-color)', backgroundColor: 'var(--bg-tertiary)', cursor: 'pointer', transition: 'all 0.2s ease' }}
-                    title="Click to view role hierarchy"
-                  >
-                    <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>Child Duty Roles</div>
-                    <div style={{ fontSize: '1.8rem', fontWeight: 700, margin: '0.25rem 0' }}>
-                      {hierarchyLoading ? (
-                        <span style={{ fontSize: '1rem', color: 'var(--text-muted)' }}>...</span>
-                      ) : (
-                        hierarchyData?.hierarchy?.children?.length ?? hierarchyData?.childrenTree?.length ?? 0
-                      )}
-                    </div>
-                    <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>Direct Inheritances</span>
-                  </div>
+                  <StatCard
+                    onClick={() => { setPrivilegeInheritanceFilter('DIRECT'); setActiveTab('PRIVILEGES'); }}
+                    tooltip="Click to view direct privileges"
+                    title="Direct Privileges"
+                    value={privilegeLoading ? (
+                      <span style={{ fontSize: '0.95rem', color: 'var(--text-muted)' }}>...</span>
+                    ) : (
+                      directPrivilegesCount
+                    )}
+                    icon={<KeyRound />}
+                    accent="var(--accent-blue)"
+                    description="Directly Assigned"
+                  />
 
-                  <div 
-                    className="glass-panel" 
-                    onClick={() => setActiveTab('PRIVILEGES')}
-                    style={{ 
-                      padding: '1.25rem 1rem', 
-                      textAlign: 'center', 
-                      border: '1px solid var(--border-color)', 
-                      backgroundColor: 'var(--bg-tertiary)',
-                      cursor: 'pointer',
-                      transition: 'all 0.2s ease',
-                      boxShadow: 'var(--shadow-sm)'
-                    }}
-                    title="Click to view complete searchable privileges list"
-                  >
-                    <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.35rem' }}>
-                      <span>Functional Privileges</span>
-                      <ArrowRight size={13} style={{ color: 'var(--accent-green)' }} />
-                    </div>
-                    <div style={{ fontSize: '1.8rem', fontWeight: 700, margin: '0.25rem 0', color: 'var(--accent-green)', minHeight: '2.4rem', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                      {privilegeLoading ? (
-                        <span style={{ fontSize: '0.95rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                          <RefreshCw size={14} className="animate-spin" />
-                          <span>Loading...</span>
-                        </span>
-                      ) : (
-                        privilegeData?.privileges?.length || (isRole ? (hierarchyData?.privileges?.length || 0) : 0)
-                      )}
-                    </div>
-                    <span style={{ fontSize: '0.72rem', color: 'var(--accent-blue)', fontWeight: 600 }}>
-                      {privilegeLoading ? 'Loading from database...' : `View all ${privilegeData?.privileges?.length || hierarchyData?.privileges?.length || 0} permissions →`}
-                    </span>
-                  </div>
+                  <StatCard
+                    onClick={() => { setPrivilegeInheritanceFilter('INDIRECT'); setActiveTab('PRIVILEGES'); }}
+                    tooltip="Click to view indirect privileges"
+                    title="Indirect Privileges"
+                    value={privilegeLoading ? (
+                      <span style={{ fontSize: '0.95rem', color: 'var(--text-muted)' }}>...</span>
+                    ) : (
+                      indirectPrivilegesCount
+                    )}
+                    icon={<CornerDownRight />}
+                    accent="#8B5CF6"
+                    description="Inherited from Duty Roles"
+                  />
+
+                  <StatCard
+                    onClick={() => { setPrivilegeInheritanceFilter('ALL'); setActiveTab('PRIVILEGES'); }}
+                    tooltip="Click to view all privileges"
+                    title={
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+                        <span>Total Privileges</span>
+                        <ArrowRight size={13} style={{ color: 'var(--text-muted)' }} />
+                      </span>
+                    }
+                    aria-label="Total Privileges"
+                    value={privilegeLoading ? (
+                      <span style={{ fontSize: '0.95rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                        <RefreshCw size={14} className="animate-spin" />
+                        <span>Loading...</span>
+                      </span>
+                    ) : (
+                      totalPrivilegesCount
+                    )}
+                    icon={<Shield />}
+                    accent="var(--accent-green)"
+                    description={privilegeLoading ? 'Loading from database...' : `View all ${totalPrivilegesCount} permissions →`}
+                  />
                 </div>
               ) : (
                 /* User Account Details — Oracle console layout, VEYRA blue theme, live instance data only */
@@ -912,6 +953,25 @@ export default function InvestigationWorkspace({
                           <span style={{ color: 'var(--text-primary)', fontWeight: 500, wordBreak: 'break-word' }}>{value}</span>
                         </div>
                       ))}
+                      <div style={{ display: 'grid', gridTemplateColumns: '130px 1fr', gap: '0.75rem', padding: '0.3rem 0', fontSize: '0.85rem' }}>
+                        <span style={{ textAlign: 'right', color: 'var(--text-secondary)' }}>Status</span>
+                        <span style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '0.35rem',
+                          fontWeight: 600,
+                          color: data?.active !== false ? '#16a34a' : '#dc2626'
+                        }}>
+                          <span style={{
+                            width: '8px',
+                            height: '8px',
+                            borderRadius: '50%',
+                            backgroundColor: data?.active !== false ? '#16a34a' : '#dc2626',
+                            display: 'inline-block'
+                          }} />
+                          {data?.active !== false ? 'Active' : 'Inactive'}
+                        </span>
+                      </div>
                     </div>
                   </div>
 
@@ -922,11 +982,40 @@ export default function InvestigationWorkspace({
                         Roles ({filteredAssignedRoles.length}{rolesSearch.trim() && data?.assignedRoles?.length ? ` of ${data.assignedRoles.length}` : ''})
                       </h4>
                       {data?.assignedRoles && data.assignedRoles.length > 0 && (
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                        <EnterpriseExportControl
+                          filename={`${data?.username || entity.id || entity.name}_assigned_roles`}
+                          sheetName="Assigned Roles"
+                          reportTitle={`Assigned Roles — ${data?.username || entity.name || entity.id}`}
+                          entityName="Roles"
+                          buttonText="Export Excel"
+                          currentPageData={filteredAssignedRoles.map((role: any) => ({
+                            roleName: typeof role === 'string' ? role : (role.roleName || role.displayName || role.roleCode || ''),
+                            roleCode: typeof role === 'string' ? role : (role.roleCode || role.value || ''),
+                            autoProvisioned: typeof role === 'object' ? (role.autoProvisioned ?? '—') : '—'
+                          }))}
+                          filteredCount={filteredAssignedRoles.length}
+                          totalCount={data?.assignedRoles?.length || filteredAssignedRoles.length}
+                          appliedFilters={[]}
+                          availableColumns={[
+                            { key: 'roleName', label: 'Role', defaultSelected: true },
+                            { key: 'roleCode', label: 'Role Code', defaultSelected: true },
+                            { key: 'autoProvisioned', label: 'Auto-Provisioned', defaultSelected: true }
+                          ]}
+                          onFetchScopeData={async (scope) => {
+                            const roles = scope === 'ALL' ? (data?.assignedRoles || []) : filteredAssignedRoles;
+                            return roles.map((role: any) => ({
+                              roleName: typeof role === 'string' ? role : (role.roleName || role.displayName || role.roleCode || ''),
+                              roleCode: typeof role === 'string' ? role : (role.roleCode || role.value || ''),
+                              autoProvisioned: typeof role === 'object' ? (role.autoProvisioned ?? '—') : '—'
+                            }));
+                          }}
+                        />
                         <div style={{ position: 'relative', width: '280px', maxWidth: '100%' }}>
                           <Search size={14} style={{ position: 'absolute', left: '0.75rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
                           <input
                             type="text"
-                            placeholder="Search roles by name or role code..."
+                            placeholder="Search roles by role or role code..."
                             value={rolesSearch}
                             onChange={(e) => setRolesSearch(e.target.value)}
                             className="input-search"
@@ -964,6 +1053,7 @@ export default function InvestigationWorkspace({
                               <X size={14} />
                             </button>
                           )}
+                        </div>
                         </div>
                       )}
                     </div>
@@ -1023,33 +1113,7 @@ export default function InvestigationWorkspace({
                 </div>
               )}
 
-              <h4 style={{ fontSize: '0.9rem', fontWeight: 600, marginBottom: '0.5rem', color: 'var(--text-secondary)' }}>Contextual Description & Purpose</h4>
-              <p style={{ color: 'var(--text-secondary)', fontSize: '0.85rem', lineHeight: '1.5', marginBottom: '1.5rem' }}>
-                {isRole 
-                  ? 'This security role operates within the Oracle Fusion ERP Cloud context. It enforces operational boundaries and provides duty allocations that distribute access controls to financial, administrative, or self-service features.'
-                  : `User account associated with identity profile ${data?.displayName || entity.name}. Represents an active database security subject evaluated under Segregation of Duties (SoD) boundary configurations.`}
-              </p>
 
-              <div className="glass-panel" style={{ padding: '1rem', border: '1px solid var(--border-color)' }}>
-                <h4 style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '0.5rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                  <Sparkles size={14} style={{ color: 'var(--accent-gold)' }} />
-                  <span>Role Intelligence Summary</span>
-                </h4>
-                {briefingNote ? (
-                  <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.5rem', background: 'rgba(234, 179, 8, 0.08)', padding: '0.6rem 0.8rem', borderRadius: '6px', border: '1px solid rgba(234, 179, 8, 0.2)' }}>
-                    <Info size={14} style={{ color: 'var(--accent-gold)', flexShrink: 0, marginTop: '0.15rem' }} />
-                    <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', lineHeight: '1.4', margin: 0 }}>
-                      {briefingNote} Core security permissions and member mapping remain fully functional.
-                    </p>
-                  </div>
-                ) : (
-                  <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', lineHeight: '1.4', margin: 0 }}>
-                    {isRole 
-                      ? (privilegeData?.briefingText || `Role ${entity.name} represents a major security checkpoint. Review assigned privileges and inheritance hierarchy to evaluate sensitive access.`)
-                      : `Identity ${entity.name} currently holds ${data?.assignedRoles?.length || 0} active roles. Direct roles can lead to conflicts if invoice submission and approvals are combined.`}
-                  </p>
-                )}
-              </div>
 
               {isRole && data?.assignedRoles && data.assignedRoles.length > 0 && (
                 <div style={{ marginTop: '1.5rem' }}>
@@ -1114,7 +1178,8 @@ export default function InvestigationWorkspace({
                     totalCount={filteredMembers.length}
                     columns={[
                       { key: 'displayName', label: 'Display Name', getValue: (m: any) => m.displayName || m.name || m.userName || '' },
-                      { key: 'userName', label: 'User Name', getValue: (m: any) => m.userName || m.id || m.value || '' }
+                      { key: 'userName', label: 'User Name', getValue: (m: any) => m.userName || m.id || m.value || '' },
+                      { key: 'active', label: 'Status', getValue: (m: any) => (m.active !== false ? 'Active' : 'Inactive') }
                     ]}
                   />
                 </div>
@@ -1166,9 +1231,10 @@ export default function InvestigationWorkspace({
                 <table className="enterprise-table" style={{ fontSize: '0.82rem', width: '100%' }}>
                   <thead>
                     <tr>
-                      <th style={{ width: '40%' }}>DISPLAY NAME</th>
-                      <th style={{ width: '35%' }}>USER NAME</th>
-                      <th style={{ width: '25%', textAlign: 'right' }}>INVESTIGATION</th>
+                      <th style={{ width: '35%' }}>DISPLAY NAME</th>
+                      <th style={{ width: '30%' }}>USER NAME</th>
+                      <th style={{ width: '15%' }}>STATUS</th>
+                      <th style={{ width: '20%', textAlign: 'right' }}>INVESTIGATION</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1178,6 +1244,7 @@ export default function InvestigationWorkspace({
                         const resolvedDisplayName = m.displayName?.trim() || '';
                         const isResolving = membersLoading && !resolvedDisplayName;
                         const displayLabel = resolvedDisplayName ? resolvedDisplayName : (isResolving ? 'Loading...' : (m.userName || 'Unknown User'));
+                        const isMemberActive = m.active !== false;
 
                         return (
                           <tr key={idx} style={{ transition: 'background-color 0.15s ease' }}>
@@ -1203,6 +1270,11 @@ export default function InvestigationWorkspace({
                               }}>
                                 {userCode || '—'}
                               </code>
+                            </td>
+                            <td>
+                              <span className={`badge ${isMemberActive ? 'badge-active' : 'badge-inactive'}`}>
+                                {isMemberActive ? 'Active' : 'Inactive'}
+                              </span>
                             </td>
                             <td style={{ textAlign: 'right' }}>
                               <button 
@@ -1230,7 +1302,7 @@ export default function InvestigationWorkspace({
                     ) : (
                       membersLoading ? (
                         <TableLoadingState
-                          colSpan={3}
+                          colSpan={4}
                           title="Resolving Assigned Members from Oracle Fusion..."
                           subtitle="Querying role membership hierarchy and identity accounts..."
                           skeletonRows={3}
@@ -1334,7 +1406,7 @@ export default function InvestigationWorkspace({
                     <Search size={14} style={{ position: 'absolute', left: '0.75rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
                     <input
                       type="text"
-                      placeholder="Search assigned roles by name or role code..."
+                      placeholder="Search assigned roles by role or role code..."
                       value={rolesSearch}
                       onChange={(e) => setRolesSearch(e.target.value)}
                       className="input-search"
@@ -1473,58 +1545,8 @@ export default function InvestigationWorkspace({
             </div>
           )}
 
-          {/* Tab 4: Role Hierarchy */}
-          {activeTab === 'HIERARCHY' && (
-            <div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', flexWrap: 'wrap', gap: '0.5rem' }}>
-                <h3 style={{ fontSize: '1.1rem', fontWeight: 600, margin: 0 }}>Inherited Role Hierarchy Tree</h3>
-                {hierarchyData?.dataSource && (
-                  <span className="badge badge-blue" style={{ fontSize: '0.72rem', padding: '0.2rem 0.6rem', fontWeight: 600 }}>
-                    {hierarchyData.dataSource}
-                  </span>
-                )}
-              </div>
-
-              {hierarchyData?.integrationRequired ? (
-                <div style={{
-                  padding: '1.5rem',
-                  borderRadius: 'var(--radius-md)',
-                  backgroundColor: 'rgba(217, 119, 6, 0.04)',
-                  border: '1px dashed var(--accent-gold)'
-                }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: 'var(--accent-gold)', fontWeight: 600, fontSize: '0.9rem', marginBottom: '0.5rem' }}>
-                    <AlertTriangle size={18} />
-                    <span>Oracle Integration Required</span>
-                  </div>
-                  <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', lineHeight: '1.5' }}>
-                    {hierarchyData.message}
-                  </p>
-                  <button className="btn btn-secondary" style={{ marginTop: '1rem', fontSize: '0.8rem' }}>
-                    Learn More About Custom BI publisher Integration
-                  </button>
-                </div>
-              ) : hierarchyData?.hierarchy ? (
-                <div style={{ 
-                  padding: '1rem', 
-                  backgroundColor: 'var(--bg-tertiary)', 
-                  border: '1px solid var(--border-color)',
-                  borderRadius: 'var(--radius-md)'
-                }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.9rem', fontWeight: 700, marginBottom: '0.5rem' }}>
-                    <Award size={16} style={{ color: 'var(--accent-blue)' }} />
-                    <span>{hierarchyData.hierarchy.name}</span>
-                    <code style={{ fontSize: '0.75rem' }}>({hierarchyData.hierarchy.code})</code>
-                  </div>
-                  {hierarchyData.hierarchy.children?.map((child: any) => renderHierarchyNode(child, 1))}
-                </div>
-              ) : (
-                <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>Hierarchy data not available.</p>
-              )}
-            </div>
-          )}
-
-          {/* Tab 5: Privileges Matrix */}
-          {activeTab === 'PRIVILEGES' && isRole && (
+          {/* Tab: Privileges & Inheritance */}
+          {(activeTab === 'PRIVILEGES' || activeTab === 'HIERARCHY') && isRole && (
             <div>
               {/* Header */}
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem', flexWrap: 'wrap', gap: '0.75rem' }}>
@@ -1532,34 +1554,26 @@ export default function InvestigationWorkspace({
                   <h3 style={{ fontSize: '1.15rem', fontWeight: 700, margin: 0, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                     <KeyRound size={18} style={{ color: 'var(--accent-green)' }} />
                     <span>
-                      {isRole 
-                        ? `Functional Privileges — ${privilegeLoading && allPrivileges.length === 0 ? 'Loading...' : allPrivileges.length}`
-                        : 'Permissions Inherited by User'}
+                      Privileges &amp; Inheritance — {privilegeLoading && allPrivileges.length === 0 ? 'Loading...' : totalPrivilegesCount}
                     </span>
                   </h3>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginTop: '0.25rem', flexWrap: 'wrap' }}>
                     <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)', margin: 0 }}>
-                      {isRole 
-                        ? `Complete security permission catalog authorized for role ${entity.name}`
-                        : `Permissions aggregated across active duty hierarchies for ${entity.name}`}
+                      Complete authoritative security permissions and parent-child duty role grants for {entity.name}
                     </p>
-                    {privilegeData?.dataSource && (
-                      <span className="badge badge-blue" style={{ fontSize: '0.7rem', padding: '0.15rem 0.5rem', fontWeight: 600 }}>
-                        {privilegeData.dataSource}
-                      </span>
-                    )}
                   </div>
                 </div>
 
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                   <TableExportControl
-                    filename={`${entity.id}_functional_privileges`}
+                    filename={`${entity.id}_privileges_and_inheritance`}
                     data={(filteredPrivileges.length > 0 ? filteredPrivileges : allPrivileges).map(p => ({
+                      'Role Name': p.roleName || entity.name,
+                      'Role Code': p.roleCode || entity.id,
+                      'Type': p.type || 'DIRECT',
+                      'Inherited from role code': p.inheritedFrom || p.sourceRoles || p.roleCode || entity.id,
                       'Privilege Name': p.name || '',
-                      'Permission Code': p.code || '',
-                      'Role Code': p.roleCode || p.role_code || privilegeData?.roleCode || data?.roleCode || entity.id || '',
-                      'Type': p.type || 'Function',
-                      'Description': p.description || ''
+                      'Privilege Code': p.code || '',
                     }))}
                     totalCount={(filteredPrivileges.length > 0 ? filteredPrivileges : allPrivileges).length}
                   />
@@ -1572,10 +1586,10 @@ export default function InvestigationWorkspace({
                   <RefreshCw size={18} className="animate-spin" style={{ color: 'var(--accent-blue)', flexShrink: 0 }} />
                   <div>
                     <div style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-primary)' }}>
-                      Loading Privileges from Database...
+                      Loading Privileges &amp; Hierarchy from Database...
                     </div>
                     <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-                      Retrieving functional permissions from database role hierarchy report.
+                      Retrieving authoritative direct &amp; indirect functional permissions.
                     </div>
                   </div>
                 </div>
@@ -1588,194 +1602,193 @@ export default function InvestigationWorkspace({
                 </div>
               )}
 
-              {!isRole && environmentMode === 'ORACLE_FUSION' ? (
-                <div style={{
-                  padding: '1.5rem',
-                  borderRadius: 'var(--radius-md)',
-                  backgroundColor: 'rgba(217, 119, 6, 0.04)',
-                  border: '1px dashed var(--accent-gold)'
-                }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: 'var(--accent-gold)', fontWeight: 600, fontSize: '0.9rem', marginBottom: '0.5rem' }}>
-                    <AlertTriangle size={18} />
-                    <span>Oracle Integration Required</span>
-                  </div>
-                  <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', lineHeight: '1.5' }}>
-                    Live user privileges tracing requires active GRC or custom SOAP web service access to traverse the security console.
-                  </p>
-                </div>
-              ) : isRole && privilegeData?.integrationRequired ? (
-                <div style={{
-                  padding: '1.5rem',
-                  borderRadius: 'var(--radius-md)',
-                  backgroundColor: 'rgba(217, 119, 6, 0.04)',
-                  border: '1px dashed var(--accent-gold)'
-                }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: 'var(--accent-gold)', fontWeight: 600, fontSize: '0.9rem', marginBottom: '0.5rem' }}>
-                    <AlertTriangle size={18} />
-                    <span>Oracle Integration Required</span>
-                  </div>
-                  <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', lineHeight: '1.5' }}>
-                    {privilegeData.message}
-                  </p>
-                </div>
-              ) : (
-                <>
-                  {/* Search, Category Filter, and Page Size Toolbar */}
-                  {isRole && allPrivileges.length > 0 && (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', marginBottom: '1rem' }}>
-                      <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center', flexWrap: 'wrap' }}>
-                        {/* Live Search Input */}
-                        <div style={{ position: 'relative', flex: 1, minWidth: '240px' }}>
-                          <Search size={15} style={{ position: 'absolute', left: '0.75rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
-                          <input 
-                            type="text"
-                            placeholder={`Search ${allPrivileges.length} privileges by name, code, description...`}
-                            value={privilegeSearch}
-                            onChange={(e) => {
-                              setPrivilegeSearch(e.target.value);
-                              setPrivilegePage(1);
-                            }}
-                            className="form-input"
-                            style={{ paddingLeft: '2.2rem', fontSize: '0.82rem', height: '36px', width: '100%' }}
-                          />
-                          {privilegeSearch && (
-                            <button
-                              onClick={() => { setPrivilegeSearch(''); setPrivilegePage(1); }}
-                              style={{ position: 'absolute', right: '0.5rem', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-muted)', padding: '0.2rem' }}
-                            >
-                              <X size={14} />
-                            </button>
-                          )}
-                        </div>
-
-                        {/* Filter Pills */}
-                        <div style={{ display: 'flex', gap: '0.35rem' }}>
+              <>
+                {/* Search, Inheritance Filter, and Page Size Toolbar */}
+                {isRole && allPrivileges.length > 0 && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', marginBottom: '1rem' }}>
+                    <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center', flexWrap: 'wrap' }}>
+                      {/* Live Search Input */}
+                      <div style={{ position: 'relative', flex: 1, minWidth: '240px' }}>
+                        <Search size={15} style={{ position: 'absolute', left: '0.75rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
+                        <input 
+                          type="text"
+                          placeholder={`Search ${allPrivileges.length} privileges by name, code, inherited role...`}
+                          value={privilegeSearch}
+                          onChange={(e) => {
+                            setPrivilegeSearch(e.target.value);
+                            setPrivilegePage(1);
+                          }}
+                          className="form-input"
+                          style={{ paddingLeft: '2.2rem', fontSize: '0.82rem', height: '36px', width: '100%' }}
+                        />
+                        {privilegeSearch && (
                           <button
-                            onClick={() => { setPrivilegeTypeFilter('ALL'); setPrivilegePage(1); }}
-                            className={`btn ${privilegeTypeFilter === 'ALL' ? 'btn-primary' : 'btn-secondary'}`}
-                            style={{ fontSize: '0.75rem', padding: '0.35rem 0.7rem' }}
+                            onClick={() => { setPrivilegeSearch(''); setPrivilegePage(1); }}
+                            style={{ position: 'absolute', right: '0.5rem', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-muted)', padding: '0.2rem' }}
                           >
-                            All ({allPrivileges.length})
+                            <X size={14} />
                           </button>
-                          <button
-                            onClick={() => { setPrivilegeTypeFilter('FUNCTION'); setPrivilegePage(1); }}
-                            className={`btn ${privilegeTypeFilter === 'FUNCTION' ? 'btn-primary' : 'btn-secondary'}`}
-                            style={{ fontSize: '0.75rem', padding: '0.35rem 0.7rem' }}
-                          >
-                            Function ({functionPrivilegesCount})
-                          </button>
-                          {dataPrivilegesCount > 0 && (
-                            <button
-                              onClick={() => { setPrivilegeTypeFilter('DATA'); setPrivilegePage(1); }}
-                              className={`btn ${privilegeTypeFilter === 'DATA' ? 'btn-primary' : 'btn-secondary'}`}
-                              style={{ fontSize: '0.75rem', padding: '0.35rem 0.7rem' }}
-                            >
-                              Data ({dataPrivilegesCount})
-                            </button>
-                          )}
-                        </div>
-
-                        {/* Page Size Selector */}
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', marginLeft: 'auto', fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-                          <span>Rows:</span>
-                          {[25, 50, 100].map(sz => (
-                            <button
-                              key={sz}
-                              onClick={() => { setPrivilegePageSize(sz); setPrivilegePage(1); }}
-                              className={`btn ${privilegePageSize === sz ? 'btn-primary' : 'btn-secondary'}`}
-                              style={{ padding: '0.25rem 0.5rem', fontSize: '0.75rem' }}
-                            >
-                              {sz}
-                            </button>
-                          ))}
-                          <button
-                            onClick={() => { setPrivilegePageSize(-1); setPrivilegePage(1); }}
-                            className={`btn ${privilegePageSize === -1 ? 'btn-primary' : 'btn-secondary'}`}
-                            style={{ padding: '0.25rem 0.5rem', fontSize: '0.75rem' }}
-                          >
-                            All
-                          </button>
-                        </div>
+                        )}
                       </div>
 
-                      {/* Filter / Count Summary */}
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
+                      {/* Filter Pills */}
+                      <div style={{ display: 'flex', gap: '0.35rem' }}>
+                        <button
+                          onClick={() => { setPrivilegeInheritanceFilter('ALL'); setPrivilegePage(1); }}
+                          className={`btn ${privilegeInheritanceFilter === 'ALL' ? 'btn-primary' : 'btn-secondary'}`}
+                          style={{ fontSize: '0.75rem', padding: '0.35rem 0.75rem', borderRadius: '6px' }}
+                        >
+                          All ({totalPrivilegesCount})
+                        </button>
+                        <button
+                          onClick={() => { setPrivilegeInheritanceFilter('DIRECT'); setPrivilegePage(1); }}
+                          className={`btn ${privilegeInheritanceFilter === 'DIRECT' ? 'btn-primary' : 'btn-secondary'}`}
+                          style={{ fontSize: '0.75rem', padding: '0.35rem 0.75rem', borderRadius: '6px' }}
+                        >
+                          Direct ({directPrivilegesCount})
+                        </button>
+                        <button
+                          onClick={() => { setPrivilegeInheritanceFilter('INDIRECT'); setPrivilegePage(1); }}
+                          className={`btn ${privilegeInheritanceFilter === 'INDIRECT' ? 'btn-primary' : 'btn-secondary'}`}
+                          style={{ fontSize: '0.75rem', padding: '0.35rem 0.75rem', borderRadius: '6px' }}
+                        >
+                          Indirect ({indirectPrivilegesCount})
+                        </button>
+                      </div>
+
+                      {/* Page Size Selector */}
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', marginLeft: 'auto', fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                        <span>Rows:</span>
+                        {[25, 50, 100].map(sz => (
+                          <button
+                            key={sz}
+                            onClick={() => { setPrivilegePageSize(sz); setPrivilegePage(1); }}
+                            className={`btn ${privilegePageSize === sz ? 'btn-primary' : 'btn-secondary'}`}
+                            style={{ padding: '0.25rem 0.5rem', fontSize: '0.75rem' }}
+                          >
+                            {sz}
+                          </button>
+                        ))}
+                        <button
+                          onClick={() => { setPrivilegePageSize(-1); setPrivilegePage(1); }}
+                          className={`btn ${privilegePageSize === -1 ? 'btn-primary' : 'btn-secondary'}`}
+                          style={{ padding: '0.25rem 0.5rem', fontSize: '0.75rem' }}
+                        >
+                          All
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Filter / Count Summary with Top Pagination */}
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.78rem', color: 'var(--text-secondary)', flexWrap: 'wrap', gap: '0.5rem' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
                         <span>
                           Showing <strong>{filteredPrivileges.length === 0 ? 0 : startIndex + 1}–{endIndex}</strong> of <strong>{filteredPrivileges.length}</strong> privileges
                           {filteredPrivileges.length !== allPrivileges.length && ` (filtered from ${allPrivileges.length} total)`}
                         </span>
                         {privilegeSearch && (
-                          <button 
-                            onClick={() => { setPrivilegeSearch(''); setPrivilegeTypeFilter('ALL'); setPrivilegePage(1); }}
+                          <button
+                            onClick={() => { setPrivilegeSearch(''); setPrivilegeInheritanceFilter('ALL'); setPrivilegePage(1); }}
                             style={{ background: 'none', border: 'none', color: 'var(--accent-blue)', cursor: 'pointer', fontSize: '0.75rem', textDecoration: 'underline' }}
                           >
                             Clear search
                           </button>
                         )}
                       </div>
-                    </div>
-                  )}
 
-                  {/* Table */}
-                  <div className="table-container" style={{ margin: 0 }}>
-                    <table className="enterprise-table" style={{ fontSize: '0.8rem' }}>
-                      <thead>
-                        <tr>
-                          <th style={{ width: '38%' }}>Privilege Name & Description</th>
-                          <th style={{ width: '26%' }}>Permission Code</th>
-                          <th style={{ width: '24%' }}>Role Code</th>
-                          <th style={{ width: '12%' }}>Type</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {isRole ? (
-                          currentPrivileges && currentPrivileges.length > 0 ? (
-                            currentPrivileges.map((p: any, idx: number) => {
-                              const roleCode = p.roleCode || p.role_code || privilegeData?.roleCode || data?.roleCode || entity.id;
-                              return (
-                                <tr key={p.code || idx}>
-                                  <td>
-                                    <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{p.name}</div>
-                                    {p.description && (
-                                      <div style={{ 
-                                        fontSize: '0.73rem', 
-                                        color: 'var(--text-muted)', 
-                                        marginTop: '0.15rem',
-                                        lineHeight: '1.4'
-                                      }}>
-                                        {p.description}
-                                      </div>
-                                    )}
-                                  </td>
-                                  <td><code>{p.code}</code></td>
-                                  <td><code style={{ color: 'var(--accent-blue)', fontWeight: 600 }}>{roleCode}</code></td>
-                                  <td>
-                                    <span className={`badge ${p.type === 'Data' ? 'badge-gold' : 'badge-blue'}`}>
-                                      {p.type || 'Function'}
-                                    </span>
-                                  </td>
-                                </tr>
-                              );
-                            })
-                          ) : (
-                            privilegeLoading ? (
-                              <TableLoadingState
-                                colSpan={4}
-                                title="Extracting Functional Privileges from Oracle Fusion..."
-                                subtitle="Querying permissions from security database role hierarchy..."
-                                skeletonRows={4}
-                              />
-                            ) : (
-                              <tr>
-                                <td colSpan={4} style={{ textAlign: 'center', padding: '2.5rem', color: 'var(--text-muted)' }}>
-                                  {privilegeSearch 
-                                    ? `No privileges match the search query "${privilegeSearch}".`
-                                    : 'No privileges mapped to this role.'}
+                      {totalPages > 1 && (
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                          <button
+                            onClick={() => setPrivilegePage(prev => Math.max(1, prev - 1))}
+                            disabled={privilegePage === 1}
+                            className="btn btn-secondary"
+                            style={{ padding: '0.25rem 0.5rem', fontSize: '0.75rem', display: 'flex', alignItems: 'center' }}
+                          >
+                            <ChevronLeft size={14} />
+                          </button>
+                          <span style={{ padding: '0 0.35rem', fontSize: '0.75rem', color: 'var(--text-primary)' }}>
+                            Page {privilegePage} of {totalPages}
+                          </span>
+                          <button
+                            onClick={() => setPrivilegePage(prev => Math.min(totalPages, prev + 1))}
+                            disabled={privilegePage === totalPages}
+                            className="btn btn-secondary"
+                            style={{ padding: '0.25rem 0.5rem', fontSize: '0.75rem', display: 'flex', alignItems: 'center' }}
+                          >
+                            <ChevronRight size={14} />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {/* Table */}
+                <div className="table-container" style={{ margin: 0 }}>
+                  <table className="enterprise-table" style={{ fontSize: '0.8rem' }}>
+                    <thead>
+                      <tr>
+                        <th style={{ width: '22%' }}>Role Name</th>
+                        <th style={{ width: '20%' }}>Role Code</th>
+                        <th style={{ width: '10%' }}>Type</th>
+                        <th style={{ width: '20%' }}>Inherited from role code</th>
+                        <th style={{ width: '18%' }}>Privilege Name</th>
+                        <th style={{ width: '10%' }}>Privilege Code</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {isRole ? (
+                        currentPrivileges && currentPrivileges.length > 0 ? (
+                          currentPrivileges.map((p: any, idx: number) => {
+                            const roleCode = p.roleCode || entity.id;
+                            const roleName = p.roleName || entity.name;
+                            const inheritedFrom = p.inheritedFrom || p.sourceRoles || (p.type === 'DIRECT' ? roleCode : '—');
+                            return (
+                              <tr key={`${p.code || idx}_${p.type}_${idx}`}>
+                                <td style={{ fontWeight: 600, color: 'var(--text-primary)' }}>
+                                  {roleName}
+                                </td>
+                                <td>
+                                  <code style={{ fontSize: '0.78rem', color: 'var(--accent-blue)' }}>{roleCode}</code>
+                                </td>
+                                <td>
+                                  <span className={`badge ${p.type === 'DIRECT' ? 'badge-blue' : 'badge-purple'}`} style={{ fontSize: '0.72rem', padding: '2px 8px', fontWeight: 600 }}>
+                                    {p.type || 'DIRECT'}
+                                  </span>
+                                </td>
+                                <td>
+                                  <code style={{ fontSize: '0.78rem', color: p.type === 'INDIRECT' ? 'var(--accent-purple)' : 'var(--text-muted)' }}>
+                                    {inheritedFrom}
+                                  </code>
+                                </td>
+                                <td>
+                                  <div style={{ fontWeight: 500, color: 'var(--text-primary)' }}>{p.name}</div>
+                                </td>
+                                <td>
+                                  <code style={{ fontSize: '0.78rem' }}>{p.code}</code>
                                 </td>
                               </tr>
-                            )
-                          )
+                            );
+                          })
                         ) : (
+                          privilegeLoading ? (
+                            <TableLoadingState
+                              colSpan={6}
+                              title="Extracting Privileges & Hierarchy from Oracle Fusion..."
+                              subtitle="Querying authoritative permissions and duty grants from database..."
+                              skeletonRows={4}
+                            />
+                          ) : (
+                            <tr>
+                              <td colSpan={6} style={{ textAlign: 'center', padding: '2.5rem', color: 'var(--text-muted)' }}>
+                                {privilegeSearch 
+                                  ? `No privileges match the search query "${privilegeSearch}".`
+                                  : 'No privileges mapped to this role.'}
+                              </td>
+                            </tr>
+                          )
+                        )
+                      ) : (
                           // User identity fallback (retains standard view)
                           entity.id === 'JSMITH' ? (
                             <>
@@ -1876,7 +1889,6 @@ export default function InvestigationWorkspace({
                     </div>
                   )}
                 </>
-              )}
             </div>
           )}
 

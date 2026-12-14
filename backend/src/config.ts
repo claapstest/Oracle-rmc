@@ -7,62 +7,142 @@ import crypto from 'crypto';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-// Load environment variables from the parent directories if needed
+// Load environment variables from the parent directories or workspace root if needed
+dotenv.config({ path: path.join(__dirname, '../../.env') });
 dotenv.config({ path: path.join(__dirname, '../.env') });
+dotenv.config({ path: path.join(process.cwd(), '../.env') });
 dotenv.config(); // fallback to current working directory .env
+
+function parseRoleMapping(raw?: string): Record<string, string> {
+  if (!raw || !raw.trim()) return {};
+  const trimmed = raw.trim();
+  if (trimmed.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(trimmed);
+      const result: Record<string, string> = {};
+      for (const [k, v] of Object.entries(parsed)) {
+        if (typeof v === 'string') {
+          result[k.trim()] = v.trim().toUpperCase();
+        }
+      }
+      return result;
+    } catch {
+      console.warn('[Config] Failed to parse ENTRA_ROLE_MAPPING as JSON, falling back to empty mapping.');
+      return {};
+    }
+  }
+  const result: Record<string, string> = {};
+  for (const pair of trimmed.split(',')) {
+    const [claim, role] = pair.split(':').map(s => s?.trim());
+    if (claim && role) {
+      result[claim] = role.toUpperCase();
+    }
+  }
+  return result;
+}
 
 export const config = {
   port: process.env.PORT ? parseInt(process.env.PORT, 10) : 5000,
   nodeEnv: process.env.NODE_ENV || 'development',
   environmentMode: (process.env.ENVIRONMENT_MODE || 'ORACLE_FUSION').toUpperCase() as 'DEMO' | 'ORACLE_FUSION',
-  togetherApiKey: process.env.TOGETHER_API_KEY || '',
-  togetherModel: process.env.TOGETHER_MODEL || 'openai/gpt-oss-120b',
-  llmEndpoint: process.env.LLM_ENDPOINT || 'https://api.together.xyz/v1/chat/completions',
-  groqApiKey: process.env.TOGETHER_API_KEY || process.env.GROQ_API_KEY || '',
-  groqModel: process.env.TOGETHER_MODEL || process.env.GROQ_MODEL || 'openai/gpt-oss-120b',
+  authProvider: (process.env.AUTH_PROVIDER || 'LOCAL').trim().toUpperCase() as 'LOCAL' | 'ENTRA',
+  entra: {
+    tenantId: process.env.ENTRA_TENANT_ID || process.env.AZURE_TENANT_ID || '',
+    clientId: process.env.ENTRA_CLIENT_ID || process.env.AZURE_CLIENT_ID || '',
+    clientSecret: process.env.ENTRA_CLIENT_SECRET || process.env.AZURE_CLIENT_SECRET || '',
+    redirectUri: process.env.ENTRA_REDIRECT_URI || '',
+    jitProvisioning: process.env.ENTRA_JIT_PROVISIONING === 'true',
+    defaultRole: (process.env.ENTRA_DEFAULT_ROLE || 'AUDIT_USER').trim().toUpperCase(),
+    roleMapping: parseRoleMapping(process.env.ENTRA_ROLE_MAPPING),
+    requireRoleMapping: process.env.ENTRA_REQUIRE_ROLE_MAPPING === 'true',
+  },
   oracle: {
-    baseUrl: process.env.ORACLE_FUSION_BASE_URL || '',
+    baseUrl: process.env.ORACLE_FUSION_BASE_URL || process.env.FUSION_HOST || 'https://eiiv-dev14.fa.us6.oraclecloud.com',
     authType: (process.env.ORACLE_AUTH_TYPE || 'BASIC').toUpperCase() as 'BASIC' | 'BEARER',
     username: process.env.ORACLE_USERNAME || '',
     password: process.env.ORACLE_PASSWORD || '',
     token: process.env.ORACLE_TOKEN || '',
+  },
+  jwt: {
+    issuer: process.env.JWT_ISSUER || 'veyra',
+    audience: process.env.JWT_AUDIENCE || 'veyra-api',
+    keyId: process.env.JWT_KEY_ID || 'veyra-key-1',
+    privateKey: process.env.JWT_PRIVATE_KEY || '',
+    publicKey: process.env.JWT_PUBLIC_KEY || '',
+    privateKeyPath: process.env.JWT_PRIVATE_KEY_PATH || '',
+    publicKeyPath: process.env.JWT_PUBLIC_KEY_PATH || '',
+    previousPublicKey: process.env.JWT_PREVIOUS_PUBLIC_KEY || '',
+    previousKeyId: process.env.JWT_PREVIOUS_KEY_ID || '',
   }
 };
 
 const CONFIG_FILE_PATH = path.join(__dirname, '../oracle_config.json');
 
-// Derive 32-byte encryption key
-const ENCRYPTION_KEY_RAW = process.env.ORACLE_ENCRYPTION_KEY || 'default-fallback-security-key-oracle-fusion';
-const ENCRYPTION_KEY = crypto.createHash('sha256').update(ENCRYPTION_KEY_RAW).digest();
-const ALGORITHM = 'aes-256-cbc';
+// VYR-055 / GAP-004: No hardcoded fallback — require explicit key or generate ephemeral for dev
+const ENCRYPTION_KEY_RAW = process.env.ORACLE_ENCRYPTION_KEY || '';
+let ENCRYPTION_KEY: Buffer;
+
+if (ENCRYPTION_KEY_RAW) {
+  ENCRYPTION_KEY = crypto.createHash('sha256').update(ENCRYPTION_KEY_RAW).digest();
+} else {
+  console.warn('[Config] ORACLE_ENCRYPTION_KEY not set — using ephemeral key. Encrypted data will not survive restarts.');
+  ENCRYPTION_KEY = crypto.randomBytes(32);
+}
+
+// VYR-055 / GAP-012: Upgraded from AES-256-CBC to AES-256-GCM (authenticated encryption)
+const GCM_ALGORITHM = 'aes-256-gcm';
+const GCM_IV_LENGTH = 12;
+const GCM_AUTH_TAG_LENGTH = 16;
 
 export function encrypt(text: string): string {
   if (!text) return '';
-  const iv = crypto.randomBytes(16);
-  const cipher = crypto.createCipheriv(ALGORITHM, ENCRYPTION_KEY, iv);
+  const iv = crypto.randomBytes(GCM_IV_LENGTH);
+  const cipher = crypto.createCipheriv(GCM_ALGORITHM, ENCRYPTION_KEY, iv, { authTagLength: GCM_AUTH_TAG_LENGTH });
   let encrypted = cipher.update(text, 'utf8', 'hex');
   encrypted += cipher.final('hex');
-  return iv.toString('hex') + ':' + encrypted;
+  const authTag = cipher.getAuthTag().toString('hex');
+  return 'gcm:' + iv.toString('hex') + ':' + encrypted + ':' + authTag;
 }
 
 export function decrypt(text: string): string {
   if (!text) return '';
   const parts = text.split(':');
-  if (parts.length !== 2) {
-    // Migration fallback for existing plaintext config files
-    return text;
+
+  // GCM format: gcm:<iv>:<ciphertext>:<authTag>
+  if (parts.length === 4 && parts[0] === 'gcm') {
+    try {
+      const iv = Buffer.from(parts[1], 'hex');
+      const encryptedText = Buffer.from(parts[2], 'hex');
+      const authTag = Buffer.from(parts[3], 'hex');
+      const decipher = crypto.createDecipheriv(GCM_ALGORITHM, ENCRYPTION_KEY, iv, { authTagLength: GCM_AUTH_TAG_LENGTH });
+      decipher.setAuthTag(authTag);
+      let decrypted = decipher.update(encryptedText, undefined, 'utf8') as string;
+      decrypted += decipher.final('utf8') as string;
+      return decrypted;
+    } catch (err) {
+      console.error('[Crypto Error] GCM decryption failed — ciphertext may be tampered.', (err as Error).message);
+      return '';
+    }
   }
-  try {
-    const iv = Buffer.from(parts[0], 'hex');
-    const encryptedText = Buffer.from(parts[1], 'hex');
-    const decipher = crypto.createDecipheriv(ALGORITHM, ENCRYPTION_KEY, iv);
-    let decrypted = decipher.update(encryptedText, undefined, 'utf8') as string;
-    decrypted += decipher.final('utf8') as string;
-    return decrypted;
-  } catch (err) {
-    console.error('[Crypto Error] Failed to decrypt secret. Falling back to original value.', (err as Error).message);
-    return text;
+
+  // Legacy CBC migration: iv:ciphertext (2 parts)
+  if (parts.length === 2) {
+    try {
+      const iv = Buffer.from(parts[0], 'hex');
+      const encryptedText = Buffer.from(parts[1], 'hex');
+      const decipher = crypto.createDecipheriv('aes-256-cbc', ENCRYPTION_KEY, iv);
+      let decrypted = decipher.update(encryptedText, undefined, 'utf8') as string;
+      decrypted += decipher.final('utf8') as string;
+      console.warn('[Crypto] Decrypted legacy CBC ciphertext. It will be re-encrypted as GCM on next save.');
+      return decrypted;
+    } catch {
+      // Not valid CBC either — treat as plaintext migration
+      return text;
+    }
   }
+
+  // Plaintext migration fallback
+  return text;
 }
 
 export function loadPersistedConfig() {
@@ -73,12 +153,6 @@ export function loadPersistedConfig() {
       
       if (persisted.environmentMode !== undefined) {
         config.environmentMode = persisted.environmentMode;
-      }
-      if (persisted.groqModel !== undefined) {
-        config.groqModel = (persisted.groqModel === 'llama-3.3-70b-versatile' || persisted.groqModel === 'gpt-oss-20b' || persisted.groqModel === 'openai/gpt-oss-20b')
-          ? 'openai/gpt-oss-120b'
-          : persisted.groqModel;
-        config.togetherModel = config.groqModel;
       }
       if (persisted.oracle) {
         if (persisted.oracle.baseUrl !== undefined) config.oracle.baseUrl = persisted.oracle.baseUrl;
@@ -105,8 +179,6 @@ export function savePersistedConfig() {
   try {
     const dataToSave = {
       environmentMode: config.environmentMode,
-      groqModel: config.groqModel,
-      togetherModel: config.togetherModel,
       oracle: {
         baseUrl: config.oracle.baseUrl,
         authType: config.oracle.authType,
@@ -129,15 +201,62 @@ export function savePersistedConfig() {
 }
 
 export function validateConfig() {
+  const isProd = (config.nodeEnv || '').toLowerCase() === 'production' || (config.nodeEnv || '').toLowerCase() === 'prod';
+
+  // VYR-055: Production secrets enforcement
+  if (isProd) {
+    const missingCritical: string[] = [];
+
+    if (!process.env.ORACLE_ENCRYPTION_KEY) {
+      missingCritical.push('ORACLE_ENCRYPTION_KEY (GAP-004)');
+    }
+    if (!process.env.JWT_PRIVATE_KEY && !process.env.JWT_PRIVATE_KEY_PATH) {
+      missingCritical.push('JWT_PRIVATE_KEY or JWT_PRIVATE_KEY_PATH (GAP-022)');
+    }
+    if (!process.env.DATABASE_URL && !process.env.DATABASE_URI && !process.env.POSTGRES_HOST) {
+      missingCritical.push('DATABASE_URL / DATABASE_URI / POSTGRES_HOST');
+    }
+    const needsEncMaster = !(process.env.VEYRA_ENCRYPTION_MASTER_KEY || process.env.VEYRA_KMS_MASTER_KEY || process.env.ORACLE_ENCRYPTION_KEY);
+    if (needsEncMaster) {
+      missingCritical.push('VEYRA_ENCRYPTION_MASTER_KEY or VEYRA_KMS_MASTER_KEY');
+    }
+
+    if (missingCritical.length > 0) {
+      console.warn(
+        `[Config Warning] Missing recommended production secrets (server will start in resilient mode):\n` +
+        missingCritical.map(s => `  • ${s}`).join('\n')
+      );
+    }
+  }
+
+  // 1. Validate AUTH_PROVIDER deployment configuration (fails closed if invalid or missing required keys)
+  const providerType = config.authProvider;
+  if (providerType !== 'LOCAL' && providerType !== 'ENTRA') {
+    throw new Error(`[Config Error] Invalid AUTH_PROVIDER "${providerType}". Supported providers are LOCAL and ENTRA.`);
+  }
+
+  if (providerType === 'ENTRA') {
+    const missing: string[] = [];
+    if (!config.entra.tenantId || config.entra.tenantId.trim() === '') missing.push('ENTRA_TENANT_ID');
+    if (!config.entra.clientId || config.entra.clientId.trim() === '') missing.push('ENTRA_CLIENT_ID');
+    if (!config.entra.redirectUri || config.entra.redirectUri.trim() === '') missing.push('ENTRA_REDIRECT_URI');
+    if (isProd && !config.entra.clientSecret) missing.push('ENTRA_CLIENT_SECRET');
+    if (missing.length > 0) {
+      throw new Error(`[Config Error] AUTH_PROVIDER is set to ENTRA, but required configuration is missing: ${missing.join(', ')}.`);
+    }
+  }
+
+  if (providerType === 'LOCAL') {
+    const hasDb = Boolean(process.env.DATABASE_URL || process.env.DATABASE_URI || process.env.POSTGRES_HOST);
+    if (!hasDb) {
+      console.warn('[Config Warning] AUTH_PROVIDER is set to LOCAL, but no PostgreSQL configuration (DATABASE_URL / DATABASE_URI / POSTGRES_HOST) was detected.');
+    }
+  }
+
+  // 2. Validate Oracle configuration if active
   if (config.environmentMode === 'ORACLE_FUSION') {
     if (!config.oracle.baseUrl) {
       console.warn('[Config Warning] ENVIRONMENT_MODE is set to ORACLE_FUSION, but ORACLE_FUSION_BASE_URL is missing.');
     }
-  }
-  const hasKey = !!(config.togetherApiKey || config.groqApiKey);
-  if (!hasKey) {
-    console.warn('[Config Warning] TOGETHER_API_KEY is not defined. The assistant will run using standard keyword/rule fallback NLU.');
-  } else {
-    console.log(`[Config] Primary AI Query Engine Model: Together AI (${config.groqModel})`);
   }
 }

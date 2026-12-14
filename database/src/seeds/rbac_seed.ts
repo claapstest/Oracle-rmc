@@ -3,7 +3,7 @@
  * Story: VY-STRY-008
  *
  * Roles: SITE_ADMIN, AUDIT_MANAGER, AUDIT_SUPERVISOR, AUDIT_USER
- * Privileges: ASK_VEYRA, USERS_LIST, ROLES_CATALOG, AUDIT_TRAIL, RISK_MANAGEMENT,
+ * Privileges: USERS_LIST, ROLES_CATALOG, AUDIT_TRAIL, RISK_MANAGEMENT,
  *             REPORTS, USER_MANAGEMENT, ORACLE_INTEGRATION, ORACLE_API_CONSOLE
  * Bootstrap User: admin@admin.com -> SITE_ADMIN (password_hash = null)
  */
@@ -48,12 +48,6 @@ export const ROLES_DATA = [
 ];
 
 export const PRIVILEGES_DATA = [
-  {
-    privilege_code: 'ASK_VEYRA',
-    privilege_name: 'Ask VEYRA Assistant',
-    module: 'AI_ASSISTANT',
-    description: 'Conversational AI and investigation assistant',
-  },
   {
     privilege_code: 'USERS_LIST',
     privilege_name: 'Users Directory',
@@ -107,7 +101,6 @@ export const PRIVILEGES_DATA = [
 export const ROLE_PRIVILEGE_MAPPINGS: Record<string, string[]> = {
   SITE_ADMIN: ['USER_MANAGEMENT', 'ORACLE_INTEGRATION', 'ORACLE_API_CONSOLE'],
   AUDIT_MANAGER: [
-    'ASK_VEYRA',
     'USERS_LIST',
     'ROLES_CATALOG',
     'AUDIT_TRAIL',
@@ -183,6 +176,13 @@ export async function seedRbacData(client?: pg.ClientBase): Promise<void> {
 
   try {
     await db.query('BEGIN');
+
+    // Purge decommissioned AI privileges and mappings on AI-free branch
+    await db.query(`
+      DELETE FROM veyra_role_privilege 
+      WHERE privilege_id IN (SELECT id FROM veyra_privilege WHERE privilege_code = 'ASK_VEYRA')
+    `);
+    await db.query(`DELETE FROM veyra_privilege WHERE privilege_code = 'ASK_VEYRA'`);
 
     // 1. Seed Roles
     const roleIdMap = new Map<string, string>();
@@ -262,28 +262,38 @@ export async function seedRbacData(client?: pg.ClientBase): Promise<void> {
       );
     }
 
-    // 6. Seed Additional Personas (Audit Manager, Supervisor, User)
-    for (const persona of SEED_PERSONAS) {
-      const pEmail = persona.email.trim().toLowerCase();
-      const pRes = await db.query(
-        `INSERT INTO veyra_user (email, display_name, status, is_local_user, password_hash, created_by)
-         VALUES ($1, $2, $3, true, $4, $5)
-         ON CONFLICT (email) DO UPDATE SET
-           display_name = EXCLUDED.display_name,
-           status = EXCLUDED.status,
-           password_hash = COALESCE(EXCLUDED.password_hash, veyra_user.password_hash)
-         RETURNING id`,
-        [pEmail, persona.display_name, persona.status, persona.password_hash, persona.created_by]
-      );
-      const pUserId = pRes.rows[0].id;
-      const pRoleId = roleIdMap.get(persona.role_code);
-      if (pRoleId) {
-        await db.query(
-          `INSERT INTO veyra_user_role (user_id, role_id, created_by)
-           VALUES ($1, $2, 'SYSTEM_SEED')
-           ON CONFLICT (user_id, role_id) DO NOTHING`,
-          [pUserId, pRoleId]
+    // 6. Seed Additional Personas (Audit Manager, Supervisor, User) - Gated for non-production environments (VYR-015)
+    const isProduction = (process.env.NODE_ENV || '').trim().toLowerCase() === 'production';
+    const allowProdSeed = process.env.ALLOW_PRODUCTION_SEED === 'true';
+
+    if (isProduction && !allowProdSeed) {
+      console.log('ℹ️  [Security Gate] Skipping development persona seed in PRODUCTION environment (ALLOW_PRODUCTION_SEED is not enabled).');
+    } else {
+      if (isProduction && allowProdSeed) {
+        console.warn('⚠️  [SECURITY WARNING] Seeding development personas in PRODUCTION environment under explicit ALLOW_PRODUCTION_SEED override.');
+      }
+      for (const persona of SEED_PERSONAS) {
+        const pEmail = persona.email.trim().toLowerCase();
+        const pRes = await db.query(
+          `INSERT INTO veyra_user (email, display_name, status, is_local_user, password_hash, created_by)
+           VALUES ($1, $2, $3, true, $4, $5)
+           ON CONFLICT (email) DO UPDATE SET
+             display_name = EXCLUDED.display_name,
+             status = EXCLUDED.status,
+             password_hash = COALESCE(EXCLUDED.password_hash, veyra_user.password_hash)
+           RETURNING id`,
+          [pEmail, persona.display_name, persona.status, persona.password_hash, persona.created_by]
         );
+        const pUserId = pRes.rows[0].id;
+        const pRoleId = roleIdMap.get(persona.role_code);
+        if (pRoleId) {
+          await db.query(
+            `INSERT INTO veyra_user_role (user_id, role_id, created_by)
+             VALUES ($1, $2, 'SYSTEM_SEED')
+             ON CONFLICT (user_id, role_id) DO NOTHING`,
+            [pUserId, pRoleId]
+          );
+        }
       }
     }
 

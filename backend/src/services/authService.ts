@@ -5,6 +5,9 @@ import bcrypt from 'bcryptjs';
 import { fileURLToPath } from 'url';
 import { query as dbQuery, pool } from '../db.js';
 import { auditService } from './auditService.js';
+import { AuthenticationProvider, AuthCredentials, getAuthenticationProvider, LocalAuthenticationProvider, tokenService } from '../auth/index.js';
+import { entraIdentityService, EntraIdentityClaims } from './entraIdentityService.js';
+import { config } from '../config.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -35,6 +38,7 @@ export interface AuthUser {
 
 export interface Session {
   token: string;
+  sessionId?: string;
   userId: string;
   email: string;
   displayName: string;
@@ -45,11 +49,13 @@ export interface Session {
   lastActivityAt: number;
   expiresAt: number;
   status: 'ACTIVE' | 'EXPIRED' | 'LOGGED_OUT';
+  authProvider?: 'LOCAL' | 'ENTRA';
 }
 
 export interface SessionValidationResult {
   valid: boolean;
-  code?: 'SESSION_EXPIRED' | 'INVALID_TOKEN' | 'SESSION_NOT_FOUND';
+  code?: 'SESSION_EXPIRED' | 'INVALID_TOKEN' | 'SESSION_NOT_FOUND' | 'USER_DISABLED' | 'ACCOUNT_INACTIVE';
+  status?: string;
   message?: string;
   session?: Session;
 }
@@ -58,6 +64,8 @@ export interface LoginResult {
   success: boolean;
   code?: string;
   token?: string;
+  accessToken?: string;
+  sessionId?: string;
   userId?: string;
   displayName?: string;
   email?: string;
@@ -114,7 +122,6 @@ export const VEYRA_ROLES: RoleInfo[] = [
       'REPORTS',
       'ORACLE_INTEGRATION',
       'ORACLE_API_CONSOLE',
-      'ASK_VEYRA',
       'SECURITY_READ',
       'SECURITY_WRITE'
     ],
@@ -126,7 +133,6 @@ export const VEYRA_ROLES: RoleInfo[] = [
     role_name: 'Audit Manager',
     description: 'Audit Manager responsible for reviews, risk, investigations, and reporting',
     privileges: [
-      'ASK_VEYRA',
       'USERS_LIST',
       'ROLES_CATALOG',
       'AUDIT_TRAIL',
@@ -165,9 +171,8 @@ export const VEYRA_ROLES: RoleInfo[] = [
     id: 'role_security_analyst',
     role_code: 'SECURITY_ANALYST',
     role_name: 'Security Analyst',
-    description: 'Security Analyst with threat review, SoD analysis, and Ask Veyra access',
+    description: 'Security Analyst with threat review, SoD analysis, and investigation access',
     privileges: [
-      'ASK_VEYRA',
       'USERS_LIST',
       'ROLES_CATALOG',
       'AUDIT_TRAIL',
@@ -213,14 +218,6 @@ export const VEYRA_PRIVILEGES: PrivilegeInfo[] = [
     privilege_name: 'Full Superuser Access',
     module: 'SYSTEM',
     description: 'Unrestricted superuser access to all system functions and resources',
-    status: 'ACTIVE'
-  },
-  {
-    id: 'priv_ask_veyra',
-    privilege_code: 'ASK_VEYRA',
-    privilege_name: 'Ask VEYRA Assistant',
-    module: 'AI_ASSISTANT',
-    description: 'Conversational AI and investigation assistant',
     status: 'ACTIVE'
   },
   {
@@ -314,7 +311,6 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, string[]> = {
     'ORACLE_INTEGRATION',
     'SETTINGS_MANAGE',
     'ORACLE_API_CONSOLE',
-    'ASK_VEYRA',
     'ADMIN_USERS',
     'SECURITY_READ',
     'SECURITY_WRITE',
@@ -323,7 +319,6 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, string[]> = {
     'INVESTIGATIONS_MANAGE'
   ],
   AUDIT_MANAGER: [
-    'ASK_VEYRA',
     'USERS_LIST',
     'USER_READ',
     'ROLES_CATALOG',
@@ -360,7 +355,6 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, string[]> = {
     'REPORTS_MANAGE'
   ],
   SECURITY_ANALYST: [
-    'ASK_VEYRA',
     'USERS_LIST',
     'USER_READ',
     'ROLES_CATALOG',
@@ -406,13 +400,17 @@ export class AuthService {
 
   constructor() {
     this.loadUsers();
-    this.loadActiveSessionsFromDb().catch(() => {});
+    this.loadActiveSessionsFromDb().catch(() => { });
     const timer = setInterval(() => {
-      this.cleanupExpiredSessions().catch(() => {});
+      this.cleanupExpiredSessions().catch(() => { });
     }, 60 * 1000);
     if (timer && typeof (timer as any).unref === 'function') {
       (timer as any).unref();
     }
+  }
+
+  getEffectiveProvider(): 'LOCAL' | 'ENTRA' {
+    return (config.authProvider as 'LOCAL' | 'ENTRA') || 'LOCAL';
   }
 
   private loadUsers() {
@@ -481,28 +479,42 @@ export class AuthService {
   }
 
   private ensureInitialAdmin() {
-    // AC6 — Site Admin: admin@admin.com mapped to Site Admin role with local VEYRA auth
+    // AC6 — Site Admin: admin@admin.com mapped to Site Admin role with local VEYRA auth (VYR-015)
     const siteAdminEmail = 'admin@admin.com';
     const siteAdminNorm = this.normalizeEmail(siteAdminEmail);
     if (!this.users[siteAdminNorm]) {
-      const salt = bcrypt.genSaltSync(10);
-      const defaultAdminHash = bcrypt.hashSync('Admin@123', salt);
+      const isProd = (process.env.NODE_ENV || '').trim().toLowerCase() === 'production';
+      const injectedPassword = process.env.ADMIN_INITIAL_PASSWORD || process.env.INITIAL_ADMIN_PASSWORD;
+      const injectedHash = process.env.ADMIN_INITIAL_PASSWORD_HASH;
+
+      let passwordHash: string | null = null;
+      if (injectedHash) {
+        passwordHash = injectedHash;
+      } else if (injectedPassword) {
+        passwordHash = bcrypt.hashSync(injectedPassword, 12);
+      } else if (!isProd) {
+        passwordHash = bcrypt.hashSync('Admin@123', 10);
+      } else {
+        // In production without secret injection, leave null to require secure setup
+        passwordHash = null;
+      }
+
       this.users[siteAdminNorm] = {
         userId: 'usr_adm_0001',
         email: siteAdminEmail,
         displayName: 'Site Administrator',
-        passwordHash: defaultAdminHash,
+        passwordHash,
         status: 'ACTIVE',
         role: 'SITE_ADMIN',
         permissions: DEFAULT_ROLE_PERMISSIONS.SITE_ADMIN,
-        setupCompleted: true,
+        setupCompleted: passwordHash !== null,
         isAdmin: true,
         isActive: true,
         lastLoginAt: null,
         resetCode: null
       };
       this.saveUsers();
-      console.log(`[Auth Service] Provisioned default Site Admin account: ${siteAdminEmail}`);
+      console.log(`[Auth Service] Provisioned Site Admin account: ${siteAdminEmail}`);
     } else {
       this.users[siteAdminNorm].role = 'SITE_ADMIN';
       this.users[siteAdminNorm].isAdmin = true;
@@ -555,48 +567,32 @@ export class AuthService {
    * Main Login Handler for Claaps VEYRA using PostgreSQL as Single Source of Truth
    * Enforces SINGLE ACTIVE SESSION per user via database check + partial unique index.
    */
-  public async login(
-    rawEmail: string,
-    rawPassword: string,
-    clientMeta?: { ipAddress?: string; userAgent?: string; force?: boolean }
+  public async authenticateWithProvider(
+    provider: AuthenticationProvider,
+    credentials: AuthCredentials
   ): Promise<LoginResult> {
-    // 1. Normalization: trim and lowercase email before database lookup
+    const rawEmail = credentials.email || '';
     const normalized = this.normalizeEmail(rawEmail);
 
-    if (!normalized || !rawPassword) {
-      return {
-        success: false,
-        message: GENERIC_AUTH_FAILURE_MSG
-      };
-    }
-
-    if (!this.validateEmailFormat(normalized)) {
-      // Generic failure response (never reveal format error vs credentials)
-      return {
-        success: false,
-        message: GENERIC_AUTH_FAILURE_MSG
-      };
-    }
-
     // Sanitize client metadata early for audit logging
-    let rawIp = clientMeta?.ipAddress || '127.0.0.1';
+    let rawIp = credentials.clientMeta?.ipAddress || '127.0.0.1';
     if (rawIp.startsWith('::ffff:')) {
       rawIp = rawIp.replace('::ffff:', '');
     }
     const ipAddress = (rawIp === '::1' || /^[\d.]+$/.test(rawIp) || /^[a-fA-F0-9:]+$/.test(rawIp)) ? rawIp : '127.0.0.1';
-    const userAgent = (clientMeta?.userAgent || 'Unknown Client').substring(0, 1000);
+    const userAgent = (credentials.clientMeta?.userAgent || 'Unknown Client').substring(0, 1000);
 
     try {
-      // 2. Query veyra_user from PostgreSQL by normalized email
-      const userRes = await dbQuery(
-        `SELECT id, email, password_hash, display_name, status, is_local_user, last_login_at
-         FROM veyra_user
-         WHERE email = $1`,
-        [normalized]
-      );
+      // VYR-016: In ENTRA deployment mode, support break-glass local authentication for Site Admin (admin@admin.com)
+      let activeProvider = provider;
+      if (provider.metadata.type === 'ENTRA' && credentials.password && normalized === 'admin@admin.com') {
+        activeProvider = new LocalAuthenticationProvider();
+      }
 
-      // 3. If user does not exist in database, return generic failure (no account enumeration)
-      if (userRes.rows.length === 0) {
+      // 1. Delegate credential verification to AuthenticationProvider abstraction
+      const authResult = await activeProvider.authenticate(credentials);
+
+      if (!authResult.success) {
         await auditService.recordAuditEvent({
           userId: null,
           eventType: 'LOGIN_FAILED',
@@ -604,8 +600,36 @@ export class AuthService {
           userAgent,
           targetType: 'USER',
           targetId: null,
-          details: { reason: 'INVALID_CREDENTIALS' }
-        }).catch(() => {});
+          details: { reason: authResult.code || 'INVALID_CREDENTIALS', provider: provider.metadata.id }
+        }).catch(() => { });
+
+        return {
+          success: false,
+          code: authResult.code,
+          status: authResult.status as UserStatus | undefined,
+          message: authResult.message || GENERIC_AUTH_FAILURE_MSG
+        };
+      }
+
+      const identity = authResult.identity;
+      if (!identity || !identity.email) {
+        return {
+          success: false,
+          message: GENERIC_AUTH_FAILURE_MSG
+        };
+      }
+
+      const resolvedEmail = this.normalizeEmail(identity.email);
+
+      // 2. Query or locate veyra_user for local authorization mapping & session tracking
+      let userRes = await dbQuery(
+        `SELECT id, email, password_hash, display_name, status, is_local_user, last_login_at
+         FROM veyra_user
+         WHERE email = $1`,
+        [resolvedEmail]
+      );
+
+      if (userRes.rows.length === 0) {
         return {
           success: false,
           message: GENERIC_AUTH_FAILURE_MSG
@@ -614,7 +638,6 @@ export class AuthService {
 
       const dbUser = userRes.rows[0];
 
-      // 4. Validate user status: only ACTIVE accounts may authenticate (AC7)
       if (dbUser.status !== 'ACTIVE') {
         await auditService.recordAuditEvent({
           userId: dbUser.id,
@@ -624,7 +647,7 @@ export class AuthService {
           targetType: 'USER',
           targetId: dbUser.id,
           details: { reason: 'ACCOUNT_INACTIVE', status: dbUser.status }
-        }).catch(() => {});
+        }).catch(() => { });
         return {
           success: false,
           status: dbUser.status as UserStatus,
@@ -632,261 +655,358 @@ export class AuthService {
         };
       }
 
-      // 5. Password verification against veyra_user.password_hash using bcrypt
-      if (!dbUser.password_hash) {
-        await auditService.recordAuditEvent({
-          userId: dbUser.id,
-          eventType: 'LOGIN_FAILED',
-          ipAddress,
-          userAgent,
-          targetType: 'USER',
-          targetId: dbUser.id,
-          details: { reason: 'INVALID_CREDENTIALS' }
-        }).catch(() => {});
-        return {
-          success: false,
-          message: GENERIC_AUTH_FAILURE_MSG
-        };
-      }
-
-      const isMatch = bcrypt.compareSync(rawPassword, dbUser.password_hash);
-      if (!isMatch) {
-        await auditService.recordAuditEvent({
-          userId: dbUser.id,
-          eventType: 'LOGIN_FAILED',
-          ipAddress,
-          userAgent,
-          targetType: 'USER',
-          targetId: dbUser.id,
-          details: { reason: 'INVALID_CREDENTIALS' }
-        }).catch(() => {});
-        return {
-          success: false,
-          message: GENERIC_AUTH_FAILURE_MSG
-        };
-      }
-
-      // 6. AC6: Transition any expired or inactive ACTIVE sessions for this user to EXPIRED status
-      try {
-        const inactivityTimeoutMs = getInactivityTimeoutMs();
-        const cutoffTime = new Date(Date.now() - inactivityTimeoutMs);
-        await dbQuery(
-          `UPDATE veyra_session
-           SET status = 'EXPIRED'
-           WHERE user_id = $1 AND status = 'ACTIVE' 
-             AND (
-               (expires_at IS NOT NULL AND expires_at < NOW())
-               OR (last_activity_at IS NOT NULL AND last_activity_at < $2)
-             )`,
-          [dbUser.id, cutoffTime]
-        );
-      } catch (expErr) {
-        console.error('[Auth Service] Error updating expired sessions:', expErr);
-      }
-
-      // 7. AC2 & AC3: Check if an ACTIVE session already exists for this user in PostgreSQL
-      const existingActiveRes = await dbQuery(
-        `SELECT id, session_id, created_at, expires_at, last_activity_at
-         FROM veyra_session
-         WHERE user_id = $1 AND status = 'ACTIVE'
-         LIMIT 1`,
-        [dbUser.id]
-      );
-
-      if (existingActiveRes.rows.length > 0) {
-        const existingRow = existingActiveRes.rows[0];
-        const now = Date.now();
-        const inactivityTimeout = getInactivityTimeoutMs();
-        const existingLastAct = existingRow.last_activity_at ? new Date(existingRow.last_activity_at).getTime() : new Date(existingRow.created_at).getTime();
-        const existingExpires = existingRow.expires_at ? new Date(existingRow.expires_at).getTime() : (existingLastAct + inactivityTimeout);
-
-        if (now >= existingExpires || (now - existingLastAct >= inactivityTimeout) || clientMeta?.force) {
-          await dbQuery(`UPDATE veyra_session SET status = 'EXPIRED' WHERE id = $1`, [existingRow.id]);
-          activeSessions.delete(existingRow.session_id);
-        } else {
-          // Active session already exists: reject second login with 409 conflict
-          // AC4: Existing session remains completely valid and untouched
-          await auditService.recordAuditEvent({
-            userId: dbUser.id,
-            eventType: 'LOGIN_REJECTED_ACTIVE_SESSION',
-            ipAddress,
-            userAgent,
-            targetType: 'SESSION',
-            targetId: existingRow.session_id,
-            details: { reason: 'ACTIVE_SESSION_EXISTS' }
-          }).catch(() => {});
-          return {
-            success: false,
-            code: 'ACTIVE_SESSION_EXISTS',
-            message: 'An active session already exists for this user.'
-          };
-        }
-      }
-
-      // 8. Retrieve active roles assigned via veyra_user_role -> veyra_role
-      const rolesRes = await dbQuery(
-        `SELECT r.role_code, r.role_name
-         FROM veyra_role r
-         JOIN veyra_user_role ur ON ur.role_id = r.id
-         WHERE ur.user_id = $1 AND r.status = 'ACTIVE'`,
-        [dbUser.id]
-      );
-
-      // 9. Retrieve active privileges assigned via veyra_role_privilege -> veyra_privilege
-      const privilegesRes = await dbQuery(
-        `SELECT DISTINCT p.privilege_code
-         FROM veyra_privilege p
-         JOIN veyra_role_privilege rp ON rp.privilege_id = p.id
-         JOIN veyra_user_role ur ON ur.role_id = rp.role_id
-         WHERE ur.user_id = $1 AND p.status = 'ACTIVE'`,
-        [dbUser.id]
-      );
-
-      const assignedRoleCodes: string[] = rolesRes.rows.map((r: any) => r.role_code);
-      const isSiteAdmin = assignedRoleCodes.includes('SITE_ADMIN') || normalized === 'admin@admin.com';
-      const primaryRole = isSiteAdmin ? 'SITE_ADMIN' : (assignedRoleCodes[0] || 'VIEWER');
-
-      let permissions: string[] = privilegesRes.rows.map((p: any) => p.privilege_code);
-
-      // For SITE_ADMIN, guarantee ALL and full admin capabilities
-      if (isSiteAdmin) {
-        if (!permissions.includes('ALL')) {
-          permissions = ['ALL', ...permissions];
-        }
-        for (const perm of (DEFAULT_ROLE_PERMISSIONS.SITE_ADMIN || [])) {
-          if (!permissions.includes(perm)) {
-            permissions.push(perm);
-          }
-        }
-      } else if (permissions.length === 0 && DEFAULT_ROLE_PERMISSIONS[primaryRole]) {
-        permissions = DEFAULT_ROLE_PERMISSIONS[primaryRole];
-      }
-
-      // 10. Generate cryptographically secure session identifier & expiry
-      // Inactivity timeout sliding model: initial expiry is NOW() + inactivity timeout
-      const sessionId = crypto.randomBytes(32).toString('hex');
-      const inactivityTimeoutMs = getInactivityTimeoutMs();
-      const expiresAt = new Date(Date.now() + inactivityTimeoutMs);
-
-      // 11. AC1 & AC5: Create veyra_session row with PostgreSQL partial unique constraint protection
-      try {
-        await dbQuery(
-          `INSERT INTO veyra_session (
-             session_id, user_id, status, created_at, last_activity_at, expires_at, ip_address, user_agent, created_by
-           ) VALUES ($1, $2, 'ACTIVE', NOW(), NOW(), $3, $4, $5, 'AUTH_SERVICE')`,
-          [sessionId, dbUser.id, expiresAt, ipAddress, userAgent]
-        );
-      } catch (insertErr: any) {
-        // AC5: Concurrency race protection — catch PostgreSQL unique constraint violation on partial index
-        if (
-          insertErr.code === '23505' &&
-          (insertErr.constraint === 'uq_veyra_session_user_active' ||
-           insertErr.message?.includes('uq_veyra_session_user_active') ||
-           insertErr.detail?.includes('user_id'))
-        ) {
-          console.warn(`[Auth Service] Caught concurrent active session race condition for user ${dbUser.id}`);
-          await auditService.recordAuditEvent({
-            userId: dbUser.id,
-            eventType: 'LOGIN_REJECTED_ACTIVE_SESSION',
-            ipAddress,
-            userAgent,
-            targetType: 'SESSION',
-            targetId: null,
-            details: { reason: 'ACTIVE_SESSION_EXISTS', concurrency: true }
-          }).catch(() => {});
-          return {
-            success: false,
-            code: 'ACTIVE_SESSION_EXISTS',
-            message: 'An active session already exists for this user.'
-          };
-        }
-        console.error('[Auth Service] Database session creation failure:', insertErr);
-        throw insertErr;
-      }
-
-      // 12. Update last_login_at in veyra_user
-      try {
-        await dbQuery(
-          `UPDATE veyra_user SET last_login_at = NOW(), updated_at = NOW() WHERE id = $1`,
-          [dbUser.id]
-        );
-      } catch (auditErr) {
-        console.error('[Auth Service] Failed to update last_login_at in veyra_user:', auditErr);
-      }
-
-      // Record LOGIN_SUCCESS audit event
-      await auditService.recordAuditEvent({
-        userId: dbUser.id,
-        eventType: 'LOGIN_SUCCESS',
+      return this.completeDatabaseLogin(dbUser, resolvedEmail, {
         ipAddress,
         userAgent,
-        targetType: 'SESSION',
-        targetId: sessionId,
-        details: {
-          role: primaryRole,
-          email: normalized,
-          isAdmin: isSiteAdmin
-        }
-      }).catch((auditLogErr) => {
-        console.error('[Auth Service] Failed to record LOGIN_SUCCESS audit event:', auditLogErr);
+        force: Boolean(credentials.clientMeta?.force),
+        providerId: provider.metadata.id
       });
-
-      // 13. Populate in-memory session cache for fast auth verification
-      const authUser: AuthUser = {
-        userId: dbUser.id,
-        email: dbUser.email,
-        displayName: dbUser.display_name || this.generateDisplayName(dbUser.email),
-        passwordHash: null,
-        status: dbUser.status as UserStatus,
-        role: primaryRole,
-        permissions,
-        setupCompleted: true,
-        isAdmin: isSiteAdmin,
-        isActive: true,
-        lastLoginAt: new Date().toISOString(),
-        resetCode: null
-      };
-
-      const now = Date.now();
-      activeSessions.set(sessionId, {
-        token: sessionId,
-        userId: dbUser.id,
-        email: normalized,
-        displayName: authUser.displayName,
-        role: primaryRole,
-        permissions,
-        isAdmin: isSiteAdmin,
-        createdAt: now,
-        lastActivityAt: now,
-        expiresAt: expiresAt.getTime(),
-        status: 'ACTIVE'
-      });
-
-      // 14. Return safe authenticated context (never return password or hash)
-      return {
-        success: true,
-        token: sessionId,
-        userId: dbUser.id,
-        displayName: authUser.displayName,
-        email: dbUser.email,
-        normalizedEmail: normalized,
-        role: primaryRole,
-        permissions,
-        status: dbUser.status as UserStatus,
-        isAdmin: isSiteAdmin,
-        setupCompleted: true,
-        message: 'Authentication successful.'
-      };
-    } catch (dbErr) {
-      console.warn('[Auth Service] PostgreSQL database offline or unreachable; falling back to local user store.');
-      return this.loginLocalFallback(normalized, rawPassword);
+    } catch (dbErr: any) {
+      console.warn(`[Auth Service] Database query error during login: ${dbErr.message}. Attempting fallback...`);
+      return await this.loginLocalFallback(normalized, credentials.password || '', Boolean(credentials.clientMeta?.force));
     }
+  }
+
+  /**
+   * Completes login for an already-verified identity (local password or Entra).
+   * Enforces the single-active-session policy, resolves role/privileges, and issues the session.
+   */
+  private async completeDatabaseLogin(
+    dbUser: any,
+    resolvedEmail: string,
+    clientMeta: { ipAddress: string; userAgent: string; force?: boolean; providerId?: string }
+  ): Promise<LoginResult> {
+    const ipAddress = clientMeta.ipAddress;
+    const userAgent = clientMeta.userAgent;
+    const force = Boolean(clientMeta.force || (clientMeta as any)?.forceOverride);
+    const providerId = clientMeta.providerId || 'LOCAL';
+    // 3. AC6: Transition any expired or inactive ACTIVE sessions for this user to EXPIRED status
+    try {
+      const inactivityTimeoutMs = getInactivityTimeoutMs();
+      const cutoffTime = new Date(Date.now() - inactivityTimeoutMs);
+      await dbQuery(
+        `UPDATE veyra_session
+         SET status = 'EXPIRED'
+         WHERE user_id = $1 AND status = 'ACTIVE' 
+           AND (
+             (expires_at IS NOT NULL AND expires_at < NOW())
+             OR (last_activity_at IS NOT NULL AND last_activity_at < $2)
+           )`,
+        [dbUser.id, cutoffTime]
+      );
+    } catch (expErr) {
+      console.error('[Auth Service] Error updating expired sessions:', expErr);
+    }
+
+    // 4. AC2 & AC3: Check if an ACTIVE session already exists for this user in PostgreSQL
+    const existingActiveRes = await dbQuery(
+      `SELECT id, session_id, created_at, expires_at, last_activity_at
+       FROM veyra_session
+       WHERE user_id = $1 AND status = 'ACTIVE'
+       LIMIT 1`,
+      [dbUser.id]
+    );
+
+    if (existingActiveRes.rows.length > 0) {
+      const existingRow = existingActiveRes.rows[0];
+      const now = Date.now();
+      const inactivityTimeout = getInactivityTimeoutMs();
+      const existingLastAct = existingRow.last_activity_at ? new Date(existingRow.last_activity_at).getTime() : new Date(existingRow.created_at).getTime();
+      const existingExpires = existingRow.expires_at ? new Date(existingRow.expires_at).getTime() : (existingLastAct + inactivityTimeout);
+
+      if (now >= existingExpires || (now - existingLastAct >= inactivityTimeout) || force) {
+        await dbQuery(`UPDATE veyra_session SET status = 'EXPIRED' WHERE id = $1`, [existingRow.id]);
+        const oldSession = activeSessions.get(existingRow.session_id);
+        if (oldSession) {
+          oldSession.status = 'EXPIRED';
+          if (oldSession.token) {
+            activeSessions.delete(oldSession.token);
+          }
+        }
+        activeSessions.delete(existingRow.session_id);
+        for (const [key, s] of activeSessions.entries()) {
+          if (s.userId === dbUser.id || s.token === existingRow.session_id) {
+            s.status = 'EXPIRED';
+            activeSessions.delete(key);
+          }
+        }
+      } else {
+        await auditService.recordAuditEvent({
+          userId: dbUser.id,
+          eventType: 'LOGIN_REJECTED_ACTIVE_SESSION',
+          ipAddress,
+          userAgent,
+          targetType: 'SESSION',
+          targetId: existingRow.session_id,
+          details: { reason: 'ACTIVE_SESSION_EXISTS' }
+        }).catch(() => { });
+        return {
+          success: false,
+          code: 'ACTIVE_SESSION_EXISTS',
+          message: 'An active session already exists for this user.'
+        };
+      }
+    }
+
+    // 5. Retrieve active roles assigned via veyra_user_role -> veyra_role
+    const rolesRes = await dbQuery(
+      `SELECT r.role_code, r.role_name
+       FROM veyra_role r
+       JOIN veyra_user_role ur ON ur.role_id = r.id
+       WHERE ur.user_id = $1 AND r.status = 'ACTIVE'`,
+      [dbUser.id]
+    );
+
+    // 6. Retrieve active privileges assigned via veyra_role_privilege -> veyra_privilege
+    const privilegesRes = await dbQuery(
+      `SELECT DISTINCT p.privilege_code
+       FROM veyra_privilege p
+       JOIN veyra_role_privilege rp ON rp.privilege_id = p.id
+       JOIN veyra_user_role ur ON ur.role_id = rp.role_id
+       WHERE ur.user_id = $1 AND p.status = 'ACTIVE'`,
+      [dbUser.id]
+    );
+
+    const assignedRoleCodes: string[] = rolesRes.rows.map((r: any) => r.role_code);
+    const isSiteAdmin = assignedRoleCodes.includes('SITE_ADMIN') || resolvedEmail === 'admin@admin.com';
+    const primaryRole = isSiteAdmin ? 'SITE_ADMIN' : (assignedRoleCodes[0] || 'VIEWER');
+
+    let permissions: string[] = privilegesRes.rows.map((p: any) => p.privilege_code);
+
+    if (isSiteAdmin) {
+      if (!permissions.includes('ALL')) {
+        permissions = ['ALL', ...permissions];
+      }
+      for (const perm of (DEFAULT_ROLE_PERMISSIONS.SITE_ADMIN || [])) {
+        if (!permissions.includes(perm)) {
+          permissions.push(perm);
+        }
+      }
+    } else if (permissions.length === 0 && DEFAULT_ROLE_PERMISSIONS[primaryRole]) {
+      permissions = DEFAULT_ROLE_PERMISSIONS[primaryRole];
+    }
+
+    // 7. Generate cryptographically secure session identifier & expiry
+    const sessionId = crypto.randomBytes(32).toString('hex');
+    const inactivityTimeoutMs = getInactivityTimeoutMs();
+    const expiresAt = new Date(Date.now() + inactivityTimeoutMs);
+
+    // 8. Create veyra_session row with PostgreSQL partial unique constraint protection
+    try {
+      await dbQuery(
+        `INSERT INTO veyra_session (
+           session_id, user_id, status, created_at, last_activity_at, expires_at, ip_address, user_agent, created_by
+         ) VALUES ($1, $2, 'ACTIVE', NOW(), NOW(), $3, $4, $5, 'AUTH_SERVICE')`,
+        [sessionId, dbUser.id, expiresAt, ipAddress, userAgent]
+      );
+    } catch (insertErr: any) {
+      if (
+        insertErr.code === '23505' &&
+        (insertErr.constraint === 'uq_veyra_session_user_active' ||
+          insertErr.message?.includes('uq_veyra_session_user_active') ||
+          insertErr.detail?.includes('user_id'))
+      ) {
+        console.warn(`[Auth Service] Caught concurrent active session race condition for user ${dbUser.id}`);
+        await auditService.recordAuditEvent({
+          userId: dbUser.id,
+          eventType: 'LOGIN_REJECTED_ACTIVE_SESSION',
+          ipAddress,
+          userAgent,
+          targetType: 'SESSION',
+          targetId: null,
+          details: { reason: 'ACTIVE_SESSION_EXISTS', concurrency: true }
+        }).catch(() => { });
+        return {
+          success: false,
+          code: 'ACTIVE_SESSION_EXISTS',
+          message: 'An active session already exists for this user.'
+        };
+      }
+      console.error('[Auth Service] Database session creation failure:', insertErr);
+      throw insertErr;
+    }
+
+    // 9. Update last_login_at in veyra_user
+    try {
+      await dbQuery(
+        `UPDATE veyra_user SET last_login_at = NOW(), updated_at = NOW() WHERE id = $1`,
+        [dbUser.id]
+      );
+    } catch (auditErr) {
+      console.error('[Auth Service] Failed to update last_login_at in veyra_user:', auditErr);
+    }
+
+    // Record LOGIN_SUCCESS audit event
+    await auditService.recordAuditEvent({
+      userId: dbUser.id,
+      eventType: 'LOGIN_SUCCESS',
+      ipAddress,
+      userAgent,
+      targetType: 'SESSION',
+      targetId: sessionId,
+      details: {
+        role: primaryRole,
+        email: resolvedEmail,
+        isAdmin: isSiteAdmin,
+        provider: providerId
+      }
+    }).catch((auditLogErr) => {
+      console.error('[Auth Service] Failed to record LOGIN_SUCCESS audit event:', auditLogErr);
+    });
+
+    // 10. Populate in-memory session cache for fast auth verification
+    const authUser: AuthUser = {
+      userId: dbUser.id,
+      email: dbUser.email,
+      displayName: dbUser.display_name || this.generateDisplayName(dbUser.email),
+      passwordHash: null,
+      status: dbUser.status as UserStatus,
+      role: primaryRole,
+      permissions,
+      setupCompleted: true,
+      isAdmin: isSiteAdmin,
+      isActive: true,
+      lastLoginAt: new Date().toISOString(),
+      resetCode: null
+    };
+
+    // Story VYR-020: Issue signed RS256 JWT access token bound to sessionId (sid)
+    const accessToken = await tokenService.issueAccessToken({
+      userId: dbUser.id,
+      sessionId
+    });
+
+    const now = Date.now();
+    const sessionObj: Session = {
+      token: accessToken,
+      sessionId,
+      userId: dbUser.id,
+      email: resolvedEmail,
+      displayName: authUser.displayName,
+      role: primaryRole,
+      permissions,
+      isAdmin: isSiteAdmin,
+      createdAt: now,
+      lastActivityAt: now,
+      expiresAt: expiresAt.getTime(),
+      status: 'ACTIVE',
+      authProvider: (providerId as 'LOCAL' | 'ENTRA') || 'LOCAL'
+    };
+
+    activeSessions.set(sessionId, sessionObj);
+    activeSessions.set(accessToken, sessionObj);
+
+    return {
+      success: true,
+      token: accessToken,
+      accessToken,
+      sessionId,
+      userId: dbUser.id,
+      displayName: authUser.displayName,
+      email: dbUser.email,
+      normalizedEmail: resolvedEmail,
+      role: primaryRole,
+      permissions,
+      status: dbUser.status as UserStatus,
+      isAdmin: isSiteAdmin,
+      setupCompleted: true,
+      message: 'Authentication successful.'
+    };
+  }
+
+  /**
+   * Resolves an Entra-authenticated identity to an existing ACTIVE VEYRA user.
+   * Fails closed: never auto-provisions and never falls back to the local user store.
+   */
+  public async loginWithExternalIdentity(
+    identityInput: string | EntraIdentityClaims,
+    clientMeta?: { ipAddress?: string; userAgent?: string; force?: boolean }
+  ): Promise<LoginResult> {
+    const claims: EntraIdentityClaims = typeof identityInput === 'string'
+      ? {
+        email: identityInput,
+        subject: identityInput,
+        tenantId: config.entra.tenantId || 'default-tenant',
+        displayName: identityInput.split('@')[0]
+      }
+      : identityInput;
+
+    const normalized = this.normalizeEmail(claims.email);
+    if (!normalized || !this.validateEmailFormat(normalized)) {
+      return {
+        success: false,
+        code: 'IDENTITY_NOT_PROVISIONED',
+        message: 'Your Microsoft account is not authorized to access VEYRA.'
+      };
+    }
+
+    let rawIp = clientMeta?.ipAddress || '127.0.0.1';
+    if (rawIp.startsWith('::ffff:')) {
+      rawIp = rawIp.replace('::ffff:', '');
+    }
+    const ipAddress = (rawIp === '::1' || /^[\d.]+$/.test(rawIp) || /^[a-fA-F0-9:]+$/.test(rawIp)) ? rawIp : '127.0.0.1';
+    const userAgent = (clientMeta?.userAgent || 'Unknown Client').substring(0, 1000);
+
+    try {
+      const resolution = await entraIdentityService.resolveOrProvision(
+        { ...claims, email: normalized },
+        { ipAddress, userAgent }
+      );
+
+      if (!resolution.success) {
+        return {
+          success: false,
+          code: resolution.code || 'IDENTITY_NOT_PROVISIONED',
+          status: resolution.status as UserStatus | undefined,
+          message: resolution.message || 'Your Microsoft account is not authorized to access VEYRA.'
+        };
+      }
+
+      const dbUser = resolution.user!;
+      return await this.completeDatabaseLogin(
+        {
+          id: dbUser.id,
+          email: dbUser.email,
+          display_name: dbUser.displayName,
+          status: dbUser.status as UserStatus,
+          is_local_user: dbUser.isLocalUser,
+          last_login_at: dbUser.lastLoginAt
+        },
+        normalized,
+        {
+          ipAddress,
+          userAgent,
+          force: Boolean(clientMeta?.force),
+          providerId: 'ENTRA'
+        }
+      );
+    } catch (err) {
+      console.error('[Auth Service] Entra identity resolution failed:', err);
+      return {
+        success: false,
+        code: 'AUTH_BACKEND_UNAVAILABLE',
+        message: 'Sign-in is temporarily unavailable. Please try again.'
+      };
+    }
+  }
+
+  public async login(
+    rawEmail: string,
+    rawPassword: string,
+    clientMeta?: { ipAddress?: string; userAgent?: string; force?: boolean }
+  ): Promise<LoginResult> {
+    const provider = getAuthenticationProvider();
+    return this.authenticateWithProvider(provider, {
+      email: rawEmail,
+      password: rawPassword,
+      clientMeta
+    });
   }
 
   /**
    * Fallback login handler for offline development/testing using users_auth.json
    */
-  private loginLocalFallback(normalized: string, rawPassword: string): LoginResult {
+  private async loginLocalFallback(normalized: string, rawPassword: string, force = false): Promise<LoginResult> {
     this.loadUsers();
     const user = this.users[normalized];
 
@@ -915,7 +1035,7 @@ export class AuthService {
       };
     }
 
-    const isMatch = bcrypt.compareSync(rawPassword, user.passwordHash);
+    const isMatch = await bcrypt.compare(rawPassword, user.passwordHash);
     if (!isMatch) {
       return {
         success: false,
@@ -933,28 +1053,35 @@ export class AuthService {
     const inactivityTimeout = getInactivityTimeoutMs();
 
     // Check if an unexpired active session already exists for this user in local fallback
-    for (const [, session] of activeSessions.entries()) {
+    for (const [key, session] of activeSessions.entries()) {
       if (
         session.email === normalized &&
         session.status === 'ACTIVE' &&
         now < session.expiresAt &&
         (now - session.lastActivityAt <= inactivityTimeout)
       ) {
-        return {
-          success: false,
-          code: 'ACTIVE_SESSION_EXISTS',
-          message: 'An active session already exists for this user.'
-        };
+        if (force) {
+          session.status = 'EXPIRED';
+          activeSessions.delete(key);
+        } else {
+          return {
+            success: false,
+            code: 'ACTIVE_SESSION_EXISTS',
+            message: 'An active session already exists for this user.'
+          };
+        }
       }
     }
 
-    const token = this.createSession(user);
+    const { sessionId, accessToken } = await this.createSession(user);
     user.lastLoginAt = new Date().toISOString();
     this.saveUsers();
 
     return {
       success: true,
-      token,
+      token: accessToken,
+      accessToken,
+      sessionId,
       userId: user.userId,
       displayName: user.displayName || this.generateDisplayName(user.email),
       email: user.email || normalized,
@@ -969,15 +1096,22 @@ export class AuthService {
   }
 
   // Session management & creation
-  private createSession(user: AuthUser): string {
+  private async createSession(user: AuthUser): Promise<{ sessionId: string; accessToken: string }> {
     const normalized = this.normalizeEmail(user.email);
     const now = Date.now();
-    const token = crypto.randomBytes(32).toString('hex');
+    const sessionId = crypto.randomBytes(32).toString('hex');
     const inactivityTimeout = getInactivityTimeoutMs();
     const expiresAt = now + inactivityTimeout;
 
-    activeSessions.set(token, {
-      token,
+    // Story VYR-020: Issue signed RS256 JWT access token bound to sessionId (sid)
+    const accessToken = await tokenService.issueAccessToken({
+      userId: user.userId,
+      sessionId
+    });
+
+    const sessionObj: Session = {
+      token: accessToken,
+      sessionId,
       userId: user.userId,
       email: normalized,
       displayName: user.displayName,
@@ -987,14 +1121,19 @@ export class AuthService {
       createdAt: now,
       lastActivityAt: now,
       expiresAt,
-      status: 'ACTIVE'
-    });
+      status: 'ACTIVE',
+      authProvider: 'LOCAL'
+    };
 
-    return token;
+    activeSessions.set(sessionId, sessionObj);
+    activeSessions.set(accessToken, sessionObj);
+
+    return { sessionId, accessToken };
   }
 
   /**
-   * Validate session with 5-minute continuous inactivity timeout and activity refresh.
+   * Validate session with 15-minute continuous inactivity timeout and activity refresh.
+   * Supports both VYR-019/VYR-020 RS256 JWT access tokens and legacy opaque session tokens.
    * As long as user activity is detected, expires_at slides forward (last_activity_at + timeout).
    */
   public async validateSession(token: string, updateActivity = true): Promise<SessionValidationResult> {
@@ -1002,18 +1141,161 @@ export class AuthService {
       return { valid: false, code: 'INVALID_TOKEN', message: 'Authentication required. Missing or malformed token.' };
     }
 
+    let subClaim: string | null = null;
+    let effectiveSessionKey = token;
+
+    if (tokenService.isJwt(token)) {
+      const verification = await tokenService.verifyAccessToken(token);
+      if (!verification.valid || !verification.claims) {
+        return {
+          valid: false,
+          code: verification.code || 'INVALID_TOKEN',
+          message: verification.message || 'Invalid or malformed token.'
+        };
+      }
+      effectiveSessionKey = verification.claims.sid;
+      subClaim = verification.claims.sub;
+    } else {
+      // VYR-026: Controlled backward-compatibility migration policy
+      const allowLegacy = process.env.ALLOW_LEGACY_OPAQUE_TOKENS === 'true';
+      if (!allowLegacy) {
+        return {
+          valid: false,
+          code: 'INVALID_TOKEN',
+          message: 'Legacy authentication token rejected. RFC 9068 RS256 JWT access token required. Please sign in again.'
+        };
+      }
+    }
+
     const now = Date.now();
     const inactivityTimeout = getInactivityTimeoutMs();
 
-    let session = activeSessions.get(token);
+    let session = activeSessions.get(effectiveSessionKey) || activeSessions.get(token);
 
-    // If session is active in memory and fresh, keep it active and slide expiration
+    // Rule 11: If subClaim is present (from JWT), it must match the session userId
+    if (session && subClaim && session.userId !== subClaim) {
+      return {
+        valid: false,
+        code: 'INVALID_TOKEN',
+        message: 'Token subject does not match active session user.'
+      };
+    }
+
+    // Verify user account state is active (fail closed if deactivated, suspended, or deprovisioned - VYR-017, VYR-024)
     if (session && session.status === 'ACTIVE') {
+      try {
+        const userRes = await dbQuery(
+          `SELECT u.id, u.status as user_status, u.is_local_user, s.status as session_status
+           FROM veyra_user u
+           LEFT JOIN veyra_session s ON s.session_id = $2
+           WHERE u.id = $1`,
+          [session.userId, effectiveSessionKey]
+        );
+        if (userRes && userRes.rows.length > 0) {
+          const uStatus = (userRes.rows[0].user_status || 'ACTIVE').toUpperCase();
+          const sStatus = userRes.rows[0].session_status ? String(userRes.rows[0].session_status).toUpperCase() : 'ACTIVE';
+
+          // VYR-024: veyra_session database status is authoritative
+          if (sStatus !== 'ACTIVE') {
+            session.status = sStatus === 'LOGGED_OUT' ? 'LOGGED_OUT' : 'EXPIRED';
+            activeSessions.delete(effectiveSessionKey);
+            activeSessions.delete(token);
+            const isLoggedOut = sStatus === 'LOGGED_OUT' || sStatus === 'REVOKED';
+            return {
+              valid: false,
+              code: isLoggedOut ? 'INVALID_TOKEN' : 'SESSION_EXPIRED',
+              message: isLoggedOut
+                ? 'Session has been logged out or revoked. Please sign in again.'
+                : 'Your session has expired. Please log in again.',
+              session
+            };
+          }
+
+          if (uStatus !== 'ACTIVE') {
+            session.status = 'LOGGED_OUT';
+            activeSessions.delete(effectiveSessionKey);
+            activeSessions.delete(token);
+            await dbQuery(`UPDATE veyra_session SET status = 'EXPIRED' WHERE session_id = $1`, [effectiveSessionKey]).catch(() => { });
+            return {
+              valid: false,
+              code: 'USER_DISABLED',
+              status: uStatus,
+              message: 'Your account is not active. Please contact a system administrator.',
+              session
+            };
+          }
+
+          // VYR-023: Re-sync role and permissions dynamically if updated in DB
+          try {
+            const roleRes = await dbQuery(
+              `SELECT r.role_code FROM veyra_role r
+               JOIN veyra_user_role ur ON ur.role_id = r.id
+               WHERE ur.user_id = $1 AND r.status = 'ACTIVE'`,
+              [session.userId]
+            );
+            if (roleRes && roleRes.rows.length > 0) {
+              const roleCodes = roleRes.rows.map((r: any) => r.role_code);
+              const isSiteAdmin = roleCodes.includes('SITE_ADMIN') || session.email.toLowerCase() === 'admin@admin.com';
+              session.role = isSiteAdmin ? 'SITE_ADMIN' : (roleCodes[0] || 'VIEWER');
+              session.isAdmin = isSiteAdmin;
+
+              const privsRes = await dbQuery(
+                `SELECT DISTINCT p.privilege_code FROM veyra_privilege p
+                 JOIN veyra_role_privilege rp ON rp.privilege_id = p.id
+                 JOIN veyra_user_role ur ON ur.role_id = rp.role_id
+                 WHERE ur.user_id = $1 AND p.status = 'ACTIVE'`,
+                [session.userId]
+              );
+              if (privsRes && privsRes.rows.length > 0) {
+                session.permissions = privsRes.rows.map((p: any) => p.privilege_code);
+              }
+            }
+          } catch (_) { }
+        } else if (userRes && userRes.rows.length === 0) {
+          session.status = 'LOGGED_OUT';
+          activeSessions.delete(effectiveSessionKey);
+          activeSessions.delete(token);
+          await dbQuery(`UPDATE veyra_session SET status = 'EXPIRED' WHERE session_id = $1`, [effectiveSessionKey]).catch(() => { });
+          return {
+            valid: false,
+            code: 'USER_DISABLED',
+            status: 'DEPROVISIONED',
+            message: 'Your account is not active. Please contact a system administrator.',
+            session
+          };
+        }
+      } catch (_) {
+        // Fallback for offline dev/mock environments without database
+        const localU = this.users[session.email.toLowerCase()];
+        if (localU) {
+          if (localU.status !== 'ACTIVE' || localU.isActive === false) {
+            session.status = 'LOGGED_OUT';
+            activeSessions.delete(effectiveSessionKey);
+            activeSessions.delete(token);
+            return {
+              valid: false,
+              code: 'USER_DISABLED',
+              status: localU.status || 'DISABLED',
+              message: 'Your account is not active. Please contact a system administrator.',
+              session
+            };
+          }
+          if (localU.role) {
+            session.role = localU.role;
+            session.isAdmin = localU.isAdmin === true || localU.role === 'SITE_ADMIN';
+          }
+          if (localU.permissions && localU.permissions.length > 0) {
+            session.permissions = localU.permissions;
+          }
+        }
+      }
+
+      // If session is active in memory and fresh, keep it active and slide expiration
       if (now - session.lastActivityAt < inactivityTimeout) {
         if (updateActivity) {
           session.lastActivityAt = now;
           session.expiresAt = now + inactivityTimeout;
-          this.updateLastActivityInDb(token, session.lastActivityAt, session.expiresAt).catch(() => {});
+          this.updateLastActivityInDb(effectiveSessionKey, session.lastActivityAt, session.expiresAt).catch(() => { });
         }
         return { valid: true, session };
       }
@@ -1022,25 +1304,52 @@ export class AuthService {
     // Check database authoritative source of truth for session status & expiry
     try {
       const dbRes = await dbQuery(
-        `SELECT s.session_id, s.user_id, s.status, s.last_activity_at, s.expires_at
+        `SELECT s.session_id, s.user_id, s.status, s.last_activity_at, s.expires_at, u.status as user_status
          FROM veyra_session s
+         LEFT JOIN veyra_user u ON u.id = s.user_id
          WHERE s.session_id = $1 LIMIT 1`,
-        [token]
+        [effectiveSessionKey]
       );
       if (dbRes.rows.length > 0) {
         const dbRow = dbRes.rows[0];
+
+        // Rule 11: token subject must match database session user
+        if (subClaim && dbRow.user_id !== subClaim) {
+          activeSessions.delete(effectiveSessionKey);
+          activeSessions.delete(token);
+          return {
+            valid: false,
+            code: 'INVALID_TOKEN',
+            message: 'Token subject does not match database session user.'
+          };
+        }
+
+        // Fail closed if user is disabled, suspended, or inactive
+        if (dbRow.user_status && dbRow.user_status !== 'ACTIVE') {
+          activeSessions.delete(effectiveSessionKey);
+          activeSessions.delete(token);
+          return {
+            valid: false,
+            code: 'USER_DISABLED',
+            status: dbRow.user_status,
+            message: 'Your account is not active. Please contact a system administrator.'
+          };
+        }
+
         if (dbRow.status !== 'ACTIVE') {
-          // If in-memory is active and recent, re-activate in DB
-          if (session && session.status === 'ACTIVE' && now - session.lastActivityAt < inactivityTimeout) {
-            await dbQuery(`UPDATE veyra_session SET status = 'ACTIVE', last_activity_at = NOW(), expires_at = NOW() + interval '15 minutes' WHERE session_id = $1`, [token]);
-          } else {
-            activeSessions.delete(token);
-            return {
-              valid: false,
-              code: 'SESSION_EXPIRED',
-              message: 'Your session has expired. Please log in again.'
-            };
+          activeSessions.delete(effectiveSessionKey);
+          activeSessions.delete(token);
+          if (session) {
+            session.status = dbRow.status === 'LOGGED_OUT' ? 'LOGGED_OUT' : 'EXPIRED';
           }
+          const isRevokedOrLoggedOut = dbRow.status === 'LOGGED_OUT' || dbRow.status === 'REVOKED';
+          return {
+            valid: false,
+            code: isRevokedOrLoggedOut ? 'INVALID_TOKEN' : 'SESSION_EXPIRED',
+            message: isRevokedOrLoggedOut
+              ? 'Session has been logged out or revoked. Please sign in again.'
+              : 'Your session has expired. Please log in again.'
+          };
         }
 
         const dbLastAct = dbRow.last_activity_at ? new Date(dbRow.last_activity_at).getTime() : 0;
@@ -1048,8 +1357,9 @@ export class AuthService {
 
         // Allow 2-minute safety grace buffer before marking expired
         if (now >= dbExpiresAt + 120000 && (now - dbLastAct >= inactivityTimeout + 120000)) {
+          activeSessions.delete(effectiveSessionKey);
           activeSessions.delete(token);
-          await this.markSessionExpiredInDb(token);
+          await this.markSessionExpiredInDb(effectiveSessionKey);
           return {
             valid: false,
             code: 'SESSION_EXPIRED',
@@ -1062,10 +1372,10 @@ export class AuthService {
     }
 
     if (!session) {
-      session = activeSessions.get(token);
+      session = activeSessions.get(effectiveSessionKey) || activeSessions.get(token);
     }
     if (!session) {
-      session = (await this.restoreSessionFromDb(token)) || undefined;
+      session = (await this.restoreSessionFromDb(effectiveSessionKey)) || undefined;
     }
 
     if (!session) {
@@ -1073,6 +1383,7 @@ export class AuthService {
     }
 
     if (session.status !== 'ACTIVE') {
+      activeSessions.delete(effectiveSessionKey);
       activeSessions.delete(token);
       return {
         valid: false,
@@ -1082,12 +1393,12 @@ export class AuthService {
       };
     }
 
-    // 5-minute continuous inactivity timeout check:
-    // If now >= session.expiresAt OR now - session.lastActivityAt >= inactivityTimeout
+    // Inactivity timeout check
     if (now >= session.expiresAt || (now - session.lastActivityAt >= inactivityTimeout)) {
       session.status = 'EXPIRED';
+      activeSessions.delete(effectiveSessionKey);
       activeSessions.delete(token);
-      this.markSessionExpiredInDb(token).catch(() => {});
+      this.markSessionExpiredInDb(effectiveSessionKey).catch(() => { });
       return {
         valid: false,
         code: 'SESSION_EXPIRED',
@@ -1100,7 +1411,7 @@ export class AuthService {
     if (updateActivity) {
       session.lastActivityAt = now;
       session.expiresAt = now + inactivityTimeout;
-      this.updateLastActivityInDb(token, session.lastActivityAt, session.expiresAt).catch(() => {});
+      this.updateLastActivityInDb(effectiveSessionKey, session.lastActivityAt, session.expiresAt).catch(() => { });
     }
 
     return { valid: true, session };
@@ -1108,10 +1419,12 @@ export class AuthService {
 
   public verifySession(token: string, updateActivity = true): Session | null {
     if (!token) return null;
-    const session = activeSessions.get(token);
+    const effectiveToken = tokenService.extractSessionId(token) || token;
+    const session = activeSessions.get(effectiveToken) || activeSessions.get(token);
     if (!session) return null;
 
     if (session.status !== 'ACTIVE') {
+      activeSessions.delete(effectiveToken);
       activeSessions.delete(token);
       return null;
     }
@@ -1121,15 +1434,16 @@ export class AuthService {
 
     if (now >= session.expiresAt || (now - session.lastActivityAt >= inactivityTimeout)) {
       session.status = 'EXPIRED';
+      activeSessions.delete(effectiveToken);
       activeSessions.delete(token);
-      this.markSessionExpiredInDb(token).catch(() => {});
+      this.markSessionExpiredInDb(effectiveToken).catch(() => { });
       return null;
     }
 
     if (updateActivity) {
       session.lastActivityAt = now;
       session.expiresAt = now + inactivityTimeout;
-      this.updateLastActivityInDb(token, session.lastActivityAt, session.expiresAt).catch(() => {});
+      this.updateLastActivityInDb(effectiveToken, session.lastActivityAt, session.expiresAt).catch(() => { });
     }
 
     return session;
@@ -1137,6 +1451,7 @@ export class AuthService {
 
   public async restoreSessionFromDb(token: string): Promise<Session | null> {
     if (!token) return null;
+    const effectiveToken = tokenService.extractSessionId(token) || token;
     try {
       const res = await dbQuery(
         `SELECT s.session_id, s.user_id, s.created_at, s.last_activity_at, s.expires_at,
@@ -1145,7 +1460,7 @@ export class AuthService {
          JOIN veyra_user u ON u.id = s.user_id
          WHERE s.session_id = $1 AND s.status = 'ACTIVE' AND (s.expires_at IS NULL OR s.expires_at > NOW())
          LIMIT 1`,
-        [token]
+        [effectiveToken]
       );
 
       if (res.rows.length === 0) return null;
@@ -1157,7 +1472,13 @@ export class AuthService {
 
       // Check inactivity on DB restored session
       if (Date.now() >= rowExpiresAt || (Date.now() - lastActivityTime >= inactivityTimeout)) {
-        await this.markSessionExpiredInDb(token);
+        await this.markSessionExpiredInDb(effectiveToken);
+        return null;
+      }
+
+      // Fail-closed if user account is not active (VYR-017)
+      if (row.user_status && row.user_status.toUpperCase() !== 'ACTIVE') {
+        await this.markSessionExpiredInDb(effectiveToken);
         return null;
       }
 
@@ -1197,7 +1518,10 @@ export class AuthService {
         status: 'ACTIVE'
       };
 
-      activeSessions.set(token, session);
+      activeSessions.set(effectiveToken, session);
+      if (effectiveToken !== token) {
+        activeSessions.set(token, session);
+      }
       return session;
     } catch (err) {
       console.warn('[Auth Service] Could not restore session from DB:', (err as Error).message);
@@ -1212,7 +1536,7 @@ export class AuthService {
                 u.email, u.display_name, u.status as user_status
          FROM veyra_session s
          JOIN veyra_user u ON u.id = s.user_id
-         WHERE s.status = 'ACTIVE' AND (s.expires_at IS NULL OR s.expires_at > NOW())`
+         WHERE s.status = 'ACTIVE' AND u.status = 'ACTIVE' AND (s.expires_at IS NULL OR s.expires_at > NOW())`
       );
 
       const now = Date.now();
@@ -1268,37 +1592,87 @@ export class AuthService {
   }
 
   // AC5 & AC6: Logout API & Invalidation
-  public async logout(token: string, clientMeta?: { ipAddress?: string; userAgent?: string }) {
-    if (!token) return;
-    this.sessionDbLastWritten.delete(token);
-    const session = activeSessions.get(token);
+  public async logout(token: string, clientMeta?: { ipAddress?: string; userAgent?: string; userId?: string; sessionId?: string; email?: string }) {
+    const effectiveToken = clientMeta?.sessionId || (token ? (tokenService.extractSessionId(token) || token) : '');
+    if (effectiveToken) {
+      this.sessionDbLastWritten.delete(effectiveToken);
+    }
+    if (token) {
+      this.sessionDbLastWritten.delete(token);
+    }
+    if (clientMeta?.sessionId) {
+      this.sessionDbLastWritten.delete(clientMeta.sessionId);
+    }
+
+    const session = (effectiveToken ? activeSessions.get(effectiveToken) : undefined) ||
+                    (token ? activeSessions.get(token) : undefined) ||
+                    (clientMeta?.sessionId ? activeSessions.get(clientMeta.sessionId) : undefined);
+    const resolvedUserId = clientMeta?.userId || session?.userId;
+    const resolvedEmail = clientMeta?.email || session?.email;
+
     if (session) {
       session.status = 'LOGGED_OUT';
     }
-    activeSessions.delete(token);
+    if (effectiveToken) activeSessions.delete(effectiveToken);
+    if (token) activeSessions.delete(token);
+    if (clientMeta?.sessionId) activeSessions.delete(clientMeta.sessionId);
+
+    // Comprehensive in-memory activeSessions cleanup for this user / session
+    for (const [key, s] of activeSessions.entries()) {
+      if (
+        (token && s.token === token) ||
+        (effectiveToken && s.sessionId === effectiveToken) ||
+        (clientMeta?.sessionId && s.sessionId === clientMeta.sessionId) ||
+        (resolvedUserId && s.userId === resolvedUserId) ||
+        (resolvedEmail && s.email.toLowerCase() === resolvedEmail.toLowerCase())
+      ) {
+        s.status = 'LOGGED_OUT';
+        activeSessions.delete(key);
+      }
+    }
+
     try {
-      const updateRes = await dbQuery(
-        `UPDATE veyra_session 
-         SET status = 'LOGGED_OUT', logged_out_at = NOW() 
-         WHERE session_id = $1 AND status = 'ACTIVE'
-         RETURNING user_id, ip_address, user_agent`,
-        [token]
-      );
-      const row = updateRes.rows[0];
-      const userId = row?.user_id || session?.userId;
-      if (userId) {
+      // 1. Immediately invalidate in PostgreSQL by session_id
+      if (effectiveToken || token) {
+        await dbQuery(
+          `UPDATE veyra_session 
+           SET status = 'LOGGED_OUT', logged_out_at = NOW() 
+           WHERE (session_id = $1 OR session_id = $2 OR session_id = $3) AND status = 'ACTIVE'`,
+          [effectiveToken || '', token || '', clientMeta?.sessionId || '']
+        );
+      }
+
+      // 2. IMMEDIATELY DESTROY any active sessions for this user in PostgreSQL
+      if (resolvedUserId) {
+        await dbQuery(
+          `UPDATE veyra_session 
+           SET status = 'LOGGED_OUT', logged_out_at = NOW() 
+           WHERE user_id = $1 AND status = 'ACTIVE'`,
+          [resolvedUserId]
+        );
+      } else if (resolvedEmail) {
+        await dbQuery(
+          `UPDATE veyra_session s
+           SET status = 'LOGGED_OUT', logged_out_at = NOW() 
+           FROM veyra_user u
+           WHERE s.user_id = u.id AND LOWER(u.email) = LOWER($1) AND s.status = 'ACTIVE'`,
+          [resolvedEmail.trim()]
+        );
+      }
+
+      if (resolvedUserId) {
         await auditService.recordAuditEvent({
-          userId,
+          userId: resolvedUserId,
           eventType: 'LOGOUT',
-          ipAddress: clientMeta?.ipAddress || row?.ip_address,
-          userAgent: clientMeta?.userAgent || row?.user_agent,
+          ipAddress: clientMeta?.ipAddress || null,
+          userAgent: clientMeta?.userAgent || null,
           targetType: 'SESSION',
-          targetId: token,
+          targetId: effectiveToken || resolvedUserId,
           details: { reason: 'USER_LOGOUT' }
-        }).catch(() => {});
+        }).catch(() => { });
       }
     } catch (err) {
-      // ignore
+      console.warn('[Auth Service] Database error during logout:', (err as Error).message);
     }
   }
 
@@ -1335,20 +1709,22 @@ export class AuthService {
           targetType: 'SESSION',
           targetId: row.session_id,
           details: { reason: 'INACTIVITY_TIMEOUT' }
-        }).catch(() => {});
+        }).catch(() => { });
       }
-    } catch (_) {}
+    } catch (_) { }
   }
 
   private async markSessionExpiredInDb(token: string) {
+    const effectiveToken = tokenService.extractSessionId(token) || token;
     try {
+      this.sessionDbLastWritten.delete(effectiveToken);
       this.sessionDbLastWritten.delete(token);
       const res = await dbQuery(
         `UPDATE veyra_session 
          SET status = 'EXPIRED' 
          WHERE session_id = $1 AND status = 'ACTIVE'
          RETURNING session_id, user_id, ip_address, user_agent`,
-        [token]
+        [effectiveToken]
       );
       if (res.rows.length > 0) {
         const row = res.rows[0];
@@ -1360,21 +1736,22 @@ export class AuthService {
           targetType: 'SESSION',
           targetId: row.session_id,
           details: { reason: 'INACTIVITY_TIMEOUT' }
-        }).catch(() => {});
+        }).catch(() => { });
       }
-    } catch (_) {}
+    } catch (_) { }
   }
 
   private sessionDbLastWritten = new Map<string, number>();
 
   private async updateLastActivityInDb(token: string, lastActivityAt?: number, expiresAt?: number, forceImmediate = false) {
+    const effectiveToken = tokenService.extractSessionId(token) || token;
     const now = Date.now();
-    const lastWritten = this.sessionDbLastWritten.get(token) || 0;
+    const lastWritten = this.sessionDbLastWritten.get(effectiveToken) || 0;
     // Throttle database writes to at most once per 10 seconds unless forceImmediate is requested
     if (!forceImmediate && now - lastWritten < 10000) {
       return;
     }
-    this.sessionDbLastWritten.set(token, now);
+    this.sessionDbLastWritten.set(effectiveToken, now);
 
     try {
       const actDate = lastActivityAt ? new Date(lastActivityAt) : new Date(now);
@@ -1383,50 +1760,144 @@ export class AuthService {
         `UPDATE veyra_session 
          SET last_activity_at = $1, expires_at = $2 
          WHERE session_id = $3 AND status = 'ACTIVE'`,
-        [actDate, expDate, token]
+        [actDate, expDate, effectiveToken]
       );
-    } catch (_) {}
+    } catch (_) { }
   }
 
-  public async refreshSessionActivity(token: string): Promise<{ success: boolean; lastActivityAt?: number; expiresAt?: number }> {
-    let session = activeSessions.get(token);
-    if (!session) {
-      session = (await this.restoreSessionFromDb(token)) || undefined;
+  public async refreshSessionActivity(token: string): Promise<{
+    success: boolean;
+    token?: string;
+    accessToken?: string;
+    sessionId?: string;
+    lastActivityAt?: number;
+    expiresAt?: number;
+    code?: string;
+    message?: string;
+  }> {
+    if (!token) {
+      return { success: false, code: 'INVALID_TOKEN', message: 'Token is required.' };
     }
 
+    const effectiveToken = tokenService.extractSessionId(token) || token;
+    let session = activeSessions.get(effectiveToken) || activeSessions.get(token);
+    if (!session) {
+      session = (await this.restoreSessionFromDb(effectiveToken)) || undefined;
+    }
+
+    // Step 1: Query veyra_session database as authoritative source
+    try {
+      const dbRes = await dbQuery(
+        `SELECT s.session_id, s.user_id, s.status, s.last_activity_at, s.expires_at, u.status as user_status
+         FROM veyra_session s
+         LEFT JOIN veyra_user u ON u.id = s.user_id
+         WHERE s.session_id = $1 LIMIT 1`,
+        [effectiveToken]
+      );
+      if (dbRes && dbRes.rows.length > 0) {
+        const row = dbRes.rows[0];
+        // AC4: Refresh cannot be abused to extend a revoked or expired session
+        if (row.status !== 'ACTIVE') {
+          activeSessions.delete(effectiveToken);
+          activeSessions.delete(token);
+          if (session) {
+            session.status = row.status === 'LOGGED_OUT' ? 'LOGGED_OUT' : 'EXPIRED';
+          }
+          return {
+            success: false,
+            code: row.status === 'LOGGED_OUT' ? 'INVALID_TOKEN' : 'SESSION_EXPIRED',
+            message: row.status === 'LOGGED_OUT'
+              ? 'Session has been logged out or revoked. Please sign in again.'
+              : 'Your session has expired. Please log in again.'
+          };
+        }
+        if (row.user_status && row.user_status.toUpperCase() !== 'ACTIVE') {
+          activeSessions.delete(effectiveToken);
+          activeSessions.delete(token);
+          return {
+            success: false,
+            code: 'USER_DISABLED',
+            message: 'Your account is not active. Please contact a system administrator.'
+          };
+        }
+      } else if (dbRes && dbRes.rows.length === 0) {
+        activeSessions.delete(effectiveToken);
+        activeSessions.delete(token);
+        return {
+          success: false,
+          code: 'SESSION_NOT_FOUND',
+          message: 'Session not found. Please sign in again.'
+        };
+      }
+    } catch (_) { }
+
     if (!session || session.status !== 'ACTIVE') {
-      return { success: false };
+      return {
+        success: false,
+        code: 'SESSION_REVOKED',
+        message: 'Session is not active. Please sign in again.'
+      };
     }
 
     const now = Date.now();
     const inactivityTimeout = getInactivityTimeoutMs();
 
-    // Check if session has expired
+    // Check if session has expired due to inactivity
     if (now >= session.expiresAt || (now - session.lastActivityAt >= inactivityTimeout)) {
       session.status = 'EXPIRED';
+      activeSessions.delete(effectiveToken);
       activeSessions.delete(token);
-      this.markSessionExpiredInDb(token).catch(() => {});
-      return { success: false };
+      this.markSessionExpiredInDb(effectiveToken).catch(() => { });
+      return {
+        success: false,
+        code: 'SESSION_EXPIRED',
+        message: 'Your session has expired. Please log in again.'
+      };
+    }
+
+    // Step 4: Issue a brand-new short-lived RS256 JWT access token bound to the active session
+    let newAccessToken = token;
+    try {
+      newAccessToken = await tokenService.issueAccessToken({
+        userId: session.userId,
+        sessionId: effectiveToken
+      });
+    } catch (err) {
+      console.warn('[Auth Service] Could not generate new JWT on refresh:', (err as Error).message);
     }
 
     // Refresh activity & slide expires_at forward
     session.lastActivityAt = now;
     session.expiresAt = now + inactivityTimeout;
-    await this.updateLastActivityInDb(token, session.lastActivityAt, session.expiresAt, true);
+    session.token = newAccessToken;
+
+    // Cache under session ID and new token
+    activeSessions.set(effectiveToken, session);
+    activeSessions.set(newAccessToken, session);
+    if (token !== newAccessToken && token !== effectiveToken) {
+      activeSessions.delete(token);
+    }
+
+    await this.updateLastActivityInDb(effectiveToken, session.lastActivityAt, session.expiresAt, true);
 
     return {
       success: true,
+      token: newAccessToken,
+      accessToken: newAccessToken,
+      sessionId: effectiveToken,
       lastActivityAt: session.lastActivityAt,
       expiresAt: session.expiresAt
     };
   }
 
   public getSession(token: string): Session | undefined {
-    return activeSessions.get(token);
+    const effectiveToken = tokenService.extractSessionId(token) || token;
+    return activeSessions.get(effectiveToken) || activeSessions.get(token);
   }
 
   public _setSessionLastActivity(token: string, lastActivityAt: number) {
-    const session = activeSessions.get(token);
+    const effectiveToken = tokenService.extractSessionId(token) || token;
+    const session = activeSessions.get(effectiveToken) || activeSessions.get(token);
     if (session) {
       session.lastActivityAt = lastActivityAt;
     }
@@ -1574,7 +2045,7 @@ export class AuthService {
           }
         }
       }
-    } catch (_) {}
+    } catch (_) { }
 
     // AC3 Search: name / email / id / role
     const searchTerm = (options.search || '').trim().toLowerCase();
@@ -1722,7 +2193,7 @@ export class AuthService {
           lastLoginAt: row.last_login_at || null
         };
       }
-    } catch (_) {}
+    } catch (_) { }
 
     return null;
   }
@@ -1769,7 +2240,7 @@ export class AuthService {
       if (existingDb.rows.length > 0) {
         return { success: false, code: 'USER_ALREADY_EXISTS', message: 'A user with this email already exists.' };
       }
-    } catch (_) {}
+    } catch (_) { }
 
     // AC6, AC8: Role Validation & Site Admin handling
     let role = (data.role || 'AUDIT_USER').trim().toUpperCase().replace(/[\s-]+/g, '_');
@@ -1796,12 +2267,11 @@ export class AuthService {
       status = statusUpper as UserStatus;
     }
 
-    // AC11: Password handling (bcrypt hash salt >= 10, never returned)
+    // AC11: Password handling (asynchronous bcrypt hash salt >= 10, never returned)
     let passwordHash: string | null = null;
     let setupCompleted = false;
     if (data.password) {
-      const salt = bcrypt.genSaltSync(10);
-      passwordHash = bcrypt.hashSync(data.password, salt);
+      passwordHash = await bcrypt.hash(data.password, 10);
       setupCompleted = true;
     }
 
@@ -1925,7 +2395,7 @@ export class AuthService {
         try {
           const actRes = await dbQuery(`SELECT id FROM veyra_user WHERE email = $1`, [this.normalizeEmail(data.createdBy)]);
           actorUserId = actRes.rows[0]?.id || null;
-        } catch (_) {}
+        } catch (_) { }
       }
       await auditService.recordAuditEvent({
         userId: actorUserId,
@@ -1953,7 +2423,7 @@ export class AuthService {
           }
         });
       }
-    } catch (_) {}
+    } catch (_) { }
 
     // AC11: Sanitize response: passwords/hashes/tokens/secrets are never returned
     const safeUser = await this.getUserByIdOrEmail(normalized);
@@ -2023,7 +2493,7 @@ export class AuthService {
           };
           this.users[userKey] = user;
         }
-      } catch (_) {}
+      } catch (_) { }
     }
 
     if (!user) {
@@ -2049,19 +2519,26 @@ export class AuthService {
       user.status = newStatus;
       user.isActive = (newStatus === 'ACTIVE');
 
-      // If user is deactivated or disabled, terminate active sessions immediately
+      // If user is deactivated or disabled, terminate active sessions immediately (VYR-017)
       if (newStatus !== 'ACTIVE') {
         for (const [token, session] of activeSessions.entries()) {
           if (this.normalizeEmail(session.email) === userKey || session.userId === user.userId) {
             activeSessions.delete(token);
           }
         }
+        dbQuery(
+          `UPDATE veyra_session SET status = 'EXPIRED' WHERE user_id IN (
+             SELECT id FROM veyra_user WHERE email = $1 OR id::text = $2
+           ) AND status = 'ACTIVE'`,
+          [userKey, idOrEmail]
+        ).catch(() => { });
       }
     }
 
+    let newPasswordHash: string | null = null;
     if (data.password) {
-      const salt = bcrypt.genSaltSync(10);
-      user.passwordHash = bcrypt.hashSync(data.password, salt);
+      newPasswordHash = await bcrypt.hash(data.password, 10);
+      user.passwordHash = newPasswordHash;
       user.setupCompleted = true;
     }
 
@@ -2070,8 +2547,14 @@ export class AuthService {
     // Update in PostgreSQL if available
     try {
       await dbQuery(
-        `UPDATE veyra_user SET display_name = $1, status = $2, updated_at = NOW(), updated_by = $3 WHERE email = $4 OR id::text = $5`,
-        [user.displayName, user.status, data.updatedBy || 'AUTH_SERVICE', userKey, idOrEmail]
+        `UPDATE veyra_user
+         SET display_name = $1,
+             status = $2,
+             password_hash = COALESCE($6, password_hash),
+             updated_at = NOW(),
+             updated_by = $3
+         WHERE LOWER(email) = LOWER($4) OR id::text = $5`,
+        [user.displayName, user.status, data.updatedBy || 'AUTH_SERVICE', userKey, idOrEmail, newPasswordHash]
       );
       if (data.role) {
         const uRes = await dbQuery(`SELECT id FROM veyra_user WHERE email = $1`, [userKey]);
@@ -2084,7 +2567,7 @@ export class AuthService {
           );
         }
       }
-    } catch (_) {}
+    } catch (_) { }
 
     // Record audit events: USER_UPDATED and ROLE_REMOVED / ROLE_ASSIGNED
     try {
@@ -2182,7 +2665,7 @@ export class AuthService {
           };
         }
       }
-    } catch (_) {}
+    } catch (_) { }
 
     if (!user) {
       return { success: false, code: 'NOT_FOUND', message: 'User not found.' };
@@ -2204,7 +2687,7 @@ export class AuthService {
         if (targetUserDbRes.rows.length > 0) {
           dbTargetUserId = targetUserDbRes.rows[0].id;
         }
-      } catch (_) {}
+      } catch (_) { }
     }
 
     // Invalidate active sessions
@@ -2220,7 +2703,7 @@ export class AuthService {
     // Delete in PostgreSQL if available
     try {
       await dbQuery(`DELETE FROM veyra_user WHERE id::text = $1 OR LOWER(email) = LOWER($2)`, [idOrEmail, targetKey]);
-    } catch (_) {}
+    } catch (_) { }
 
     // Record audit event: USER_DELETED (AC9)
     try {
@@ -2264,22 +2747,43 @@ export class AuthService {
     return VEYRA_PRIVILEGES;
   }
 
-  public toggleAccountStatus(adminEmail: string, targetEmail: string, active: boolean): boolean {
+  public async toggleAccountStatus(adminEmail: string, targetEmail: string, active: boolean): Promise<boolean> {
     const normalizedAdmin = this.normalizeEmail(adminEmail);
     const normalizedTarget = this.normalizeEmail(targetEmail);
     if (normalizedAdmin === normalizedTarget) {
       throw new Error('Administrators cannot deactivate their own accounts.');
     }
     const user = this.users[normalizedTarget];
-    if (!user) return false;
+    if (user) {
+      user.isActive = active;
+      user.status = active ? 'ACTIVE' : 'DISABLED';
+      this.saveUsers();
+    }
 
-    user.isActive = active;
-    user.status = active ? 'ACTIVE' : 'DISABLED';
-    this.saveUsers();
+    // Also update PostgreSQL veyra_user status if available
+    try {
+      const dbStatus = active ? 'ACTIVE' : 'DISABLED';
+      const dbRes = await dbQuery(
+        `UPDATE veyra_user SET status = $1 WHERE LOWER(email) = LOWER($2) RETURNING id`,
+        [dbStatus, normalizedTarget]
+      );
+      if (dbRes && dbRes.rows.length > 0 && !active) {
+        // If deactivating, expire active sessions for this user in DB
+        const userId = dbRes.rows[0].id;
+        await dbQuery(`UPDATE veyra_session SET status = 'EXPIRED' WHERE user_id = $1`, [userId]).catch(() => {});
+        for (const [token, session] of activeSessions.entries()) {
+          if (session.userId === userId || this.normalizeEmail(session.email) === normalizedTarget) {
+            session.status = 'LOGGED_OUT';
+            activeSessions.delete(token);
+          }
+        }
+      }
+    } catch (_) { }
+
     return true;
   }
 
-  public deleteUserAccount(adminEmail: string, targetEmail: string): boolean {
+  public async deleteUserAccount(adminEmail: string, targetEmail: string): Promise<boolean> {
     const normalizedAdmin = this.normalizeEmail(adminEmail);
     const normalizedTarget = this.normalizeEmail(targetEmail);
 
@@ -2288,17 +2792,27 @@ export class AuthService {
     }
 
     const user = this.users[normalizedTarget];
-    if (!user) return false;
+    if (user) {
+      delete this.users[normalizedTarget];
+      this.saveUsers();
+    }
 
     // Terminate any active sessions for the deleted user
     for (const [token, session] of activeSessions.entries()) {
       if (this.normalizeEmail(session.email) === normalizedTarget) {
+        session.status = 'LOGGED_OUT';
         activeSessions.delete(token);
       }
     }
 
-    delete this.users[normalizedTarget];
-    this.saveUsers();
+    // Also delete from PostgreSQL if available
+    try {
+      await dbQuery(
+        `DELETE FROM veyra_user WHERE LOWER(email) = LOWER($1)`,
+        [normalizedTarget]
+      );
+    } catch (_) { }
+
     return true;
   }
 
@@ -2333,7 +2847,7 @@ export class AuthService {
     return true;
   }
 
-  public resetPassword(email: string, rawCode: string, newPassword: string): { success: boolean; message: string } {
+  public async resetPassword(email: string, rawCode: string, newPassword: string): Promise<{ success: boolean; message: string }> {
     this.loadUsers();
     const normalized = this.normalizeEmail(email);
     const user = this.users[normalized];
@@ -2347,8 +2861,7 @@ export class AuthService {
     }
 
     if (!user.passwordHash) {
-      const salt = bcrypt.genSaltSync(10);
-      user.passwordHash = bcrypt.hashSync(newPassword, salt);
+      user.passwordHash = await bcrypt.hash(newPassword, 10);
       user.setupCompleted = true;
       user.status = 'ACTIVE';
       user.isActive = true;
@@ -2374,8 +2887,7 @@ export class AuthService {
       return { success: false, message: 'Invalid reset code or email.' };
     }
 
-    const salt = bcrypt.genSaltSync(10);
-    user.passwordHash = bcrypt.hashSync(newPassword, salt);
+    user.passwordHash = await bcrypt.hash(newPassword, 10);
     user.setupCompleted = true;
     user.status = 'ACTIVE';
     user.isActive = true;

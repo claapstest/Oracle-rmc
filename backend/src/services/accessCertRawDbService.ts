@@ -3,6 +3,8 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { query } from '../db.js';
 import { config } from '../config.js';
+import { encryptRawField, trackingColumns } from '../security/encryptedRecordWriter.js';
+import { decryptSingleRawField } from '../security/decryptedRecordReader.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -95,6 +97,8 @@ export class AccessCertRawDbService {
         const managerName = item.managerName || null;
         const certifierName = item.certifierName || item.certifiedManager || managerName || null;
 
+        const write = await encryptRawField('oracle_raw_access_certifications', { certification_id: certId }, item, host);
+
         const sql = `
           INSERT INTO oracle_raw_access_certifications (
             environment_host,
@@ -109,9 +113,13 @@ export class AccessCertRawDbService {
             manager_name,
             certifier_name,
             raw_data,
+            is_encrypted,
+            encryption_format_version,
+            encryption_key_id,
+            encrypted_at,
             last_synced_at,
             updated_at
-          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, NOW(), NOW())
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, NOW(), NOW())
           ON CONFLICT (environment_host, certification_id) DO UPDATE SET
             certification_name = EXCLUDED.certification_name,
             type = EXCLUDED.type,
@@ -123,6 +131,10 @@ export class AccessCertRawDbService {
             manager_name = EXCLUDED.manager_name,
             certifier_name = EXCLUDED.certifier_name,
             raw_data = EXCLUDED.raw_data,
+            is_encrypted = EXCLUDED.is_encrypted,
+            encryption_format_version = EXCLUDED.encryption_format_version,
+            encryption_key_id = EXCLUDED.encryption_key_id,
+            encrypted_at = EXCLUDED.encrypted_at,
             last_synced_at = NOW(),
             updated_at = NOW();
         `;
@@ -139,7 +151,8 @@ export class AccessCertRawDbService {
           ownerName,
           managerName,
           certifierName,
-          JSON.stringify(item)
+          write.rawValue,
+          ...trackingColumns(write)
         ]);
       }
       console.log(`[AccessCertDb] Successfully persisted ${certifications.length} certifications to PostgreSQL for ${host}`);
@@ -162,9 +175,10 @@ export class AccessCertRawDbService {
       );
 
       if (res.rows && res.rows.length > 0) {
-        return res.rows.map(r => {
-          const raw = r.raw_data || {};
-          return {
+        const results: any[] = [];
+        for (const r of res.rows) {
+          const raw = await decryptSingleRawField('oracle_raw_access_certifications', 'raw_data', r, host) || {};
+          results.push({
             ...raw,
             id: Number(r.certification_id) || r.certification_id,
             certificationId: Number(r.certification_id) || r.certification_id,
@@ -179,8 +193,9 @@ export class AccessCertRawDbService {
             managerName: r.manager_name || raw.managerName,
             certifierName: r.certifier_name || raw.certifierName,
             source: 'PostgreSQL Database (Synced with BI Publisher)'
-          };
-        });
+          });
+        }
+        return results;
       }
     } catch (err: any) {
       console.warn('[AccessCertDb] DB read error for certifications (falling back to disk cache):', err.message);
@@ -237,8 +252,24 @@ export class AccessCertRawDbService {
           const dept = r.department || null;
           const action = r.action || 'Pending';
 
+          // Reserve the row id up front so the encrypted payload's AAD binds to
+          // the same id the read side will see on the stored row.
+          const idRes = await query<{ id: string }>(
+            `SELECT nextval(pg_get_serial_sequence('oracle_raw_certifier_worksheets', 'id')) AS id`
+          );
+          const rowId = idRes.rows[0]?.id;
+          if (!rowId) throw new Error('Could not reserve an id from oracle_raw_certifier_worksheets_id_seq');
+
+          const write = await encryptRawField(
+            'oracle_raw_certifier_worksheets',
+            { certification_id: cleanCertId, id: rowId },
+            r,
+            host
+          );
+
           const sql = `
             INSERT INTO oracle_raw_certifier_worksheets (
+              id,
               environment_host,
               certification_id,
               certification_name,
@@ -252,13 +283,18 @@ export class AccessCertRawDbService {
               department,
               action,
               raw_data,
+              is_encrypted,
+              encryption_format_version,
+              encryption_key_id,
+              encrypted_at,
               last_synced_at,
               created_at,
               updated_at
-            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, NOW(), NOW(), NOW())
+            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, NOW(), NOW(), NOW())
           `;
 
           await query(sql, [
+            rowId,
             host,
             cleanCertId,
             r.certificationName || certName,
@@ -271,7 +307,8 @@ export class AccessCertRawDbService {
             bu,
             dept,
             action,
-            JSON.stringify(r)
+            write.rawValue,
+            ...trackingColumns(write)
           ]);
         }
       }
@@ -298,9 +335,10 @@ export class AccessCertRawDbService {
       );
 
       if (res.rows && res.rows.length > 0) {
-        return res.rows.map(r => {
-          const raw = r.raw_data || {};
-          return {
+        const results: any[] = [];
+        for (const r of res.rows) {
+          const raw = await decryptSingleRawField('oracle_raw_certifier_worksheets', 'raw_data', r, host) || {};
+          results.push({
             ...raw,
             id: Number(cleanCertId) || cleanCertId,
             certificationId: Number(cleanCertId) || cleanCertId,
@@ -317,8 +355,9 @@ export class AccessCertRawDbService {
             businessUnit: r.business_unit || raw.businessUnit,
             department: r.department || raw.department,
             action: r.action || raw.action || 'Pending'
-          };
-        });
+          });
+        }
+        return results;
       }
     } catch (err: any) {
       console.warn(`[AccessCertDb] DB read error for worksheet ${cleanCertId} (falling back to disk cache):`, err.message);

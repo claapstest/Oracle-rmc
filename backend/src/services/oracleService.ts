@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { config } from '../config.js';
+import { query } from '../db.js';
 import { OracleFusionClient } from '../oracle/client.js';
 import { RiskService } from './riskService.js';
 import { ControlCatalogService } from './controlCatalogService.js';
@@ -12,8 +13,11 @@ import { userAccessReportService } from './userAccessReportService.js';
 import { userRoleRawDbService } from './userRoleRawDbService.js';
 import { roleHierarchyService } from './roleHierarchyService.js';
 import { auditRawDbService } from './auditRawDbService.js';
-import { controlRawDbService } from './controlRawDbService.js';
+import { controlRawDbService, IncidentQueryFilters, MAX_BULK_INCIDENT_PAGE_SIZE } from './controlRawDbService.js';
 import { accessCertRawDbService } from './accessCertRawDbService.js';
+import { otbiClient } from '../oracle/otbiClient.js';
+import { executeWithRetry } from '../oracle/resilienceService.js';
+import { rolePrivilegeSummaryService } from './rolePrivilegeSummaryService.js';
 export { classifyRoleRecord };
 
 function getRolesCachePath(): string {
@@ -27,7 +31,7 @@ function getRolesCachePath(): string {
       try {
         const parsed = JSON.parse(fs.readFileSync(c, 'utf8'));
         if (parsed?.roles && parsed.roles.length > 1000) return c;
-      } catch (_) {}
+      } catch (_) { }
     }
   }
   for (const c of candidates) {
@@ -62,6 +66,37 @@ function getPrivilegesCachePath(): string {
 const ROLES_CACHE_FILE = getRolesCachePath();
 const PRIVILEGES_CACHE_FILE = getPrivilegesCachePath();
 const USERS_METRICS_CACHE_FILE = getUsersMetricsCachePath();
+
+let _roleNameToCodeMap: Map<string, string> | null = null;
+let _roleNameToCodeMapAt = 0;
+
+function getRoleNameToCodeMap(): Map<string, string> {
+  const now = Date.now();
+  if (_roleNameToCodeMap && now - _roleNameToCodeMapAt < 60 * 60 * 1000) {
+    return _roleNameToCodeMap;
+  }
+  const map = new Map<string, string>();
+  try {
+    const cachePath = getRolesCachePath();
+    if (fs.existsSync(cachePath)) {
+      const parsed = JSON.parse(fs.readFileSync(cachePath, 'utf8'));
+      if (parsed?.roles && Array.isArray(parsed.roles)) {
+        for (const role of parsed.roles) {
+          const name = String(role.displayName || '').trim();
+          const code = String(role.roleCode || role.id || '').trim();
+          if (name && code) {
+            map.set(name.toLowerCase(), code);
+          }
+        }
+      }
+    }
+  } catch (err: any) {
+    console.warn('[OracleService] Failed to load role name->code map:', err.message);
+  }
+  _roleNameToCodeMap = map;
+  _roleNameToCodeMapAt = now;
+  return map;
+}
 import {
   mockUsers,
   mockRoles,
@@ -83,12 +118,12 @@ function normalizeAssignedRoles(rolesList: any[] | undefined, isDemo: boolean): 
   if (!rolesList) return [];
   const seenCodes = new Set<string>();
   const normalized: any[] = [];
-  
+
   rolesList.forEach((r: any) => {
     let code = '';
     let name = '';
     let isCustom = false;
-    
+
     if (typeof r === 'string') {
       const resolved = mockRoles.find(x => x.roleCode === r || x.displayName === r);
       code = resolved ? resolved.roleCode : r;
@@ -99,7 +134,7 @@ function normalizeAssignedRoles(rolesList: any[] | undefined, isDemo: boolean): 
       name = r.displayName || r.display || r.roleName || code || 'Unknown Role Name';
       isCustom = code.startsWith('CLAAPS_') || code.startsWith('CUSTOM_');
     }
-    
+
     if (code && !seenCodes.has(code)) {
       seenCodes.add(code);
       const category = classifyRoleRecord({ name: code, roleCode: code, displayName: name });
@@ -111,13 +146,30 @@ function normalizeAssignedRoles(rolesList: any[] | undefined, isDemo: boolean): 
       });
     }
   });
-  
+
   return normalized;
 }
 
-export function normalizeCategoryFilter(cat?: string): string | null {  if (!cat || cat.toUpperCase() === 'ALL') return null;
-  const upper = cat.trim().toUpperCase();
-  if (upper.includes('UNASSIGNED') || upper.includes('WITHOUT_USERS') || upper.includes('NO_USERS')) return 'UNASSIGNED';
+export function normalizeCategoryFilter(cat?: string): string | null {
+  if (!cat || cat.toUpperCase() === 'ALL') return null;
+  const upper = cat.trim().toUpperCase().replace(/[\s-]+/g, '_');
+  if (
+    upper.includes('UNASSIGNED') ||
+    upper.includes('WITHOUT_USERS') ||
+    upper.includes('NO_USERS') ||
+    upper.includes('ZERO_USERS') ||
+    upper.includes('ROLES_WITHOUT_USERS')
+  ) {
+    return 'UNASSIGNED';
+  }
+  if (
+    upper.includes('WITHOUT_PRIVILEGE') ||
+    upper.includes('NO_PRIVILEGE') ||
+    upper.includes('ZERO_PRIVILEGE') ||
+    upper === 'ROLES_WITHOUT_PRIVILEGES'
+  ) {
+    return 'WITHOUT_PRIVILEGES';
+  }
   if (upper.includes('DUTY')) return 'Duty';
   if (upper.includes('GRC')) return 'GRC';
   if (upper.includes('DATA')) return 'Data';
@@ -162,15 +214,33 @@ const ENTERPRISE_ROLE_ALIASES: Record<string, string[]> = {
   grc: ['governance risk compliance']
 };
 
-export function searchAndRankRoles(roles: Role[], query?: string, category?: string): Role[] {
+export function searchAndRankRoles(roles: Role[], query?: string, category?: string, module?: string, rolesWithPrivileges?: Set<string>): Role[] {
   let filtered = roles;
 
   // 1. Category Filter
   const normalizedCat = normalizeCategoryFilter(category);
   if (normalizedCat === 'UNASSIGNED') {
-    filtered = filtered.filter(r => !r.members || r.members.length === 0);
+    filtered = filtered.filter(r => {
+      const count = (Array.isArray(r.members) ? r.members.length : 0) || r.memberCount || r.userCount || (typeof (r as any).assignedMembers === 'number' ? (r as any).assignedMembers : 0) || 0;
+      return count === 0;
+    });
+  } else if (normalizedCat === 'WITHOUT_PRIVILEGES') {
+    if (rolesWithPrivileges && rolesWithPrivileges.size > 0) {
+      filtered = filtered.filter(r => {
+        const code = String(r.roleCode || r.id || '').trim().toLowerCase();
+        return code ? !rolesWithPrivileges.has(code) : true;
+      });
+    } else {
+      filtered = filtered.filter(r => !(Array.isArray(r.privileges) && r.privileges.length > 0));
+    }
   } else if (normalizedCat) {
     filtered = filtered.filter(r => (r.category || '').toLowerCase() === normalizedCat.toLowerCase());
+  }
+
+  // 2. Module Filter
+  if (module && module.trim().toUpperCase() !== 'ALL') {
+    const targetModule = module.trim().toUpperCase();
+    filtered = filtered.filter(r => (r.module || 'COMMON').toUpperCase() === targetModule);
   }
 
   if (!query || !query.trim()) {
@@ -202,6 +272,7 @@ export function searchAndRankRoles(roles: Role[], query?: string, category?: str
     const codeClean = codeLower.replace(/[_\W]+/g, ' ');
     const descLower = (role.description || '').toLowerCase();
     const descClean = descLower.replace(/[_\W]+/g, ' ');
+    const modLower = (role.module || '').toLowerCase();
     const idLower = (role.id || '').toLowerCase();
 
     let allTokensMatched = true;
@@ -239,10 +310,10 @@ export function searchAndRankRoles(roles: Role[], query?: string, category?: str
         }
       }
 
-      // Check description or ID
+      // Check description, module, or ID
       if (!matchedThisToken) {
         for (const expr of matcher.expansions) {
-          if (descClean.includes(expr) || idLower.includes(expr)) {
+          if (descClean.includes(expr) || modLower.includes(expr) || idLower.includes(expr)) {
             matchedThisToken = true;
             descTokenMatches++;
             break;
@@ -353,7 +424,7 @@ class OracleService {
     this.triggerBackgroundCounting();
     if (this.isConfigured()) {
       setTimeout(() => {
-        this.testConnection().catch(() => {});
+        this.testConnection().catch(() => { });
       }, 1500);
     }
   }
@@ -380,20 +451,9 @@ class OracleService {
     } catch (err) {
       console.warn('[Oracle Service] Failed to load users metrics cache:', (err as Error).message);
     }
-    // Authoritative baseline fallback to guarantee dashboard consistency
-    if (this.cachedTotalUsers === 0) {
-      this.cachedTotalUsers = 3058;
-      this.cachedActiveUsers = 1023;
-      this.cachedInactiveUsers = 2035;
-      this.cachedUsersWithoutRoles = 2046;
-      this.cachedActiveUsersWithoutRoles = 43;
-      this.cachedSingleRoleUsers = 105;
-      this.cachedMultipleRoleUsers = 907;
-      this.cachedSecurityAdmins = 465;
-      this.cachedHighRiskUsers = 465;
-      console.log(`[Oracle Service] Initialized authoritative user metrics baseline (Total: ${this.cachedTotalUsers}, Multiple: ${this.cachedMultipleRoleUsers}, Without Roles: ${this.cachedUsersWithoutRoles}).`);
-      return true;
-    }
+    // No baseline seeding. This previously filled the user metrics with invented
+    // counts whenever the cache was empty, so the dashboard showed fabricated
+    // figures before the first successful sync. Zero is the honest starting state.
     return false;
   }
 
@@ -448,42 +508,27 @@ class OracleService {
         const parsed = JSON.parse(raw);
         if ((parsed?.roles && Array.isArray(parsed.roles)) || parsed?.counts) {
           if (parsed.roles && parsed.roles.length > 0) {
-            this.authoritativeRoles = parsed.roles.map((r: any) => ({
-              ...r,
-              parentRoles: r.parentRoles || [],
-              childRoles: r.childRoles || [],
-              privileges: r.privileges || []
-            }));
+            // Keep strictly authoritative BIP roles; filter out any synthetic hierarchy-derived duty roles and MODULE='Other'
+            this.authoritativeRoles = parsed.roles
+              .filter((r: any) => !r.id?.startsWith('DUTY_') && !(r.description && r.description.includes('through role hierarchy')) && String(r.module || '').trim().toLowerCase() !== 'other')
+              .map((r: any) => ({
+                ...r,
+                module: r.module || 'Common',
+                parentRoles: r.parentRoles || [],
+                childRoles: r.childRoles || [],
+                privileges: r.privileges || []
+              }));
           }
-          if (parsed.counts) {
-            this.cachedJobRoles = parsed.counts.Job || 0;
-            this.cachedDutyRoles = parsed.counts.Duty || 0;
-            this.cachedDataRoles = parsed.counts.Data || 0;
-            this.cachedAbstractRoles = parsed.counts.Abstract || 0;
-            this.cachedGrcRoles = parsed.counts.GRC || 0;
-            this.cachedOtherRoles = parsed.counts.Other || 0;
-          }
-          const catSum = this.cachedJobRoles + this.cachedDutyRoles + this.cachedDataRoles + this.cachedAbstractRoles + this.cachedGrcRoles + this.cachedOtherRoles;
-          this.cachedTotalRoles = Math.max(parsed.totalResults || 0, this.authoritativeRoles.length, catSum);
+          this.cachedJobRoles = this.authoritativeRoles.filter(r => r.category === 'Job').length;
+          this.cachedDutyRoles = this.authoritativeRoles.filter(r => r.category === 'Duty').length;
+          this.cachedDataRoles = this.authoritativeRoles.filter(r => r.category === 'Data').length;
+          this.cachedAbstractRoles = this.authoritativeRoles.filter(r => r.category === 'Abstract').length;
+          this.cachedGrcRoles = this.authoritativeRoles.filter(r => r.category === 'GRC').length;
+          this.cachedOtherRoles = this.authoritativeRoles.filter(r => r.category === 'Other').length;
+          this.cachedTotalRoles = this.authoritativeRoles.length;
           this.lastRolesSyncTime = parsed.syncedAt || new Date().toISOString();
 
-          // Auto-enrich Duty roles from hierarchy if dataset contains only SCIM direct roles
-          const dutyCount = this.authoritativeRoles.filter(r => r.category === 'Duty').length;
-          if (this.authoritativeRoles.length > 0 && dutyCount < 100) {
-            console.log(`[Oracle Service] Loaded ${this.authoritativeRoles.length} roles with only ${dutyCount} duty roles. Auto-enriching from hierarchy report dataset...`);
-            this.authoritativeRoles = this.enrichWithDutyRolesFromHierarchy(this.authoritativeRoles);
-            this.cachedJobRoles = this.authoritativeRoles.filter(r => r.category === 'Job').length;
-            this.cachedDutyRoles = this.authoritativeRoles.filter(r => r.category === 'Duty').length;
-            this.cachedDataRoles = this.authoritativeRoles.filter(r => r.category === 'Data').length;
-            this.cachedAbstractRoles = this.authoritativeRoles.filter(r => r.category === 'Abstract').length;
-            this.cachedGrcRoles = this.authoritativeRoles.filter(r => r.category === 'GRC').length;
-            this.cachedOtherRoles = this.authoritativeRoles.filter(r => r.category === 'Other').length;
-            this.cachedTotalRoles = this.authoritativeRoles.length;
-            this.lastRolesSyncTime = new Date().toISOString();
-            this.saveAuthoritativeRolesToCache();
-          }
-
-          console.log(`[Oracle Service] Authoritative Role Dataset ready: ${this.cachedTotalRoles} records loaded (Duty: ${this.cachedDutyRoles}, Synced: ${this.lastRolesSyncTime}).`);
+          console.log(`[Oracle Service] Authoritative Role Dataset ready: ${this.cachedTotalRoles} records loaded (Duty: ${this.cachedDutyRoles}, Job: ${this.cachedJobRoles}, Abstract: ${this.cachedAbstractRoles}, Data: ${this.cachedDataRoles}, Synced: ${this.lastRolesSyncTime}).`);
           return true;
         }
       }
@@ -493,137 +538,74 @@ class OracleService {
     return false;
   }
 
-  public enrichWithDutyRolesFromHierarchy(roles: Role[]): Role[] {
+  /**
+   * Loads the authoritative role catalog from PostgreSQL (oracle_raw_roles) so ephemeral
+   * deployments (e.g., Render) retain the latest synced catalog across restarts/redeploys.
+   */
+  public async loadAuthoritativeRolesFromDb(): Promise<boolean> {
     try {
-      const hierItems = roleHierarchyService.getCachedItems();
-      if (!hierItems || hierItems.length === 0) return roles;
+      const { roles } = await userRoleRawDbService.getRawRoles({ limit: 10000, offset: 0 });
+      if (!Array.isArray(roles) || roles.length === 0) return false;
 
-      const roleMapByCode = new Map<string, Role>();
-      const roleMapByName = new Map<string, Role>();
+      const validCats = new Set(['Job', 'Duty', 'Data', 'Abstract', 'GRC']);
+      const filtered = roles
+        .filter((r: any) => !r.id?.startsWith('DUTY_') && !(r.description && r.description.includes('through role hierarchy')) && String(r.module || '').trim().toLowerCase() !== 'other')
+        .map((r: any) => ({
+          ...r,
+          id: r.id || r.roleCode,
+          roleCode: r.roleCode || r.id,
+          displayName: r.displayName || r.roleName || r.roleCode || r.id,
+          category: r.category || 'Other',
+          module: r.module || 'Common',
+          parentRoles: r.parentRoles || [],
+          childRoles: r.childRoles || [],
+          privileges: r.privileges || []
+        }))
+        .filter((r: any) => validCats.has(r.category));
 
-      roles.forEach(r => {
-        if (r.roleCode) roleMapByCode.set(r.roleCode.toUpperCase().trim(), r);
-        if (r.displayName) roleMapByName.set(r.displayName.toLowerCase().trim(), r);
-      });
+      if (filtered.length === 0) return false;
 
-      const dutyRoles = new Map<string, {
-        displayName: string;
-        roleCode: string;
-        category: string;
-        description: string;
-        members: any[];
-        parentRoles: string[];
-        childRoles: string[];
-        privileges: any[];
-      }>();
+      this.authoritativeRoles = filtered;
+      this.cachedJobRoles = filtered.filter((r: any) => r.category === 'Job').length;
+      this.cachedDutyRoles = filtered.filter((r: any) => r.category === 'Duty').length;
+      this.cachedDataRoles = filtered.filter((r: any) => r.category === 'Data').length;
+      this.cachedAbstractRoles = filtered.filter((r: any) => r.category === 'Abstract').length;
+      this.cachedGrcRoles = filtered.filter((r: any) => r.category === 'GRC').length;
+      this.cachedOtherRoles = filtered.filter((r: any) => r.category === 'Other').length;
+      this.cachedTotalRoles = filtered.length;
+      this.queryCache.clear();
+      try {
+        const { auditDashboardService } = await import('./auditDashboardService.js');
+        auditDashboardService.clearCache();
+      } catch (_) {}
 
-      for (const item of hierItems) {
-        if (item.parentRoleType === 'DUTY' && item.parentRole) {
-          const dName = item.parentRole.trim();
-          const dKey = dName.toLowerCase();
-          let dCode = 'ORA_' + dName.toUpperCase().replace(/[^A-Z0-9_]/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, '');
-          if (dCode.length > 50) dCode = dCode.substring(0, 50);
-          const parentJob = item.roleName || item.childRole;
-
-          if (!dutyRoles.has(dKey)) {
-            dutyRoles.set(dKey, {
-              displayName: dName,
-              roleCode: dCode,
-              category: 'Duty',
-              description: 'Oracle Fusion Security Duty Role granting modular functional capabilities through role hierarchy.',
-              members: [],
-              parentRoles: parentJob ? [parentJob] : [],
-              childRoles: [],
-              privileges: item.privileges || []
-            });
-          } else {
-            const entry = dutyRoles.get(dKey)!;
-            if (parentJob && !entry.parentRoles.includes(parentJob)) {
-              entry.parentRoles.push(parentJob);
-            }
-            if ((!entry.privileges || entry.privileges.length === 0) && item.privileges && item.privileges.length > 0) {
-              entry.privileges = item.privileges;
-            }
-          }
-        }
-
-        if (item.childRoleType === 'DUTY' && item.childRole) {
-          const dName = item.childRole.trim();
-          const dKey = dName.toLowerCase();
-          let dCode = item.roleCode || ('ORA_' + dName.toUpperCase().replace(/[^A-Z0-9_]/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, ''));
-          if (dCode.length > 50) dCode = dCode.substring(0, 50);
-          const parentJob = item.parentRole;
-
-          if (!dutyRoles.has(dKey)) {
-            dutyRoles.set(dKey, {
-              displayName: dName,
-              roleCode: dCode,
-              category: 'Duty',
-              description: 'Oracle Fusion Security Duty Role granting modular functional capabilities through role hierarchy.',
-              members: [],
-              parentRoles: parentJob ? [parentJob] : [],
-              childRoles: [],
-              privileges: item.privileges || []
-            });
-          } else {
-            const entry = dutyRoles.get(dKey)!;
-            if (parentJob && !entry.parentRoles.includes(parentJob)) {
-              entry.parentRoles.push(parentJob);
-            }
-            if ((!entry.privileges || entry.privileges.length === 0) && item.privileges && item.privileges.length > 0) {
-              entry.privileges = item.privileges;
-            }
-          }
-        }
-      }
-
-      for (const [dKey, dRole] of dutyRoles.entries()) {
-        const existingByName = roleMapByName.get(dKey);
-        const existingByCode = roleMapByCode.get(dRole.roleCode.toUpperCase());
-        const existing = existingByName || existingByCode;
-
-        if (existing) {
-          if (!existing.parentRoles) existing.parentRoles = [];
-          dRole.parentRoles.forEach(p => {
-            if (!existing.parentRoles.includes(p)) existing.parentRoles.push(p);
-          });
-          if ((!existing.privileges || existing.privileges.length === 0) && dRole.privileges?.length > 0) {
-            existing.privileges = dRole.privileges;
-          }
-        } else {
-          const newEntry: Role = {
-            id: `DUTY_${dRole.roleCode}`,
-            displayName: dRole.displayName,
-            roleCode: dRole.roleCode,
-            category: 'Duty',
-            description: dRole.description,
-            members: [],
-            parentRoles: dRole.parentRoles,
-            childRoles: [],
-            privileges: dRole.privileges
-          };
-          roles.push(newEntry);
-          roleMapByName.set(dKey, newEntry);
-          roleMapByCode.set(dRole.roleCode.toUpperCase(), newEntry);
-        }
-      }
-    } catch (e: any) {
-      console.warn('[Oracle Service] Hierarchy duty role enrichment warning:', e.message);
+      console.log(`[Oracle Service] Authoritative Role Dataset refreshed from PostgreSQL: ${this.cachedTotalRoles} records (Duty: ${this.cachedDutyRoles}, Job: ${this.cachedJobRoles}, Abstract: ${this.cachedAbstractRoles}, Data: ${this.cachedDataRoles}).`);
+      return true;
+    } catch (err: any) {
+      console.warn('[Oracle Service] PostgreSQL authoritative roles load note:', err?.message || err);
+      return false;
     }
+  }
+
+  public enrichWithDutyRolesFromHierarchy(roles: Role[]): Role[] {
+    // Deprecated: Roles are sourced directly and authoritatively from BI Publisher report (/Custom/Claaps_All_Module_Roles.xdo).
+    // Synthetic duty roles from role hierarchy are no longer injected.
     return roles;
   }
 
   public saveAuthoritativeRolesToCache(): void {
     try {
-      this.authoritativeRoles = this.enrichWithDutyRolesFromHierarchy(this.authoritativeRoles);
+      // Retain strictly authoritative BIP roles; exclude synthetic hierarchy duty roles
+      this.authoritativeRoles = this.authoritativeRoles.filter(
+        r => !r.id?.startsWith('DUTY_') && !(r.description && r.description.includes('through role hierarchy'))
+      );
       this.cachedJobRoles = this.authoritativeRoles.filter(r => r.category === 'Job').length;
       this.cachedDutyRoles = this.authoritativeRoles.filter(r => r.category === 'Duty').length;
       this.cachedDataRoles = this.authoritativeRoles.filter(r => r.category === 'Data').length;
       this.cachedAbstractRoles = this.authoritativeRoles.filter(r => r.category === 'Abstract').length;
       this.cachedGrcRoles = this.authoritativeRoles.filter(r => r.category === 'GRC').length;
       this.cachedOtherRoles = this.authoritativeRoles.filter(r => r.category === 'Other').length;
-      const catSum = this.cachedJobRoles + this.cachedDutyRoles + this.cachedDataRoles + this.cachedAbstractRoles + this.cachedGrcRoles + this.cachedOtherRoles;
-      this.cachedTotalRoles = Math.max(this.authoritativeRoles.length, catSum);
+      this.cachedTotalRoles = this.authoritativeRoles.length;
 
       const counts = {
         Job: this.cachedJobRoles,
@@ -688,6 +670,16 @@ class OracleService {
     this.triggerBackgroundCounting(false);
   }
 
+  /**
+   * Recreates the Oracle client using runtime credentials from OracleCredentialProvider (VYR-042).
+   */
+  async recreateClientFromProvider(): Promise<void> {
+    await this.client.recreateClientFromProvider();
+    this.riskService = new RiskService(this.client);
+    this.controlCatalogService.recreateClient(this.client);
+    this.controlSummaryService.recreateClient(this.client);
+  }
+
   isDemoMode(): boolean {
     // Live-instance-only: never serve sample/fallback data.
     return false;
@@ -715,7 +707,10 @@ class OracleService {
       const abstractRolesCount = this.authoritativeRoles.filter(r => r.category === 'Abstract').length;
       const grcRolesCount = this.authoritativeRoles.filter(r => r.category === 'GRC').length;
       const otherRolesCount = this.authoritativeRoles.filter(r => r.category === 'Other').length;
-      const rolesWithoutUsersCount = this.authoritativeRoles.filter(r => !r.members || r.members.length === 0).length;
+      const rolesWithoutUsersCount = this.authoritativeRoles.filter(r => {
+        const count = (Array.isArray(r.members) ? r.members.length : 0) || r.memberCount || r.userCount || (typeof (r as any).assignedMembers === 'number' ? (r as any).assignedMembers : 0) || 0;
+        return count === 0;
+      }).length;
       const rolesWithUsersCount = this.authoritativeRoles.length - rolesWithoutUsersCount;
       const categorySum = jobRolesCount + dutyRolesCount + dataRolesCount + abstractRolesCount + grcRolesCount + otherRolesCount;
       const totalRoles = Math.max(this.authoritativeRoles.length, categorySum, this.cachedTotalRoles);
@@ -779,7 +774,7 @@ class OracleService {
       if (fs.existsSync(trendFilePath)) {
         try {
           currentTrend = JSON.parse(fs.readFileSync(trendFilePath, 'utf-8'));
-        } catch (_) {}
+        } catch (_) { }
       }
       for (const log of logs) {
         const rawDate = (log.timestamp || '').split(' ')[0] || (log.timestamp || '').split('T')[0];
@@ -887,20 +882,119 @@ class OracleService {
     };
   }
 
-  async syncAuthoritativeRoles(): Promise<{ success: boolean; totalRoles: number; counts: any; duration: string }> {
+  async syncAuthoritativeRoles(): Promise<{ success: boolean; totalRoles: number; counts: any; duration: string; source?: string }> {
     if (this.isCounting || this.isDemoMode()) {
-      return { 
-        success: true, 
-        totalRoles: this.authoritativeRoles.length, 
+      return {
+        success: true,
+        totalRoles: this.authoritativeRoles.length,
         counts: this.getCachedCounts(),
-        duration: '0s (already in progress or demo)' 
+        duration: '0s (already in progress or demo)'
       };
     }
     this.isCounting = true;
     const start = Date.now();
-    console.log('[Oracle Service] On-demand authoritative role synchronization started...');
+    console.log('[Oracle Service] Authoritative role synchronization starting via BI Publisher...');
 
     try {
+      // 1. Primary path: Authoritative BI Publisher report (/Custom/Claaps_All_Module_Roles.xdo)
+      if (config.environmentMode === 'ORACLE_FUSION') {
+        try {
+          const bipRes = await bipClient.runAllModuleRolesReport();
+          if (bipRes.success && bipRes.data && bipRes.data.length > 0) {
+            console.log(`[Oracle Service] Ingested ${bipRes.data.length} authoritative roles from BI Publisher (${bipRes.reportPath})`);
+
+            const existingMap = new Map<string, Role>();
+            for (const existing of this.authoritativeRoles) {
+              if (existing.roleCode) {
+                existingMap.set(existing.roleCode.toUpperCase().trim(), existing);
+              }
+            }
+
+            const allRoles: Role[] = [];
+            let jobRoles = 0;
+            let dutyRoles = 0;
+            let dataRoles = 0;
+            let abstractRoles = 0;
+            let grcRoles = 0;
+            let otherRoles = 0;
+
+            for (const r of bipRes.data) {
+              if (String(r.module || '').trim().toLowerCase() === 'other') continue;
+              const catRaw = (r.category || '').toUpperCase();
+              let cat: 'Job' | 'Duty' | 'Data' | 'Abstract' | 'GRC' | 'Other' = 'Other';
+              if (catRaw.includes('DUTY')) cat = 'Duty';
+              else if (catRaw.includes('JOB')) cat = 'Job';
+              else if (catRaw.includes('DATA')) cat = 'Data';
+              else if (catRaw.includes('ABSTRACT')) cat = 'Abstract';
+              else if (catRaw.includes('GRC')) cat = 'GRC';
+              else cat = classifyRoleRecord({ name: r.roleCode, displayName: r.roleName, category: r.category });
+
+              if (cat === 'Job') jobRoles++;
+              else if (cat === 'Duty') dutyRoles++;
+              else if (cat === 'Data') dataRoles++;
+              else if (cat === 'Abstract') abstractRoles++;
+              else if (cat === 'GRC') grcRoles++;
+              else otherRoles++;
+
+              const existing = existingMap.get(r.roleCode.toUpperCase().trim());
+              const members = existing?.members || [];
+              const mCount = members.length || existing?.memberCount || 0;
+
+              allRoles.push({
+                id: r.roleCode,
+                displayName: r.roleName || r.roleCode,
+                roleCode: r.roleCode,
+                category: cat,
+                description: r.description || `Oracle Fusion Security ${cat} Role (${r.module || 'Common'})`,
+                module: r.module || 'Common',
+                members,
+                assignedMembers: mCount,
+                userCount: mCount,
+                memberCount: mCount,
+                parentRoles: existing?.parentRoles || [],
+                childRoles: existing?.childRoles || [],
+                privileges: existing?.privileges || []
+              });
+            }
+
+            this.authoritativeRoles = allRoles;
+            this.cachedTotalRoles = allRoles.length;
+            this.cachedJobRoles = jobRoles;
+            this.cachedDutyRoles = dutyRoles;
+            this.cachedDataRoles = dataRoles;
+            this.cachedAbstractRoles = abstractRoles;
+            this.cachedGrcRoles = grcRoles;
+            this.cachedOtherRoles = otherRoles;
+            this.lastRolesSyncTime = new Date().toISOString();
+            this.saveAuthoritativeRolesToCache();
+            try {
+              await userRoleRawDbService.saveRawRolesBatch(allRoles);
+              await userRoleRawDbService.deleteOtherModuleRoles();
+              console.log(`[Oracle Service] Persisted ${allRoles.length} raw roles to PostgreSQL oracle_raw_roles.`);
+            } catch (dbErr: any) {
+              console.warn('[Oracle Service] Warning saving raw roles to PostgreSQL:', dbErr.message);
+            }
+            this.queryCache.clear();
+
+            const duration = `${((Date.now() - start) / 1000).toFixed(1)}s`;
+            console.log(`[Oracle Service] BIP Authoritative Role sync complete in ${duration}. Total: ${allRoles.length} (Duty: ${dutyRoles}, Job: ${jobRoles}, Abstract: ${abstractRoles}, Data: ${dataRoles}, GRC: ${grcRoles}, Other: ${otherRoles})`);
+
+            return {
+              success: true,
+              totalRoles: allRoles.length,
+              counts: this.getCachedCounts(),
+              duration,
+              source: 'Oracle Fusion BI Publisher'
+            };
+          } else {
+            console.warn('[Oracle Service] BIP report returned 0 roles or failed. Falling back to SCIM crawl...', bipRes.message || bipRes.error);
+          }
+        } catch (bipErr: any) {
+          console.warn('[Oracle Service] BIP report execution error, falling back to SCIM:', bipErr.message);
+        }
+      }
+
+      // 2. Secondary fallback path: SCIM Roles API crawl
       const allRoles: Role[] = [];
       let totalRoles = 0;
       let jobRoles = 0;
@@ -946,6 +1040,7 @@ class OracleService {
             roleCode: r.name || r.roleCode || '',
             category: cat,
             description: r.description || `Oracle Fusion Security ${cat} Role`,
+            module: 'Common',
             members: r.members?.map((m: any) => ({ value: m.value, display: m.display || '' })) || [],
             assignedMembers: mCount,
             userCount: mCount,
@@ -978,7 +1073,8 @@ class OracleService {
         success: true,
         totalRoles,
         counts: this.getCachedCounts(),
-        duration
+        duration,
+        source: 'Oracle Fusion SCIM'
       };
     } finally {
       this.isCounting = false;
@@ -1058,74 +1154,10 @@ class OracleService {
         console.error('[Oracle Service] Background user count failed:', (err as Error).message);
       }
 
-      // If roles not loaded yet or forced, run full role sync
+      // If roles not loaded yet or forced, run authoritative role sync (BIP report primary, SCIM fallback)
       if (this.authoritativeRoles.length === 0 || force) {
         try {
-          const allRoles: Role[] = [];
-          let totalRoles = 0;
-          let jobRoles = 0;
-          let dutyRoles = 0;
-          let dataRoles = 0;
-          let abstractRoles = 0;
-          let grcRoles = 0;
-          let otherRoles = 0;
-
-          let startIndex = 1;
-          const count = 100;
-          while (config.environmentMode === 'ORACLE_FUSION') {
-            let res: any = null;
-            let retries = 3;
-            while (retries > 0) {
-              try {
-                res = await this.client.getRoles({ count, startIndex });
-                break;
-              } catch (err: any) {
-                retries--;
-                if (retries === 0) throw err;
-                await new Promise(r => setTimeout(r, 2000));
-              }
-            }
-
-            const len = res?.Resources?.length || 0;
-            if (len === 0) break;
-            totalRoles += len;
-
-            res?.Resources?.forEach((r: any) => {
-              const cat = classifyRoleRecord(r);
-              if (cat === 'Job') jobRoles++;
-              else if (cat === 'Duty') dutyRoles++;
-              else if (cat === 'Data') dataRoles++;
-              else if (cat === 'Abstract') abstractRoles++;
-              else if (cat === 'GRC') grcRoles++;
-              else otherRoles++;
-
-              allRoles.push({
-                id: r.id,
-                displayName: r.displayName || '',
-                roleCode: r.name || r.roleCode || '',
-                category: cat,
-                description: r.description || `Oracle Fusion Security ${cat} Role`,
-                members: r.members?.map((m: any) => ({ value: m.value, display: m.display || '' })) || [],
-                parentRoles: [],
-                childRoles: [],
-                privileges: []
-              });
-            });
-
-            if (len < count) break;
-            startIndex += count;
-          }
-          this.authoritativeRoles = allRoles;
-          this.cachedTotalRoles = totalRoles;
-          this.cachedJobRoles = jobRoles;
-          this.cachedDutyRoles = dutyRoles;
-          this.cachedDataRoles = dataRoles;
-          this.cachedAbstractRoles = abstractRoles;
-          this.cachedGrcRoles = grcRoles;
-          this.cachedOtherRoles = otherRoles;
-          this.lastRolesSyncTime = new Date().toISOString();
-          this.saveAuthoritativeRolesToCache();
-          console.log(`[Oracle Service] Authoritative Role sync complete. Total: ${totalRoles} (Job: ${jobRoles}, Duty: ${dutyRoles}, Data: ${dataRoles}, Abstract: ${abstractRoles}, GRC: ${grcRoles}, Other: ${otherRoles})`);
+          await this.syncAuthoritativeRoles();
         } catch (err) {
           console.error('[Oracle Service] Background role sync failed:', (err as Error).message);
         }
@@ -1234,8 +1266,8 @@ class OracleService {
       }
       if (filterText) {
         const term = filterText.toLowerCase();
-        list = list.filter(u => 
-          u.userName.toLowerCase().includes(term) || 
+        list = list.filter(u =>
+          u.userName.toLowerCase().includes(term) ||
           u.displayName.toLowerCase().includes(term) ||
           u.email.toLowerCase().includes(term)
         );
@@ -1287,8 +1319,8 @@ class OracleService {
               );
             }
 
-            const totalResults = filterText 
-              ? noRoleRows.length 
+            const totalResults = filterText
+              ? noRoleRows.length
               : (effectiveStatus === 'ACTIVE' ? activeNoRoles : (effectiveStatus === 'INACTIVE' ? inactiveNoRoles : totalNoRoles));
 
             const sliced = noRoleRows.slice(startIndex - 1, startIndex - 1 + count);
@@ -1616,8 +1648,8 @@ class OracleService {
     console.log(`[USER LOOKUP DEBUG] Normalized username: "${cleanUserId}"`);
 
     if (this.isDemoMode()) {
-      const u = mockUsers.find(x => 
-        x.userName.toLowerCase() === cleanUserId.toLowerCase() || 
+      const u = mockUsers.find(x =>
+        x.userName.toLowerCase() === cleanUserId.toLowerCase() ||
         x.displayName.toLowerCase() === cleanUserId.toLowerCase() ||
         x.id.toLowerCase() === cleanUserId.toLowerCase()
       );
@@ -1708,7 +1740,7 @@ class OracleService {
           const resources = scimResponse?.Resources || [];
           console.log(`[USER LOOKUP DEBUG] Raw API user count: ${resources.length}`);
           console.log(`[USER LOOKUP DEBUG] Returned usernames: ${JSON.stringify(resources.map((r: any) => r.userName))}`);
-          
+
           const normalizedTarget = cleanUserId.replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
           const localMatch = resources.find((r: any) => {
             const uName = (r.userName || '').replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
@@ -1826,14 +1858,15 @@ class OracleService {
   }
 
   async getRoles(
-    params?: string | { filterText?: string; category?: string; startIndex?: number; count?: number },
+    params?: string | { filterText?: string; category?: string; module?: string; startIndex?: number; count?: number },
     categoryArg?: string,
     startIndexArg?: number,
-    countArg?: number
-  ): Promise<{ roles: Role[]; totalResults: number; startIndex: number; count: number }> {
-    this.assertLiveInstance('Roles list');
+    countArg?: number,
+    moduleArg?: string
+  ): Promise<{ roles: Role[]; totalResults: number; startIndex: number; count: number; modules: string[] }> {
     let filterText: string | undefined;
     let category: string | undefined = categoryArg;
+    let module: string | undefined = moduleArg;
     let startIndex = startIndexArg || 1;
     let count = countArg || 50;
 
@@ -1842,34 +1875,64 @@ class OracleService {
     } else if (params && typeof params === 'object') {
       filterText = params.filterText;
       if (params.category) category = params.category;
+      if (params.module) module = params.module;
       if (params.startIndex) startIndex = params.startIndex;
       if (params.count) count = params.count;
+    }
+
+    const modules = Array.from(
+      new Set(
+        this.authoritativeRoles
+          .map(r => r.module || 'Common')
+          .filter(Boolean)
+      )
+    ).sort();
+
+    const normalizedCat = normalizeCategoryFilter(category);
+    let rolesWithPrivileges: Set<string> | undefined;
+    if (normalizedCat === 'WITHOUT_PRIVILEGES') {
+      try {
+        const privSummary = await rolePrivilegeSummaryService.getSummaryFromDb();
+        if (privSummary && privSummary.items.length > 0) {
+          rolesWithPrivileges = new Set(
+            privSummary.items
+              .filter(item => item.totalCount > 0)
+              .map(item => item.roleCode.trim().toLowerCase())
+          );
+        }
+      } catch (e: any) {
+        console.warn('[OracleService] Unable to load role privilege summary for WITHOUT_PRIVILEGES filter:', e?.message || e);
+      }
     }
 
     // Authoritative Dataset:
     // When authoritative dataset is available, serve directly from it to guarantee
     // 100% consistency between Overview Dashboard role counts and Roles Catalog records.
     if (this.authoritativeRoles.length > 0) {
-      const results = searchAndRankRoles(this.authoritativeRoles, filterText, category);
+      const results = searchAndRankRoles(this.authoritativeRoles, filterText, category, module, rolesWithPrivileges);
       const totalResults = results.length;
       const sliced = results.slice(startIndex - 1, startIndex - 1 + count);
       return {
         roles: sliced,
         totalResults,
         startIndex,
-        count
+        count,
+        modules
       };
     }
 
+    this.assertLiveInstance('Roles list');
+
     if (this.isDemoMode()) {
-      const results = searchAndRankRoles(mockRoles, filterText, category);
+      const results = searchAndRankRoles(mockRoles, filterText, category, module, rolesWithPrivileges);
       const totalResults = results.length;
       const sliced = results.slice(startIndex - 1, startIndex - 1 + count);
       return {
         roles: sliced,
         totalResults,
         startIndex,
-        count
+        count,
+        modules
       };
     }
 
@@ -1884,14 +1947,13 @@ class OracleService {
         scimFilter = `displayName co "${filterText.trim()}" or name co "${filterText.trim()}"`;
       }
     }
-    const normalizedCat = normalizeCategoryFilter(category);
-    if (normalizedCat) {
+    if (normalizedCat && normalizedCat !== 'UNASSIGNED' && normalizedCat !== 'WITHOUT_PRIVILEGES') {
       const catFilter = `category eq "${normalizedCat.toUpperCase()}"`;
       scimFilter = scimFilter ? `(${scimFilter}) and ${catFilter}` : catFilter;
     }
 
-    const cacheKey = `roles:${scimFilter || 'all'}:${category || 'all'}:${startIndex}:${count}`;
-    const cached = this.getFromCache<{ roles: Role[]; totalResults: number; startIndex: number; count: number }>(cacheKey);
+    const cacheKey = `roles:${scimFilter || 'all'}:${category || 'all'}:${module || 'all'}:${startIndex}:${count}`;
+    const cached = this.getFromCache<{ roles: Role[]; totalResults: number; startIndex: number; count: number; modules: string[] }>(cacheKey);
     if (cached) {
       return cached;
     }
@@ -1907,9 +1969,10 @@ class OracleService {
       // If Oracle rejects boundary startIndex requests (e.g. requested page near or beyond total results)
       return {
         roles: [],
-        totalResults: this.cachedTotalRoles || 6938,
+        totalResults: this.cachedTotalRoles || 0,
         startIndex,
-        count
+        count,
+        modules
       };
     }
 
@@ -1924,6 +1987,7 @@ class OracleService {
         roleCode: res.name || res.roleCode || '',
         category: cat,
         description: res.description || `Oracle Fusion Security ${cat} Role`,
+        module: 'Common',
         members: res.members?.map((m: any) => ({ value: m.value, display: m.display || '' })) || [],
         assignedMembers: mCount,
         userCount: mCount,
@@ -1934,14 +1998,15 @@ class OracleService {
       };
     });
 
-    const roles = searchAndRankRoles(rawRoles, filterText, category);
+    const roles = searchAndRankRoles(rawRoles, filterText, category, module, rolesWithPrivileges);
     const totalResults = scimResponse?.totalResults !== undefined ? scimResponse.totalResults : (this.cachedTotalRoles || roles.length);
 
     const result = {
       roles,
       totalResults,
       startIndex,
-      count
+      count,
+      modules
     };
 
     this.setInCache(cacheKey, result, 3 * 60 * 1000);
@@ -1954,7 +2019,7 @@ class OracleService {
 
     // 1. In-memory resolution from authoritative roles (0ms, 6,972 roles)
     if (this.authoritativeRoles.length > 0) {
-      const found = this.authoritativeRoles.find(r => 
+      const found = this.authoritativeRoles.find(r =>
         (r.roleCode && r.roleCode.toLowerCase() === clean) ||
         (r.displayName && r.displayName.toLowerCase() === clean) ||
         (r.id && r.id.toLowerCase() === clean)
@@ -1969,7 +2034,7 @@ class OracleService {
 
     // 3. Demo mode check
     if (this.isDemoMode()) {
-      const found = mockRoles.find(r => 
+      const found = mockRoles.find(r =>
         (r.roleCode && r.roleCode.toLowerCase() === clean) ||
         (r.displayName && r.displayName.toLowerCase() === clean) ||
         (r.id && r.id.toLowerCase() === clean)
@@ -2014,11 +2079,11 @@ class OracleService {
   async getRoleMembers(roleNameOrCode: string): Promise<Array<{ id: string; userName: string; displayName: string; active: boolean }>> {
     if (!roleNameOrCode) return [];
     const clean = roleNameOrCode.trim().toLowerCase();
-    
+
     // Resolve canonical role from authoritativeRoles to handle both roleCode and displayName
-    const knownRole = this.authoritativeRoles.find(r => 
-      r.roleCode.toLowerCase() === clean || 
-      r.displayName.toLowerCase() === clean || 
+    const knownRole = this.authoritativeRoles.find(r =>
+      r.roleCode.toLowerCase() === clean ||
+      r.displayName.toLowerCase() === clean ||
       r.id.toLowerCase() === clean
     );
 
@@ -2027,20 +2092,20 @@ class OracleService {
 
     // Check cache under canonical name or code
     const cached = this.getFromCache<Array<{ id: string; userName: string; displayName: string; active: boolean }>>(`role_members:${canonicalName.toLowerCase()}`) ||
-                   this.getFromCache<Array<{ id: string; userName: string; displayName: string; active: boolean }>>(`role_members:${canonicalCode.toLowerCase()}`);
+      this.getFromCache<Array<{ id: string; userName: string; displayName: string; active: boolean }>>(`role_members:${canonicalCode.toLowerCase()}`);
     if (cached && cached.length > 0) {
       return cached;
     }
 
     if (this.isDemoMode()) {
-      const role = mockRoles.find(r => 
-        r.displayName.toLowerCase() === clean || 
+      const role = mockRoles.find(r =>
+        r.displayName.toLowerCase() === clean ||
         r.roleCode.toLowerCase() === clean ||
         r.displayName.toLowerCase() === canonicalName.toLowerCase() ||
         r.roleCode.toLowerCase() === canonicalCode.toLowerCase()
       );
       if (!role) return [];
-      
+
       const memberIds = role.members.map(m => m.value);
       const members = mockUsers
         .filter(u => memberIds.includes(u.id) || (u.assignedRoles && u.assignedRoles.some(ar => ar.toLowerCase() === role.displayName.toLowerCase() || ar.toLowerCase() === role.roleCode.toLowerCase())))
@@ -2053,6 +2118,67 @@ class OracleService {
       this.setInCache(`role_members:${canonicalName.toLowerCase()}`, members, 15 * 60 * 1000);
       this.setInCache(`role_members:${canonicalCode.toLowerCase()}`, members, 15 * 60 * 1000);
       return members;
+    }
+
+    // 1. Primary source: BI User Role Auto-Provisioning report (/Custom/CLAAPS_User_Role_AutoProvisioning.xdo)
+    try {
+      const { userAccessReportService } = await import('./userAccessReportService.js');
+      const bipMembers = await userAccessReportService.getRoleMembersFromBipReport(canonicalCode, canonicalName);
+      if (bipMembers !== null) {
+        return bipMembers;
+      }
+    } catch (bipErr: any) {
+      console.warn(`[Oracle Service] BIP Auto-Provisioning role members lookup for "${roleNameOrCode}":`, bipErr.message);
+    }
+
+    // 2. Fallback: Query oracle_raw_user_access in PostgreSQL
+    try {
+      const dbRes = await query<{
+        username: string;
+        display_name: string;
+        email: string;
+        active: boolean;
+      }>(
+        `SELECT DISTINCT username, display_name, email, active
+         FROM oracle_raw_user_access
+         WHERE (role_code ILIKE $1 OR role_name ILIKE $1 OR role_code ILIKE $2 OR role_name ILIKE $2)
+         ORDER BY display_name ASC NULLS LAST, username ASC`,
+        [canonicalCode, canonicalName]
+      );
+      if (dbRes.rows && dbRes.rows.length > 0) {
+        return dbRes.rows.map((r: any) => ({
+          id: r.username,
+          userName: r.username,
+          displayName: r.display_name || r.username,
+          email: r.email || null,
+          active: r.active !== false
+        }));
+      }
+      // If oracle_raw_user_access is populated, 0 matching rows is authoritative (avoid stale role_members cache / SCIM)
+      const hasSyncedUsers = await query<{ exists: number }>(`SELECT 1 AS exists FROM oracle_raw_user_access LIMIT 1`);
+      if (hasSyncedUsers.rows.length > 0) {
+        return [];
+      }
+    } catch (dbErr: any) {
+      console.warn(`[Oracle Service] PostgreSQL user access lookup for "${roleNameOrCode}":`, dbErr.message);
+    }
+
+    // 2. Fallback: check if knownRole in authoritativeRoles has direct members with real usernames
+    if (knownRole && Array.isArray(knownRole.members) && knownRole.members.length > 0) {
+      const valid = knownRole.members
+        .filter((m: any) => m.value || m.display)
+        .map((m: any) => ({
+          id: m.value || m.id,
+          userName: m.value || m.userName || m.name,
+          displayName: m.display || m.displayName || m.value,
+          email: m.email || null,
+          active: m.active !== false
+        }));
+      if (valid.length > 0 && !valid[0].userName.startsWith('usr_')) {
+        this.setInCache(`role_members:${canonicalName.toLowerCase()}`, valid, 5 * 60 * 1000);
+        this.setInCache(`role_members:${canonicalCode.toLowerCase()}`, valid, 5 * 60 * 1000);
+        return valid;
+      }
     }
 
     try {
@@ -2082,7 +2208,7 @@ class OracleService {
                 });
               }
             }
-          } catch (_) {}
+          } catch (_) { }
         }
         members = Array.from(parentMemberMap.values());
       }
@@ -2108,9 +2234,9 @@ class OracleService {
     }
 
     const clean = roleName.trim().toLowerCase();
-    const knownRole = this.authoritativeRoles.find(r => 
-      r.roleCode.toLowerCase() === clean || 
-      r.displayName.toLowerCase() === clean || 
+    const knownRole = this.authoritativeRoles.find(r =>
+      r.roleCode.toLowerCase() === clean ||
+      r.displayName.toLowerCase() === clean ||
       r.id.toLowerCase() === clean
     );
 
@@ -2343,73 +2469,52 @@ class OracleService {
     const formattedDate = this.formatAuditDateTime(rawDate);
     const baseId = a.id || `aud_${(a.userName || 'sys').replace(/[^a-zA-Z0-9]/g, '_')}_${idx}_${Date.now()}`;
 
-    // If no attribute details array exists, return 1 row with null attribute / old / new
-    if (rawAttrDetails.length === 0) {
-      const topAttr = a.attribute || a.attributeInternalName || null;
-      const topOld = a.oldValue !== undefined && a.oldValue !== null ? String(a.oldValue) : null;
-      const topNew = a.newValue !== undefined && a.newValue !== null ? String(a.newValue) : null;
+    const firstAttr = rawAttrDetails[0];
+    const baseAttr = a.attribute || a.attributeInternalName || firstAttr?.attribute || firstAttr?.attributeInternalName || null;
+    const topAttr = rawAttrDetails.length > 1 && baseAttr
+      ? `${baseAttr} (+${rawAttrDetails.length - 1} more)`
+      : baseAttr;
 
-      return [{
-        id: `${baseId}_0`,
-        date: formattedDate,
-        timestamp: rawDate,
-        user,
-        userId,
-        eventType,
-        businessObjectType,
-        description,
-        attribute: topAttr,
-        oldValue: topOld,
-        newValue: topNew,
-        // Backward-compatible fields
-        username: user,
-        userInternalName: userId,
-        action: eventType,
-        event: eventType,
-        businessObject: businessObjectType,
-        qualifiedBusinessObject: a.qualifiedBusinessObject || restBusinessObjectType,
-        identifier: description,
-        details: topAttr ? `${topAttr}: ${topOld ?? 'null'} -> ${topNew ?? 'null'}` : description,
-        attributeDetails: undefined,
-        raw: a
-      }];
-    }
+    const rawTopOld = a.oldValue !== undefined && a.oldValue !== null ? a.oldValue : firstAttr?.oldValue;
+    const rawTopNew = a.newValue !== undefined && a.newValue !== null ? a.newValue : firstAttr?.newValue;
+    const topOld = rawTopOld !== undefined && rawTopOld !== null ? String(rawTopOld) : null;
+    const topNew = rawTopNew !== undefined && rawTopNew !== null ? String(rawTopNew) : null;
 
-    // When attribute details exist, return 1 discrete row per changed attribute
-    return rawAttrDetails.map((attr: any, attrIdx: number) => {
-      const attrName = attr.attribute || attr.attributeInternalName || a.attribute || 'Attribute';
-      const oldVal = attr.oldValue !== undefined && attr.oldValue !== null
-        ? String(attr.oldValue)
-        : (attrIdx === 0 && a.oldValue !== undefined && a.oldValue !== null ? String(a.oldValue) : null);
-      const newVal = attr.newValue !== undefined && attr.newValue !== null
-        ? String(attr.newValue)
-        : (attrIdx === 0 && a.newValue !== undefined && a.newValue !== null ? String(a.newValue) : null);
+    const details = rawAttrDetails.length > 0
+      ? rawAttrDetails
+          .map((attr: any) => {
+            const name = attr.attribute || attr.attributeInternalName || 'Attribute';
+            const ov = attr.oldValue !== undefined && attr.oldValue !== null ? String(attr.oldValue) : 'null';
+            const nv = attr.newValue !== undefined && attr.newValue !== null ? String(attr.newValue) : 'null';
+            return `${name}: ${ov} -> ${nv}`;
+          })
+          .join('; ')
+      : (topAttr ? `${topAttr}: ${topOld ?? 'null'} -> ${topNew ?? 'null'}` : description);
 
-      return {
-        id: `${baseId}_${attrIdx}`,
-        date: formattedDate,
-        timestamp: rawDate,
-        user,
-        userId,
-        eventType,
-        businessObjectType,
-        description,
-        attribute: attrName,
-        oldValue: oldVal,
-        newValue: newVal,
-        // Backward-compatible fields
-        username: user,
-        userInternalName: userId,
-        action: eventType,
-        event: eventType,
-        businessObject: businessObjectType,
-        qualifiedBusinessObject: a.qualifiedBusinessObject || restBusinessObjectType,
-        identifier: description,
-        details: `${attrName}: ${oldVal ?? 'null'} -> ${newVal ?? 'null'}`,
-        attributeDetails: [attr],
-        raw: a
-      };
-    });
+    return [{
+      id: `${baseId}_0`,
+      date: formattedDate,
+      timestamp: rawDate,
+      user,
+      userId,
+      eventType,
+      businessObjectType,
+      description,
+      attribute: topAttr,
+      oldValue: topOld,
+      newValue: topNew,
+      // Backward-compatible fields
+      username: user,
+      userInternalName: userId,
+      action: eventType,
+      event: eventType,
+      businessObject: businessObjectType,
+      qualifiedBusinessObject: a.qualifiedBusinessObject || restBusinessObjectType,
+      identifier: description,
+      details,
+      attributeDetails: rawAttrDetails.length > 0 ? rawAttrDetails : undefined,
+      raw: a
+    }];
   }
 
   public mapRawAuditItem(a: any, idx: number, boDisplayName: string, restBusinessObjectType?: string): any {
@@ -2445,6 +2550,7 @@ class OracleService {
     pageNumber?: number;
     pageSize?: number;
     source?: 'live' | 'database';
+    onPageProgress?: (info: { pageNumber: number; fetchedCount: number; totalResults?: number; hasMore?: boolean }) => void;
   } = {}): Promise<{
     success: boolean;
     notConfigured?: boolean;
@@ -2581,48 +2687,7 @@ class OracleService {
       };
     }
 
-    // Check if wide date range (> 30 days) or database source requested or historical year (< 2026)
-    const isHistorical = Boolean((fromDateStr && fromDateStr < '2026-01-01') || (toDateStr && toDateStr < '2026-01-01'));
-    const preferDb = params.source === 'database' || isWideRange || isHistorical;
-    if (preferDb && !this.isDemoMode()) {
-      try {
-        const queryPageSize = params.pageSize && params.pageSize > 0 ? params.pageSize : 500;
-        const dbResult = await auditRawDbService.getRawAuditRecords({
-          product: resolution.product?.productName || resolution.product?.displayName || productQuery,
-          businessObjectType: resolution.businessObject?.displayName || params.businessObjectType,
-          fromDate: fromDateStr,
-          toDate: toDateStr,
-          username: params.username,
-          action: params.action,
-          pageNumber,
-          pageSize: queryPageSize
-        });
-
-        if (dbResult.totalCount > 0 || isWideRange || isHistorical) {
-          const mappedLogs = dbResult.rawItems.flatMap((a: any, idx: number) =>
-            this.mapRawAuditItemToRows(a, idx, boDisplayName, restBusinessObjectType)
-          );
-
-          return {
-            success: true,
-            dataSource: 'PostgreSQL Database (Raw Oracle Fusion Data)',
-            logs: mappedLogs,
-            totalRecords: mappedLogs.length > dbResult.totalCount ? mappedLogs.length : dbResult.totalCount,
-            pageNumber,
-            pageSize: queryPageSize,
-            product: resolution.product?.id,
-            productDisplayName,
-            businessObject: resolution.businessObject?.id,
-            businessObjectDisplayName: boDisplayName,
-            dateRange: { fromDate: fromDateStr, toDate: toDateStr }
-          };
-        }
-      } catch (err: any) {
-        console.warn('[Audit Raw DB Query]:', err.message);
-      }
-    }
-
-    // 3. Query Live Oracle Fusion Audit REST endpoint with tested product-specific payload
+    // 3. Query Live Oracle Fusion Audit REST endpoint directly (REST API only, no DB read/write)
     this.assertLiveInstance('Audit history');
     try {
       const template = resolution.businessObject?.payloadTemplate || resolution.product?.defaultPayloadTemplate;
@@ -2689,23 +2754,95 @@ class OracleService {
       console.log(`[AUDIT DEBUG] toDate:\n${toDateStr}`);
 
       const queryPageSize = params.pageSize && params.pageSize > 0 ? params.pageSize : 500;
-      const response = await this.client.getAuditHistory(payload, { pageNumber, pageSize: queryPageSize });
 
-      if (response?.status === 'FAIL' || response?.error) {
-        const errorDetail = response?.error?.errorDetail?.[0]?.detail || response?.error?.detail || response?.error?.title || 'Oracle Fusion audit query failed';
-        throw new Error(errorDetail);
+      // Split into <= 30-day windows because Oracle Fusion REST API enforces a 30-day max per request
+      const buildDateChunks = (startIso: string, endIso: string): Array<{ fromDate: string; toDate: string }> => {
+        const sParts = startIso.split('-').map(Number);
+        const eParts = endIso.split('-').map(Number);
+        let curMs = Date.UTC(sParts[0], sParts[1] - 1, sParts[2]);
+        const endMs = Date.UTC(eParts[0], eParts[1] - 1, eParts[2]);
+        const chunks: Array<{ fromDate: string; toDate: string }> = [];
+        const dayMs = 24 * 60 * 60 * 1000;
+        const fmtUtc = (ms: number) => new Date(ms).toISOString().split('T')[0];
+
+        while (curMs <= endMs) {
+          const chunkEndMs = Math.min(curMs + 29 * dayMs, endMs);
+          chunks.push({ fromDate: fmtUtc(curMs), toDate: fmtUtc(chunkEndMs) });
+          curMs = chunkEndMs + dayMs;
+        }
+        return chunks;
+      };
+
+      const chunks = isWideRange ? buildDateChunks(fromDateStr, toDateStr) : [{ fromDate: fromDateStr, toDate: toDateStr }];
+      const audits: any[] = [];
+      let totalResultsSum = 0;
+
+      const MAX_PAGES_PER_CHUNK = 100; // Safety ceiling: up to 50,000 records per 30-day chunk
+      const fetchChunkAllPages = async (c: { fromDate: string; toDate: string }) => {
+        const chunkItems: any[] = [];
+        let curPage = pageNumber;
+        let reportedTotal = 0;
+        let chunkTruncated = false;
+
+        while (curPage < pageNumber + MAX_PAGES_PER_CHUNK) {
+          const { result: resp } = await executeWithRetry(
+            () =>
+              this.client.getAuditHistory(
+                { ...payload, fromDate: c.fromDate, toDate: c.toDate },
+                { pageNumber: curPage, pageSize: queryPageSize }
+              ),
+            {},
+            `AuditHistory(${c.fromDate}..${c.toDate}, page=${curPage})`
+          );
+          if (resp?.status === 'FAIL' || resp?.error) {
+            const errorDetail = resp?.error?.errorDetail?.[0]?.detail || resp?.error?.detail || resp?.error?.title || 'Oracle Fusion audit query failed';
+            throw new Error(errorDetail);
+          }
+          const pageAudits = Array.isArray(resp?.auditData) ? resp.auditData : (resp?.auditHistory || resp?.items || []);
+          chunkItems.push(...pageAudits);
+          if (curPage === pageNumber && resp?.totalResults) {
+            reportedTotal = Number(resp.totalResults) || 0;
+          }
+          if (params.onPageProgress) {
+            try {
+              params.onPageProgress({
+                pageNumber: curPage,
+                fetchedCount: chunkItems.length,
+                totalResults: reportedTotal || undefined,
+                hasMore: resp?.hasMore
+              });
+            } catch {}
+          }
+          // Page 1 omits ?pageNumber=1&pageSize=500 so Oracle returns the full unpaginated dataset
+          if ((curPage === 1 && resp?.hasMore !== true) || resp?.hasMore === false || pageAudits.length === 0 || (resp?.hasMore !== true && pageAudits.length < queryPageSize)) {
+            break;
+          }
+          curPage++;
+          if (curPage >= pageNumber + MAX_PAGES_PER_CHUNK) {
+            chunkTruncated = true;
+            console.warn(`[Oracle Service] Audit chunk ${c.fromDate}..${c.toDate} reached MAX_PAGES_PER_CHUNK (${MAX_PAGES_PER_CHUNK}); results may be truncated.`);
+          }
+        }
+
+        return { chunkItems, chunkTotal: Math.max(reportedTotal, chunkItems.length), chunkTruncated };
+      };
+
+      const BATCH_SIZE = 3;
+      for (let i = 0; i < chunks.length; i += BATCH_SIZE) {
+        const batch = chunks.slice(i, i + BATCH_SIZE);
+        const results = await Promise.all(batch.map((c) => fetchChunkAllPages(c)));
+        for (const r of results) {
+          audits.push(...r.chunkItems);
+          totalResultsSum += r.chunkTotal;
+        }
       }
 
-      const audits = Array.isArray(response?.auditData) ? response.auditData : (response?.auditHistory || response?.items || []);
-
-      console.log(`[AUDIT DEBUG] Oracle response status:\n${response?.status || (audits.length > 0 ? 'SUCCESS' : 'EMPTY')}`);
-      console.log(`[AUDIT DEBUG] Oracle auditData count:\n${audits.length}`);
+      console.log(`[AUDIT DEBUG] Oracle REST chunks=${chunks.length}, auditData count=${audits.length}`);
 
       if (audits.length === 0) {
-        // Live-instance-only: return empty live result, never fallback snapshot data.
         return {
           success: true,
-          dataSource: 'Live Oracle Fusion API',
+          dataSource: 'Live Oracle Fusion REST API',
           logs: [],
           totalRecords: 0,
           pageNumber,
@@ -2718,31 +2855,26 @@ class OracleService {
         };
       }
 
-      if (audits.length > 0) {
-        auditRawDbService.saveRawAuditRecords(
-          resolution.product?.productName || resolution.product?.displayName || productQuery,
-          resolution.businessObject?.displayName || boDisplayName,
-          audits
-        ).catch(e => console.warn('[Audit Raw DB Auto-Save Error]:', e.message));
-      }
-
       let mappedLogs = audits.flatMap((a: any, idx: number) =>
         this.mapRawAuditItemToRows(a, idx, boDisplayName, restBusinessObjectType)
       );
 
       // Filter in memory if username or action filter specified
-      if (params.username) {
-        const term = safeLower(params.username);
+      const hasUsernameFilter = Boolean(params.username && params.username.trim());
+      const hasActionFilter = Boolean(params.action && safeUpper(params.action) !== 'ALL');
+
+      if (hasUsernameFilter) {
+        const term = safeLower(params.username!.trim());
         if (term) {
           mappedLogs = mappedLogs.filter((a: any) =>
             safeLower(a.user).includes(term) ||
             safeLower(a.userId).includes(term) ||
             safeLower(a.username).includes(term) ||
-            safeLower(a.details).includes(term)
+            safeLower(a.userInternalName).includes(term)
           );
         }
       }
-      if (params.action && safeUpper(params.action) !== 'ALL') {
+      if (hasActionFilter) {
         const act = safeLower(params.action);
         const isInsert = act.includes('insert');
         const isUpdate = act.includes('update');
@@ -2765,9 +2897,11 @@ class OracleService {
 
       return {
         success: true,
-        dataSource: this.getModeInfo().dataSource,
+        dataSource: 'Live Oracle Fusion REST API',
         logs: mappedLogs,
-        totalRecords: response?.totalResults || mappedLogs.length,
+        totalRecords: (hasUsernameFilter || hasActionFilter)
+          ? mappedLogs.length
+          : (totalResultsSum || mappedLogs.length),
         pageNumber,
         pageSize: queryPageSize,
         product: resolution.product?.id,
@@ -2796,7 +2930,7 @@ class OracleService {
     if (this.isDemoMode()) {
       const role = mockRoles.find(r => r.displayName.toLowerCase() === roleName.toLowerCase() || r.roleCode.toLowerCase() === roleName.toLowerCase());
       if (!role) return { success: false, message: 'Role not found' };
-      
+
       const resolveChildren = (code: string): any => {
         const found = mockRoles.find(r => r.roleCode === code);
         if (!found) return { name: code, category: 'Unknown' };
@@ -2850,7 +2984,20 @@ class OracleService {
     }
   }
 
-  async getRoleHierarchyReport(forceRefresh = false) {
+  async getCompletePrivilegeCount(roleNameOrCode: string, forceRefresh = false) {
+    let roleCode = roleNameOrCode;
+    try {
+      const tree = await roleHierarchyService.getRoleHierarchyTree(roleNameOrCode);
+      if (tree?.roleCode) roleCode = tree.roleCode;
+    } catch (_) {}
+    return roleHierarchyService.getCompletePrivilegeCount(roleCode, forceRefresh);
+  }
+
+  async getRolePrivilegeSummary(forceRefresh = false) {
+    return roleHierarchyService.getRolePrivilegeSummary(forceRefresh);
+  }
+
+  async getRoleHierarchyReport(forceRefresh = false, compact = false) {
     if (this.isDemoMode()) {
       const rows: Array<{
         roleName: string;
@@ -2918,7 +3065,7 @@ class OracleService {
     }
 
     try {
-      const result = await roleHierarchyService.getHierarchyReport({ forceRefresh });
+      const result = await roleHierarchyService.getHierarchyReport({ forceRefresh, compact });
       return result;
     } catch (err: any) {
       return {
@@ -2935,8 +3082,8 @@ class OracleService {
   async getPrivilegesForRole(roleName: string) {
     if (this.isDemoMode()) {
       const term = roleName.toLowerCase();
-      const matches = mockRoles.filter(r => 
-        r.displayName.toLowerCase().includes(term) || 
+      const matches = mockRoles.filter(r =>
+        r.displayName.toLowerCase().includes(term) ||
         r.roleCode.toLowerCase().includes(term)
       );
 
@@ -2979,8 +3126,8 @@ class OracleService {
           message: `Mock Security Briefing generated for ${role.displayName}.`
         };
       } else {
-        const exactMatch = matches.find(r => 
-          r.displayName.toLowerCase() === term || 
+        const exactMatch = matches.find(r =>
+          r.displayName.toLowerCase() === term ||
           r.roleCode.toLowerCase() === term
         );
         if (exactMatch) {
@@ -3110,7 +3257,7 @@ class OracleService {
 
     // Fast In-Memory Resolution from Authoritative Dataset (6,972 roles)
     if (this.authoritativeRoles.length > 0) {
-      const authMatch = this.authoritativeRoles.find((r: any) => 
+      const authMatch = this.authoritativeRoles.find((r: any) =>
         (r.displayName || '').trim().toLowerCase() === normInput ||
         (r.roleCode || '').trim().toLowerCase() === normInput
       );
@@ -3149,8 +3296,8 @@ class OracleService {
         try {
           const scimRes = await this.client.getRoles({ filter: `displayName co "${roleName}"`, count: 50 });
           const list = scimRes?.Resources || [];
-          
-          const localMatches = list.filter((r: any) => 
+
+          const localMatches = list.filter((r: any) =>
             (r.displayName || '').trim().toLowerCase() === normInput ||
             (r.name || '').trim().toLowerCase() === normInput
           );
@@ -3168,7 +3315,7 @@ class OracleService {
           const scimRes = await this.client.getRoles({ filter: `displayName co "${roleName}"`, count: 50 });
           const list = scimRes?.Resources || [];
 
-          const partialMatches = list.filter((r: any) => 
+          const partialMatches = list.filter((r: any) =>
             (r.displayName || '').trim().toLowerCase().includes(normInput) ||
             (r.name || '').trim().toLowerCase().includes(normInput)
           );
@@ -3239,7 +3386,7 @@ class OracleService {
         category = classifyRoleRecord(resolvedRole);
         console.log(`[Role Resolution] Successfully resolved "${roleName}" to technical code "${roleCode}"`);
       } else {
-        const exactMatch = matches.find((r: any) => 
+        const exactMatch = matches.find((r: any) =>
           (r.displayName || '').trim().toLowerCase() === roleName.trim().toLowerCase() ||
           (r.name || '').trim().toLowerCase() === roleName.trim().toLowerCase()
         );
@@ -3283,7 +3430,7 @@ class OracleService {
       console.log('[Role Briefing Response]', JSON.stringify(briefingRes, null, 2));
 
       const result = briefingRes?.result;
-      
+
       const tParseStart = Date.now();
       let privilegesList: any[] = [];
       const completeListText = result?.["Complete list of privileges"] || '';
@@ -3343,7 +3490,7 @@ class OracleService {
             description: p.description || descMap.get(String(p.code || '').toUpperCase()) || ''
           }));
         }
-      } catch (_) {}
+      } catch (_) { }
 
       const responsePayload = {
         success: true,
@@ -3403,7 +3550,7 @@ class OracleService {
             inheritedFrom: displayName || roleName
           }));
         }
-      } catch (_) {}
+      } catch (_) { }
 
       // Return a graceful payload with core role information so the workspace never breaks
       return {
@@ -3478,15 +3625,71 @@ class OracleService {
     };
   }
 
-  async getRiskIncidents(options?: { controlId?: string; controls?: string[]; user?: string; role?: string; forceRefresh?: boolean; limit?: number; offset?: number; page?: number; search?: string; status?: string; state?: string }): Promise<any> {
+  async getRiskIncidents(options?: { controlId?: string; controls?: string[]; user?: string; role?: string; forceRefresh?: boolean; limit?: number; offset?: number; page?: number; search?: string; status?: string; state?: string; domain?: string }): Promise<any> {
     const isDemo = this.isDemoMode();
     const catalogRes = await this.controlCatalogService.getAllControls(options?.forceRefresh);
-    const availableControls = (catalogRes.items || []).map(c => ({
+    const catalogItems = catalogRes.items || [];
+    const isTxControlType = (t: any): boolean => {
+      if (t === 174 || t === '174') return true;
+      const lower = String(t || '').trim().toLowerCase();
+      return lower === 'transaction' || lower === 'transaction control' || lower === 'transaction controls';
+    };
+    const computeDomainKpis = (ctrls: any[]) => {
+      let total = 0;
+      let assigned = 0;
+      let accepted = 0;
+      let remediate = 0;
+      let resolved = 0;
+      for (const c of ctrls) {
+        const cCount = c.incidentCount ?? 0;
+        total += cCount;
+        const bd = c.incidentBreakdown;
+        const bdSum = (bd?.assigned ?? 0) + (bd?.accepted ?? 0) + (bd?.remediate ?? 0) + (bd?.resolved ?? 0);
+        if (bd && bdSum > 0) {
+          assigned += bd.assigned ?? 0;
+          accepted += bd.accepted ?? 0;
+          remediate += bd.remediate ?? 0;
+          resolved += bd.resolved ?? 0;
+        } else {
+          assigned += cCount;
+        }
+      }
+      const sumBd = assigned + accepted + remediate + resolved;
+      const authoritativeTotal = Math.max(total, sumBd);
+      const effectiveAssigned = authoritativeTotal > sumBd
+        ? Math.max(0, authoritativeTotal - (accepted + remediate + resolved))
+        : assigned;
+      return {
+        total: authoritativeTotal,
+        assigned: effectiveAssigned,
+        inRemediation: remediate,
+        openOrActive: effectiveAssigned + remediate,
+        accepted,
+        closedOrResolved: resolved,
+        status: 'READY'
+      };
+    };
+
+    const accessCatalog = catalogItems.filter(c => !isTxControlType(c.type));
+    const txCatalog = catalogItems.filter(c => isTxControlType(c.type));
+    const domainKpis = {
+      access: computeDomainKpis(accessCatalog),
+      transaction: computeDomainKpis(txCatalog)
+    };
+
+    const domainKey = String(options?.domain || 'ALL').trim().toUpperCase();
+    const domainCatalog = domainKey === 'TRANSACTION'
+      ? txCatalog
+      : (domainKey === 'ACCESS' ? accessCatalog : catalogItems);
+
+    const catalogById = new Map(catalogItems.map(c => [c.id, c]));
+    const availableControls = domainCatalog.map(c => ({
       id: c.id,
       name: c.name,
       status: c.status,
       state: c.state,
       type: c.type,
+      lastRunDate: c.lastRunDate,
       incidentCount: c.incidentCount
     }));
 
@@ -3511,6 +3714,7 @@ class OracleService {
         fetchedCount: items.length,
         lastSyncedAt: detail.control?.lastUpdateDate || new Date().toISOString(),
         availableControls,
+        domainKpis,
         kpis: {
           total: detail.incidentCount || items.length,
           assigned: demoCats.assigned,
@@ -3523,12 +3727,10 @@ class OracleService {
       };
     }
 
-    // Live Oracle Mode
-    const incidentCacheService = this.controlCatalogService.getIncidentCacheService();
+    // Live Oracle Mode — Single Unified PostgreSQL Read Path
     let targetControlId = options?.controlId;
 
-    // Resolve a real live default: top control by incident count.
-    // (The legacy '114281' default only exists in demo sample data.)
+    // Resolve a real live default within active domain: top control by incident count.
     const controlsByIncidents = [...availableControls].sort(
       (a, b) => (b.incidentCount || 0) - (a.incidentCount || 0)
     );
@@ -3536,83 +3738,91 @@ class OracleService {
       || controlsByIncidents[0]?.id;
 
     if (!targetControlId || targetControlId === 'ALL' || ((options?.controls?.length || 0) > 0) || options?.user || options?.role) {
-      // ALL-controls view: aggregate across every control from PostgreSQL
-      // (single-cell raw payloads synced by the background workers) instead of
-      // only the freshly-downloaded disk caches. Authoritative total comes from
-      // the lightweight per-control counts; the 4-way split is computed exactly
-      // in SQL over the synced rows.
-      // When `controls` is supplied (e.g. Top-10 domain drill-down), narrow the
-      // scope to those controls instead of the whole environment.
+      // ALL-controls view: aggregate across every control in scope from PostgreSQL
       const requested = new Set((options?.controls || []).map((s) => String(s).trim()).filter(Boolean));
       if (targetControlId && targetControlId !== 'ALL') requested.add(targetControlId);
-      const scopedControls = requested.size > 0 ? availableControls.filter((c) => requested.has(c.id)) : availableControls;
+      const scopedControls = requested.size > 0
+        ? domainCatalog.filter((c) => requested.has(c.id))
+        : domainCatalog;
       const scopeIds = scopedControls.map(c => c.id);
-      const scopeNames = new Map(availableControls.map(c => [c.id, c.name]));
-      const authoritativeTotal = scopedControls.reduce((s, c) => s + (c.incidentCount || 0), 0);
+      const domainSummaryKpis = computeDomainKpis(scopedControls);
 
-      if (scopeIds.length > 0) {
-        try {
-          const coverage = await controlRawDbService.getIncidentCoverage(scopeIds);
-          const pageSize = Math.min(100, Math.max(1, options?.limit || 25));
-          const page = Math.max(1, options?.page || (options?.offset ? Math.floor(options.offset / pageSize) + 1 : 1));
-          const pg = await controlRawDbService.getAllRawIncidentsAcrossControls({
-            controlIds: scopeIds,
-            offset: (page - 1) * pageSize,
-            limit: pageSize,
-            search: options?.search,
-            status: options?.status,
-            state: options?.state,
-            user: options?.user,
-            role: options?.role
-          });
-          const items = pg.rows.map(r =>
-            this.controlCatalogService.normalizeIncident(r.raw, r.control_id, scopeNames.get(r.control_id))
-          );
-          const openOrActive = coverage.assigned + coverage.remediate;
-          const calculatedSum = (coverage.assigned || 0) + (coverage.remediate || 0) + (coverage.accepted || 0) + (coverage.resolved || 0);
-          const effectiveTotal = Math.max(authoritativeTotal, coverage.synced || 0, calculatedSum);
-          const fullySynced = (coverage.synced >= effectiveTotal && effectiveTotal > 0) || (coverage.synced > 0 && coverage.synced >= calculatedSum);
-          return {
-            success: true,
-            dataSource: 'Live Oracle Fusion API',
-            selectedControlId: 'ALL',
-            selectedControl: null,
-            items,
-            totalCount: effectiveTotal,
-            filteredCount: pg.filteredTotal,
-            page,
-            pageSize,
-            cacheStatus: fullySynced ? 'READY' : 'PARTIAL',
-            fetchedCount: coverage.synced,
-            lastSyncedAt: new Date().toISOString(),
-            availableControls,
-            message: `Aggregated ${coverage.synced.toLocaleString()} synced incidents across ${coverage.controls} controls (authoritative total ${effectiveTotal.toLocaleString()}).`,
-            kpis: {
-              total: effectiveTotal,
-              assigned: coverage.assigned,
-              inRemediation: coverage.remediate,
-              openOrActive,
-              accepted: coverage.accepted,
-              closedOrResolved: coverage.resolved,
-              status: 'READY'
-            }
-          };
-        } catch (dbErr: any) {
-          console.warn('[getRiskIncidents] Database aggregation note (falling back to lightweight list):', dbErr.message);
-        }
+      if (scopeIds.length === 0) {
+        return {
+          success: true,
+          dataSource: 'PostgreSQL Database',
+          selectedControlId: 'ALL',
+          selectedControl: null,
+          items: [],
+          totalCount: 0,
+          filteredCount: 0,
+          page: 1,
+          pageSize: Math.min(MAX_BULK_INCIDENT_PAGE_SIZE, Math.max(1, options?.limit || 25)),
+          cacheStatus: 'READY',
+          fetchedCount: 0,
+          lastSyncedAt: new Date().toISOString(),
+          availableControls,
+          domainKpis,
+          kpis: domainSummaryKpis
+        };
       }
-      // No controls in scope or DB query fallback: fall through to the top live control.
+
+      try {
+        const coverage = await controlRawDbService.getIncidentCoverage(scopeIds);
+        const pageSize = Math.min(MAX_BULK_INCIDENT_PAGE_SIZE, Math.max(1, options?.limit || 25));
+        const page = Math.max(1, options?.page || (options?.offset ? Math.floor(options.offset / pageSize) + 1 : 1));
+        const pg = await controlRawDbService.getAllRawIncidentsAcrossControls({
+          controlIds: scopeIds,
+          offset: (page - 1) * pageSize,
+          limit: pageSize,
+          search: options?.search,
+          status: options?.status,
+          state: options?.state,
+          user: options?.user,
+          role: options?.role
+        });
+        const items = pg.rows.map(r => {
+          const ctrlMeta = catalogById.get(r.control_id);
+          const inc = this.controlCatalogService.normalizeIncident(r.raw, r.control_id, ctrlMeta?.name || r.control_name || undefined);
+          if (!inc.controlType && ctrlMeta?.type !== undefined && ctrlMeta?.type !== null) {
+            inc.controlType = String(ctrlMeta.type);
+          }
+          if (!inc.lastRunDate && ctrlMeta?.lastRunDate) {
+            inc.lastRunDate = ctrlMeta.lastRunDate;
+          }
+          return inc;
+        });
+        return {
+          success: true,
+          dataSource: 'PostgreSQL Database',
+          selectedControlId: 'ALL',
+          selectedControl: null,
+          items,
+          totalCount: domainSummaryKpis.total,
+          filteredCount: pg.filteredTotal,
+          page,
+          pageSize,
+          cacheStatus: 'READY',
+          fetchedCount: coverage.synced,
+          lastSyncedAt: new Date().toISOString(),
+          availableControls,
+          domainKpis,
+          message: `Loaded ${coverage.synced.toLocaleString()} synced incidents across ${coverage.controls} controls from PostgreSQL database.`,
+          kpis: domainSummaryKpis
+        };
+      } catch (dbErr: any) {
+        console.warn('[getRiskIncidents] Database aggregation note (falling back to lightweight list):', dbErr.message);
+      }
+      // DB query error fallback: fall through to the top live control.
       targetControlId = topLiveControlId;
     } else if (!availableControls.some(c => c.id === targetControlId)) {
-      // Unknown control in this live instance (e.g. stale demo default):
-      // resolve to the top live control with incidents.
       targetControlId = topLiveControlId;
     }
 
     if (!targetControlId) {
       return {
         success: true,
-        dataSource: 'Live Oracle Fusion API',
+        dataSource: 'PostgreSQL Database',
         selectedControlId: null,
         selectedControl: null,
         items: [],
@@ -3621,6 +3831,7 @@ class OracleService {
         fetchedCount: 0,
         lastSyncedAt: new Date().toISOString(),
         availableControls,
+        domainKpis,
         kpis: {
           total: 0,
           assigned: 0,
@@ -3664,25 +3875,29 @@ class OracleService {
     const items = detail.incidents || [];
     const totalCount = detail.incidentCount !== undefined ? detail.incidentCount : (detail.totalCount || items.length);
 
-    // 1. Full disk cache HIT: exact 4-way breakdown across every incident.
-    const fullCache = incidentCacheService.readCache(targetControlId);
-    if (fullCache && fullCache.complete) {
-      const cats = this.categorizeRiskIncidents(fullCache.incidents);
-      const catSum = (cats.assigned || 0) + (cats.inRemediation || 0) + (cats.accepted || 0) + (cats.closedOrResolved || 0);
-      const effTotal = Math.max(fullCache.totalResults || 0, catSum, (fullCache.incidents || []).length);
-      return {
-        success: true,
-        dataSource: 'Live Oracle Fusion API',
-        selectedControlId: targetControlId,
-        selectedControl: detail.control,
-        items: fullCache.incidents,
-        totalCount: effTotal,
-        cacheStatus: 'READY',
-        fetchedCount: fullCache.incidents.length,
-        lastSyncedAt: fullCache.fetchedAt,
-        message: detail.message,
-        availableControls,
-        kpis: {
+    // 1. Read strictly from PostgreSQL (oracle_control_incidents)
+    try {
+      const [dbRawIncidents, dbSummaries] = await Promise.all([
+        controlRawDbService.getAllRawIncidentsForControl(targetControlId),
+        controlRawDbService.getAllControlIncidentsSummary()
+      ]);
+      const dbSummary = dbSummaries.find((s) => String(s.control_id) === String(targetControlId));
+
+      if (dbRawIncidents.length > 0 || (dbSummary && dbSummary.total_incidents === 0)) {
+        const normalizedDbItems = dbRawIncidents.map((rawItem) => {
+          const inc = this.controlCatalogService.normalizeIncident(rawItem, targetControlId, detail.control?.name);
+          if (!inc.controlType && detail.control?.type !== undefined && detail.control?.type !== null) {
+            inc.controlType = String(detail.control.type);
+          }
+          if (!inc.lastRunDate && detail.control?.lastRunDate) {
+            inc.lastRunDate = detail.control.lastRunDate;
+          }
+          return inc;
+        });
+        const cats = this.categorizeRiskIncidents(normalizedDbItems);
+        const effTotal = Math.max(dbSummary?.total_incidents || 0, normalizedDbItems.length);
+        const ctrlMeta = catalogById.get(targetControlId);
+        const kpiData = ctrlMeta ? computeDomainKpis([ctrlMeta]) : {
           total: effTotal,
           assigned: cats.assigned,
           inRemediation: cats.inRemediation,
@@ -3690,50 +3905,49 @@ class OracleService {
           accepted: cats.accepted,
           closedOrResolved: cats.closedOrResolved,
           status: 'READY'
-        }
-      };
+        };
+        return {
+          success: true,
+          dataSource: 'PostgreSQL Database',
+          selectedControlId: targetControlId,
+          selectedControl: detail.control,
+          items: normalizedDbItems,
+          totalCount: effTotal,
+          cacheStatus: 'READY',
+          fetchedCount: normalizedDbItems.length,
+          lastSyncedAt: dbSummary?.last_synced_at ? new Date(dbSummary.last_synced_at).toISOString() : new Date().toISOString(),
+          message: `Loaded ${normalizedDbItems.length.toLocaleString()} incidents from PostgreSQL database.`,
+          availableControls,
+          domainKpis,
+          kpis: kpiData
+        };
+      }
+    } catch (dbErr: any) {
+      console.warn(`[getRiskIncidents] PostgreSQL read warning for control ${targetControlId}:`, dbErr.message);
     }
 
-    // 2. Cache incomplete: start the background full-incident sync (singleton
-    // per control) and serve the first live page immediately so the table
-    // populates while counts stream in. The UI polls until READY.
-    const sync = incidentCacheService.getOrStartSync(targetControlId, {
-      forceRefresh: options?.forceRefresh,
-      controlName: detail.control?.name
-    });
-
-    let firstPageItems: any[] = [];
-    try {
-      const page = await this.controlCatalogService.getControlIncidentsPage(targetControlId, {
-        page: 1,
-        limit: 25,
-        forceRefresh: options?.forceRefresh
-      });
-      firstPageItems = page.items || [];
-    } catch (pageErr: any) {
-      console.warn(`[getRiskIncidents] First-page fetch failed for control ${targetControlId}:`, pageErr.message);
-    }
-
+    // 2. Single unified PostgreSQL state awaiting scheduled/global sync
     return {
       success: true,
-      dataSource: 'Live Oracle Fusion API',
+      dataSource: 'PostgreSQL Database',
       selectedControlId: targetControlId,
       selectedControl: detail.control,
-      items: firstPageItems,
-      totalCount,
-      cacheStatus: 'SYNCING',
-      fetchedCount: sync.fetchedCount || firstPageItems.length,
+      items: [],
+      totalCount: 0,
+      cacheStatus: 'READY',
+      fetchedCount: 0,
       lastSyncedAt: detail.control?.lastUpdateDate || new Date().toISOString(),
-      message: sync.message || `Synchronizing ${totalCount.toLocaleString()} incidents from Oracle Fusion in the background...`,
+      message: `No incident records synced in PostgreSQL for control ${targetControlId} yet. Data updates during scheduled sync.`,
       availableControls,
+      domainKpis,
       kpis: {
-        total: totalCount,
-        assigned: undefined,
-        inRemediation: undefined,
-        openOrActive: undefined,
-        accepted: undefined,
-        closedOrResolved: undefined,
-        status: 'CALCULATING'
+        total: totalCount || 0,
+        assigned: 0,
+        inRemediation: 0,
+        openOrActive: 0,
+        accepted: 0,
+        closedOrResolved: 0,
+        status: 'READY'
       }
     };
   }
@@ -3758,7 +3972,8 @@ class OracleService {
     if (!forceRefresh) {
       try {
         const dbCerts = await accessCertRawDbService.getCertifications();
-        if (dbCerts && dbCerts.length > 0) {
+        const hasOnlyLegacyDummyIds = dbCerts && dbCerts.length > 0 && dbCerts.every((c: any) => [1, 2, 3, 4, '1', '2', '3', '4'].includes(c.id || c.certificationId));
+        if (dbCerts && dbCerts.length > 0 && !hasOnlyLegacyDummyIds) {
           return {
             success: true,
             data: dbCerts,
@@ -3796,7 +4011,14 @@ class OracleService {
     if (!forceRefresh) {
       try {
         const dbRows = await accessCertRawDbService.getWorksheetRows(cleanCertId);
-        if (dbRows && dbRows.length > 0) {
+        const srcCols: string[] = Array.isArray(dbRows?.[0]?._sourceColumns) ? dbRows[0]._sourceColumns : [];
+        const hasCleanBipColumns =
+          srcCols.length > 0 &&
+          srcCols.some((c) => /^role\s*code$/i.test(String(c).trim())) &&
+          !srcCols.some((c) => /access\s*certification\s*(details|comments)\./i.test(String(c)));
+        // Only serve from DB if rows already carry clean BIP _sourceColumns (including Role Code);
+        // otherwise fall through to BIP once to replace stale OTBI/old cache in PostgreSQL.
+        if (dbRows && dbRows.length > 0 && hasCleanBipColumns) {
           return {
             success: true,
             certificationId: Number(cleanCertId) || cleanCertId,
@@ -3810,7 +4032,7 @@ class OracleService {
       }
     }
 
-    // 1. First run the existing BIP report
+    // 1. Try BI Publisher Certifier Worksheet report first (primary source: /Custom/CLPS Access Certification Report.xdo)
     let bipResult: any = null;
     try {
       bipResult = await bipClient.runCertifierWorksheetReport(cleanCertId);
@@ -3847,9 +4069,7 @@ class OracleService {
       }
     }
 
-    // 3. If BIP returned genuine multi-row user worksheet data, preserve ALL rows and enrich with HCM Direct Manager.
-    // Live-only detection: a genuine worksheet carries user + role identity on its rows.
-    // (Header-only/campaign rows have neither and fall through to the honest empty result.)
+    // 3. If BIP returned genuine user worksheet data, preserve ALL rows and enrich with HCM Direct Manager.
     const firstBipRow = bipResult?.data?.[0];
     const hasUserWorksheetRow = Boolean(
       (firstBipRow?.userName || firstBipRow?.ownerName) &&
@@ -3864,16 +4084,18 @@ class OracleService {
         (bipResult.data.length === 1 && hasUserWorksheetRow));
 
     if (isRealBipWorksheet) {
-      // Live-only: certification name comes from the worksheet row itself.
       const mappedName = bipResult.data[0]?.certificationName || bipResult.data[0]?.name || `Certification ${cleanCertId}`;
       const numId = Number(cleanCertId) || cleanCertId;
+      const roleCodeMap = getRoleNameToCodeMap();
 
       const enrichedData = bipResult.data.map((row: any) => {
         const uName = (row.userName || row.ownerName || '').toUpperCase();
         const directMgr = row.directManager || userManagerMap.get(uName) || row.certifiedManager || null;
-        // Live-only: HCM enrichment fills blanks with real HCM values; otherwise blank stays blank.
         const bu = row.businessUnit || userBuMap.get(uName) || '';
         const dept = row.department || userDeptMap.get(uName) || '';
+        const existingRoleCode = row.roleCode || row['Role Code'] || '';
+        const roleName = row.roleName || row.jobRoleName || row['Job Role Name'] || '';
+        const resolvedRoleCode = existingRoleCode || (roleName ? roleCodeMap.get(roleName.toLowerCase()) || '' : '');
         return {
           ...row,
           id: numId,
@@ -3882,11 +4104,12 @@ class OracleService {
           certificationName: row.certificationName || mappedName,
           directManager: directMgr,
           businessUnit: bu,
-          department: dept
+          department: dept,
+          roleCode: resolvedRoleCode,
+          'Role Code': resolvedRoleCode
         };
       });
 
-      // Save all partitioned campaigns if sheet contained multiple campaigns
       if (bipResult.allData && bipResult.allData.length > 0) {
         const campaignGroups = new Map<string, any[]>();
         for (const row of bipResult.allData) {
@@ -3903,13 +4126,18 @@ class OracleService {
             const bu = row.businessUnit || userBuMap.get(uName) || '';
             const dept = row.department || userDeptMap.get(uName) || '';
             const numId = Number(grpCertId) || grpCertId;
+            const existingRoleCode = row.roleCode || row['Role Code'] || '';
+            const roleName = row.roleName || row.jobRoleName || row['Job Role Name'] || '';
+            const resolvedRoleCode = existingRoleCode || (roleName ? roleCodeMap.get(roleName.toLowerCase()) || '' : '');
             return {
               ...row,
               id: numId,
               certificationId: numId,
               directManager: directMgr,
               businessUnit: bu,
-              department: dept
+              department: dept,
+              roleCode: resolvedRoleCode,
+              'Role Code': resolvedRoleCode
             };
           });
           accessCertRawDbService.saveRawWorksheetRows(grpCertId, enrichedGrpData).catch(err => {
@@ -3917,7 +4145,6 @@ class OracleService {
           });
         }
       } else {
-        // Save to Database and update cache
         accessCertRawDbService.saveRawWorksheetRows(cleanCertId, enrichedData).catch(err => {
           console.warn(`[OracleService] Background Worksheet DB save error for ${cleanCertId}:`, err.message);
         });
@@ -3927,13 +4154,90 @@ class OracleService {
         success: true,
         certificationId: numId,
         count: enrichedData.length,
-        data: enrichedData
+        data: enrichedData,
+        source: 'Oracle BI Publisher (CLPS Access Certification Report)'
       };
     }
 
-    // 4. Live-only: when BIP returns no genuine worksheet rows, report it honestly.
-    // No hardcoded specs, invented users, actions, or comments — the UI renders
-    // an empty state (report ran) or the error message (report failed).
+    // 4. Fall back to the OTBI Access Certification report if BIP returned no rows
+    let otbiRows: any[] | null = null;
+    let otbiColumns: string[] = [];
+    try {
+      const otbiResult = await otbiClient.fetchAccessCertificationOtbiReport();
+      if (otbiResult.success && otbiResult.rows.length > 0) {
+        otbiColumns = otbiResult.columns;
+        const certIdKey = otbiColumns.find(c =>
+          /certification\s*id/i.test(c)
+        ) || 'Certification Id';
+        const allOtbiRows = otbiResult.rows;
+        const matchingOtbiRows = allOtbiRows.filter(r => {
+          const rowCertId = String(r[certIdKey] || '').trim();
+          return rowCertId === cleanCertId;
+        });
+        if (matchingOtbiRows.length > 0) {
+          otbiRows = matchingOtbiRows;
+          console.log(`[OracleService] OTBI Access Cert report: ${matchingOtbiRows.length} rows matched Certification ID "${cleanCertId}" (${allOtbiRows.length} total).`);
+        } else {
+          console.warn(`[OracleService] OTBI Access Cert report returned ${allOtbiRows.length} rows but none matched Certification ID "${cleanCertId}".`);
+        }
+
+        const campaignGroups = new Map<string, any[]>();
+        for (const row of allOtbiRows) {
+          const cId = String(row[certIdKey] || '').trim();
+          if (cId) {
+            if (!campaignGroups.has(cId)) campaignGroups.set(cId, []);
+            campaignGroups.get(cId)!.push(row);
+          }
+        }
+        for (const [grpCertId, grpRows] of campaignGroups.entries()) {
+          const normalizedGrp = grpRows.map(r => bipClient.normalizeCertifierRow(r, grpCertId, otbiColumns));
+          accessCertRawDbService.saveRawWorksheetRows(grpCertId, normalizedGrp).catch(err => {
+            console.warn(`[OracleService] Background OTBI Worksheet DB save error for ${grpCertId}:`, err.message);
+          });
+        }
+      }
+    } catch (otbiErr: any) {
+      console.warn(`[OracleService] OTBI Access Certification report error for ${cleanCertId}:`, otbiErr.message);
+    }
+
+    if (otbiRows && otbiRows.length > 0) {
+      const numId = Number(cleanCertId) || cleanCertId;
+      const normalizedData = otbiRows.map(r => bipClient.normalizeCertifierRow(r, cleanCertId, otbiColumns));
+      const roleCodeMap = getRoleNameToCodeMap();
+      const enrichedData = normalizedData.map((row: any) => {
+        const uName = (row.userName || row.ownerName || '').toUpperCase();
+        const directMgr = row.directManager || userManagerMap.get(uName) || row.certifiedManager || null;
+        const bu = row.businessUnit || userBuMap.get(uName) || '';
+        const dept = row.department || userDeptMap.get(uName) || '';
+        const existingRoleCode = row.roleCode || row['Role Code'] || '';
+        const roleName = row.roleName || row.jobRoleName || row['Job Role Name'] || '';
+        const resolvedRoleCode = existingRoleCode || (roleName ? roleCodeMap.get(roleName.toLowerCase()) || '' : '');
+        return {
+          ...row,
+          id: numId,
+          certificationId: numId,
+          directManager: directMgr,
+          businessUnit: bu,
+          department: dept,
+          roleCode: resolvedRoleCode,
+          'Role Code': resolvedRoleCode
+        };
+      });
+
+      accessCertRawDbService.saveRawWorksheetRows(cleanCertId, enrichedData).catch(err => {
+        console.warn(`[OracleService] Background OTBI Worksheet DB save error for ${cleanCertId}:`, err.message);
+      });
+
+      return {
+        success: true,
+        certificationId: numId,
+        count: enrichedData.length,
+        data: enrichedData,
+        source: 'Oracle OTBI (CLPS Access Certification OTBI)'
+      };
+    }
+
+    // 5. Live-only: when neither BIP nor OTBI returns genuine worksheet rows, report it honestly.
     const worksheetRanOk = Boolean(bipResult && bipResult.success);
     return {
       success: worksheetRanOk,
@@ -3978,14 +4282,18 @@ class OracleService {
     return this.controlSummaryService.scanSingleControlCount(controlId);
   }
 
-  async getControlIncidentsPage(controlId: string, options?: { page?: number; limit?: number; forceRefresh?: boolean }) {
+  async getControlIncidentsPage(controlId: string, options?: IncidentQueryFilters & { page?: number; limit?: number; forceRefresh?: boolean }) {
     return this.controlCatalogService.getControlIncidentsPage(controlId, options);
+  }
+
+  async getControlIncidentFacets(controlId: string) {
+    return this.controlCatalogService.getControlIncidentFacets(controlId);
   }
 
   getIncidentCounts() {
     const rawCounts = this.controlCatalogService.getIncidentCountCacheService().getAllCounts();
     const incidentCacheService = this.controlCatalogService.getIncidentCacheService();
-    
+
     for (const [id, entry] of Object.entries(rawCounts)) {
       if (entry && typeof entry.count === 'number' && entry.assigned === undefined) {
         const cachedInc = incidentCacheService.readCache(id);
@@ -4025,6 +4333,10 @@ class OracleService {
 
   async getControlIncidentCount(controlId: string, forceRefresh?: boolean) {
     return this.controlCatalogService.getIncidentCountCacheService().fetchCount(controlId, forceRefresh);
+  }
+
+  syncMissingOrStaleCounts(controlIds?: string[], force = false) {
+    this.controlCatalogService.getIncidentCountCacheService().syncMissingOrStaleCounts(controlIds, force);
   }
 
   getControlCatalogService(): ControlCatalogService {
