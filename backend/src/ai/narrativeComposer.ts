@@ -535,12 +535,19 @@ export function composeNarrative(intent: string, parameters: any, toolResult: To
       const total = num(data.totalMatching ?? users.length);
       const roles: string[] = Array.isArray(data.roles) && data.roles.length > 1 ? data.roles : [];
       const subject = roles.length > 1 ? `both ${joinNames(roles)}` : `the ${b(data.roleName || p.roleName || 'requested')} role`;
+      const priv = data.privilegeSummary;
+      const privNote = priv
+        ? ` In the Role Privilege Summary, it grants ${b(fmt(priv.totalPrivileges))} total privileges (${b(fmt(priv.directPrivileges))} Direct Privileges, ${b(fmt(priv.indirectPrivileges))} Indirect Privileges).`
+        : '';
       if (total === 0) {
-        return roles.length > 1
+        return (roles.length > 1
           ? `Nobody holds ${subject} at the moment, based on the latest sync.`
-          : `Nobody has ${subject} at the moment, based on the latest sync.`;
+          : `Nobody has ${subject} at the moment, based on the latest sync.`) + privNote;
       }
-      return `I found ${b(plural(total, 'user'))} with ${subject}.` + activeSplit(users, total) + tableHint(users.length, total, 'users');
+      const inhNote = Array.isArray(data.inheritedFromRoles) && data.inheritedFromRoles.length > 0
+        ? ` (inherited via ${joinNames(data.inheritedFromRoles)})`
+        : '';
+      return `I found ${b(plural(total, 'user'))} with ${subject}${inhNote}.` + activeSplit(users, total) + privNote + tableHint(users.length, total, 'users');
     }
 
     case 'ROLES_BY_USER':

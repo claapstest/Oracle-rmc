@@ -460,12 +460,68 @@ export async function getUsersByRoleTool(params: { roleName?: string; roles?: st
     }
 
     if (resolvedRoles.length === 1) {
-      const { users, totalCount } = await userRoleRawDbService.getRawUsersByExactRole(resolvedRoles[0]);
+      let { users, totalCount } = await userRoleRawDbService.getRawUsersByExactRole(resolvedRoles[0]);
+      let inheritedFromRoles: string[] = [];
+      let privilegeSummary: { directPrivileges: number; indirectPrivileges: number; totalPrivileges: number } | null = null;
+
+      if (totalCount === 0) {
+        try {
+          const host = userRoleRawDbService.getHost();
+          const hierRes = await query<{ parent_role_name: string }>(
+            `WITH RECURSIVE anc AS (
+               SELECT parent_role_name, child_role_name, 0 AS depth
+                 FROM oracle_raw_role_hierarchy
+                WHERE (environment_host = $1 OR environment_host = 'eiiv-dev14.fa.us6.oraclecloud.com')
+                  AND LOWER(TRIM(child_role_name)) = LOWER(TRIM($2))
+               UNION ALL
+               SELECT h.parent_role_name, h.child_role_name, a.depth + 1
+                 FROM oracle_raw_role_hierarchy h
+                 JOIN anc a ON LOWER(TRIM(h.child_role_name)) = LOWER(TRIM(a.parent_role_name))
+                WHERE (h.environment_host = $1 OR h.environment_host = 'eiiv-dev14.fa.us6.oraclecloud.com')
+                  AND a.depth < 6
+             )
+             SELECT DISTINCT parent_role_name FROM anc WHERE TRIM(parent_role_name) <> ''`,
+            [host, resolvedRoles[0]]
+          );
+          const parents = hierRes.rows.map(r => r.parent_role_name).filter(Boolean);
+          if (parents.length > 0) {
+            const inh = await userRoleRawDbService.getRawUsersByExactRoles(parents, 'OR');
+            if (inh.totalCount > 0) {
+              users = inh.users;
+              totalCount = inh.totalCount;
+              inheritedFromRoles = parents.slice(0, 5);
+            }
+          }
+        } catch (_) { }
+
+        try {
+          const host = userRoleRawDbService.getHost();
+          const privRes = await query<{ direct_count: number; indirect_count: number; total_count: number }>(
+            `SELECT direct_count, indirect_count, total_count
+               FROM oracle_role_privilege_summary
+              WHERE (environment_host = $1 OR environment_host = 'eiiv-dev14.fa.us6.oraclecloud.com')
+                AND (LOWER(TRIM(role_name)) = LOWER(TRIM($2)) OR LOWER(TRIM(role_code)) = LOWER(TRIM($2)))
+              LIMIT 1`,
+            [host, resolvedRoles[0]]
+          );
+          if (privRes.rows.length > 0) {
+            const pr = privRes.rows[0];
+            privilegeSummary = {
+              directPrivileges: Number(pr.direct_count ?? 0),
+              indirectPrivileges: Number(pr.indirect_count ?? 0),
+              totalPrivileges: Number(pr.total_count ?? 0)
+            };
+          }
+        } catch (_) { }
+      }
+
       return createResult('getUsersByRole', params, true, {
         users,
         totalMatching: totalCount,
         roleName: resolvedRoles[0],
-        requestedRoleName: roleList[0]
+        requestedRoleName: roleList[0],
+        ...(inheritedFromRoles.length > 0 ? { inheritedFromRoles } : {}),
+        ...(privilegeSummary ? { privilegeSummary } : {})
       });
     }
 
