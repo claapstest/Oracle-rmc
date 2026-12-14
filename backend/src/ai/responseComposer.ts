@@ -1336,7 +1336,12 @@ export function buildStructuredResponse(
     }
   }
 
-  if (parameters?.countOnly) {
+  const keepTableOnCount =
+    intent === 'SECURITY_STATISTICS' &&
+    ['ROLES_WITHOUT_PRIVILEGES', 'CONTROLS_WITHOUT_INCIDENTS', 'CONTROLS_WITH_INCIDENTS'].includes(
+      String(parameters?.targetMetric || '').toUpperCase()
+    );
+  if (parameters?.countOnly && !keepTableOnCount) {
     table = undefined;
   }
 
