@@ -432,15 +432,26 @@ export function fallbackNLU(message: string, context?: any): IntentExtraction {
   // substring "control" but are not control questions; role-listing questions
   // ("which roles...", "roles with...") are not incident listings either.
   // (Inline boolean gates only — no new blocks, by design.)
-  const isRoleSubjectQuestion = /access controls analyst|who has .*\broles?\b|roles? .* assigned|role hierarchy|which roles|roles with|roles having|roles containing/.test(clean);
+  const isRoleSubjectQuestion = /access\s+controls?\s+analyst|access\s+certification\s+security\s+administrator|who\s+(?:has|have|are)\s+.*\broles?\b|roles?\s+.*\bassigned|role\s+hierarchy|which\s+roles?|roles?\s+(?:with|having|containing)|privileges?\s+.*\brole\b/i.test(clean);
   {
     const hasControlWord = !isRoleSubjectQuestion && (clean.includes('control') || clean.includes('controls') || clean.includes('algorithm'));
     const hasIncidentWord = clean.includes('incident') || clean.includes('incidents') || /\bincid[ae]n?ts?\b/.test(clean);
     const stripPunct = (s: string) => s.replace(/[\?\.\!,;:\(\)"']+$/g, '').replace(/^["']+/, '').trim();
 
     if (hasControlWord || hasIncidentWord) {
+      // Special: List active / inactive controls (including "active control names" / "inactive control names")
+      if (!hasIncidentWord && !/\b\d{4,6}\b/.test(clean) && /\b(?:active|inactive)\b/.test(clean) && /\bcontrols?\b/.test(clean) && !/\b(?:how\s+many|count|number\s+of|total)\b/.test(clean)) {
+        const status = /\binactive\b/.test(clean) ? 'INACTIVE' : 'ACTIVE';
+        const type = /\baccess\b/.test(clean) ? 'ACCESS' : (/\btransaction\b|\btx\b/.test(clean) ? 'TRANSACTION' : undefined);
+        return {
+          intent: 'CONTROLS_LIST',
+          parameters: { status, ...(type ? { type } : {}), limit: 55 },
+          explanation: `Listing ${status.toLowerCase()} controls.`
+        };
+      }
+
       // Special: Who created the controls / creators
-      if (clean.includes('who created the controls') || clean.includes('names who created') || clean.includes('creators of controls') || clean.includes('who created controls') || clean.includes('created the controls')) {
+      if (!/\b\d{4,6}\b/.test(clean) && (clean.includes('who created the controls') || clean.includes('names who created') || clean.includes('creators of controls') || clean.includes('who created controls') || clean.includes('created the controls'))) {
         return {
           intent: 'CONTROLS_LIST',
           parameters: { creatorsOnly: true },
@@ -696,7 +707,7 @@ export function fallbackNLU(message: string, context?: any): IntentExtraction {
           params.controlType = 'TRANSACTION';
         }
         const cName = extractControlName();
-        const isGenericDomainName = !cName || /^(all|any|total|all controls|controls|access|access controls?|transaction|tx|transaction controls?|tx controls?|accepted|assigned|remediate|resolved)$/i.test(cName);
+        const isGenericDomainName = !cName || /^(all|any|total|all controls|controls|access|access controls?|transaction|tx|transaction controls?|tx controls?|accepted|assigned|remediate|resolved|incidents?|incidets?)$/i.test(cName);
         if (controlNumMatch && controlNumMatch[1]) {
           // Numeric control ID is authoritative; ignore name fragments.
           params.controlId = controlNumMatch[1];
@@ -752,7 +763,7 @@ export function fallbackNLU(message: string, context?: any): IntentExtraction {
         clean.includes('scheduled') || clean.includes('job') || clean.includes('who') ||
         clean.includes('show') || clean.includes('find') || clean.includes('tell me') || clean.includes('what is');
       const cNameOnly = extractControlName();
-      const genericAttrName = !!cNameOnly && /^(description|status|priority|attributes?|name|job|enforcement|control description)\b/i.test(cNameOnly);
+      const genericAttrName = !!cNameOnly && /^(description|status|priority|attributes?|names?|job|enforcement|control description|active|inactive|access|transaction|zero)\b/i.test(cNameOnly);
       if (!isAuditLanguage && !genericAttrName && ((controlNumMatch && controlNumMatch[1]) || (quotedMatch && quotedMatch[1]) || (hasControlWord && (detailVerbs || cNameOnly)))) {
         const params: any = {};
         if (controlNumMatch && controlNumMatch[1]) {
@@ -1312,12 +1323,18 @@ export function fallbackNLU(message: string, context?: any): IntentExtraction {
 
   // 4. Role Hierarchy & Inherited Roles
   if (clean.includes('hierarchy') || clean.includes('inherited') || clean.includes('tree') || clean.includes('parent') || clean.includes('child')) {
+    const isParentDir = /\bparent\s+roles?\b/i.test(clean);
     let roleName = '';
     if (context && context.entityType === 'ROLE' && context.entityName) {
       roleName = context.entityName;
+    } else if (isParentDir) {
+      const mParent = clean.match(/\bparent\s+roles?\s+(?:for|of)\s+(?:the\s+)?([a-zA-Z0-9_\s\-\/]+?)(?:\s+role|\?|$|\.|\,)/i);
+      if (mParent && mParent[1]) roleName = mParent[1].trim();
     } else if (clean.includes('security manager') || clean.includes('it security')) {
       roleName = 'IT Security Manager';
-    } else if (clean.includes('account payables') || clean.includes('accounts payable') || clean.includes('payable supervisor')) {
+    } else if (clean.includes('accounts payable manager') || clean.includes('account payables manager') || clean.includes('payable manager')) {
+      roleName = 'Accounts Payable Manager';
+    } else if (clean.includes('payable supervisor') || clean.includes('payables supervisor')) {
       roleName = 'Accounts Payable Supervisor';
     } else if (clean.includes('analyst') || clean.includes('controls')) {
       roleName = 'Advanced Access Controls Analyst';
@@ -1331,7 +1348,7 @@ export function fallbackNLU(message: string, context?: any): IntentExtraction {
     if (roleName && roleName.length > 2 && !roleName.includes('<')) {
       return {
         intent: 'ROLE_HIERARCHY',
-        parameters: { roleName },
+        parameters: { roleName, ...(isParentDir ? { direction: 'UP' } : {}) },
         explanation: `Detected request for Role Hierarchy and inherited roles for "${roleName}".`
       };
     }
@@ -1344,7 +1361,15 @@ export function fallbackNLU(message: string, context?: any): IntentExtraction {
   }
 
   // 5a. Reverse Privilege -> Roles (Which roles have privilege X / What roles are associated with X / Show me roles for X)
-  if (clean.includes('this privilege') || clean.includes('for this privilege') || clean.includes('who has this privilege')) {
+  const namedThisPriv = clean.match(/\bthis\s+privilege\s+([a-z0-9_.\s-]+?)\s+(?:contain|present|assigned|included|in\s+which)\b/i);
+  if (namedThisPriv && namedThisPriv[1]) {
+    return {
+      intent: 'ROLES_BY_PRIVILEGE',
+      parameters: { privilegeName: namedThisPriv[1].trim() },
+      explanation: `Detected request for roles containing privilege "${namedThisPriv[1].trim()}".`
+    };
+  }
+  if ((clean === 'this privilege' || clean.includes('for this privilege') || clean.includes('who has this privilege')) && (context?.privilegeName || context?.entityName)) {
     const ctxPriv = context?.privilegeName || context?.entityName || '';
     return {
       intent: 'ROLES_BY_PRIVILEGE',
@@ -1388,13 +1413,18 @@ export function fallbackNLU(message: string, context?: any): IntentExtraction {
 
   // 5a-3. Privilege -> Roles (Which roles grant or have a specific privilege)
   const rolesByPrivMatch = 
-    clean.match(/(?:give\s+me\s+(?:the\s+)?roles?\s+(?:which|that)?\s*(?:have|grant)|which\s+roles?\s+(?:have|grant|contain)|what\s+roles?\s+(?:have|grant|contain)|what\s+roles?\s+are\s+associated\s+with|which\s+roles?\s+are\s+associated\s+with|roles?\s+associated\s+with|roles?\s+(?:which|that)\s+have|roles?\s+with|which\s+roles?\s+contain|roles?\s+containing|roles?\s+granting|show\s+(?:me\s+)?(?:the\s+)?roles?\s+(?:for|associated\s+with|with|having))\s+(?:the\s+)?(?:privilege\s+)?([^?.,;:]+)/i) ||
+    clean.match(/(?:find|list|show|give\s+me)\s+(?:all\s+)?(?:the\s+)?roles?\s+(?:that|which)\s+(?:have|has|grant|contain|include|provide\s+access\s+to)\s+(?:the\s+)?([^?.,;:]+)/i) ||
+    clean.match(/(?:give\s+me\s+(?:the\s+)?roles?\s+(?:which|that)?\s*(?:have|grant|contain)|which\s+roles?\s+(?:have|has|grant|contain|provide\s+access\s+to)|what\s+roles?\s+(?:have|grant|contain)|what\s+roles?\s+are\s+associated\s+with|which\s+roles?\s+are\s+associated\s+with|roles?\s+associated\s+with|roles?\s+(?:which|that)\s+have|roles?\s+with|which\s+roles?\s+contain|roles?\s+containing|roles?\s+granting|show\s+(?:me\s+)?(?:the\s+)?roles?\s+(?:for|associated\s+with|with|having))\s+(?:the\s+)?(?:privilege\s+)?([^?.,;:]+)/i) ||
     clean.match(/(?:roles?\s+with|roles?\s+having|roles?\s+containing)\s+["']?([^"']+)["']?\s+privilege/i) ||
     clean.match(/(?:show\s+me\s+roles\s+for|roles\s+for)\s+([a-zA-Z0-9_]+)/i);
 
   if (rolesByPrivMatch && rolesByPrivMatch[1]) {
     let rawPriv = rolesByPrivMatch[1].replace(/["'<>]/g, '').trim();
-    rawPriv = rawPriv.replace(/^(?:access\s+to\s+|access\s+)/i, '').replace(/\s+(?:privilege|privileges)$/i, '').trim();
+    rawPriv = rawPriv
+      .replace(/^(?:access\s+to\s+|access\s+)/i, '')
+      .replace(/\s+(?:in\s+(?:the(?:ir|re)|those)\s+roles?)$/i, '')
+      .replace(/\s+(?:privilege|privileges)$/i, '')
+      .trim();
     if (rawPriv.length > 0) {
       return {
         intent: 'ROLES_BY_PRIVILEGE',
@@ -4306,14 +4336,20 @@ Only output valid JSON matching the schema. Do not include markdown formatting o
     }
 
     // Reverse-resolve explicit Business Object from the message (e.g. "global resouces :Business functions")
-    const boHit = auditProductCatalogService.resolveBusinessObjectFromMessage(clean, intentData.parameters.product);
-    if (boHit) {
+    // Skip when asking for product/BO lists, and never let generic single-word BOs ("Product", "Business") hijack a product.
+    const skipBoResolve = Boolean(intentData.parameters.productNamesOnly || intentData.parameters.businessObjectsOnly);
+    const boHit = skipBoResolve ? null : auditProductCatalogService.resolveBusinessObjectFromMessage(clean, intentData.parameters.product);
+    const boNameLower = boHit ? String(boHit.businessObject.displayName || '').trim().toLowerCase() : '';
+    const isGenericBo = ['product', 'business', 'user', 'role', 'name', 'audit', 'data', 'record'].includes(boNameLower);
+    if (boHit && !isGenericBo) {
       const curProd = intentData.parameters.product ? auditProductCatalogService.resolveProduct(intentData.parameters.product) : null;
       const curOwnsBo = curProd && (curProd.businessObjects || []).some((b: any) => b.displayName === boHit.businessObject.displayName);
-      if (!curOwnsBo) {
+      if (!curOwnsBo && !intentData.parameters.product) {
         intentData.parameters.product = boHit.product.productName || boHit.product.displayName;
       }
-      intentData.parameters.businessObjectType = boHit.businessObject.displayName;
+      if (!intentData.parameters.product || curOwnsBo) {
+        intentData.parameters.businessObjectType = boHit.businessObject.displayName;
+      }
     }
 
     if (intentData.parameters.product && !intentData.parameters.businessObjectType) {
