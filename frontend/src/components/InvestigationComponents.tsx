@@ -1605,8 +1605,8 @@ function getTableColumns(
       txCell('resultId', 'RESULT ID', '130px', (v) => (
         <span style={{ fontWeight: 700, color: '#D97706', fontSize: '0.8rem', whiteSpace: 'nowrap' }}>{v || '—'}</span>
       )),
-      txCell('controlName', 'CONTROL NAME', '240px', (v) => (
-        <span style={{ fontWeight: 600, color: 'var(--text-primary)', fontSize: '0.8rem', wordBreak: 'break-word' }}>{v || '—'}</span>
+      txCell('controlId', 'CONTROL ID', '130px', (v) => (
+        <span style={{ fontWeight: 600, color: 'var(--text-primary)', fontSize: '0.8rem', whiteSpace: 'nowrap' }}>{v || '—'}</span>
       )),
       txCell('controlType', 'CONTROL TYPE', '150px', (v) => (
         <span style={{

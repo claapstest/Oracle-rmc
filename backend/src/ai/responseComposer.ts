@@ -291,7 +291,7 @@ export function buildStructuredResponse(
           type: 'transaction_control_incidents',
           columns: [
             'RESULT ID',
-            'CONTROL NAME',
+            'CONTROL ID',
             'CONTROL TYPE',
             'STATUS',
             'GROUPING VALUE',
@@ -314,7 +314,7 @@ export function buildStructuredResponse(
           rows: iList.map((inc: any) => ({
             id: inc.incident,
             resultId: inc.incident,
-            controlName: inc.controlName || inc.control || '—',
+            controlId: inc.control || inc.controlName || '—',
             controlType: 'Transaction Control',
             status: inc.status || '—',
             groupingValue: inc.groupingValue || '—',
