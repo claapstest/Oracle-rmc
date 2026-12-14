@@ -79,18 +79,20 @@ function topCategories(byCategory: Record<string, number>): string {
 function hierarchyNarrative(d: any): string {
   const role = `${b(d.roleName)} (\`${d.roleCode}\`)`;
   const total = num(d.totalRelated), direct = num(d.directCount), nested = num(d.nestedCount);
+  const catLabel = d.filterCategory ? String(d.filterCategory).toLowerCase() : '';
+  const roleNoun = catLabel ? `${catLabel} role` : 'role';
   if (d.direction === 'UP') {
-    if (total === 0) return `No other role inherits ${role}. Users get it only by being assigned it directly.`;
-    return `${b(plural(total, 'role'))} inherit ${role}${topCategories(d.byCategory)}. ` +
+    if (total === 0) return `No other ${roleNoun} inherits ${role}. Users get it only by being assigned it directly.`;
+    return `${b(plural(total, roleNoun))} inherit ${role}${catLabel ? '' : topCategories(d.byCategory)}. ` +
       `${b(fmt(direct))} include it directly` + (nested ? ` and ${b(fmt(nested))} get it through another role` : '') +
       `, so anyone assigned one of these roles also receives everything ${d.roleName} grants. They're listed in the table below.`;
   }
-  if (total === 0) return `${role} doesn't inherit any other roles. Everything it grants comes from its own privileges.`;
+  if (total === 0) return `${role} doesn't inherit any ${catLabel ? `${catLabel} ` : 'other '}roles. Everything it grants comes from its own privileges.`;
   // Examples: direct children, catalog roles (with a category) first, no repeated names.
   const directNames: string[] = [...new Set<string>((d.related || []).filter((r: any) => r.relationship === 'Direct')
     .sort((x: any, y: any) => Number(!x.category) - Number(!y.category))
     .map((r: any) => String(r.roleName)))].slice(0, 3);
-  return `${role} inherits ${b(plural(total, 'role'))}${topCategories(d.byCategory)}. ` +
+  return `${role} inherits ${b(plural(total, roleNoun))}${catLabel ? '' : topCategories(d.byCategory)}. ` +
     `${b(fmt(direct))} ${direct === 1 ? 'is' : 'are'} inherited directly` + (directNames.length ? `, such as ${joinNames(directNames)}` : '') +
     (nested ? `, and the other ${b(fmt(nested))} come in through those roles` : '') +
     `. The full list is in the table below.`;

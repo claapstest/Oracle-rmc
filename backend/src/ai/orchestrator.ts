@@ -1530,9 +1530,12 @@ export function fallbackNLU(message: string, context?: any): IntentExtraction {
     }
     
     if (roleName && roleName.length > 2 && !roleName.includes('<')) {
+      const catM = clean.match(/\b(abstract|duty|job|data)\s+roles?\s+(?:in|of|for|under|within|inherited|present)\b/i)
+        || clean.match(/\b(?:inherited|child|sub[\s-]?)\s*(abstract|duty|job|data)\s+roles?\b/i);
+      const roleCategory = catM ? catM[1].charAt(0).toUpperCase() + catM[1].slice(1).toLowerCase() : undefined;
       return {
         intent: 'ROLE_HIERARCHY',
-        parameters: { roleName, ...(isParentDir ? { direction: 'UP' } : {}) },
+        parameters: { roleName, ...(isParentDir ? { direction: 'UP' } : {}), ...(roleCategory ? { roleCategory } : {}) },
         explanation: `Detected request for Role Hierarchy and inherited roles for "${roleName}".`
       };
     }
@@ -4025,9 +4028,12 @@ function applyInheritanceRules(message: string, intentData: IntentExtraction): I
   if (!mentionsPriv && (intentData.intent === 'ROLE_HIERARCHY' || (hierarchyWords && /\broles?\b/.test(t) && !['USERS_BY_ROLE', 'ROLES_BY_USER'].includes(String(intentData.intent))))) {
     const roleName = params.roleName || params.roleCode || params.role || extractRoleRef(t);
     if (roleName) {
+      const catM = t.match(/\b(abstract|duty|job|data)\s+roles?\s+(?:in|of|for|under|within|inherited|present)\b/i)
+        || t.match(/\b(?:inherited|child|sub[\s-]?)\s*(abstract|duty|job|data)\s+roles?\b/i);
+      const roleCategory = params.roleCategory || params.category || (catM ? catM[1].charAt(0).toUpperCase() + catM[1].slice(1).toLowerCase() : undefined);
       return {
         intent: 'ROLE_HIERARCHY',
-        parameters: { roleName, direction: upward ? 'UP' : 'DOWN' },
+        parameters: { roleName, direction: upward ? 'UP' : 'DOWN', ...(roleCategory ? { roleCategory } : {}) },
         explanation: upward ? 'Roles that inherit this role.' : 'Roles this role inherits.',
       };
     }

@@ -129,9 +129,11 @@ export async function rolePrivilegesTool(params: { roleName?: string; roleCode?:
  * Inheritance for a role. DOWN: the roles it inherits (what it is made of). UP: the roles that
  * inherit it. Each related role is flagged direct (one level) or nested (through another role).
  */
-export async function roleHierarchyTool(params: { roleName?: string; roleCode?: string; direction?: string }): Promise<ToolExecutionResult> {
+export async function roleHierarchyTool(params: { roleName?: string; roleCode?: string; direction?: string; roleCategory?: string; category?: string }): Promise<ToolExecutionResult> {
   const ref = String(params?.roleName || params?.roleCode || '').trim();
   const direction: HierarchyDirection = String(params?.direction || '').toUpperCase() === 'UP' ? 'UP' : 'DOWN';
+  const rawCat = String(params?.roleCategory || params?.category || '').trim();
+  const filterCategory = rawCat ? rawCat.charAt(0).toUpperCase() + rawCat.slice(1).toLowerCase() : null;
   if (!ref) return result('getRoleHierarchy', params, false, null, 'Parameter "roleName" is required.');
   try {
     const { role, matches } = await resolveRole(ref);
@@ -141,7 +143,7 @@ export async function roleHierarchyTool(params: { roleName?: string; roleCode?: 
     }
     const rels = await userRoleRawDbService.getInheritedRoleRelations(role.roleCode, direction);
     const names = await roleNames(rels.map(r => r.roleCode));
-    const related = rels.map(r => {
+    let related = rels.map(r => {
       const n = names.get(r.roleCode);
       return {
         roleCode: r.roleCode,
@@ -152,6 +154,10 @@ export async function roleHierarchyTool(params: { roleName?: string; roleCode?: 
       };
     }).sort((a, b) => (a.relationship === b.relationship ? a.roleName.localeCompare(b.roleName) : a.relationship === 'Direct' ? -1 : 1));
 
+    if (filterCategory) {
+      related = related.filter(r => String(r.category || '').trim().toLowerCase() === filterCategory.toLowerCase());
+    }
+
     const byCategory: Record<string, number> = {};
     for (const r of related) byCategory[r.category || 'Uncategorised'] = (byCategory[r.category || 'Uncategorised'] || 0) + 1;
 
@@ -160,6 +166,7 @@ export async function roleHierarchyTool(params: { roleName?: string; roleCode?: 
       roleCode: role.roleCode,
       category: role.category,
       direction,
+      ...(filterCategory ? { filterCategory } : {}),
       related,
       directCount: related.filter(r => r.relationship === 'Direct').length,
       nestedCount: related.filter(r => r.relationship === 'Nested').length,
