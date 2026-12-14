@@ -150,7 +150,7 @@ function applyEverydayPhrasingRules(clean: string): IntentExtraction | null {
   }
 
   // 9. Risk and conflict wording.
-  if (/\b(?:high[\-\s]?risk|risky)\s+roles?\b/.test(clean)) {
+  if (/\b(?:high[\-\s]?risk|risky|sensitive\s+access|admin(?:istrator)?)\s+roles?\b/.test(clean)) {
     return out('SECURITY_INSIGHT', { insight: 'HIGH_RISK_ROLES' }, 'Listing roles flagged as high risk.');
   }
   if (/\b(?:sod\s+(?:conflicts?|violations?)|segregation\s+of\s+duties\s+(?:conflicts?|violations?)|toxic\s+combinations?|conflicting\s+roles?)\b/.test(clean)) {
@@ -3449,11 +3449,11 @@ function applyQuestionBankRules(message: string, intentData: IntentExtraction): 
     }
   }
 
-  // High-risk roles (the app's high-risk set: security administration and IT security roles).
-  if (/\bhigh[\s-]*risk(?:\s+level)?\s+roles?\b/.test(t) && !/\b(?:users?|who|people|accounts?|assignments?)\b/.test(t)) {
+  // High-risk roles (single approved list across Critical and High risk levels).
+  if (/\b(?:high[\s-]*risk(?:\s+level)?|risky|sensitive\s+access|admin(?:istrator)?)\s+roles?\b/.test(t) && !/\b(?:users?|who|people|accounts?|assignments?)\b/.test(t)) {
     return to('SECURITY_INSIGHT', { insight: 'HIGH_RISK_ROLES' }, 'The roles the app treats as high risk.');
   }
-  if (/\bhigh[\s-]*risk\b/.test(t) && /\b(?:users?|who|people|accounts?|assignments?)\b/.test(t) && /\broles?\b/.test(t)) {
+  if (/\b(?:high[\s-]*risk|risky|sensitive\s+access)\b/.test(t) && /\b(?:users?|who|people|accounts?|assignments?)\b/.test(t) && /\broles?\b/.test(t)) {
     return to('LIST_USERS', { filterType: 'HIGH_RISK' }, 'Users holding a high-risk role.');
   }
 

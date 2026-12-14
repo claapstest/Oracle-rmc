@@ -8,6 +8,12 @@ import { oracleService } from '../services/oracleService.js';
 import { userRoleRawDbService } from '../services/userRoleRawDbService.js';
 import { auditRawDbService } from '../services/auditRawDbService.js';
 import { userAccessReportService } from '../services/userAccessReportService.js';
+import {
+  APPROVED_HIGH_RISK_ROLES,
+  APPROVED_HIGH_RISK_NAMES_LOWER,
+  APPROVED_HIGH_RISK_CODES_UPPER,
+  matchApprovedHighRiskRole,
+} from '../services/highRiskRolesConfig.js';
 import type { ToolExecutionResult } from './index.js';
 
 export type InsightKind =
@@ -598,33 +604,148 @@ async function securityChanges(p: InsightParams) {
 }
 
 /**
- * High-risk roles, as the Users page defines high-risk users: roles for security administration and
- * IT security (name contains "Security Administrator", "IT Security Manager" or "AP Manager").
+ * High-risk roles from the single approved list (8 roles across Critical and High risk levels),
+ * counting unique active users holding each role directly or via role inheritance.
  */
-const HIGH_RISK_ROLE_SQL = `(role_name LIKE '%Security Administrator%' OR role_name LIKE '%IT Security Manager%' OR role_name LIKE '%AP Manager%')`;
 async function highRiskRoles() {
   const r = await query(
-    `SELECT role_code, role_name, category, module, COALESCE(member_count,0)::int AS members
-       FROM oracle_raw_roles WHERE ${HOST_CLAUSE} AND ${HIGH_RISK_ROLE_SQL}
-      ORDER BY COALESCE(member_count,0) DESC, role_name`,
-    [host()]
+    `SELECT role_code, role_name, category, module, COALESCE(member_count,0)::int AS members, last_synced_at
+       FROM oracle_raw_roles
+      WHERE ${HOST_CLAUSE}
+        AND (LOWER(TRIM(role_name)) = ANY($2) OR UPPER(TRIM(role_code)) = ANY($3))`,
+    [host(), APPROVED_HIGH_RISK_NAMES_LOWER, APPROVED_HIGH_RISK_CODES_UPPER]
   );
-  // Same users and same rule as the Users page's high-risk filter.
+
+  // Build inheritance map: for each approved role name, find all ancestor role names that inherit it
+  const ancestorsByApprovedLower = new Map<string, Set<string>>();
+  for (const spec of APPROVED_HIGH_RISK_ROLES) {
+    ancestorsByApprovedLower.set(spec.roleName.toLowerCase(), new Set([spec.roleName.toLowerCase()]));
+  }
+  try {
+    const hier = await query(
+      `WITH RECURSIVE anc AS (
+         SELECT child_role_name AS target_child, parent_role_name, child_role_name, 0 AS depth
+           FROM oracle_raw_role_hierarchy
+          WHERE ${HOST_CLAUSE}
+            AND (LOWER(TRIM(child_role_name)) = ANY($2) OR UPPER(TRIM(role_code)) = ANY($3))
+         UNION ALL
+         SELECT a.target_child, h.parent_role_name, h.child_role_name, a.depth + 1
+           FROM oracle_raw_role_hierarchy h
+           JOIN anc a ON LOWER(TRIM(h.child_role_name)) = LOWER(TRIM(a.parent_role_name))
+          WHERE ${HOST_CLAUSE} AND a.depth < 6
+       )
+       SELECT DISTINCT target_child, parent_role_name FROM anc`,
+      [host(), APPROVED_HIGH_RISK_NAMES_LOWER, APPROVED_HIGH_RISK_CODES_UPPER]
+    );
+    for (const row of hier.rows) {
+      const target = String(row.target_child || '').trim().toLowerCase();
+      const parent = String(row.parent_role_name || '').trim().toLowerCase();
+      if (!target || !parent) continue;
+      if (!ancestorsByApprovedLower.has(target)) ancestorsByApprovedLower.set(target, new Set([target]));
+      ancestorsByApprovedLower.get(target)!.add(parent);
+    }
+  } catch (_) {
+    // Gracefully fall back to direct role assignments if hierarchy table is unavailable.
+  }
+
+  // Count active users (direct or inherited) per approved role, and deduplicated total usersHolding
   const dir = await userAccessReportService.getAllDirectoryUsers().catch(() => [] as any[]);
-  const holding = (dir as any[]).filter((u: any) => (u.assignedRoles || []).some((r: any) => {
-    const v = typeof r === 'string' ? r : (r.roleName || r.roleCode || '');
-    return v.includes('Security Administrator') || v.includes('IT Security Manager') || v.includes('AP Manager');
-  })).length;
+  const activeUsers = (dir as any[]).filter((u: any) => u && u.active !== false);
+  const perRoleUsers = new Map<string, Set<string>>();
+  for (const spec of APPROVED_HIGH_RISK_ROLES) {
+    perRoleUsers.set(spec.roleName.toLowerCase(), new Set());
+  }
+  const allHoldingUsers = new Set<string>();
+
+  for (const u of activeUsers) {
+    const uid = String(u.userName || u.id || u.displayName || '').trim().toLowerCase();
+    if (!uid) continue;
+    const assigned = Array.isArray(u.assignedRoles) ? u.assignedRoles : [];
+    for (const ar of assigned) {
+      const rName = (typeof ar === 'string' ? ar : (ar?.roleName || ar?.displayName || '')).trim();
+      const rCode = (typeof ar === 'string' ? ar : (ar?.roleCode || '')).trim();
+      const rNameLow = rName.toLowerCase();
+      const directMatch = matchApprovedHighRiskRole(rName, rCode);
+      if (directMatch) {
+        const key = directMatch.roleName.toLowerCase();
+        perRoleUsers.get(key)?.add(uid);
+        allHoldingUsers.add(uid);
+      }
+      for (const [approvedKey, ancestorNames] of ancestorsByApprovedLower.entries()) {
+        if (rNameLow && ancestorNames.has(rNameLow)) {
+          perRoleUsers.get(approvedKey)?.add(uid);
+          allHoldingUsers.add(uid);
+        }
+      }
+    }
+  }
+
+  // Match DB catalog rows to the 8 approved roles (preserving exact risk level & order/live counts)
+  const dbBySpec = new Map<string, any>();
+  let latestSync: Date | null = null;
+  for (const row of r.rows) {
+    if (row.last_synced_at) {
+      const d = new Date(row.last_synced_at);
+      if (!isNaN(d.getTime()) && (!latestSync || d > latestSync)) latestSync = d;
+    }
+    const spec = matchApprovedHighRiskRole(row.role_name, row.role_code);
+    if (!spec) continue;
+    const key = spec.roleName.toLowerCase();
+    if (!dbBySpec.has(key)) dbBySpec.set(key, row);
+  }
+
+  const combinedRows = APPROVED_HIGH_RISK_ROLES.map((spec) => {
+    const dbRow = dbBySpec.get(spec.roleName.toLowerCase());
+    const activeCount = perRoleUsers.get(spec.roleName.toLowerCase())?.size ?? 0;
+    const members = activeCount > 0 ? activeCount : (dbRow ? n(dbRow.members) : 0);
+    return {
+      spec,
+      roleCode: dbRow?.role_code || spec.roleCode || '—',
+      roleName: dbRow?.role_name || spec.roleName,
+      category: dbRow?.category || (spec.roleCode?.endsWith('_ABSTRACT') ? 'Abstract' : 'Job'),
+      module: dbRow?.module || '—',
+      riskLevel: spec.riskLevel,
+      reason: spec.reason,
+      members,
+      inCatalog: Boolean(dbRow),
+    };
+  }).sort((a, b) => {
+    if (a.spec.riskLevel !== b.spec.riskLevel) return a.spec.riskLevel === 'Critical' ? -1 : 1;
+    return b.members - a.members || a.roleName.localeCompare(b.roleName);
+  });
+
+  const criticalCount = combinedRows.filter((x) => x.riskLevel === 'Critical').length;
+  const highCount = combinedRows.filter((x) => x.riskLevel === 'High').length;
+  const dataRefreshDate = latestSync ? latestSync.toISOString().slice(0, 10) : null;
+
   return {
     title: 'High-Risk Roles',
-    definition: 'Roles for security administration and IT security: names containing "Security Administrator", "IT Security Manager" or "AP Manager" (the same rule the Users page uses for high-risk users).',
-    total: r.rows.length,
-    usersHolding: holding,
-    roles: r.rows.map((x: any) => ({ roleCode: x.role_code, roleName: x.role_name, members: n(x.members) })),
+    definition: 'Approved High-Risk Roles (Critical and High risk levels), counting active users holding each role directly or through inheritance.',
+    total: combinedRows.length,
+    criticalCount,
+    highCount,
+    usersHolding: allHoldingUsers.size,
+    dataRefreshDate,
+    roles: combinedRows.map((x) => ({
+      roleCode: x.roleCode,
+      roleName: x.roleName,
+      riskLevel: x.riskLevel,
+      members: x.members,
+      inCatalog: x.inCatalog,
+    })),
     table: {
       type: 'roles',
-      columns: ['Role Name', 'Role Code', 'Category', 'Module', 'Users'],
-      rows: r.rows.map((x: any) => ({ id: x.role_code, displayName: x.role_name, roleName: x.role_name, roleCode: x.role_code, category: x.category || '—', module: x.module || '—', users: n(x.members) })),
+      columns: ['Role Name', 'Role Code', 'Module', 'Category', 'Risk Level', 'Users'],
+      rows: combinedRows.map((x) => ({
+        id: x.roleCode !== '—' ? x.roleCode : x.roleName,
+        displayName: x.roleName,
+        roleName: x.roleName,
+        roleCode: x.roleCode,
+        module: x.module,
+        category: x.category,
+        riskLevel: x.riskLevel,
+        users: x.members,
+      })),
     },
   };
 }

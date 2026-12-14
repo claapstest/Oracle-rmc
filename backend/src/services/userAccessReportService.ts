@@ -4,6 +4,7 @@ import path from 'path';
 import { config, decrypt } from '../config.js';
 import { pool, query } from '../db.js';
 import { encryptRawField, trackingColumns } from '../security/encryptedRecordWriter.js';
+import { hasApprovedHighRiskRole } from './highRiskRolesConfig.js';
 
 export interface UserAccessReportRow {
   username: string;
@@ -1311,12 +1312,7 @@ export class UserAccessReportService {
       } else if (
         normCat === 'HIGH_RISK' || normCat === 'HIGH_RISK_USERS' || normCat === 'HIGH_RISK_ROLE_USERS'
       ) {
-        scopedUsers = scopedUsers.filter((u) =>
-          u.assignedRoles.some((r: any) => {
-            const val = r.roleName || r.roleCode || '';
-            return val.includes('Security Administrator') || val.includes('IT Security Manager') || val.includes('AP Manager');
-          })
-        );
+        scopedUsers = scopedUsers.filter((u) => hasApprovedHighRiskRole(u.assignedRoles));
       } else if (normCat === 'INACTIVE' || normCat === 'INACTIVE_ACCOUNTS') {
         scopedUsers = scopedUsers.filter((u) => !u.active);
       } else if (normCat === 'ACTIVE') {

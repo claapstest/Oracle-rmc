@@ -18,6 +18,7 @@ import { accessCertRawDbService } from './accessCertRawDbService.js';
 import { otbiClient } from '../oracle/otbiClient.js';
 import { executeWithRetry } from '../oracle/resilienceService.js';
 import { rolePrivilegeSummaryService } from './rolePrivilegeSummaryService.js';
+import { hasApprovedHighRiskRole } from './highRiskRolesConfig.js';
 export { classifyRoleRecord };
 
 function getRolesCachePath(): string {
@@ -1254,10 +1255,7 @@ class OracleService {
         if (normCat === 'NO_ROLES' || normCat === 'WITHOUT_ROLES' || normCat === 'USERS_WITHOUT_ROLES') {
           list = list.filter(u => !u.assignedRoles || u.assignedRoles.length === 0);
         } else if (normCat === 'ADMIN_ROLES' || normCat === 'SECURITY_ADMINISTRATORS' || normCat === 'SECURITY_ADMINS' || normCat === 'HIGH_RISK' || normCat === 'HIGH_RISK_USERS' || normCat === 'HIGH_RISK_ROLE_USERS') {
-          list = list.filter(u => u.assignedRoles && u.assignedRoles.some(r => {
-            const val = typeof r === 'string' ? r : (r.roleName || r.roleCode || '');
-            return val.includes('Security Administrator') || val.includes('IT Security Manager') || val.includes('AP Manager');
-          }));
+          list = list.filter(u => hasApprovedHighRiskRole(u.assignedRoles));
         } else if (normCat === 'MULTIPLE_ROLES' || normCat === 'MULTIPLE_ROLE_USERS') {
           list = list.filter(u => u.assignedRoles && u.assignedRoles.length > 1);
         } else if (normCat === 'SINGLE_ROLE' || normCat === 'SINGLE_ROLE_USERS') {
@@ -1607,10 +1605,7 @@ class OracleService {
       if (normCat === 'NO_ROLES' || normCat === 'WITHOUT_ROLES' || normCat === 'USERS_WITHOUT_ROLES') {
         mapped = mapped.filter((u: any) => !u.assignedRoles || u.assignedRoles.length === 0);
       } else if (normCat === 'ADMIN_ROLES' || normCat === 'SECURITY_ADMINISTRATORS' || normCat === 'SECURITY_ADMINS' || normCat === 'HIGH_RISK' || normCat === 'HIGH_RISK_USERS' || normCat === 'HIGH_RISK_ROLE_USERS') {
-        mapped = mapped.filter((u: any) => (u.assignedRoles || []).some((r: any) => {
-          const val = typeof r === 'string' ? r : (r.roleName || r.roleCode || '');
-          return val.includes('Security Administrator') || val.includes('IT Security Manager') || val.includes('AP Manager');
-        }));
+        mapped = mapped.filter((u: any) => hasApprovedHighRiskRole(u.assignedRoles));
       } else if (normCat === 'MULTIPLE_ROLES' || normCat === 'MULTIPLE_ROLE_USERS') {
         mapped = mapped.filter((u: any) => (u.assignedRoles || []).length > 1);
       } else if (normCat === 'SINGLE_ROLE' || normCat === 'SINGLE_ROLE_USERS') {

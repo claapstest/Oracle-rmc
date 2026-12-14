@@ -274,10 +274,13 @@ function insightNarrative(d: any): string | null {
 
     case 'HIGH_RISK_ROLES': {
       if (!num(d.total)) return `I don't see any high-risk roles in the synced catalog.`;
-      const top = (d.roles || []).slice(0, 3).map((r: any) => `${b(r.roleName)} (${fmt(r.members)} users)`).join(', ');
-      return `There are ${b(plural(num(d.total), 'high-risk role'))}: ${top}${num(d.total) > 3 ? ' and others' : ''}. ` +
-        `These are the security administration and IT security roles, the same set the Users page uses to flag high-risk users. ` +
-        `${b(fmt(d.usersHolding))} users hold at least one of them.` + tableHint(rows.length, num(d.total), 'roles');
+      const list = (d.roles || []).map((r: any) => `${b(r.roleName)} (${r.riskLevel}, ${fmt(r.members)} active users)`).join(', ');
+      const crit = num(d.criticalCount);
+      const high = num(d.highCount);
+      const refreshBit = d.dataRefreshDate ? ` Data refresh date: ${b(d.dataRefreshDate)}.` : '';
+      return `There are ${b(plural(num(d.total), 'approved high-risk role'))} (${b(fmt(crit))} Critical, ${b(fmt(high))} High): ${list}. ` +
+        `${b(fmt(d.usersHolding))} unique active users hold at least one of them (directly or through inheritance).${refreshBit}` +
+        tableHint(rows.length, num(d.total), 'roles');
     }
 
     case 'SOD_CONFLICTS': {

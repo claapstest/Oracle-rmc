@@ -245,11 +245,13 @@ function getTableColumns(
   }
 
   if (tableType === 'roles') {
+    const hasRiskLevel = rows.some((r) => r && r.riskLevel);
+    const hasUsersCount = rows.some((r) => r && r.users !== undefined);
     return [
       {
         key: 'displayName',
         header: 'ROLE NAME',
-        width: '28%',
+        width: hasRiskLevel ? '22%' : '28%',
         align: 'left',
         render: (row) => (
           <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>
@@ -260,7 +262,7 @@ function getTableColumns(
       {
         key: 'roleCode',
         header: 'ROLE CODE',
-        width: '26%',
+        width: hasRiskLevel ? '22%' : '26%',
         align: 'left',
         render: (row) => (
           <code style={{ 
@@ -278,7 +280,7 @@ function getTableColumns(
       {
         key: 'module',
         header: 'MODULE',
-        width: '12%',
+        width: '10%',
         align: 'center',
         render: (row) => (
           <span style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
@@ -289,7 +291,7 @@ function getTableColumns(
       {
         key: 'category',
         header: 'CATEGORY',
-        width: '13%',
+        width: '10%',
         align: 'center',
         render: (row) => {
           let badgeClass = 'badge-blue';
@@ -303,10 +305,52 @@ function getTableColumns(
           );
         }
       },
+      ...(hasRiskLevel ? [{
+        key: 'riskLevel',
+        header: 'RISK LEVEL',
+        width: '11%',
+        align: 'center' as const,
+        render: (row: any) => {
+          const lvl = String(row.riskLevel || '').trim();
+          const isCritical = lvl.toLowerCase() === 'critical';
+          const isHigh = lvl.toLowerCase() === 'high';
+          const bg = isCritical ? '#FEF2F2' : isHigh ? '#FFF7ED' : '#F1F5F9';
+          const color = isCritical ? '#DC2626' : isHigh ? '#EA580C' : '#475569';
+          const border = isCritical ? '#FECACA' : isHigh ? '#FED7AA' : '#CBD5E1';
+          return (
+            <span
+              style={{
+                display: 'inline-block',
+                padding: '0.18rem 0.55rem',
+                borderRadius: '9999px',
+                fontSize: '0.72rem',
+                fontWeight: 700,
+                backgroundColor: bg,
+                color,
+                border: `1px solid ${border}`,
+                whiteSpace: 'nowrap'
+              }}
+            >
+              {lvl || '—'}
+            </span>
+          );
+        }
+      }] : []),
+      ...(hasUsersCount ? [{
+        key: 'users',
+        header: 'USERS',
+        width: '8%',
+        align: 'center' as const,
+        render: (row: any) => (
+          <span style={{ fontWeight: 700, color: 'var(--text-primary)', fontSize: '0.82rem' }}>
+            {row.users ?? 0}
+          </span>
+        )
+      }] : []),
       {
         key: 'actions',
         header: 'ACTIONS',
-        width: '24%',
+        width: hasRiskLevel ? '17%' : '24%',
         align: 'left',
         render: (row, _idx, { onInvestigate, onInspectRole }) => (
           <div style={{ display: 'flex', gap: '0.35rem', alignItems: 'center' }}>
