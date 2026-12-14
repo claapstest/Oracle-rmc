@@ -3279,6 +3279,9 @@ details div.glass-panel div {
   pointer-events: none;
 }
 .veyra-quick-chips {
+  position: absolute;
+  bottom: 100%;
+  right: 0;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -3290,7 +3293,19 @@ details div.glass-panel div {
   pointer-events: none;
   transition: opacity 0.22s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0.22s;
 }
-.veyra-launcher-dock:not(.is-open):hover .veyra-quick-chips {
+.veyra-launcher-dock.is-left-side .veyra-quick-chips {
+  left: 0;
+  right: auto;
+  align-items: flex-start;
+}
+.veyra-launcher-dock.is-near-top .veyra-quick-chips {
+  top: 100%;
+  bottom: auto;
+  padding-top: 0.55rem;
+  padding-bottom: 0;
+  transform: translateY(-8px) scale(0.96);
+}
+.veyra-launcher-dock:not(.is-open):not(.is-dragging):hover .veyra-quick-chips {
   opacity: 1;
   visibility: visible;
   transform: translateY(0) scale(1);
@@ -3342,7 +3357,10 @@ details div.glass-panel div {
   padding: 3px; /* the slim blue ring around the white logo chip */
   border: none;
   border-radius: 9999px;
-  cursor: pointer;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
   display: flex;
   align-items: center;
   overflow: hidden;
@@ -3350,6 +3368,10 @@ details div.glass-panel div {
   background: linear-gradient(135deg, #1E40AF 0%, #2563EB 55%, #60A5FA 100%);
   box-shadow: 0 10px 26px rgba(37, 99, 235, 0.32), 0 2px 6px rgba(15, 23, 42, 0.1);
   transition: padding 0.3s ease, box-shadow 0.25s ease, transform 0.25s ease;
+}
+.veyra-launcher-dock.is-dragging .veyra-chat-launcher {
+  cursor: grabbing;
+  transition: none;
 }
 .veyra-chat-launcher:focus-visible { outline: 3px solid rgba(37, 99, 235, 0.35); outline-offset: 3px; }
 

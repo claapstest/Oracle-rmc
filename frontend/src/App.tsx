@@ -340,7 +340,7 @@ export default function App() {
     ? internalPageBack.label
     : (activeInvestigation
       ? (PAGE_TITLE_MAP[activeInvestigation.sourcePage || currentPage] || 'Previous Page')
-      : 'Dashboard');
+      : (activeQueryInvestigation ? 'Ask VEYRA' : 'Dashboard'));
 
   // Back Button Handler: strictly page-scoped
   const handleNavigateBack = () => {
@@ -350,9 +350,14 @@ export default function App() {
       return;
     }
 
-    // 2. If single active investigation / query, close back to the host page
+    // 2. If single active investigation / query, close back to the host page (or Ask VEYRA chat)
     if (activeInvestigation || activeQueryInvestigation) {
-      handleClose();
+      const returnToAssistant = Boolean(
+        activeQueryInvestigation ||
+        activeInvestigation?.sourcePage === 'assistant' ||
+        investigationHistory[0]?.kind === 'query'
+      );
+      handleClose(returnToAssistant);
       return;
     }
 
@@ -390,7 +395,7 @@ export default function App() {
 
   const handleOpenQueryInvestigation = (invId: string, _payload?: any) => {
     const item: InvestigationHistoryItem = { kind: 'query', id: invId };
-    setInvestigationHistory(prev => [...prev, item]);
+    setInvestigationHistory([item]);
     setActiveQueryInvestigation(invId);
     setActiveInvestigation(null);
     setIsSidebarOpen(false);
@@ -458,11 +463,14 @@ export default function App() {
     });
   };
 
-  const handleClose = () => {
+  const handleClose = (reopenAssistant = false) => {
     setInvestigationHistory([]);
     setActiveInvestigation(null);
     setActiveQueryInvestigation(null);
     resetUrlToCurrentPage();
+    if (reopenAssistant) {
+      setIsChatOpen(true);
+    }
   };
 
   // Browser back & forward navigation listener (popstate)
@@ -1152,7 +1160,7 @@ export default function App() {
                     <>
                       <span
                         className="breadcrumb-ancestor"
-                        onClick={handleClose}
+                        onClick={() => handleClose(activeInvestigation.sourcePage === 'assistant')}
                         title={`Back to ${PAGE_TITLE_MAP[activeInvestigation.sourcePage] || 'Previous Page'}`}
                       >
                         {PAGE_TITLE_MAP[activeInvestigation.sourcePage] || 'Previous Page'}
@@ -1174,10 +1182,10 @@ export default function App() {
                   <span className="breadcrumb-separator">/</span>
                   <span
                     className="breadcrumb-ancestor"
-                    onClick={handleClose}
-                    title="Back to Dashboard"
+                    onClick={() => handleClose(true)}
+                    title="Back to Ask VEYRA"
                   >
-                    Dashboard
+                    Ask VEYRA
                   </span>
                   <span className="breadcrumb-separator">/</span>
                   <span className="breadcrumb-current">Investigation Details</span>
@@ -1389,7 +1397,7 @@ export default function App() {
             <div style={{ flex: 1, height: '100%', overflowY: 'auto' }}>
               <InvestigationWorkspace
                 entity={activeInvestigation}
-                onClose={handleClose}
+                onClose={() => handleClose(activeInvestigation.sourcePage === 'assistant')}
                 onNavigate={handleNavigate}
                 onBack={handleNavigateBack}
                 historyCount={investigationHistory.length}
@@ -1418,7 +1426,7 @@ export default function App() {
                 }}
                 onInvestigate={(type, id, name, initialTab) => {
                   setIsChatOpen(false);
-                  handleInvestigate(type, id, name, initialTab, currentPage);
+                  handleInvestigate(type, id, name, initialTab, 'assistant');
                 }}
                 onOpenFullInvestigation={(investigationId, payload) => {
                   setIsChatOpen(false);
