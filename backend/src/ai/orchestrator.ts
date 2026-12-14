@@ -2224,15 +2224,16 @@ function buildSecurityStatisticsNarrative(
   }
 
   if (targetMetric === 'ROLE_CATEGORIES') {
+    const catTotal = (dutyCount + jobCount + abstractCount + dataCount + (grcCount > 0 ? grcCount : 0)) || totalRoles;
     return {
       summary:
-        `Types of Roles Present in Dashboard (${totalRoles.toLocaleString()} Total Roles)\n\n` +
-        `• **Duty Roles**: **${dutyCount.toLocaleString()}** (${pct(dutyCount, totalRoles)}%) — Modular functional privilege sets\n` +
-        `• **Job Roles**: **${jobCount.toLocaleString()}** (${pct(jobCount, totalRoles)}%) — Business personae assigned to identities\n` +
-        `• **Abstract Roles**: **${abstractCount.toLocaleString()}** (${pct(abstractCount, totalRoles)}%) — Baseline worker personae (e.g., Employee)\n` +
-        `• **Data Roles**: **${dataCount.toLocaleString()}** (${pct(dataCount, totalRoles)}%) — Job roles scoped by business dimensions\n` +
-        `• **GRC Roles**: **${grcCount.toLocaleString()}** (${pct(grcCount, totalRoles)}%) — Risk & compliance administrative access`,
-      keyFindings: [`Role categories span ${totalRoles.toLocaleString()} synchronized roles.`],
+        `Types of Roles Present in Dashboard (${catTotal.toLocaleString()} Total Roles)\n\n` +
+        `• **Duty Roles**: **${dutyCount.toLocaleString()}** (${pct(dutyCount, catTotal)}%) — Modular functional privilege sets\n` +
+        `• **Job Roles**: **${jobCount.toLocaleString()}** (${pct(jobCount, catTotal)}%) — Business personae assigned to identities\n` +
+        `• **Abstract Roles**: **${abstractCount.toLocaleString()}** (${pct(abstractCount, catTotal)}%) — Baseline worker personae (e.g., Employee)\n` +
+        `• **Data Roles**: **${dataCount.toLocaleString()}** (${pct(dataCount, catTotal)}%) — Job roles scoped by business dimensions` +
+        (grcCount > 0 ? `\n• **GRC Roles**: **${grcCount.toLocaleString()}** (${pct(grcCount, catTotal)}%) — Risk & compliance administrative access` : ''),
+      keyFindings: [`Role categories span ${catTotal.toLocaleString()} categorized roles.`],
       riskHighlights: []
     };
   }

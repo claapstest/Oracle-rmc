@@ -2257,11 +2257,16 @@ export async function getApplicationKnowledgeTool(params: { topic?: string; quer
     case 'DATA_ROLES':
     case 'ABSTRACT_ROLES':
     case 'GRC_ROLES': {
-      const hasCounts = Boolean(counts && counts.totalRoles > 0);
-      // Which role types the question is about, so the answer shows only those (not all five).
+      const hasGrc = Boolean(counts && counts.grcRolesCount > 0);
+      const displayTotalRoles = counts
+        ? (counts.jobRolesCount + counts.dutyRolesCount + counts.abstractRolesCount + counts.dataRolesCount + (hasGrc ? counts.grcRolesCount : 0)) || counts.totalRoles
+        : 0;
+      const hasCounts = Boolean(counts && displayTotalRoles > 0);
+      // Which role types the question is about, so the answer shows only those (not all).
       const topicCat: Record<string, string> = { DUTY_ROLES: 'duty', JOB_ROLES: 'job', ABSTRACT_ROLES: 'abstract', DATA_ROLES: 'data', GRC_ROLES: 'grc' };
       const askedCats = (['job', 'duty', 'abstract', 'data', 'grc'] as const).filter(c => new RegExp(`\\b${c}\\b`).test(rawQ));
       if (askedCats.length === 0 && topicCat[resolvedTopic]) askedCats.push(topicCat[resolvedTopic] as any);
+      const showGrc = hasGrc || askedCats.includes('grc');
       const isComparison = askedCats.length >= 2 || /\b(difference|differ|vs\.?|versus|compare|comparison)\b/.test(rawQ);
       if (isComparison && askedCats.length >= 2) {
         const label: Record<string, string> = { job: 'Job', duty: 'Duty', abstract: 'Abstract', data: 'Data', grc: 'GRC' };
@@ -2306,8 +2311,8 @@ export async function getApplicationKnowledgeTool(params: { topic?: string; quer
       } else {
         payload.title = 'Oracle RBAC Architecture & Classification Model';
         payload.summary = hasCounts
-          ? `Oracle Fusion Cloud follows a multi-tier Role-Based Access Control (RBAC) hierarchy across ${counts!.totalRoles.toLocaleString()} synchronized roles: Duty (${counts!.dutyRolesCount.toLocaleString()}), Job (${counts!.jobRolesCount.toLocaleString()}), Abstract (${counts!.abstractRolesCount.toLocaleString()}), Data (${counts!.dataRolesCount.toLocaleString()}), and GRC (${counts!.grcRolesCount.toLocaleString()}).`
-          : 'Oracle Fusion Cloud follows a multi-tier Role-Based Access Control (RBAC) hierarchy consisting of Job, Duty, Abstract, Data, and GRC roles.';
+          ? `Oracle Fusion Cloud follows a multi-tier Role-Based Access Control (RBAC) hierarchy across ${displayTotalRoles.toLocaleString()} roles: Duty (${counts!.dutyRolesCount.toLocaleString()}), Job (${counts!.jobRolesCount.toLocaleString()}), Abstract (${counts!.abstractRolesCount.toLocaleString()}), and Data (${counts!.dataRolesCount.toLocaleString()})${showGrc ? `, plus GRC (${counts!.grcRolesCount.toLocaleString()})` : ''}.`
+          : 'Oracle Fusion Cloud follows a multi-tier Role-Based Access Control (RBAC) hierarchy consisting of Job, Duty, Abstract, and Data roles.';
       }
 
       payload.keyFindings = [
@@ -2315,7 +2320,7 @@ export async function getApplicationKnowledgeTool(params: { topic?: string; quer
         'Duty Roles encapsulate modular bundles of functional privileges inherited hierarchically by Job Roles to enforce Segregation of Duties (SoD).',
         'Abstract Roles represent universal enterprise baseline personae (e.g., Employee, Contingent Worker, Line Manager) granted across departments.',
         'Data Roles restrict access by binding job functional duties to specific enterprise data security dimensions (Ledger, Business Unit, Inventory Org).',
-        'GRC Roles provide specialized administrative and auditor capabilities for risk officers and compliance evaluators.'
+        ...(showGrc ? ['GRC Roles provide specialized administrative and auditor capabilities for risk officers and compliance evaluators.'] : [])
       ];
       payload.tableType = 'role_comparison';
       payload.table = {
@@ -2326,7 +2331,7 @@ export async function getApplicationKnowledgeTool(params: { topic?: string; quer
             id: 'job',
             roleCategory: 'Job Roles',
             count: counts ? counts.jobRolesCount.toLocaleString() : 'N/A',
-            share: counts ? fmtShare(counts.jobRolesCount, counts.totalRoles) : 'N/A',
+            share: counts ? fmtShare(counts.jobRolesCount, displayTotalRoles) : 'N/A',
             purpose: 'Primary business personae assigned directly to identity users (e.g. Accounts Payable Manager).',
             directAssignment: 'Yes (Directly Assigned)',
             architecture: 'Top level; inherits functional Duty Roles and binds worker to business functions.'
@@ -2335,7 +2340,7 @@ export async function getApplicationKnowledgeTool(params: { topic?: string; quer
             id: 'duty',
             roleCategory: 'Duty Roles',
             count: counts ? counts.dutyRolesCount.toLocaleString() : 'N/A',
-            share: counts ? fmtShare(counts.dutyRolesCount, counts.totalRoles) : 'N/A',
+            share: counts ? fmtShare(counts.dutyRolesCount, displayTotalRoles) : 'N/A',
             purpose: 'Modular privilege bundles forming the atomic building blocks of Oracle security.',
             directAssignment: 'No (Hierarchically Inherited)',
             architecture: 'Building block level; directly contains functional privileges and enforces SoD separation.'
@@ -2344,7 +2349,7 @@ export async function getApplicationKnowledgeTool(params: { topic?: string; quer
             id: 'abstract',
             roleCategory: 'Abstract Roles',
             count: counts ? counts.abstractRolesCount.toLocaleString() : 'N/A',
-            share: counts ? fmtShare(counts.abstractRolesCount, counts.totalRoles) : 'N/A',
+            share: counts ? fmtShare(counts.abstractRolesCount, displayTotalRoles) : 'N/A',
             purpose: 'Universal baseline personae across enterprise operations (e.g. Employee, Line Manager).',
             directAssignment: 'Yes (Directly Assigned)',
             architecture: 'Base tier; common self-service access granted regardless of specific business department.'
@@ -2353,20 +2358,20 @@ export async function getApplicationKnowledgeTool(params: { topic?: string; quer
             id: 'data',
             roleCategory: 'Data Roles',
             count: counts ? counts.dataRolesCount.toLocaleString() : 'N/A',
-            share: counts ? fmtShare(counts.dataRolesCount, counts.totalRoles) : 'N/A',
+            share: counts ? fmtShare(counts.dataRolesCount, displayTotalRoles) : 'N/A',
             purpose: 'Dimension-scoped roles binding job duties to specific organizational boundaries.',
             directAssignment: 'Yes (Directly Assigned)',
             architecture: 'Dimension level; applies data security policies (DSP) to restrict row-level visibility.'
           },
-          {
+          ...(showGrc ? [{
             id: 'grc',
             roleCategory: 'GRC Roles',
             count: counts ? counts.grcRolesCount.toLocaleString() : 'N/A',
-            share: counts ? fmtShare(counts.grcRolesCount, counts.totalRoles) : 'N/A',
+            share: counts ? fmtShare(counts.grcRolesCount, displayTotalRoles) : 'N/A',
             purpose: 'Governance, Risk, and Compliance administrative roles for risk managers and auditors.',
             directAssignment: 'Yes (Controlled Admin)',
             architecture: 'Governance tier; restricted privileged access for compliance review and SoD investigation.'
-          }
+          }] : [])
         ]
       };
       // Show only the role types that were asked about; a general "what is RBAC" question keeps all five.
