@@ -285,21 +285,73 @@ export function buildStructuredResponse(
       const iList = Array.isArray(data?.incidents) ? data.incidents : [];
       totalCount = data?.authoritativeTotal ?? data?.totalMatching ?? iList.length;
       matchingCount = data?.totalMatching ?? iList.length;
-      table = {
-        type: 'control_incidents',
-        columns: ['Incident', 'Control', 'User', 'Role', 'AccessPoint', 'Status', 'State', 'Priority'],
-        rows: iList.map((inc: any) => ({
-          id: inc.incident,
-          incident: inc.incident,
-          control: inc.control,
-          user: inc.user || '—',
-          role: inc.role || '—',
-          accesspoint: inc.accessPoint || '—',
-          status: inc.status || '—',
-          state: inc.state || '—',
-          priority: inc.priority !== null && inc.priority !== undefined ? String(inc.priority) : '—'
-        }))
-      };
+      const isTransaction = data?.isTransactionControl === true || data?.controlType === 'TRANSACTION';
+      if (isTransaction) {
+        table = {
+          type: 'transaction_control_incidents',
+          columns: [
+            'RESULT ID',
+            'CONTROL NAME',
+            'CONTROL TYPE',
+            'STATUS',
+            'GROUPING VALUE',
+            'CREATION DATE',
+            'CLOSED DATE',
+            'LAST RUN DATE',
+            'STATE',
+            'CREATED BY',
+            'LAST UPDATED DATE',
+            'INCIDENT INFORMATION',
+            'LAST UPDATED BY',
+            'DATA SOURCE',
+            'INVESTIGATOR',
+            'GROUP',
+            'ATTACHMENTS',
+            'COMMENTS',
+            'NUMBER OF OCCURRENCES',
+            'Action'
+          ],
+          rows: iList.map((inc: any) => ({
+            id: inc.incident,
+            resultId: inc.incident,
+            controlName: inc.controlName || inc.control || '—',
+            controlType: 'Transaction Control',
+            status: inc.status || '—',
+            groupingValue: inc.groupingValue || '—',
+            creationDate: inc.created || '—',
+            closedDate: inc.closed || '—',
+            lastRunDate: inc.lastRunDate || '—',
+            state: inc.state || '—',
+            createdBy: inc.createdBy || '—',
+            lastUpdatedDate: inc.lastUpdatedDate || '—',
+            incidentInformation: inc.info || '—',
+            lastUpdatedBy: inc.lastUpdatedBy || '—',
+            dataSource: inc.dataSource || 'Oracle Cloud',
+            investigator: inc.investigator || '—',
+            group: inc.group || '—',
+            attachments: inc.attachments !== null && inc.attachments !== undefined ? String(inc.attachments) : '—',
+            comments: inc.comments || '—',
+            numberOfOccurrences: inc.numberOfOccurrences !== null && inc.numberOfOccurrences !== undefined ? String(inc.numberOfOccurrences) : '—',
+            action: 'View'
+          }))
+        };
+      } else {
+        table = {
+          type: 'control_incidents',
+          columns: ['Incident', 'Control', 'User', 'Role', 'AccessPoint', 'Status', 'State', 'Priority'],
+          rows: iList.map((inc: any) => ({
+            id: inc.incident,
+            incident: inc.incident,
+            control: inc.control,
+            user: inc.user || '—',
+            role: inc.role || '—',
+            accesspoint: inc.accessPoint || '—',
+            status: inc.status || '—',
+            state: inc.state || '—',
+            priority: inc.priority !== null && inc.priority !== undefined ? String(inc.priority) : '—'
+          }))
+        };
+      }
       actions = [
         { label: 'Open Incidents Report', actionType: 'NAVIGATE', params: { page: 'reports' } }
       ];

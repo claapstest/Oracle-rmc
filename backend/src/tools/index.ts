@@ -2049,22 +2049,32 @@ export async function listIncidentsTool(params: {
 
     // Authoritative total for the scope from lightweight per-control counts
     let authoritativeTotal = pg.filteredTotal;
+    const metaMap = new Map<string, { name: string; type: string; lastRunDate: string | null }>();
     try {
       const all = await catalog.getAllControls(false);
       const counts = new Map((all.items || []).map(c => [c.id, c.incidentCount || 0]));
       authoritativeTotal = scopeIds.reduce((s, id) => s + (counts.get(id) || 0), 0);
+      for (const c of all.items || []) {
+        metaMap.set(c.id, {
+          name: c.name,
+          type: String((c as any).type || ''),
+          lastRunDate: (c as any).lastRunDate || null
+        });
+      }
     } catch (_) { }
 
-    const nameMap = new Map<string, string>();
-    try {
-      const all = await catalog.getAllControls(false);
-      for (const c of all.items || []) nameMap.set(c.id, c.name);
-    } catch (_) { }
+    const isTransactionControl = params.controlType === 'TRANSACTION' ||
+      (scopeIds.length > 0 && scopeIds.every(id => {
+        const t = metaMap.get(id)?.type;
+        return Boolean(t) && t !== '173';
+      }));
 
     const incidents = pg.rows.map(r => {
-      const n = catalog.normalizeIncident(r.raw, r.control_id, nameMap.get(r.control_id));
+      const meta = metaMap.get(r.control_id);
+      const n = catalog.normalizeIncident(r.raw, r.control_id, meta?.name);
       return {
         incident: n.id, control: n.controlId, controlName: n.controlName || r.control_name || null,
+        controlType: n.controlType || meta?.type || null,
         priority: (r.raw?.Priority ?? r.raw?.priority ?? n.priority ?? null),
         user: n.globalUserName || n.globalUser || null,
         userFirst: n.userFirstName || null, userLast: n.userLastName || null,
@@ -2072,12 +2082,29 @@ export async function listIncidentsTool(params: {
         accessPointType: n.accessPointType || null, entitlement: n.entitlement || null,
         info: n.incidentInformation || null, conflictingRoles: n.conflictingRoles || null,
         status: n.status || null, state: n.state || null,
-        created: n.creationDate || null, closed: n.closedDate || null
+        created: n.creationDate || null, closed: n.closedDate || null,
+        lastRunDate: n.lastRunDate || meta?.lastRunDate || null,
+        createdBy: n.createdBy || null,
+        lastUpdatedDate: n.lastUpdatedDate || n.lastUpdateDate || null,
+        lastUpdatedBy: n.lastUpdatedBy || null,
+        dataSource: n.dataSource || null,
+        investigator: n.investigator || n.resultInvestigator || null,
+        group: n.resultGroup || n.group || null,
+        groupingValue: n.groupingValue || null,
+        attachments: n.attachments !== undefined && n.attachments !== null
+          ? (Array.isArray(n.attachments) ? String(n.attachments.length) : String(n.attachments))
+          : null,
+        comments: n.comments || null,
+        numberOfOccurrences: n.numberOfOccurrences !== undefined && n.numberOfOccurrences !== null
+          ? String(n.numberOfOccurrences)
+          : null
       };
     });
 
     const payload: any = {
       incidents, scopeLabel,
+      controlType: params.controlType || (isTransactionControl ? 'TRANSACTION' : 'ACCESS'),
+      isTransactionControl,
       totalMatching: pg.filteredTotal, authoritativeTotal,
       page, pageSize: limit, returned: incidents.length
     };

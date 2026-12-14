@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { ArrowRight, Search } from 'lucide-react';
+import { ArrowRight, Eye, Search } from 'lucide-react';
 import { TableExportControl } from './TableExportControl';
 
 export interface TableColumnSchema {
@@ -1575,6 +1575,117 @@ function getTableColumns(
             </span>
           );
         }
+      }
+    ];
+  }
+
+  if (tableType === 'transaction_control_incidents') {
+    const fmtDate = (val: any) => {
+      if (!val || val === '—') return '—';
+      const d = new Date(String(val));
+      if (isNaN(d.getTime())) return String(val);
+      return d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+    };
+    const txCell = (key: string, header: string, width: string, formatter?: (v: any) => React.ReactNode): TableColumnSchema => ({
+      key,
+      header,
+      width,
+      align: 'left',
+      render: (row) => {
+        const v = row[key];
+        if (formatter) return formatter(v);
+        return (
+          <span style={{ fontSize: '0.78rem', color: v && v !== '—' ? 'var(--text-primary)' : 'var(--text-secondary)', wordBreak: 'break-word', overflowWrap: 'anywhere' }}>
+            {v ?? '—'}
+          </span>
+        );
+      }
+    });
+    return [
+      txCell('resultId', 'RESULT ID', '130px', (v) => (
+        <span style={{ fontWeight: 700, color: '#D97706', fontSize: '0.8rem', whiteSpace: 'nowrap' }}>{v || '—'}</span>
+      )),
+      txCell('controlName', 'CONTROL NAME', '240px', (v) => (
+        <span style={{ fontWeight: 600, color: 'var(--text-primary)', fontSize: '0.8rem', wordBreak: 'break-word' }}>{v || '—'}</span>
+      )),
+      txCell('controlType', 'CONTROL TYPE', '150px', (v) => (
+        <span style={{
+          display: 'inline-block', padding: '0.18rem 0.55rem', borderRadius: '9999px', fontSize: '0.72rem', fontWeight: 600,
+          backgroundColor: '#ECFDF5', color: '#047857', border: '1px solid #A7F3D0', whiteSpace: 'nowrap'
+        }}>
+          {v || 'Transaction Control'}
+        </span>
+      )),
+      txCell('status', 'STATUS', '125px', (v) => {
+        const s = String(v || '').toLowerCase();
+        const isAccepted = s.includes('accept');
+        const isRemediate = s.includes('remediat');
+        const isResolved = s.includes('resolv') || s.includes('clos');
+        const bg = isAccepted ? '#F3E8FF' : isRemediate ? '#FEF3C7' : isResolved ? '#DCFCE7' : '#DBEAFE';
+        const color = isAccepted ? '#7E22CE' : isRemediate ? '#B45309' : isResolved ? '#15803D' : '#1D4ED8';
+        const border = isAccepted ? '#D8B4FE' : isRemediate ? '#FCD34D' : isResolved ? '#86EFAC' : '#93C5FD';
+        return (
+          <span style={{
+            display: 'inline-block', padding: '0.18rem 0.55rem', borderRadius: '9999px', fontSize: '0.72rem', fontWeight: 600,
+            backgroundColor: bg, color, border: `1px solid ${border}`, whiteSpace: 'nowrap'
+          }}>
+            {v || '—'}
+          </span>
+        );
+      }),
+      txCell('groupingValue', 'GROUPING VALUE', '260px', (v) => (
+        v && v !== '—' ? (
+          <code style={{
+            fontSize: '0.72rem', backgroundColor: '#F8FAFC', color: '#0F172A', padding: '0.2rem 0.45rem',
+            borderRadius: '4px', border: '1px solid #E2E8F0', wordBreak: 'break-word', display: 'inline-block', maxWidth: '100%'
+          }}>
+            {String(v)}
+          </code>
+        ) : <span style={{ color: 'var(--text-secondary)' }}>—</span>
+      )),
+      txCell('creationDate', 'CREATION DATE', '130px', (v) => <span style={{ fontSize: '0.78rem', whiteSpace: 'nowrap' }}>{fmtDate(v)}</span>),
+      txCell('closedDate', 'CLOSED DATE', '130px', (v) => <span style={{ fontSize: '0.78rem', whiteSpace: 'nowrap' }}>{fmtDate(v)}</span>),
+      txCell('lastRunDate', 'LAST RUN DATE', '130px', (v) => <span style={{ fontSize: '0.78rem', whiteSpace: 'nowrap' }}>{fmtDate(v)}</span>),
+      txCell('state', 'STATE', '130px'),
+      txCell('createdBy', 'CREATED BY', '140px'),
+      txCell('lastUpdatedDate', 'LAST UPDATED DATE', '145px', (v) => <span style={{ fontSize: '0.78rem', whiteSpace: 'nowrap' }}>{fmtDate(v)}</span>),
+      txCell('incidentInformation', 'INCIDENT INFORMATION', '220px'),
+      txCell('lastUpdatedBy', 'LAST UPDATED BY', '145px'),
+      txCell('dataSource', 'DATA SOURCE', '130px'),
+      txCell('investigator', 'INVESTIGATOR', '150px'),
+      txCell('group', 'GROUP', '200px'),
+      txCell('attachments', 'ATTACHMENTS', '115px'),
+      txCell('comments', 'COMMENTS', '150px'),
+      txCell('numberOfOccurrences', 'NUMBER OF OCCURRENCES', '165px'),
+      {
+        key: 'actions',
+        header: 'Action',
+        width: '105px',
+        align: 'center',
+        render: (row, _idx, { onAskQuestion }) => (
+          <button
+            onClick={() => onAskQuestion?.(`Give me complete details of incident ${row.resultId || row.id}`)}
+            className="btn btn-secondary"
+            style={{
+              padding: '0.22rem 0.55rem',
+              fontSize: '0.74rem',
+              fontWeight: 600,
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '0.3rem',
+              color: '#0F172A',
+              backgroundColor: '#FFFFFF',
+              border: '1px solid #CBD5E1',
+              borderRadius: '6px',
+              whiteSpace: 'nowrap',
+              cursor: 'pointer'
+            }}
+            title={`View incident ${row.resultId || row.id}`}
+          >
+            <Eye size={13} />
+            <span>View</span>
+          </button>
+        )
       }
     ];
   }
