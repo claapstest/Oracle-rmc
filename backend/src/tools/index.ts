@@ -13,6 +13,7 @@ import { auditProductCatalogService } from '../services/auditProductCatalogServi
 import { topIncidentUsers, topIncidentRoles } from '../services/incidentAnalyticsService.js';
 import { universalDatabaseChatbotService } from '../services/universalDatabaseChatbotService.js';
 import { userAccessReportService } from '../services/userAccessReportService.js';
+import { hasApprovedHighRiskRole } from '../services/highRiskRolesConfig.js';
 import { securityInsightTool } from './insightTool.js';
 import { rolePrivilegesTool, roleHierarchyTool, userPrivilegesTool, accessSearchTool, rolesByPrivilegeTool } from './roleAccessTool.js';
 import {
@@ -175,10 +176,7 @@ export async function getUsersTool(params: {
       let riskLevel = 'Low';
       let recommendation = roleCount > 1 ? 'View Roles' : 'View Details';
 
-      const hasAdminRole = assigned.some((r: any) => {
-        const val = typeof r === 'string' ? r : (r.roleName || r.roleCode || '');
-        return val.toLowerCase().includes('security administrator') || val.toLowerCase().includes('it security manager');
-      });
+      const hasAdminRole = hasApprovedHighRiskRole(assigned) || params.filterType === 'HIGH_RISK';
 
       if (hasAdminRole) {
         riskLevel = 'High';
