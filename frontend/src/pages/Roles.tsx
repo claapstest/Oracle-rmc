@@ -453,7 +453,9 @@ export default function Roles({
             <option value="DUTY">Duty Roles</option>
             <option value="DATA">Data Roles</option>
             <option value="ABSTRACT">Abstract Roles</option>
-            <option value="WITHOUT_PRIVILEGES">Roles Without Privileges</option>
+            {categoryFilter === 'WITHOUT_PRIVILEGES' && (
+              <option value="WITHOUT_PRIVILEGES">Roles Without Privileges</option>
+            )}
           </select>
 
           <select

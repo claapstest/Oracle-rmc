@@ -2170,6 +2170,7 @@ export class BipClient {
         seenCodes.add(roleCode);
 
         const moduleVal = idxModule >= 0 ? String(row[idxModule] || '').trim() : 'Common';
+        if (moduleVal.toLowerCase() === 'other') continue;
         const roleName = idxRoleName >= 0 ? String(row[idxRoleName] || '').trim() : roleCode;
         const description = idxDesc >= 0 ? String(row[idxDesc] || '').trim() : '';
         const categoryVal = idxCategory >= 0 ? String(row[idxCategory] || '').trim() : '';
