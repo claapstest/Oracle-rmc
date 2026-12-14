@@ -305,11 +305,31 @@ export class UserRoleRawDbService {
   }
 
   /**
+   * Deletes roles belonging to MODULE = 'Other' from oracle_raw_roles
+   */
+  public async deleteOtherModuleRoles(): Promise<number> {
+    await this.ensureMetadataColumns();
+    const host = this.getHost();
+    const res = await query(
+      `DELETE FROM oracle_raw_roles
+       WHERE (environment_host = $1 OR environment_host = 'eiiv-dev14.fa.us6.oraclecloud.com')
+         AND LOWER(TRIM(COALESCE(module, ''))) = 'other'`,
+      [host]
+    );
+    const deleted = res.rowCount || 0;
+    if (deleted > 0) {
+      console.log(`[UserRoleRawDbService] Pruned ${deleted} MODULE='Other' roles from PostgreSQL oracle_raw_roles.`);
+    }
+    return deleted;
+  }
+
+  /**
    * Loads and seeds authoritative roles from oracle_roles_cache.json into oracle_raw_roles if table is empty
    */
   public async seedRolesFromCacheIfEmpty(): Promise<number> {
     try {
       await this.deleteHierarchyDutyRoles();
+      await this.deleteOtherModuleRoles();
       const host = this.getHost();
       const existing = await query<{ count: string }>(
         `SELECT count(*) as count FROM oracle_raw_roles WHERE (environment_host = $1 OR environment_host = 'eiiv-dev14.fa.us6.oraclecloud.com')`,

@@ -508,9 +508,9 @@ class OracleService {
         const parsed = JSON.parse(raw);
         if ((parsed?.roles && Array.isArray(parsed.roles)) || parsed?.counts) {
           if (parsed.roles && parsed.roles.length > 0) {
-            // Keep strictly authoritative BIP roles; filter out any synthetic hierarchy-derived duty roles
+            // Keep strictly authoritative BIP roles; filter out any synthetic hierarchy-derived duty roles and MODULE='Other'
             this.authoritativeRoles = parsed.roles
-              .filter((r: any) => !r.id?.startsWith('DUTY_') && !(r.description && r.description.includes('through role hierarchy')))
+              .filter((r: any) => !r.id?.startsWith('DUTY_') && !(r.description && r.description.includes('through role hierarchy')) && String(r.module || '').trim().toLowerCase() !== 'other')
               .map((r: any) => ({
                 ...r,
                 module: r.module || 'Common',
@@ -549,7 +549,7 @@ class OracleService {
 
       const validCats = new Set(['Job', 'Duty', 'Data', 'Abstract', 'GRC']);
       const filtered = roles
-        .filter((r: any) => !r.id?.startsWith('DUTY_') && !(r.description && r.description.includes('through role hierarchy')))
+        .filter((r: any) => !r.id?.startsWith('DUTY_') && !(r.description && r.description.includes('through role hierarchy')) && String(r.module || '').trim().toLowerCase() !== 'other')
         .map((r: any) => ({
           ...r,
           id: r.id || r.roleCode,
@@ -919,6 +919,7 @@ class OracleService {
             let otherRoles = 0;
 
             for (const r of bipRes.data) {
+              if (String(r.module || '').trim().toLowerCase() === 'other') continue;
               const catRaw = (r.category || '').toUpperCase();
               let cat: 'Job' | 'Duty' | 'Data' | 'Abstract' | 'GRC' | 'Other' = 'Other';
               if (catRaw.includes('DUTY')) cat = 'Duty';
@@ -968,6 +969,7 @@ class OracleService {
             this.saveAuthoritativeRolesToCache();
             try {
               await userRoleRawDbService.saveRawRolesBatch(allRoles);
+              await userRoleRawDbService.deleteOtherModuleRoles();
               console.log(`[Oracle Service] Persisted ${allRoles.length} raw roles to PostgreSQL oracle_raw_roles.`);
             } catch (dbErr: any) {
               console.warn('[Oracle Service] Warning saving raw roles to PostgreSQL:', dbErr.message);
