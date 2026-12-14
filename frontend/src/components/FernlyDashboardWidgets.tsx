@@ -5,7 +5,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { DonutChart } from './ui/dashboardcn-donut-chart';
-import { ArrowUpRight, ShieldCheck, ArrowRight, UserMinus, Users, UserX, ShieldAlert, Lock, Activity, Layers, X } from 'lucide-react';
+import { ArrowUpRight, ShieldCheck, ArrowRight, UserMinus, Users, UserX, ShieldAlert, Activity, Layers, X } from 'lucide-react';
 import { api } from '../services/api.js';
 
 type Nav = (pageId: string, filter?: any) => void;
@@ -445,7 +445,6 @@ export function FyAccountHealth({ stats, onNavigatePage }: { stats: any; onNavig
   const multipleRoles = num(stats.multipleRoleUsersCount ?? h.multipleRoleUsers);
   const singleRole = num(stats.singleRoleUsersCount ?? h.singleRoleUsers);
   const securityAdmins = num(stats.securityAdminsCount ?? h.securityAdmins);
-  const rolesWithoutPrivileges = num(stats.rolesWithoutPrivilegesCount);
 
   const segs: Seg[] = [
     { key: 'SINGLE_ROLE', label: 'Single Role Users', count: singleRole, cls: 'fy-g-single-bg-sw', color: '#10B981' },
@@ -457,7 +456,6 @@ export function FyAccountHealth({ stats, onNavigatePage }: { stats: any; onNavig
     { label: 'Multiple Role Users', count: multipleRoles, desc: 'Accounts holding >1 active security role', page: 'users', filter: 'MULTIPLE_ROLES', tone: 'info', Icon: Users },
     { label: 'Inactive Users', count: inactive, desc: 'Dormant or de-provisioned accounts', page: 'users', filter: 'INACTIVE', tone: 'risk', Icon: UserX },
     { label: 'Security Administrators', count: securityAdmins, desc: 'Privileged accounts with security management access', page: 'users', filter: 'ADMIN_ROLES', tone: 'ok', Icon: ShieldAlert },
-    { label: 'Roles Without Privileges', count: rolesWithoutPrivileges, desc: 'Catalog roles with zero assigned privileges', page: 'roles', filter: 'WITHOUT_PRIVILEGES', tone: 'warn', Icon: Lock },
   ];
   const select = (key: string) => {
     if (active === key) {

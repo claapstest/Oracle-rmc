@@ -9,7 +9,6 @@ import {
   FileText, 
   AlertTriangle,
   ArrowRight,
-  Lock,
   Layers,
   Calendar,
   Filter,
@@ -164,7 +163,6 @@ export function UserAccountHealth({ stats, onNavigatePage }: UserAccountHealthPr
   const multipleRoles = stats.multipleRoleUsersCount ?? stats.userAccountHealth?.multipleRoleUsers ?? 0;
   const singleRole = stats.singleRoleUsersCount ?? stats.userAccountHealth?.singleRoleUsers ?? 0;
   const securityAdmins = stats.securityAdminsCount ?? stats.userAccountHealth?.securityAdmins ?? 0;
-  const rolesWithoutPrivileges = stats.rolesWithoutPrivilegesCount ?? 0;
   const rolesWithoutUsers = stats.rolesWithoutUsersCount ?? 0;
 
   // Mutually-exclusive user access breakdown for donut (Single + Multiple + Without Roles = Total)
@@ -233,16 +231,6 @@ export function UserAccountHealth({ stats, onNavigatePage }: UserAccountHealthPr
       color: '#10B981',
       bg: '#ECFDF5',
       icon: ShieldAlert
-    },
-    {
-      label: 'Roles Without Privileges',
-      count: rolesWithoutPrivileges,
-      desc: 'Catalog roles with zero assigned privileges',
-      filter: 'WITHOUT_PRIVILEGES',
-      page: 'roles',
-      color: '#F59E0B',
-      bg: '#FFFBEB',
-      icon: Lock
     }
   ];
 
