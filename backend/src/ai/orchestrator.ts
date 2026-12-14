@@ -48,6 +48,12 @@ function parseRelativeAuditDates(clean: string): { fromDate?: string; toDate?: s
   for (const [w, n] of Object.entries(wordToNum)) {
     normalized = normalized.replace(new RegExp(`\\b${w}\\b`, 'g'), n);
   }
+  if (/\b(?:last|past)\s+(?:1|one|a)\s+months?\b/.test(normalized)) {
+    const now = new Date();
+    const start = new Date(now);
+    start.setDate(now.getDate() - 29);
+    return { fromDate: fmt(start), toDate: fmt(now) };
+  }
   const lastDaysM = normalized.match(/(?:last|past)\s+(\d{1,3})\s+days?/);
   if (lastDaysM && lastDaysM[1]) {
     const days = Math.max(1, Math.min(365, parseInt(lastDaysM[1], 10)));
@@ -1222,6 +1228,7 @@ export function fallbackNLU(message: string, context?: any): IntentExtraction {
     clean.includes('who changed') ||
     clean.includes('yesterday') ||
     clean.includes('audit trail') ||
+    /\baudit(?:ing|ed|s)?\b/.test(clean) ||
     /\bsecurity\s+ch(?:an|na)ges?\b/.test(clean) ||
     clean.includes('modified') ||
     clean.includes('updat') ||
@@ -1285,7 +1292,7 @@ export function fallbackNLU(message: string, context?: any): IntentExtraction {
     if (emailM && emailM[1]) {
       userId = emailM[1];
     } else {
-      const commonStopWords = new Set(['ALL', 'THE', 'EACH', 'THIS', 'LAST', 'AUDIT', 'EVENTS', 'EVENT', 'LOGS', 'LOG', 'RECORDS', 'RECORD', 'GENERAL', 'LEDGER', 'PAYABLES', 'RECEIVABLES', 'SECURITY', 'OPSS', 'FUSION', 'ORACLE', 'HCM', 'RACM', 'CONTROLS', 'INCIDENTS', 'ROLES', 'USERS']);
+      const commonStopWords = new Set(['ALL', 'THE', 'EACH', 'THIS', 'LAST', 'AUDIT', 'EVENTS', 'EVENT', 'LOGS', 'LOG', 'RECORDS', 'RECORD', 'GENERAL', 'LEDGER', 'PAYABLES', 'RECEIVABLES', 'EXPENSES', 'BENEFITS', 'PAYROLL', 'COMPENSATION', 'SECURITY', 'OPSS', 'FUSION', 'ORACLE', 'HCM', 'RACM', 'CONTROLS', 'INCIDENTS', 'ROLES', 'USERS', 'PRODUCT', 'PRODCUT']);
       let userMatch = clean.match(/(?:for\s+user|by\s+user|user|username)\s+['"]?([a-zA-Z0-9_\.@\-]+)/i);
       if (!userMatch) {
         const candidate = clean.match(/(?:for|by|of)\s+['"]?([a-zA-Z0-9_\.@\-]+)/i);
@@ -1565,10 +1572,10 @@ export function fallbackNLU(message: string, context?: any): IntentExtraction {
     };
   }
 
-  // 5a-1. Privilege -> Users ("who has privilege X", "which users have privilege X", "users with privilege X")
+  // 5a-1. Privilege / Access Point -> Users ("who has privilege X", "how many users have X access point")
   const privUserMatch = 
-    clean.match(/(?:who\s+has|which\s+users?\s+(?:have|has)|users?\s+with|users?\s+having|who\s+holds|users?\s+holding)\s+(?:the\s+)?privilege\s+["']?([^"']+)["']?/i) ||
-    clean.match(/users?\s+(?:with|having|holding)\s+["']?([^"']+)["']?\s+privilege/i);
+    clean.match(/(?:who\s+has|which\s+users?\s+(?:have|has)|how\s+many\s+users?\s+(?:have|has)|users?\s+with|users?\s+having|who\s+holds|users?\s+holding)\s+(?:the\s+|this\s+)?(?:privilege|access\s+point)\s+["']?([^"']+)["']?/i) ||
+    clean.match(/(?:who\s+has|which\s+users?\s+(?:have|has)|how\s+many\s+users?\s+(?:have|has)|users?\s+(?:with|having|holding))\s+(?:this\s+|the\s+)?["']?([^"']+)["']?\s+(?:privilege|access\s+point)\b/i);
 
   if (privUserMatch && privUserMatch[1]) {
     const rawPriv = privUserMatch[1].replace(/["'<>?]/g, '').trim();
@@ -2719,18 +2726,20 @@ function generateFallbackExplanation(intent: string, parameters: any, toolResult
         parameters.entity ? `entity "${parameters.entity}"` : '',
         parameters.newValue ? `new value "${parameters.newValue}"` : ''
       ].filter(Boolean).join(', ');
-      const range = data?.dateRange ? ` (${data.dateRange.fromDate} to ${data.dateRange.toDate})` : '';
+      const tr = data?.timeRange;
+      const timeLabel = tr ? ` (${tr.fromTime || '00:00'}–${tr.toTime || '23:59'})` : '';
+      const range = data?.dateRange ? ` (${data.dateRange.fromDate} to ${data.dateRange.toDate}${tr ? ` ${tr.fromTime || '00:00'}–${tr.toTime || '23:59'}` : ''})` : '';
       if (!logs || logs.length === 0) {
         const total = data?.authoritativeTotal || 0;
         const dr = data?.dateRange || (parameters.fromDate && parameters.toDate ? { fromDate: parameters.fromDate, toDate: parameters.toDate } : null);
-        const window = dr ? ` between ${dr.fromDate} and ${dr.toDate}` : '';
+        const window = dr ? ` between ${dr.fromDate} and ${dr.toDate}${timeLabel}` : '';
         const scopedNote = total > 0 ? ` Oracle has ${total} change${total === 1 ? '' : 's'} for this object in that window, but none match the filters you gave.` : '';
         return `Oracle's audit trail shows no changes to **${pName}**${boName ? ` ${boName}` : ''}${whoFilter ? ` by "${whoFilter}"` : ''}${extraFilters ? ` with ${extraFilters}` : ''}${window}.${scopedNote} You can ask about a different date range (up to 30 days at a time) or a different user.`;
       }
       const total = Number(data?.totalMatching ?? logs.length);
       const rowCount = Number(data?.totalRows ?? 0);
       const ec = data?.eventCounts;
-      const dr2 = data?.dateRange ? ` between ${data.dateRange.fromDate} and ${data.dateRange.toDate}` : range;
+      const dr2 = data?.dateRange ? ` between ${data.dateRange.fromDate} and ${data.dateRange.toDate}${timeLabel}` : range;
       const fanOutNote = data?.fanOut
         ? ` across ${data.fanOut.succeededCount}/${data.fanOut.totalObjects} business object(s)${data.fanOut.failedObjects?.length ? ` (${data.fanOut.failedObjects.length} failed/skipped)` : ''}`
         : '';
@@ -3461,8 +3470,10 @@ function applyQuestionBankRules(message: string, intentData: IntentExtraction): 
   }
 
   // "users who have IT security manager and Application implementation consultant"
-  if (!/\b(?:access|privileges?|permissions?|business\s+units?|departments?)\b/.test(t)) {
-    const m = orig.match(/\b(?:users?|who|people|accounts?)\b.*?\b(?:have|has|having|holding|hold|with|in)\s+(?:both\s+)?(?:the\s+)?(.+?)\s+(?:role\s+)?(?:and|&)\s+(?:the\s+)?(.+?)(?:\s+roles?)?\s*[?.!]*$/i);
+  // Never fire when domain-exclusive anchors (audit, business object, security changes, certifications, controls, incidents) are present.
+  const hasNonRoleAnchor = /\baudit(?:ing|ed|s)?\b|\bbusiness\s+object\b|\bsecurity\s+ch(?:an|na)ges?\b|\bcertifications?\b|\bworksheet\b|\bcontrols?\b|\bincidents?\b/.test(t);
+  if (!hasNonRoleAnchor && !/\b(?:access|privileges?|permissions?|business\s+units?|departments?)\b/.test(t)) {
+    const m = orig.match(/\b(?:users?|who|people|accounts?)\b.*?\b(?:have|has|having|holding|hold|with)\s+(?:both\s+)?(?:the\s+)?(.+?)\s+(?:role\s+)?(?:and|&)\s+(?:the\s+)?(.+?)(?:\s+roles?)?\s*[?.!]*$/i);
     if (m) {
       const unq = (x: string) => x.replace(/^["'“”‘’]+|["'“”‘’]+$/g, '').trim();
       const a = unq(m[1].replace(/\s+roles?$/i, '').trim());
@@ -3703,8 +3714,8 @@ function detectProfileQuestion(t: string, original: string): IntentExtraction | 
   if (attribute === 'MANAGER'
     && /\b(?!(?:the|their|his|her|its|a|an|my|our|line|direct|each|every|per|by|which|whose|what|who|is|and|of|for|with|no|without|same|different|same|whose)\b)[a-z]+\s+(?:managers?|supervisors?)\b/.test(t)
     && !/\b(?:reports?\s+to|reporting\s+to|managed\s+by|direct\s+reports|managers?\s+(?:of|is|for|wise|name)|(?:by|per|each|every|their|whose|his|her)\s+(?:line\s+)?manager)\b/.test(t)) return null;
-  // Certifier worksheets, controls, incidents and audit have their own business-unit filters.
-  if (/\b(?:certif|worksheet|campaign|incidents?|controls?|audit|privileges?)\b/.test(t)) return null;
+  // Certifier worksheets, controls, incidents, audit and privilege/access-point queries are not HR profiles.
+  if (/\b(?:certif|worksheet|campaign|incidents?|controls?|audit|privileges?|permissions?|access\s+points?)\b/.test(t)) return null;
   const strip = (v: string) => v.replace(/^(?:the|a|an)\s+/, '').replace(/\s+(?:departments?|dept|locations?|office|site|team)$/, '').replace(/[?.!'"]+$/g, '').trim();
   const stripTrailingBuKeyword = (v: string) => v.replace(/\s+(?:business[\s-]*units?|bu)$/, '').trim();
 
@@ -4230,25 +4241,9 @@ async function callGroqCompletions(payload: any): Promise<any> {
     return await answerConversationally(message, callGroqCompletions);
   }
 
-  // Universal Database Query routing for cross-table, relational, schema-wide, analytical or comparative queries
-  const isExplicitUniversalQuery = (
-    cleanUserQuery.includes('expir') ||
-    cleanUserQuery.includes('compare') ||
-    cleanUserQuery.includes('missing') ||
-    cleanUserQuery.includes('department-wise') ||
-    cleanUserQuery.includes('department wise') ||
-    cleanUserQuery.includes('belonging to a particular department') ||
-    cleanUserQuery.includes('revenue') ||
-    cleanUserQuery.includes('project') ||
-    cleanUserQuery.includes('customer') ||
-    cleanUserQuery.includes('between two dates') ||
-    cleanUserQuery.includes('multiple database tables') ||
-    cleanUserQuery.includes('multiple tables') ||
-    cleanUserQuery.includes('relationships between') ||
-    cleanUserQuery.startsWith('select ')
-  );
-
-  if (isExplicitUniversalQuery) {
+  // Only literal SQL SELECT queries bypass Stage 1 NLU; domain-first routing runs first
+  // so words like "customer" or "project" inside a Business Object/Role name never hijack domain queries.
+  if (cleanUserQuery.startsWith('select ')) {
     return await universalDatabaseChatbotService.processQuery(message, context);
   }
 
@@ -4332,6 +4327,8 @@ Analyze the user query and output a strict JSON object mapping to:
     "yearCompare": "true for 2025-vs-current-year totals comparison (boolean, optional)",
     "fromDate": "Audit range start YYYY-MM-DD (string, optional)",
     "toDate": "Audit range end YYYY-MM-DD (string, optional)",
+    "fromTime": "Audit start time in 24h HH:mm or HH:mm:ss when user specifies a time or time range (string, optional)",
+    "toTime": "Audit end time in 24h HH:mm or HH:mm:ss when user specifies a time or time range (string, optional)",
     "privilegeOrAccess": "Function name / privilege check: invoice creation, Accounts Payable (string, optional)",
     "filterType": "For LIST_USERS, extract: 'MULTIPLE_ROLES' (if query asks for users with multiple/more than one role), 'NO_ROLES' (if users without roles), 'ADMIN_ROLES' (if security admins), 'HIGH_RISK' (if high-risk access), or 'NONE' (string, optional)",
     "roleCategory": "When query asks for specific role type assigned to a user (e.g. 'Duty Roles', 'Abstract Roles', 'Job Roles', 'Data Roles'), extract: 'DUTY', 'ABSTRACT', 'JOB', 'DATA', or omit/'ALL' for general role queries (string, optional)",
@@ -4379,6 +4376,8 @@ Intent definitions:
 - USERS_BY_PRIVILEGE: Find which users hold a specific privilege (e.g. "Who has privilege ZMS_MOBILE_ACCESS_PRIV?", "Which users have privilege View All Suppliers?", "Users with privilege X"). Use "privilege" parameter.
 - PRIVILEGES_BY_USER: Find all effective functional privileges assigned to a specific user (e.g. "What privileges does user BAKER_DEV have?", "Show privileges for user JSMITH", "Privileges for user X"). Use "username" parameter.
 - USER_ACCESS: Find who can perform an action / has privilege (e.g. "Who has payroll access?", "Who can create invoices?").
+ - AUDIT_HISTORY: Show live audit trail across Oracle Fusion products and date ranges — who changed what, attribute old/new values, inserts/updates/deletes (e.g. "Who modified this role?", "Show insert events for Payables for last 30 days", "Which attributes of control 31004 were modified?", "Show all inserts this week").
+   For AUDIT_HISTORY: Today's date is ${new Date().toISOString().slice(0, 10)}. Resolve relative dates ("last 30 days", "last week", "yesterday", "today") to exact YYYY-MM-DD "fromDate" and "toDate". Normalize "action" strictly to "INSERT", "UPDATE", or "DELETE" when an event type is requested. Only set "businessObjectType" if the user explicitly names one; otherwise omit it so all supported business objects of the product are queried.
  - AUDIT_HISTORY: Show live audit trail ("audit records", "security changes", "audit trail") across Oracle Fusion products and date ranges — who changed what, attribute old/new values, inserts/updates/deletes (e.g. "Who modified this role?", "Show security changes of Global Human Resources, Business Functions last 10 days", "Show insert events for Payables for last 30 days", "Show all inserts yesterday").
    For AUDIT_HISTORY: Today's date is ${new Date().toISOString().slice(0, 10)}. Resolve relative dates ("last 30 days", "last week", "yesterday", "today") to exact YYYY-MM-DD "fromDate" and "toDate". Normalize "action" strictly to "INSERT", "UPDATE", or "DELETE" when an event type is requested. Do NOT guess "Risks and Controls" or "Business Object Security" just because the user says "security changes". Only set "businessObjectType" if the user explicitly names one; otherwise omit it.
 - SECURITY_STATISTICS: Count of roles, role distribution, duty roles count, job roles count, user count, users with multiple roles count, users without roles count, single role users count, security admins count, active/inactive counts, total incidents count, access incidents count, transaction incidents count, total controls count, access controls count, transaction controls count (e.g. "give me count of duty roles", "give me count of users with multiple roles", "how many users without roles", "how many job roles", "how many users", "give me total count of all incidents of all controls", "total incidents", "count of incidents", "how many controls"). Extract "category" and "targetMetric" ("TOTAL_INCIDENTS", "ACCESS_INCIDENTS", "TRANSACTION_INCIDENTS", "TOTAL_CONTROLS", "ACCESS_CONTROLS", "TRANSACTION_CONTROLS", "DUTY_ROLES", "JOB_ROLES", "MULTIPLE_ROLE_USERS", "USERS_WITHOUT_ROLES", "SINGLE_ROLE_USERS", "SECURITY_ADMINS", "TOTAL_USERS", etc.).
@@ -4568,13 +4567,27 @@ Only output valid JSON matching the schema. Do not include markdown formatting o
   // (skipped when the question is about one person's business objects: no product is named there).
   if (intentData.intent === 'AUDIT_HISTORY' && !intentData.parameters?.businessObjectsForUser) {
     const clean = message.toLowerCase();
-    // Enforce deterministic relative dates even when LLM NLU guessed a different window
+    // Enforce deterministic relative dates; clear LLM-invented dates when user gave no date/time phrase
     const relAuditDates = parseRelativeAuditDates(clean);
+    const hasExplicitDatePhrase = Boolean(
+      relAuditDates.fromDate ||
+      /\d{4}-\d{2}-\d{2}|\d{2}[-/]\d{2}[-/]\d{2,4}|\b(?:20\d{2}|january|february|march|april|may|june|july|august|september|october|november|december|this\s+week|last\s+week|past\s+week|yesterday|today|recent|recently|latest)\b/.test(clean)
+    );
     if (relAuditDates.fromDate && relAuditDates.toDate) {
       intentData.parameters.fromDate = relAuditDates.fromDate;
       intentData.parameters.toDate = relAuditDates.toDate;
+    } else if (!hasExplicitDatePhrase) {
+      delete intentData.parameters.fromDate;
+      delete intentData.parameters.toDate;
     }
-    if (clean.includes('hcm common architecture')) {
+
+    // Step 1: Product-First Resolution (check words adjacent to "product"/"prodcut" first)
+    let boSearchText = clean;
+    const adjProdHit = auditProductCatalogService.resolveProductAdjacentToLabel(clean);
+    if (adjProdHit) {
+      intentData.parameters.product = adjProdHit.product.productName || adjProdHit.product.displayName;
+      boSearchText = adjProdHit.strippedMessage;
+    } else if (clean.includes('hcm common architecture')) {
       intentData.parameters.product = 'HCM Common Architecture';
       intentData.parameters.businessObjectType = 'Configure HCM Data Loader Parameters';
     } else if (clean.includes('hcm') || clean.includes('global human resources') || clean.includes('human resources') || clean.includes('global resources') || clean.includes('global resouces') || clean.includes('person')) {
@@ -4583,44 +4596,87 @@ Only output valid JSON matching the schema. Do not include markdown formatting o
         intentData.parameters.businessObjectType = 'Person';
       }
     } else {
-      // Only fuzzy-match the catalog when the question actually names
-      // something product-like; otherwise resolveProduct() latches onto
-      // substrings (e.g. "AI" inside "Sai.claaps") and poisons the query.
-      if (!intentData.parameters.product && /product|prodcut|module|oracle|fusion|ledger|payable|receiv|inventory|risk|human|resource|resouce|audit|opss|hcm/.test(clean)) {
-        const resolved = auditProductCatalogService.resolveProduct(clean);
-        if (resolved) {
-          intentData.parameters.product = resolved.productName || resolved.displayName;
-        }
+      const explicitCatalogProd = auditProductCatalogService.resolveProduct(clean);
+      if (explicitCatalogProd && /product|prodcut|module|oracle|fusion|ledger|payable|receiv|inventory|risk|human|resource|resouce|audit|opss|hcm|platform\s+security|benefit|expense|payroll|compensation/.test(clean)) {
+        intentData.parameters.product = explicitCatalogProd.productName || explicitCatalogProd.displayName;
       }
     }
 
-    // Reverse-resolve explicit Business Object from the message (e.g. "global resouces :Business functions")
-    // Skip when asking for product/BO lists, and never let generic single-word BOs ("Product", "Business") hijack a product.
     const skipBoResolve = Boolean(intentData.parameters.productNamesOnly || intentData.parameters.businessObjectsOnly);
-    const boHit = skipBoResolve ? null : auditProductCatalogService.resolveBusinessObjectFromMessage(clean, intentData.parameters.product);
-    const boNameLower = boHit ? String(boHit.businessObject.displayName || '').trim().toLowerCase() : '';
-    const isGenericBo = ['product', 'business', 'user', 'role', 'name', 'audit', 'data', 'record'].includes(boNameLower);
-    if (boHit && !isGenericBo) {
-      const curProd = intentData.parameters.product ? auditProductCatalogService.resolveProduct(intentData.parameters.product) : null;
-      const curOwnsBo = curProd && (curProd.businessObjects || []).some((b: any) => b.displayName === boHit.businessObject.displayName);
-      if (!curOwnsBo && !intentData.parameters.product) {
-        intentData.parameters.product = boHit.product.productName || boHit.product.displayName;
+    const resolvedProd = intentData.parameters.product
+      ? auditProductCatalogService.resolveProduct(intentData.parameters.product)
+      : null;
+
+    if (skipBoResolve) {
+      // Asking for product list or business object list: do not infer a specific BO
+    } else if (resolvedProd && !resolvedProd.requiresBusinessObjectType) {
+      // Zero-BO product (e.g. OPSS): never overwrite with another product's Business Object
+      delete intentData.parameters.businessObjectType;
+    } else if (resolvedProd && resolvedProd.requiresBusinessObjectType) {
+      // Search inside the resolved product's Business Objects first (prefer longest match; tolerate singular/plural differences)
+      const GENERIC_BO_LABELS = new Set([
+        'product', 'products', 'business', 'business object', 'business objects',
+        'object', 'objects', 'entity', 'entities', 'record', 'records', 'data',
+        'change', 'changes', 'audit', 'history', 'type', 'types', 'setup',
+      ]);
+      const boSearchForGeneric = boSearchText.replace(/\bbusiness\s+objects?(?:\s+type)?\b/g, ' ');
+      const normSingular = (s: string) => s.toLowerCase().replace(/\b([a-z]{4,})s\b/g, '$1');
+      const cleanNorm = normSingular(boSearchText);
+      const matchedBOs = (resolvedProd.businessObjects || [])
+        .filter((bo: any) => bo.isSupported !== false && bo.status !== 'UNSUPPORTED')
+        .filter((bo: any) => {
+          const boLower = bo.displayName.toLowerCase();
+          if (GENERIC_BO_LABELS.has(boLower)) {
+            const esc = boLower.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            return new RegExp(`\\b${esc}\\b`).test(boSearchForGeneric);
+          }
+          return (
+            boSearchText.includes(boLower) ||
+            cleanNorm.includes(normSingular(bo.displayName)) ||
+            bo.aliases?.some((a: string) => boSearchText.includes(a.toLowerCase()) || cleanNorm.includes(normSingular(a)))
+          );
+        })
+        .sort((a: any, b: any) => b.displayName.length - a.displayName.length);
+      if (matchedBOs.length > 0) {
+        intentData.parameters.businessObjectType = matchedBOs[0].displayName;
+      } else {
+        // Clear any hallucinated BO (e.g. Sales Catalog -> "Product", Common CRM -> "Objects")
+        const curBoLower = String(intentData.parameters.businessObjectType || '').toLowerCase();
+        const curBoInMsg = !GENERIC_BO_LABELS.has(curBoLower) ||
+          new RegExp(`\\b${curBoLower.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(boSearchForGeneric);
+        const curBoOk = curBoLower && curBoInMsg && (resolvedProd.businessObjects || []).some(
+          (b: any) => b.displayName.toLowerCase() === curBoLower
+        );
+        if (!curBoOk) {
+          delete intentData.parameters.businessObjectType;
+        }
       }
-      if (!intentData.parameters.product || curOwnsBo) {
+    } else {
+      // Step 2: No product resolved — infer product + BO from Business Object name in message
+      const boHit = auditProductCatalogService.resolveBusinessObjectFromMessage(boSearchText, null);
+      if (boHit) {
+        intentData.parameters.product = boHit.product.productName || boHit.product.displayName;
         intentData.parameters.businessObjectType = boHit.businessObject.displayName;
       }
     }
 
-    if (intentData.parameters.product && !intentData.parameters.businessObjectType) {
-      const resolved = auditProductCatalogService.resolveProduct(intentData.parameters.product);
-      if (resolved && resolved.businessObjects) {
-        for (const bo of resolved.businessObjects) {
-          if (clean.includes(bo.displayName.toLowerCase()) || bo.aliases?.some(a => clean.includes(a.toLowerCase()))) {
-            intentData.parameters.businessObjectType = bo.displayName;
-            break;
-          }
-        }
+    // Never treat a catalog Product name (e.g. "BENEFITS") as a username
+    if (intentData.parameters.username) {
+      const uRaw = String(intentData.parameters.username).trim();
+      const uAsProd = auditProductCatalogService.resolveProduct(uRaw);
+      if (uAsProd && (uAsProd.displayName.toLowerCase() === uRaw.toLowerCase() || (uAsProd.aliases || []).some((a: string) => a.toLowerCase() === uRaw.toLowerCase()))) {
+        delete intentData.parameters.username;
       }
+    }
+
+    // Normalize "DCM User" / "performed by the DCM User" -> "DCM" so it matches both "DCM User" and "DCM_USER"
+    if (!intentData.parameters.username && !intentData.parameters.userId) {
+      const byUserM = message.match(/\b(?:performed\s+by|by)\s+(?:the\s+)?([A-Za-z0-9_.@-]+)\s+user\b/i);
+      if (byUserM && byUserM[1]) {
+        intentData.parameters.username = byUserM[1].toUpperCase();
+      }
+    } else if (intentData.parameters.username) {
+      intentData.parameters.username = String(intentData.parameters.username).replace(/\s+user$/i, '').trim();
     }
 
     // Clean up entity parameter if LLM duplicated product name or passed generic tokens
@@ -4637,6 +4693,34 @@ Only output valid JSON matching the schema. Do not include markdown formatting o
         if (isUserRef && !/^\d+$/.test(ent)) {
           intentData.parameters.username = ent.toUpperCase();
           delete intentData.parameters.entity;
+        }
+      }
+    }
+    // If user wrote a single explicit date (e.g. "on 2026-12-14 after 10:00 AM"), ensure LLM didn't widen it to a full year
+    const explicitDates = [...message.matchAll(/\b(\d{4}-\d{2}-\d{2}|\d{2}[-/]\d{2}[-/]20\d{2})\b/g)].map(m => m[1]);
+    if (explicitDates.length === 1 && /\bon\s+(?:\d{4}-\d{2}-\d{2}|\d{2}[-/]\d{2}[-/]20\d{2})\b/i.test(message)) {
+      const d = explicitDates[0];
+      const dmy = d.match(/^(\d{2})[-/](\d{2})[-/](20\d{2})$/);
+      const iso = dmy ? `${dmy[3]}-${dmy[2]}-${dmy[1]}` : d;
+      intentData.parameters.fromDate = iso;
+      intentData.parameters.toDate = iso;
+    }
+
+    // Deterministic time-of-day extraction fallback (e.g. "from 06:00 to 09:00", "between 7:30 am and 11:00 am", "after 14:00", "before 10:30", "at 07:56")
+    if (!intentData.parameters.fromTime && !intentData.parameters.toTime) {
+      const timeRangeM = message.match(/\b(?:from|between)\s+(\d{1,2}(?::\d{2})?(?::\d{2})?\s*(?:am|pm)?)\s+(?:to|and|-)\s+(\d{1,2}(?::\d{2})?(?::\d{2})?\s*(?:am|pm)?)\b/i);
+      if (timeRangeM && (timeRangeM[1].includes(':') || /am|pm/i.test(timeRangeM[1]))) {
+        intentData.parameters.fromTime = timeRangeM[1].trim();
+        intentData.parameters.toTime = timeRangeM[2].trim();
+      } else {
+        const afterM = message.match(/\b(?:after|since|from)\s+(\d{1,2}:\d{2}(?::\d{2})?(?:\s*(?:am|pm))?|\d{1,2}\s*(?:am|pm))\b/i);
+        const beforeM = message.match(/\b(?:before|until|till|to)\s+(\d{1,2}:\d{2}(?::\d{2})?(?:\s*(?:am|pm))?|\d{1,2}\s*(?:am|pm))\b/i);
+        const atM = message.match(/\b(?:at|around)\s+(\d{1,2}:\d{2}(?::\d{2})?(?:\s*(?:am|pm))?)\b/i);
+        if (afterM) intentData.parameters.fromTime = afterM[1].trim();
+        if (beforeM) intentData.parameters.toTime = beforeM[1].trim();
+        if (!afterM && !beforeM && atM) {
+          intentData.parameters.fromTime = atM[1].trim();
+          intentData.parameters.toTime = atM[1].trim();
         }
       }
     }

@@ -189,6 +189,12 @@ export class AuditProductCatalogService {
   public resolveProduct(query?: string): AuditProduct | null {
     if (!query) return null;
     const clean = query.trim().toLowerCase();
+    if ([
+      'business object', 'business objects', 'business object type', 'object',
+      'all', 'all business objects', 'any', 'none', 'unknown', 'unspecified', 'n/a',
+    ].includes(clean)) {
+      return null;
+    }
 
     // Priority 0: Explicit check for HCM / Global Human Resources (ensuring separation from HCM Common Architecture)
     if (!clean.includes('common architecture')) {
@@ -266,14 +272,15 @@ export class AuditProductCatalogService {
     }
 
     if (tokenMatches.length > 1) {
-      // Prioritize exact word match if multiple match
-      const wordMatch = tokenMatches.find(p => {
+      // Prefer longest product name first (e.g. "Sales Catalog" over "Sales")
+      const sorted = [...tokenMatches].sort((a, b) => (b.displayName || '').length - (a.displayName || '').length);
+      const wordMatch = sorted.find(p => {
         const rawName = (p.productName || '').toLowerCase();
         return new RegExp(`\\b${rawName}\\b`, 'i').test(clean) ||
                p.shortCodes.some(sc => new RegExp(`\\b${sc.toLowerCase()}\\b`, 'i').test(clean));
       });
       if (wordMatch) return wordMatch;
-      return tokenMatches[0];
+      return sorted[0];
     }
 
     return null;
@@ -292,6 +299,12 @@ export class AuditProductCatalogService {
     }
 
     const clean = query.trim().toLowerCase();
+    if ([
+      'business object', 'business objects', 'business object type', 'object',
+      'all', 'all business objects', 'any', 'none', 'unknown', 'unspecified', 'n/a',
+    ].includes(clean)) {
+      return null;
+    }
 
     // 1. Match by ID, restBusinessObjectType, or restValue
     const byId = product.businessObjects.find(bo => 
@@ -328,6 +341,79 @@ export class AuditProductCatalogService {
    * Enforces that unsupported business objects return a clean NOT_CONFIGURED status.
    */
   /**
+   * Resolves a Product from words adjacent to the label "product" / "prodcut"
+   * (e.g. "for benefits product", "of product expenses", "product \"Common CRM\"").
+   * Uses Exact-First matching (5 -> 1 words) so multi-word names like "Common CRM" beat
+   * partial words like "Common", without swallowing extra trailing words.
+   */
+  public resolveProductAdjacentToLabel(message: string): { product: AuditProduct; strippedMessage: string } | null {
+    if (!message) return null;
+    const clean = message.toLowerCase();
+    const stopPre = new Set(['for', 'of', 'in', 'on', 'the', 'a', 'an', 'is', 'with', 'from', 'to', 'only', 'audit', 'records', 'activities']);
+    const patterns: RegExp[] = [
+      // "<words> product"
+      /\b([a-z0-9\s"']{2,60}?)\s+(?:product|prodcut)\b/gi,
+      // "product <words>"
+      /\b(?:product|prodcut)\s+(?:is\s+|:\s*)?([a-z0-9\s"']{2,60})/gi,
+    ];
+
+    const findExactProduct = (cand: string): AuditProduct | null => {
+      const c = cand.toLowerCase().trim();
+      if (!c) return null;
+      return this.products.find(p =>
+        p.id.toLowerCase() === c ||
+        (p.productName || '').toLowerCase() === c ||
+        p.displayName.toLowerCase() === c ||
+        p.shortCodes.some(sc => sc.toLowerCase() === c) ||
+        (p.aliases || []).some(a => a.toLowerCase() === c)
+      ) || null;
+    };
+
+    const buildStripped = (isSuffix: boolean, rawSlice: string): string => {
+      const esc = rawSlice.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const exactSpan = isSuffix
+        ? new RegExp(`["']?${esc}["']?\\s+(?:product|prodcut)\\b`, 'i')
+        : new RegExp(`\\b(?:product|prodcut)\\s+(?:is\\s+|:\\s*)?["']?${esc}["']?`, 'i');
+      return clean.replace(exactSpan, ' ').replace(/\s+/g, ' ').trim();
+    };
+
+    for (const pat of patterns) {
+      let m: RegExpExecArray | null;
+      while ((m = pat.exec(clean)) !== null) {
+        const isSuffix = pat.source.startsWith('\\b([a-z0-9');
+        const rawWords = m[1].replace(/["']/g, ' ').trim().split(/\s+/).filter(Boolean);
+
+        // Pass 1: Exact match from longest (5 words) down to shortest (1 word)
+        for (let len = Math.min(5, rawWords.length); len >= 1; len--) {
+          const slice = isSuffix ? rawWords.slice(rawWords.length - len) : rawWords.slice(0, len);
+          while (slice.length > 0 && stopPre.has(slice[0])) slice.shift();
+          if (slice.length === 0) continue;
+          const candidate = slice.join(' ');
+          if (candidate.length < 2) continue;
+          const exact = findExactProduct(candidate);
+          if (exact) {
+            return { product: exact, strippedMessage: buildStripped(isSuffix, candidate) };
+          }
+        }
+
+        // Pass 2: Fuzzy fallback (e.g. typos like "global resouces") from 2 -> 4 words, then 1
+        for (const len of [2, 3, 4, 1].filter(l => l <= rawWords.length)) {
+          const slice = isSuffix ? rawWords.slice(rawWords.length - len) : rawWords.slice(0, len);
+          while (slice.length > 0 && stopPre.has(slice[0])) slice.shift();
+          if (slice.length === 0) continue;
+          const candidate = slice.join(' ');
+          if (candidate.length < 3) continue;
+          const fuzzy = this.resolveProduct(candidate);
+          if (fuzzy) {
+            return { product: fuzzy, strippedMessage: buildStripped(isSuffix, candidate) };
+          }
+        }
+      }
+    }
+    return null;
+  }
+
+  /**
    * Finds a supported Business Object mentioned in a natural-language message
    * (even when the user omits labels like "product" / "business object type" or uses "prod : bo").
    */
@@ -340,6 +426,7 @@ export class AuditProductCatalogService {
     // real "Accounting Calendar Setup" object.
     const clean = message.toLowerCase().replace(/\bcalander\b/g, 'calendar');
     const preferred = preferredProductQuery ? this.resolveProduct(preferredProductQuery) : null;
+    const genericBoWords = new Set(['product', 'object', 'item', 'group', 'event', 'record', 'status', 'name', 'type']);
 
     // Plain English words that happen to be catalog object names. "business object" and
     // "product" are what the question is about, not the object that was audited.
@@ -355,14 +442,21 @@ export class AuditProductCatalogService {
       for (const bo of p.businessObjects || []) {
         if (bo.isSupported === false || bo.status === 'UNSUPPORTED') continue;
         const boLower = bo.displayName.toLowerCase();
-        if (GENERIC_OBJECT_NAMES.has(boLower)) continue;
+        if ((GENERIC_OBJECT_NAMES.has(boLower) || genericBoWords.has(boLower)) && (!preferred || preferred.id !== p.id) && !clean.includes(`business object ${boLower}`)) {
+          continue;
+        }
         const escapedBo = boLower.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        const matchedName = boLower.length >= 4 && new RegExp(`\\b${escapedBo}\\b`).test(clean);
+        // Strip the generic label phrase "business object(s) (type)" before matching generic BO names like "Objects"/"Object",
+        // so "Which business object in the product Common CRM..." does not falsely match the "Objects" BO.
+        const matchTarget = (GENERIC_OBJECT_NAMES.has(boLower) || genericBoWords.has(boLower))
+          ? clean.replace(/\bbusiness\s+objects?(?:\s+type)?\b/g, ' ')
+          : clean;
+        const matchedName = boLower.length >= 4 && new RegExp(`\\b${escapedBo}\\b`).test(matchTarget);
         const matchedAlias = (bo.aliases || []).some((a) => {
           const al = a.toLowerCase();
           if (al.length < 4) return false;
           const esc = al.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-          return new RegExp(`\\b${esc}\\b`).test(clean);
+          return new RegExp(`\\b${esc}\\b`).test(matchTarget);
         });
         if (!matchedName && !matchedAlias) continue;
 

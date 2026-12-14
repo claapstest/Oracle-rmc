@@ -571,6 +571,8 @@ export async function getAuditHistoryTool(params: {
   action?: string;
   fromDate?: string;
   toDate?: string;
+  fromTime?: string;
+  toTime?: string;
   attribute?: string;
   entity?: string;
   newValue?: string;
@@ -741,17 +743,47 @@ export async function getAuditHistoryTool(params: {
     }
 
     // Normalize DD-MM-YY (e.g. 01-09-26 -> 2026-09-01)
+    const splitDateTime = (raw?: string): { date?: string; time?: string } => {
+      if (!raw) return {};
+      const s = raw.trim();
+      const isoDt = s.match(/^(\d{4}-\d{2}-\d{2})[T\s](\d{1,2}:\d{2}(?::\d{2})?)/);
+      if (isoDt) return { date: isoDt[1], time: isoDt[2] };
+      const dmyDt = s.match(/^(\d{2})[-/](\d{2})[-/](20)?(\d{2})[T\s](\d{1,2}:\d{2}(?::\d{2})?(?:\s*[ap]m)?)/i);
+      if (dmyDt) {
+        const yr = dmyDt[3] ? `${dmyDt[3]}${dmyDt[4]}` : `20${dmyDt[4]}`;
+        return { date: `${yr}-${dmyDt[2]}-${dmyDt[1]}`, time: dmyDt[5] };
+      }
+      return { date: s };
+    };
     const normDate = (d?: string) => {
-      if (!d) return undefined;
-      const m = d.match(/^(\d{2})[-/](\d{2})[-/](20)?(\d{2})$/);
+      const { date } = splitDateTime(d);
+      if (!date) return undefined;
+      const m = date.match(/^(\d{2})[-/](\d{2})[-/](20)?(\d{2})$/);
       if (m) {
         const yr = m[3] ? `${m[3]}${m[4]}` : `20${m[4]}`;
         return `${yr}-${m[2]}-${m[1]}`;
       }
-      return d;
+      return date;
+    };
+    const normTime = (t?: string, isEnd = false): { hhmmss: string; display: string } | undefined => {
+      if (!t) return undefined;
+      const m = t.trim().match(/^(\d{1,2})(?::(\d{2}))?(?::(\d{2}))?\s*(am|pm)?$/i);
+      if (!m) return undefined;
+      let hh = parseInt(m[1], 10);
+      const mm = m[2] !== undefined ? parseInt(m[2], 10) : 0;
+      const ss = m[3] !== undefined ? parseInt(m[3], 10) : (isEnd ? 59 : 0);
+      const ap = m[4]?.toLowerCase();
+      if (ap === 'pm' && hh < 12) hh += 12;
+      if (ap === 'am' && hh === 12) hh = 0;
+      if (hh < 0 || hh > 23 || mm < 0 || mm > 59 || ss < 0 || ss > 59) return undefined;
+      const pad = (n: number) => String(n).padStart(2, '0');
+      const hhmm = `${pad(hh)}:${pad(mm)}`;
+      return { hhmmss: `${hhmm}:${pad(ss)}`, display: m[3] !== undefined ? `${hhmm}:${pad(ss)}` : hhmm };
     };
     let fromDate = normDate(params.fromDate);
     let toDate = normDate(params.toDate);
+    const fromTimeNorm = normTime(params.fromTime || splitDateTime(params.fromDate).time, false);
+    const toTimeNorm = normTime(params.toTime || splitDateTime(params.toDate).time, true);
 
     if (params.lastWeek || params.withinOneWeek || (!fromDate && !toDate && (params as any).recentOneWeek)) {
       // The last 7 days up to today (this used to be pinned to 17-24 Oct 2026).
@@ -1029,6 +1061,26 @@ export async function getAuditHistoryTool(params: {
       });
     }
 
+    // Optional time-of-day window filter (applied in-memory because Oracle REST auditReport accepts YYYY-MM-DD only)
+    if (fromTimeNorm || toTimeNorm) {
+      const extractIsoDateTime = (l: any): string | null => {
+        const raw = String(l.timestamp || l.date || '').trim();
+        if (!raw) return null;
+        const isoM = raw.match(/^(\d{4}-\d{2}-\d{2})[T\s](\d{2}:\d{2}(?::\d{2})?)/);
+        if (isoM) return `${isoM[1]} ${isoM[2].length === 5 ? isoM[2] + ':00' : isoM[2]}`;
+        const parsed = new Date(raw);
+        if (!isNaN(parsed.getTime())) return parsed.toISOString().slice(0, 19).replace('T', ' ');
+        return null;
+      };
+      const startBound = `${fromDate} ${fromTimeNorm ? fromTimeNorm.hhmmss : '00:00:00'}`;
+      const endBound = `${toDate} ${toTimeNorm ? toTimeNorm.hhmmss : '23:59:59'}`;
+      logs = logs.filter((l: any) => {
+        const ts = extractIsoDateTime(l);
+        return ts ? ts >= startBound && ts <= endBound : false;
+      });
+      authoritativeTotal = logs.length;
+    }
+
     const kind = (l: any) => {
       const e = String(l.eventType || l.action || l.event || '').toLowerCase();
       return /insert|creat|add/.test(e) ? 'inserts' : /delet|remov/.test(e) ? 'deletions' : 'updates';
@@ -1078,6 +1130,7 @@ export async function getAuditHistoryTool(params: {
       topUsers,
       topObjects,
       dateRange: resolvedDateRange || (fromDate && toDate ? { fromDate, toDate } : undefined),
+      ...(fromTimeNorm || toTimeNorm ? { timeRange: { fromTime: fromTimeNorm?.display || '00:00', toTime: toTimeNorm?.display || '23:59' } } : {}),
       ...(fanOutInfo ? { fanOut: fanOutInfo } : {}),
       page,
       pageSize: limit,
@@ -2813,6 +2866,8 @@ export async function listReportsTool(params: {
   keyword?: string;
   fromDate?: string;
   toDate?: string;
+  fromTime?: string;
+  toTime?: string;
   includeMock?: boolean;
   failedOnly?: boolean;
   page?: number;
