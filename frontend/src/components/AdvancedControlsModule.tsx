@@ -1448,7 +1448,15 @@ export const AdvancedControlsModule: React.FC<AdvancedControlsModuleProps> = ({
 
       default:
         return (
-          <td key={colKey} style={{ fontSize: '0.85rem' }}>
+          <td
+            key={colKey}
+            style={{
+              fontSize: '0.85rem',
+              whiteSpace: isWrap ? 'normal' : 'nowrap',
+              overflowWrap: 'break-word',
+              wordBreak: 'normal'
+            }}
+          >
             {renderFieldVal(rawVal)}
           </td>
         );
@@ -1886,7 +1894,7 @@ export const AdvancedControlsModule: React.FC<AdvancedControlsModuleProps> = ({
     );
 
     return (
-      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'nowrap' }}>
         <button
           onClick={() => handleIncidentPageChange(incidentPage - 1)}
           disabled={!canPrev}
@@ -1897,15 +1905,16 @@ export const AdvancedControlsModule: React.FC<AdvancedControlsModuleProps> = ({
             display: 'inline-flex',
             alignItems: 'center',
             gap: '0.3rem',
+            whiteSpace: 'nowrap',
             cursor: !canPrev ? 'not-allowed' : 'pointer',
             opacity: !canPrev ? 0.5 : 1
           }}
           title="Previous page of incidents"
         >
-          <ChevronLeft size={14} /> Previous
+          <ChevronLeft size={14} style={{ flexShrink: 0 }} /> Previous
         </button>
 
-        <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', padding: '0 0.25rem' }}>
+        <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', padding: '0 0.25rem', whiteSpace: 'nowrap' }}>
           Page <strong style={{ color: 'var(--text-primary)' }}>{incidentPage}</strong>
           {totalIncidentPages ? (
             <> of <strong style={{ color: 'var(--text-primary)' }}>{totalIncidentPages}</strong></>
@@ -1922,12 +1931,13 @@ export const AdvancedControlsModule: React.FC<AdvancedControlsModuleProps> = ({
             display: 'inline-flex',
             alignItems: 'center',
             gap: '0.3rem',
+            whiteSpace: 'nowrap',
             cursor: !canNext ? 'not-allowed' : 'pointer',
             opacity: !canNext ? 0.5 : 1
           }}
           title="Next page of incidents"
         >
-          Next <ChevronRight size={14} />
+          Next <ChevronRight size={14} style={{ flexShrink: 0 }} />
         </button>
       </div>
     );
@@ -3398,6 +3408,26 @@ export const AdvancedControlsModule: React.FC<AdvancedControlsModuleProps> = ({
                               </div>
                             </div>
                           ) : (
+                            <>
+                            {/* Top-of-Table Pagination Bar */}
+                            <div
+                              style={{
+                                display: 'flex',
+                                justifyContent: 'space-between',
+                                alignItems: 'center',
+                                flexWrap: 'wrap',
+                                gap: '0.75rem',
+                                marginBottom: '0.75rem',
+                                padding: '0.6rem 0.85rem',
+                                backgroundColor: 'var(--bg-secondary)',
+                                border: '1px solid var(--border-color)',
+                                borderRadius: '8px'
+                              }}
+                            >
+                              {renderIncidentPageSizeSelect('table-top')}
+                              {renderIncidentPaginationButtons()}
+                            </div>
+
                             <div className="table-container" style={{ margin: 0, overflowX: 'auto', position: 'relative' }}>
                               <table className="enterprise-table" style={{ width: '100%', minWidth: visibleIncidentKeys.size > 10 ? '2200px' : '100%' }}>
                                 <thead>
@@ -3412,7 +3442,7 @@ export const AdvancedControlsModule: React.FC<AdvancedControlsModuleProps> = ({
                                         {c.label.toUpperCase()}
                                       </th>
                                     ))}
-                                    <th style={{ position: 'sticky', right: 0, zIndex: 3, backgroundColor: 'var(--bg-secondary)', minWidth: '95px', textAlign: 'center', boxShadow: '-2px 0 5px rgba(0,0,0,0.1)' }}>Action</th>
+                                    <th style={{ position: 'sticky', right: 0, zIndex: 3, backgroundColor: 'var(--bg-secondary)', minWidth: '110px', whiteSpace: 'nowrap', textAlign: 'center', boxShadow: '-2px 0 5px rgba(0,0,0,0.1)' }}>Action</th>
                                   </tr>
                                 </thead>
                                 <tbody>
@@ -3421,7 +3451,7 @@ export const AdvancedControlsModule: React.FC<AdvancedControlsModuleProps> = ({
                                       {currentIncidentColumns
                                         .filter(c => showInc(c.key))
                                         .map(col => renderIncidentCell(inc, col.key))}
-                                      <td style={{ position: 'sticky', right: 0, zIndex: 2, backgroundColor: 'var(--bg-primary)', textAlign: 'center', boxShadow: '-2px 0 5px rgba(0,0,0,0.1)' }}>
+                                      <td style={{ position: 'sticky', right: 0, zIndex: 2, backgroundColor: 'var(--bg-primary)', textAlign: 'center', whiteSpace: 'nowrap', boxShadow: '-2px 0 5px rgba(0,0,0,0.1)' }}>
                                         <button
                                           onClick={() => setViewingIncident(inc)}
                                           className="btn btn-secondary"
@@ -3430,11 +3460,13 @@ export const AdvancedControlsModule: React.FC<AdvancedControlsModuleProps> = ({
                                             alignItems: 'center',
                                             gap: '0.35rem',
                                             fontSize: '0.75rem',
-                                            padding: '0.3rem 0.65rem'
+                                            padding: '0.3rem 0.65rem',
+                                            whiteSpace: 'nowrap',
+                                            flexShrink: 0
                                           }}
                                           title="View complete Oracle incident record"
                                         >
-                                          <Eye size={13} /> View
+                                          <Eye size={13} style={{ flexShrink: 0 }} /> View
                                         </button>
                                       </td>
                                     </tr>
@@ -3442,6 +3474,7 @@ export const AdvancedControlsModule: React.FC<AdvancedControlsModuleProps> = ({
                                 </tbody>
                               </table>
                             </div>
+                            </>
                           )}
                         </div>
 
@@ -5352,7 +5385,7 @@ export const AdvancedControlsModule: React.FC<AdvancedControlsModuleProps> = ({
                           </td>
                         )}
 
-                        <td style={{ textAlign: 'right' }} onClick={e => e.stopPropagation()}>
+                        <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }} onClick={e => e.stopPropagation()}>
                           <button
                             id={`btn-details-${ctrl.id}`}
                             onClick={() => handleOpenDetail(ctrl.id)}
@@ -5362,10 +5395,11 @@ export const AdvancedControlsModule: React.FC<AdvancedControlsModuleProps> = ({
                               fontSize: '0.75rem',
                               display: 'inline-flex',
                               alignItems: 'center',
-                              gap: '0.3rem'
+                              gap: '0.3rem',
+                              whiteSpace: 'nowrap'
                             }}
                           >
-                            <Eye size={13} />
+                            <Eye size={13} style={{ flexShrink: 0 }} />
                             Details
                           </button>
                         </td>

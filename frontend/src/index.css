@@ -679,6 +679,12 @@ h1, h2, h3, h4, h5, h6 {
   word-break: break-word;
   overflow-wrap: anywhere;
 }
+.enterprise-table td button,
+.enterprise-table td .btn {
+  white-space: nowrap;
+  word-break: normal;
+  overflow-wrap: normal;
+}
 
 .enterprise-table tr:hover td {
   background-color: #F8FAFC !important;
