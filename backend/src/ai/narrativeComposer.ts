@@ -611,6 +611,10 @@ export function composeNarrative(intent: string, parameters: any, toolResult: To
         return `${b(plural(total, 'user'))} ${total === 1 ? 'holds' : 'hold'} more than one role. ` +
           `It's worth reviewing them, since that's where privileges tend to pile up and duties can overlap.${hint}`;
       }
+      if (p.filter || p.keyword) {
+        const fVal = String(p.filter || p.keyword);
+        return `I found ${b(plural(total, 'user'))} matching ${b(fVal)}.${hint}`;
+      }
       if (ft === 'NONE') return `There are ${b(plural(total, 'user'))} in the directory.${hint}`;
       if (ft === 'HIGH_RISK' || ft === 'HIGH_RISK_USERS' || ft === 'ADMIN_ROLES') {
         return `${b(plural(total, 'user'))} ${total === 1 ? 'holds' : 'hold'} a high-risk role: a security administration or IT security role such as ` +

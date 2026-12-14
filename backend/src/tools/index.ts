@@ -109,6 +109,7 @@ function createResult(
 
 export async function getUsersTool(params: {
   filter?: string;
+  keyword?: string;
   filterType?: string;
   startIndex?: number;
   count?: number;
@@ -137,9 +138,10 @@ export async function getUsersTool(params: {
     let users: any[];
     let totalCount: number;
 
+    const filterVal = params.filter || params.keyword;
     const directoryResult = await userAccessReportService.getDirectoryUsersFromDatabase({
       category: params.filterType,
-      filterText: params.filter,
+      filterText: filterVal,
       businessUnit: params.businessUnit,
       department: params.department,
       job: params.job,
@@ -155,7 +157,7 @@ export async function getUsersTool(params: {
       totalCount = directoryResult.totalResults;
     } else {
       const rawResult = await userRoleRawDbService.getRawUsers({
-        filterText: params.filter,
+        filterText: filterVal,
         filterType: params.filterType,
         roleCategory: params.roleCategory,
         businessUnit: params.businessUnit,

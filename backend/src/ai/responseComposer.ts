@@ -41,13 +41,15 @@ export function buildStructuredResponse(
         break;
       }
       const filterType = parameters.filterType || 'NONE';
-      title = filterType === 'MULTIPLE_ROLES' ? 'Users with Multiple Roles' :
+      const textFilter = parameters.filter || parameters.keyword;
+      title = textFilter ? `Users Matching "${textFilter}"` :
+              filterType === 'MULTIPLE_ROLES' ? 'Users with Multiple Roles' :
               filterType === 'NO_ROLES' ? 'Users Without Roles' :
               filterType === 'ADMIN_ROLES' ? 'Security Administrators' :
               filterType === 'HIGH_RISK' ? 'High-Risk Access Accounts' : 'Registered Application Users';
 
       const userArray = data?.users || (Array.isArray(data) ? data : []);
-      totalCount = data?.totalAnalyzed || userArray.length;
+      totalCount = textFilter ? (data?.totalMatching ?? userArray.length) : (data?.totalAnalyzed || userArray.length);
       matchingCount = data?.totalMatching || userArray.length;
 
       table = {

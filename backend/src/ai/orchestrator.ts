@@ -1979,9 +1979,24 @@ export function fallbackNLU(message: string, context?: any): IntentExtraction {
   }
 
   // 11. List Users (do not hijack singular "user <name> in <business unit>" queries)
+  const extractUserFilter = (txt: string): string | undefined => {
+    const m =
+      txt.match(/\b(?:usernames?|users?|names?|emails?)\s+(?:that\s+|which\s+)?(?:contain(?:s|ing)?|includ(?:e|es|ing)|match(?:es|ing)?|like|starting\s+with|ending\s+with)\s+["']?([a-zA-Z0-9._@\-]+)["']?/i) ||
+      txt.match(/\b(?:contain(?:s|ing)?|includ(?:e|es|ing)|starting\s+with|ending\s+with)\s+["']?([a-zA-Z0-9._@\-]+)["']?/i) ||
+      txt.match(/\b(?:list|show|display|find|get)\s+(?:all\s+)?(?:the\s+)?["']?(\.[a-z0-9._@-]+|[a-z0-9._@-]*\.claaps[a-z0-9._@-]*)["']?\s+users?\b/i);
+    if (m && m[1]) {
+      const val = m[1].replace(/^["']|["'.?!]+$/g, '').trim();
+      // Preserve leading dot (e.g. ".claaps") while stripping trailing sentence period
+      const raw = m[1].replace(/^["']|["'?!]+$/g, '').replace(/\.$/, '').trim();
+      return raw || val;
+    }
+    return undefined;
+  };
+  const userNameFilter = extractUserFilter(clean);
   const hasSingularNamedUser = /\buser\s+(?!all\b|any\b|list\b|count\b|with\b|without\b|having\b)[a-z0-9_.@-]+/i.test(clean) && !/\busers\b/.test(clean);
   if (
     !hasSingularNamedUser && (
+    Boolean(userNameFilter) ||
     clean.includes('duplicate user') || clean.includes('duplicate users') ||
     clean.includes('payroll access') ||
     clean.includes('business unit') ||
@@ -2007,8 +2022,8 @@ export function fallbackNLU(message: string, context?: any): IntentExtraction {
 
     return {
       intent: 'LIST_USERS',
-      parameters: { filterType, ...(businessUnit ? { businessUnit } : {}) },
-      explanation: `Listing users filtered by "${filterType}"${businessUnit ? ` in business unit "${businessUnit}"` : ''}.`
+      parameters: { filterType, ...(businessUnit ? { businessUnit } : {}), ...(userNameFilter ? { filter: userNameFilter } : {}) },
+      explanation: `Listing users filtered by "${filterType}"${businessUnit ? ` in business unit "${businessUnit}"` : ''}${userNameFilter ? ` matching "${userNameFilter}"` : ''}.`
     };
   }
 
@@ -3777,6 +3792,24 @@ function applyAccuracyRules(message: string, intentData: IntentExtraction): Inte
   if (intentData.intent === 'SECURITY_INSIGHT' && !VALID_INSIGHTS.includes(String(intentData.parameters?.insight || ''))) {
     intentData = { intent: 'UNKNOWN', parameters: {}, explanation: 'LLM chose SECURITY_INSIGHT without a valid insight.' };
   }
+  // Username substring filter ("Display all users whose usernames contain '.claaps'", "show .claaps users")
+  if (/\b(?:users?|usernames?)\b/.test(t) && !/\b(?:roles?|privileges?|incidents?|controls?|audit)\b/.test(t)) {
+    const ufMatch =
+      t.match(/\b(?:usernames?|users?|names?|emails?)\s+(?:that\s+|which\s+)?(?:contain(?:s|ing)?|includ(?:e|es|ing)|match(?:es|ing)?|like|starting\s+with|ending\s+with)\s+["']?([a-z0-9._@-]+)["']?/i) ||
+      t.match(/\b(?:contain(?:s|ing)?|includ(?:e|es|ing)|starting\s+with|ending\s+with)\s+["']?([a-z0-9._@-]+)["']?/i) ||
+      t.match(/\b(?:list|show|display|find|get)\s+(?:all\s+)?(?:the\s+)?["']?(\.[a-z0-9._@-]+|[a-z0-9._@-]*\.claaps[a-z0-9._@-]*)["']?\s+users?\b/i);
+    if (ufMatch && ufMatch[1]) {
+      const cleanedFilter = ufMatch[1].replace(/^["']|["'?!]+$/g, '').replace(/\.$/, '').trim();
+      if (cleanedFilter) {
+        return {
+          intent: 'LIST_USERS',
+          parameters: { ...(intentData.parameters || {}), filterType: intentData.parameters?.filterType || 'NONE', filter: cleanedFilter },
+          explanation: `Listing users matching "${cleanedFilter}".`
+        };
+      }
+    }
+  }
+
   // A named incident lifecycle status gets its exact count (SECURITY_STATISTICS lifecycleStatus),
   // not the open/closed summary.
   if (
