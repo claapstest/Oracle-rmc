@@ -305,15 +305,19 @@ export interface IncidentRankings {
  * Fetches top-10 users + roles for an optional set of control IDs
  * (omit/empty = all controls in the active environment).
  */
-export function useIncidentRankings(controlIds?: string[]): IncidentRankings {
+export function useIncidentRankings(controlIds?: string[], enabled = true): IncidentRankings {
   const [users, setUsers] = useState<RankedItem[] | null>(null);
   const [roles, setRoles] = useState<RankedItem[] | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(enabled);
   const [error, setError] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
   const scopeKey = (controlIds || []).join(',');
 
   useEffect(() => {
+    if (!enabled) {
+      setLoading(false);
+      return;
+    }
     let isMounted = true;
     async function load() {
       setLoading(true);
@@ -344,7 +348,7 @@ export function useIncidentRankings(controlIds?: string[]): IncidentRankings {
     load();
     return () => { isMounted = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scopeKey, reloadKey]);
+  }, [scopeKey, reloadKey, enabled]);
 
   return { users, roles, loading, error, retry: () => setReloadKey((k) => k + 1) };
 }

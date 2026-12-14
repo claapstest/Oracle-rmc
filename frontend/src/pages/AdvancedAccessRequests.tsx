@@ -14,6 +14,7 @@ import {
   ChevronLeft,
   ChevronRight
 } from 'lucide-react';
+import { StatCard } from '../components/ui/card-10';
 import { api } from '../services/api.js';
 import { EnterpriseExportControl, type EnterpriseExportColumn } from '../components/EnterpriseExportControl';
 import { ContentLoadingState } from '../components/TableLoadingState';
@@ -259,22 +260,6 @@ export default function AdvancedAccessRequests({ environmentMode }: AdvancedAcce
           </p>
         </div>
 
-        <div style={{ position: 'relative', zIndex: 2 }}>
-          <div
-            style={{
-              padding: '0.4rem 0.95rem',
-              fontSize: '0.78rem',
-              fontWeight: 600,
-              borderRadius: '9999px',
-              backgroundColor: 'rgba(255, 255, 255, 0.15)',
-              border: '1px solid rgba(255, 255, 255, 0.3)',
-              color: '#ffffff'
-            }}
-            aria-label={`Data source: ${dataSource || (environmentMode === 'ORACLE_FUSION' ? 'Live Oracle Fusion API' : 'Sample Data')}`}
-          >
-            {dataSource || (environmentMode === 'ORACLE_FUSION' ? 'Live Oracle Fusion API' : 'Sample Data')}
-          </div>
-        </div>
       </div>
 
       {errorMessage && (
@@ -288,37 +273,17 @@ export default function AdvancedAccessRequests({ environmentMode }: AdvancedAcce
       )}
 
       <div className="animate-fade-in">
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '1rem', marginBottom: '1.5rem' }}>
-          <div className="glass-panel" style={{ padding: '1.25rem' }}>
-            <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginBottom: '0.35rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-              <FileText size={16} style={{ color: 'var(--accent-blue)' }} />
-              Total Access Requests
-            </div>
-            <div style={{ fontSize: '1.75rem', fontWeight: 700, color: 'var(--text-primary)' }}>{accessRequests.length}</div>
-          </div>
-          <div className="glass-panel" style={{ padding: '1.25rem' }}>
-            <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginBottom: '0.35rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-              <ShieldAlert size={16} style={{ color: 'var(--accent-red)' }} />
-              Total Risk Violations
-            </div>
-            <div style={{ fontSize: '1.75rem', fontWeight: 700, color: totalViolations > 0 ? 'var(--accent-red)' : 'var(--text-primary)' }}>
-              {totalViolations}
-            </div>
-          </div>
-          <div className="glass-panel" style={{ padding: '1.25rem' }}>
-            <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginBottom: '0.35rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-              <Clock size={16} style={{ color: 'var(--accent-amber)' }} />
-              Pending / New Reviews
-            </div>
-            <div style={{ fontSize: '1.75rem', fontWeight: 700, color: 'var(--text-primary)' }}>{pendingCount}</div>
-          </div>
-          <div className="glass-panel" style={{ padding: '1.25rem' }}>
-            <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginBottom: '0.35rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-              <UserCheck size={16} style={{ color: 'var(--accent-green)' }} />
-              Approved Requests
-            </div>
-            <div style={{ fontSize: '1.75rem', fontWeight: 700, color: 'var(--text-primary)' }}>{approvedCount}</div>
-          </div>
+        <div className="ui-stat-card-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '1rem', marginBottom: '1.5rem' }}>
+          <StatCard title="Total Access Requests" value={accessRequests.length} icon={<FileText />} accent="var(--accent-blue)" description="Access requests on record" />
+          <StatCard
+            title="Total Risk Violations"
+            value={totalViolations}
+            icon={<ShieldAlert />}
+            accent="var(--accent-red)"
+            description="Across all requests"
+          />
+          <StatCard title="Pending / New Reviews" value={pendingCount} icon={<Clock />} accent="var(--accent-amber)" description="Awaiting review" />
+          <StatCard title="Approved Requests" value={approvedCount} icon={<UserCheck />} accent="var(--accent-green)" description="Approved so far" />
         </div>
 
         <div className="glass-panel" style={{ padding: '0.85rem 1rem', marginBottom: '1rem', display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'center' }}>
@@ -430,13 +395,52 @@ export default function AdvancedAccessRequests({ environmentMode }: AdvancedAcce
 
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.75rem', fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
           <div>
-            <strong style={{ color: 'var(--text-primary)' }}>{accessRequests.length.toLocaleString()}</strong> requests found
+            Showing <strong style={{ color: 'var(--text-primary)' }}>{requestRangeStart}&ndash;{requestRangeEnd}</strong> of <strong style={{ color: 'var(--text-primary)' }}>{filteredRequests.length.toLocaleString()}</strong> requests
             {filteredRequests.length !== accessRequests.length && (
-              <span> · <strong style={{ color: 'var(--accent-blue)' }}>{filteredRequests.length.toLocaleString()}</strong> matching filters</span>
+              <span> (filtered from {accessRequests.length.toLocaleString()})</span>
             )}
           </div>
-          <div>
-            Showing {requestRangeStart}&ndash;{requestRangeEnd} of {filteredRequests.length.toLocaleString()}
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+              <label htmlFor="aar-top-page-size" style={{ fontSize: '0.8rem' }}>Rows per page:</label>
+              <select
+                id="aar-top-page-size"
+                value={requestPageSize}
+                onChange={e => { setRequestPageSize(Number(e.target.value)); setRequestPage(1); }}
+                style={{ backgroundColor: 'var(--bg-secondary)', border: '1px solid var(--border-color)', borderRadius: '6px', padding: '0.3rem 0.5rem', fontSize: '0.8rem' }}
+              >
+                <option value={10}>10</option>
+                <option value={25}>25</option>
+                <option value={50}>50</option>
+              </select>
+            </div>
+
+            {requestTotalPages > 1 && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                <button
+                  className="btn btn-secondary"
+                  onClick={() => setRequestPage(p => Math.max(1, p - 1))}
+                  disabled={safeRequestPage <= 1}
+                  style={{ padding: '0.25rem 0.55rem', height: '28px' }}
+                >
+                  <ChevronLeft size={14} />
+                </button>
+
+                <span style={{ fontSize: '0.78rem', color: 'var(--text-primary)', padding: '0 0.35rem' }}>
+                  Page {safeRequestPage} of {requestTotalPages}
+                </span>
+
+                <button
+                  className="btn btn-secondary"
+                  onClick={() => setRequestPage(p => Math.min(requestTotalPages, p + 1))}
+                  disabled={safeRequestPage >= requestTotalPages}
+                  style={{ padding: '0.25rem 0.55rem', height: '28px' }}
+                >
+                  <ChevronRight size={14} />
+                </button>
+              </div>
+            )}
           </div>
         </div>
 

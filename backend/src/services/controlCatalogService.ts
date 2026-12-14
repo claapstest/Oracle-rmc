@@ -76,6 +76,7 @@ export interface ControlIncidentItem {
   revisionDate?: string | null;
   comments?: string | null;
   attachments?: string | null;
+  numberOfOccurrences?: number | string | null;
   controlType?: string | null;
   incidentVersion?: string | null;
   raw?: any;
@@ -97,7 +98,7 @@ export interface ControlCatalogResult {
 
 import { IncidentCacheService, IncidentSyncProgress } from './incidentCacheService.js';
 import { IncidentCountCacheService, CachedCountEntry, IncidentCountCache } from './incidentCountCacheService.js';
-import { controlRawDbService } from './controlRawDbService.js';
+import { controlRawDbService, IncidentQueryFilters, ControlIncidentFacets } from './controlRawDbService.js';
 
 export interface ControlDetailResult {
   success: boolean;
@@ -122,6 +123,8 @@ export interface ControlIncidentsPageResult {
   hasMore: boolean;
   count: number;
   totalResults: number | null;
+  filteredTotal?: number | null;
+  isFiltered?: boolean;
   countStatus: 'READY' | 'CALCULATING' | 'ERROR';
   items: ControlIncidentItem[];
   message?: string;
@@ -374,13 +377,34 @@ export class ControlCatalogService {
         if (id) rawMap.set(id, rc);
       });
 
-      if (dbSummaries.length > 0) {
-        const loadedControls: AdvancedControlItem[] = dbSummaries.map(s => {
-          const rawEntry = rawMap.get(s.control_id) || {};
+      const dbSummaryMap = new Map(dbSummaries.map(s => [String(s.control_id).trim(), s]));
+      const orderedIds: string[] = [];
+      const seenIds = new Set<string>();
+
+      for (const s of dbSummaries) {
+        const id = String(s.control_id).trim();
+        if (id && !seenIds.has(id)) {
+          seenIds.add(id);
+          orderedIds.push(id);
+        }
+      }
+      for (const rc of rawControls) {
+        const id = String(rc?.Id ?? rc?.id ?? '').trim();
+        if (id && !seenIds.has(id)) {
+          seenIds.add(id);
+          orderedIds.push(id);
+        }
+      }
+
+      if (orderedIds.length > 0) {
+        const loadedControls: AdvancedControlItem[] = orderedIds.map(controlId => {
+          const s = dbSummaryMap.get(controlId);
+          const rawEntry = rawMap.get(controlId) || {};
           const raw = rawEntry.raw && typeof rawEntry.raw === 'object' ? { ...rawEntry.raw, ...rawEntry } : rawEntry;
+
           const ctrl = this.normalizeControl({
-            Id: s.control_id,
-            Name: s.control_name || raw.Name || raw.name || `Control ${s.control_id}`,
+            Id: controlId,
+            Name: s?.control_name || raw.Name || raw.name || `Control ${controlId}`,
             Description: raw.Description ?? raw.description ?? null,
             Priority: raw.Priority ?? raw.priority ?? raw.EnforcementType ?? raw.enforcementType ?? 1,
             EnforcementType: raw.EnforcementType ?? raw.enforcementType ?? null,
@@ -389,37 +413,113 @@ export class ControlCatalogService {
             Status: raw.Status ?? raw.status ?? (raw.StatusId === 1 ? 'ACTIVE' : 'ACTIVE'),
             State: raw.State ?? raw.state ?? raw.StateCode ?? 'APPROVED',
             Type: raw.Type ?? raw.type ?? raw.ControlType ?? 173,
-            LastRunDate: raw.LastRunDate ?? raw.lastRunDate ?? s.last_oracle_update_date,
-            LastUpdateDate: raw.LastUpdateDate ?? raw.lastUpdateDate ?? s.last_oracle_update_date,
+            LastRunDate: raw.LastRunDate ?? raw.lastRunDate ?? s?.last_oracle_update_date ?? null,
+            LastUpdateDate: raw.LastUpdateDate ?? raw.lastUpdateDate ?? s?.last_oracle_update_date ?? null,
             CreationDate: raw.CreationDate ?? raw.creationDate ?? null,
             CreatedBy: raw.CreatedBy ?? raw.createdBy ?? null,
             LastUpdatedBy: raw.LastUpdatedBy ?? raw.lastUpdatedBy ?? null,
-            IncidentCount: s.total_incidents,
+            IncidentCount: s ? s.total_incidents : (raw.IncidentCount ?? undefined),
             raw
           });
 
-          const effTotal = Math.max(
-            Number(s.total_incidents) || 0,
-            (Number(s.assigned_incidents) || 0) + (Number(s.accepted_incidents) || 0) + (Number(s.remediate_incidents) || 0) + (Number(s.resolved_incidents) || 0)
-          );
-          const nonAssigned = (Number(s.accepted_incidents) || 0) + (Number(s.remediate_incidents) || 0) + (Number(s.resolved_incidents) || 0);
-          const assigned = (Number(s.assigned_incidents) > 0)
-            ? Number(s.assigned_incidents)
-            : Math.max(0, effTotal - nonAssigned);
+          if (s) {
+            const cachedEntry = this.incidentCountCacheService.getCount(ctrl.id);
+            const oracleTotal = Math.max(Number(s.total_incidents) || 0, cachedEntry?.count || 0);
+            const accepted = Number(s.accepted_incidents) || 0;
+            const remediate = Number(s.remediate_incidents) || 0;
+            const resolved = Number(s.resolved_incidents) || 0;
+            const nonAssigned = accepted + remediate + resolved;
+            const breakdownSum = (Number(s.assigned_incidents) || 0) + nonAssigned;
+            const effTotal = Math.max(oracleTotal, breakdownSum);
+            const assigned = (Number(s.assigned_incidents) > 0 && breakdownSum >= effTotal)
+              ? Number(s.assigned_incidents)
+              : Math.max(0, effTotal - nonAssigned);
 
-          ctrl.incidentCount = effTotal;
-          ctrl.incidentBreakdown = {
-            assigned,
-            accepted: Number(s.accepted_incidents) || 0,
-            remediate: Number(s.remediate_incidents) || 0,
-            resolved: Number(s.resolved_incidents) || 0,
-          };
+            ctrl.incidentCount = effTotal;
+            ctrl.incidentBreakdown = {
+              assigned,
+              accepted,
+              remediate,
+              resolved,
+            };
 
-          // Seed fast incident count cache immediately
-          this.incidentCountCacheService.setCount(ctrl.id, ctrl.incidentCount, 'READY', ctrl.incidentBreakdown);
+            this.incidentCountCacheService.setCount(ctrl.id, ctrl.incidentCount, 'READY', ctrl.incidentBreakdown);
+          } else {
+            const cachedCount = this.incidentCountCacheService.getCount(ctrl.id);
+            if (ctrl.incidentCount === undefined && cachedCount && typeof cachedCount.count === 'number') {
+              ctrl.incidentCount = cachedCount.count;
+            }
+            if (cachedCount && typeof cachedCount.assigned === 'number') {
+              ctrl.incidentBreakdown = {
+                assigned: cachedCount.assigned,
+                accepted: cachedCount.accepted ?? 0,
+                remediate: cachedCount.remediate ?? 0,
+                resolved: cachedCount.resolved ?? 0,
+              };
+            } else {
+              const cachedInc = this.incidentCacheService.readCache(ctrl.id);
+              if (cachedInc) {
+                const incList = Array.isArray(cachedInc.incidents) ? cachedInc.incidents : [];
+                let assigned = 0, accepted = 0, remediate = 0, resolved = 0;
+                for (const inc of incList) {
+                  const st = (inc.status || '').toUpperCase();
+                  const state = (inc.state || '').toUpperCase();
+                  if (st.includes('ACCEPT') || state.includes('ACCEPT')) accepted++;
+                  else if (st.includes('REMEDIAT') || state.includes('REMEDIAT')) remediate++;
+                  else if (st.includes('RESOLV') || st.includes('CLOSE') || state.includes('RESOLV') || state.includes('CLOSE') || inc.closedDate) resolved++;
+                  else assigned++;
+                }
+                const total = ctrl.incidentCount ?? cachedInc.totalResults ?? incList.length;
+                ctrl.incidentCount = total;
+                ctrl.incidentBreakdown = incList.length > 0
+                  ? { assigned, accepted, remediate, resolved }
+                  : { assigned: total, accepted: 0, remediate: 0, resolved: 0 };
+              } else if (typeof ctrl.incidentCount === 'number') {
+                ctrl.incidentBreakdown = {
+                  assigned: ctrl.incidentCount,
+                  accepted: 0,
+                  remediate: 0,
+                  resolved: 0,
+                };
+              } else {
+                ctrl.incidentCount = 0;
+                ctrl.incidentBreakdown = { assigned: 0, accepted: 0, remediate: 0, resolved: 0 };
+              }
+            }
+          }
 
           return ctrl;
         });
+
+        // When forceRefresh, fetch authoritative incident counts directly from Oracle
+        if (forceRefresh) {
+          console.log(`[Control Catalog] forceRefresh=true — fetching live incident counts from Oracle for ${loadedControls.length} controls...`);
+          const BATCH_SIZE = 5;
+          for (let i = 0; i < loadedControls.length; i += BATCH_SIZE) {
+            const batch = loadedControls.slice(i, i + BATCH_SIZE);
+            const results = await Promise.allSettled(
+              batch.map(ctrl => this.incidentCountCacheService.fetchCount(ctrl.id, true))
+            );
+            for (let j = 0; j < batch.length; j++) {
+              const ctrl = batch[j];
+              const result = results[j];
+              if (result.status === 'fulfilled' && result.value.count !== null) {
+                const freshCount = result.value.count;
+                const prevCount = ctrl.incidentCount ?? 0;
+                if (freshCount !== prevCount) {
+                  ctrl.incidentCount = freshCount;
+                  if (ctrl.incidentBreakdown) {
+                    const breakdownSum = (ctrl.incidentBreakdown.assigned || 0) + (ctrl.incidentBreakdown.accepted || 0) + (ctrl.incidentBreakdown.remediate || 0) + (ctrl.incidentBreakdown.resolved || 0);
+                    if (freshCount > breakdownSum && breakdownSum > 0) {
+                      ctrl.incidentBreakdown.assigned = Math.max(0, freshCount - ((ctrl.incidentBreakdown.accepted || 0) + (ctrl.incidentBreakdown.remediate || 0) + (ctrl.incidentBreakdown.resolved || 0)));
+                    }
+                  }
+                  console.log(`[Control Catalog] Control ${ctrl.id}: updated count ${prevCount} → ${freshCount}`);
+                }
+              }
+            }
+          }
+        }
 
         this.indexControls(loadedControls);
         this.lastCatalogFetchTime = Date.now();
@@ -428,11 +528,11 @@ export class ControlCatalogService {
         const activeCount = loadedControls.filter(c => c.status === 'ACTIVE').length;
         const approvedCount = loadedControls.filter(c => c.state === 'APPROVED').length;
 
-        console.log(`[Control Catalog] Loaded ${loadedControls.length} controls with complete incident totals directly from PostgreSQL.`);
+        console.log(`[Control Catalog] Loaded ${loadedControls.length} controls directly from PostgreSQL.`);
 
         return {
           success: true,
-          dataSource: 'Live Oracle Fusion API (Cached)',
+          dataSource: 'Live Oracle Fusion API',
           items: loadedControls,
           totalCount: loadedControls.length,
           lastRefreshed: this.lastRefreshedAt,
@@ -472,7 +572,7 @@ export class ControlCatalogService {
         const ctrl = this.normalizeControl(item);
 
         // Persist fresh control definition with current ACTIVE / INACTIVE status to PostgreSQL
-        controlRawDbService.saveRawControl(ctrl.id, item).catch(() => {});
+        controlRawDbService.saveRawControl(ctrl.id, item).catch(() => { });
 
         const cachedCount = this.incidentCountCacheService.getCount(ctrl.id);
 
@@ -608,7 +708,7 @@ export class ControlCatalogService {
             }
           };
         }
-      } catch (_) {}
+      } catch (_) { }
 
       // Live-instance-only: never populate sample/demo controls. Return empty live error.
       return {
@@ -727,14 +827,13 @@ export class ControlCatalogService {
 
     try {
       // 1. Resolve or fetch Control Header (<1s)
-      let control = this.byId.get(cleanId);
-      if (!control) {
+      let control = options.forceRefresh ? undefined : this.byId.get(cleanId);
+      if (!control && !options.forceRefresh) {
         const rawFromDb = await controlRawDbService.getRawControl(cleanId);
         if (rawFromDb) {
           control = this.normalizeControl(rawFromDb);
           this.byId.set(control.id, control);
         } else {
-          // Check PostgreSQL watermark before making a failing live call
           const watermark = await controlRawDbService.getWatermark(cleanId);
           if (watermark && watermark.control_name) {
             control = this.normalizeControl({
@@ -745,19 +844,27 @@ export class ControlCatalogService {
               Type: 'Access Control'
             });
             this.byId.set(control.id, control);
-          } else {
-            console.log(`[Control Catalog] Fetching live header for control "${cleanId}" from Oracle Fusion...`);
-            try {
-              const headerRaw = await this.client.getAdvancedControlHeader(cleanId);
-              if (headerRaw) {
-                control = this.normalizeControl(headerRaw);
-                this.byId.set(control.id, control);
-                controlRawDbService.saveRawControl(cleanId, headerRaw).catch(() => {});
-              }
-            } catch (headErr: any) {
-              console.warn(`[Control Catalog] Live header fetch failed for "${cleanId}":`, headErr.message);
-            }
           }
+        }
+      }
+
+      // Enrich from Oracle live header if missing, forceRefresh, or missing LatestJobId/ScheduledBy
+      const needsHeaderEnrichment =
+        !control ||
+        options.forceRefresh ||
+        (control.latestJobId == null && control.scheduledBy == null);
+
+      if (needsHeaderEnrichment) {
+        console.log(`[Control Catalog] Fetching live header for control "${cleanId}" from Oracle Fusion...`);
+        try {
+          const headerRaw = await this.client.getAdvancedControlHeader(cleanId);
+          if (headerRaw) {
+            control = this.normalizeControl(headerRaw);
+            this.byId.set(control.id, control);
+            controlRawDbService.saveRawControl(cleanId, headerRaw).catch(() => { });
+          }
+        } catch (headErr: any) {
+          console.warn(`[Control Catalog] Live header fetch failed for "${cleanId}":`, headErr.message);
         }
       }
 
@@ -794,9 +901,13 @@ export class ControlCatalogService {
         }
       }
 
-      // Only fetch live from Oracle if count is still missing and explicit forceRefresh was requested
-      if ((!countEntry || countEntry.count === null) && options.forceRefresh) {
-        this.incidentCountCacheService.fetchCount(cleanId, true).catch(() => {});
+      if (options.forceRefresh || !countEntry || countEntry.count === null) {
+        if (options.forceRefresh) {
+          try {
+            countEntry = await this.incidentCountCacheService.fetchCount(cleanId, true);
+            incidentCount = countEntry.count ?? incidentCount;
+          } catch (_) { }
+        }
       }
 
       const enrichedControl: AdvancedControlItem = {
@@ -850,6 +961,11 @@ export class ControlCatalogService {
    * Normalizes raw Oracle incident into ControlIncidentItem
    */
   public normalizeIncident(raw: any, controlId: string, controlName?: string): ControlIncidentItem {
+    if (raw && typeof raw === 'object' && !raw._occFieldsLogged) {
+      const keys = Object.keys(raw).filter(k => /occur|count|number/i.test(k));
+      if (keys.length > 0) console.log(`[NormalizeIncident] control=${controlId} occurrence-related keys: ${keys.join(', ')}`);
+      raw._occFieldsLogged = true;
+    }
     const id = String(raw.Id ?? raw.id ?? raw.IncidentId ?? raw.ResultId ?? raw.resultId ?? `INC-${controlId}-${Math.random().toString(36).substring(2, 8)}`).trim();
     return {
       id,
@@ -890,6 +1006,7 @@ export class ControlCatalogService {
       revisionDate: raw.RevisionDate ?? raw.revisionDate ?? null,
       comments: raw.Comments ?? raw.comments ?? raw.IncidentComments ?? raw.incidentComments ?? null,
       attachments: raw.Attachments ?? raw.attachments ?? null,
+      numberOfOccurrences: raw.NumberOfOccurrences ?? raw.numberOfOccurrences ?? raw.OccurrenceCount ?? raw.occurrenceCount ?? raw.Occurrences ?? raw.occurrences ?? raw.IncidentCount ?? raw.incidentCount ?? raw.Count ?? raw.count ?? null,
       controlType: raw.ControlType ?? raw.controlType ?? null,
       incidentVersion: raw.IncidentVersion ?? raw.incidentVersion ?? null,
       raw
@@ -903,7 +1020,7 @@ export class ControlCatalogService {
    */
   public async getControlIncidentsPage(
     controlId: string,
-    options: {
+    options: IncidentQueryFilters & {
       page?: number;
       limit?: number;
       forceRefresh?: boolean;
@@ -919,6 +1036,8 @@ export class ControlCatalogService {
         hasMore: false,
         count: 0,
         totalResults: null,
+        filteredTotal: null,
+        isFiltered: false,
         countStatus: 'ERROR',
         items: [],
         message: 'Control ID is required.'
@@ -927,7 +1046,7 @@ export class ControlCatalogService {
 
     const cleanId = controlId.trim();
     const page = Math.max(1, parseInt(String(options.page || 1), 10));
-    const limit = Math.min(100, Math.max(1, parseInt(String(options.limit || 25), 10)));
+    const limit = Math.min(250, Math.max(1, parseInt(String(options.limit || 25), 10)));
     const offset = (page - 1) * limit;
 
     // Demo Mode handling
@@ -944,6 +1063,8 @@ export class ControlCatalogService {
         hasMore: offset + limit < demoIncidents.length,
         count: pageItems.length,
         totalResults: demoIncidents.length,
+        filteredTotal: demoIncidents.length,
+        isFiltered: false,
         countStatus: 'READY',
         items: pageItems
       };
@@ -974,7 +1095,7 @@ export class ControlCatalogService {
               if (headerRaw) {
                 control = this.normalizeControl(headerRaw);
                 this.byId.set(control.id, control);
-                controlRawDbService.saveRawControl(cleanId, headerRaw).catch(() => {});
+                controlRawDbService.saveRawControl(cleanId, headerRaw).catch(() => { });
               }
             } catch (hErr: any) {
               console.warn(`[Control Incidents] Live header fetch failed for ${cleanId}:`, hErr.message);
@@ -984,11 +1105,47 @@ export class ControlCatalogService {
       }
       const controlName = control?.name || `Control ${cleanId}`;
 
-      // 2. High-Performance PostgreSQL Read-Through (<10ms)
-      const dbRes = await controlRawDbService.getRawIncidents(cleanId, { offset, limit });
-      if (dbRes.total > 0 || dbRes.count > 0) {
-        const normalizedItems = dbRes.rawItems.map(item => this.normalizeIncident(item, cleanId, controlName));
+      // 2. High-Performance PostgreSQL Read & JSONB Filter (<150ms across all synced incidents)
+      const dbRes = await controlRawDbService.getRawIncidents(cleanId, {
+        offset,
+        limit,
+        statuses: options.statuses,
+        status: options.status,
+        states: options.states,
+        state: options.state,
+        search: options.search,
+        globalUser: options.globalUser,
+        role: options.role,
+        accessEntitlement: options.accessEntitlement,
+        accessPointName: options.accessPointName,
+        accessPointType: options.accessPointType,
+        priority: options.priority,
+        groupingValue: options.groupingValue,
+        group: options.group,
+        dataSource: options.dataSource,
+        incidentInformation: options.incidentInformation,
+        createdBy: options.createdBy,
+        investigator: options.investigator,
+        lastUpdatedBy: options.lastUpdatedBy
+      });
+      if (dbRes.fullSyncedTotal > 0) {
+        const normalizedItems = dbRes.rawItems.map(item => {
+          const inc = this.normalizeIncident(item, cleanId, controlName);
+          if (!inc.controlType && control?.type !== undefined && control?.type !== null) {
+            inc.controlType = String(control.type);
+          }
+          if (!inc.lastRunDate && control?.lastRunDate) {
+            inc.lastRunDate = control.lastRunDate;
+          }
+          return inc;
+        });
         const watermark = await controlRawDbService.getWatermark(cleanId);
+        const cachedCount = this.incidentCountCacheService.getCount(cleanId);
+        const authoritativeTotal = Math.max(
+          watermark?.total_incidents || 0,
+          cachedCount?.count || 0,
+          dbRes.fullSyncedTotal || 0
+        );
 
         return {
           success: true,
@@ -999,7 +1156,9 @@ export class ControlCatalogService {
           offset,
           hasMore: offset + limit < dbRes.total,
           count: normalizedItems.length,
-          totalResults: watermark?.total_incidents || dbRes.total,
+          totalResults: authoritativeTotal,
+          filteredTotal: dbRes.total,
+          isFiltered: dbRes.isFiltered,
           countStatus: 'READY',
           items: normalizedItems
         };
@@ -1087,10 +1246,64 @@ export class ControlCatalogService {
         hasMore: false,
         count: 0,
         totalResults: null,
+        filteredTotal: null,
+        isFiltered: false,
         countStatus: 'ERROR',
         items: [],
         message: err.message || 'Unable to retrieve incidents from Oracle Fusion.'
       };
+    }
+  }
+
+  /**
+   * Returns distinct dropdown filter options (Investigator, Created By, Last Updated By, State, etc.)
+   * for a specific control from PostgreSQL.
+   */
+  public async getControlIncidentFacets(controlId: string): Promise<{
+    success: boolean;
+    controlId: string;
+    facets: ControlIncidentFacets;
+  }> {
+    const cleanId = String(controlId || '').trim();
+    const empty: ControlIncidentFacets = {
+      createdBy: [],
+      investigator: [],
+      lastUpdatedBy: [],
+      states: [],
+      accessPointTypes: [],
+      dataSources: [],
+      groups: [],
+      priorities: []
+    };
+    if (!cleanId) {
+      return { success: false, controlId: '', facets: empty };
+    }
+
+    if (this.isDemoMode()) {
+      const items = cleanId === '114281' ? DEMO_INCIDENTS_114281 : [];
+      const uniq = (vals: any[]) => Array.from(new Set(vals.map(v => String(v || '').trim()).filter(Boolean))).sort();
+      return {
+        success: true,
+        controlId: cleanId,
+        facets: {
+          createdBy: uniq(items.map(i => i.createdBy)),
+          investigator: uniq(items.map(i => i.investigator || i.resultInvestigator)),
+          lastUpdatedBy: uniq(items.map(i => i.lastUpdatedBy)),
+          states: uniq(items.map(i => i.state)),
+          accessPointTypes: uniq(items.map(i => i.accessPointType)),
+          dataSources: uniq(items.map(i => i.dataSource)),
+          groups: uniq(items.map(i => i.resultGroup || i.group)),
+          priorities: uniq(items.map(i => i.priority))
+        }
+      };
+    }
+
+    try {
+      const facets = await controlRawDbService.getControlIncidentFacets(cleanId);
+      return { success: true, controlId: cleanId, facets };
+    } catch (err: any) {
+      console.warn(`[Control Facets] Failed for ${cleanId}:`, err.message);
+      return { success: true, controlId: cleanId, facets: empty };
     }
   }
 }

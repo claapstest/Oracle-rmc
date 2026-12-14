@@ -1,6 +1,9 @@
-import axios from 'axios';
-import { config } from '../config.js';
+import { config, DEFAULT_LLM_MODEL } from '../config.js';
 import { LinkedSchemaContext } from './schemaLinkingService.js';
+import {
+  invokeApprovedLlmCompletion,
+  getLlmEgressPolicy
+} from '../security/llmEgressGateway.js';
 
 export interface GeneratedSqlQueryPlan {
   sql: string;
@@ -23,8 +26,20 @@ class TextToSqlService {
     schemaContext: LinkedSchemaContext,
     conversationHistory: string = ''
   ): Promise<GeneratedSqlQueryPlan> {
-    const apiKey = config.togetherApiKey || config.groqApiKey;
-    if (!apiKey) {
+    // Reject obvious raw mutating/DDL/stacked SQL attempts entered directly as user input
+    const trimmed = String(userQuery || '').trim();
+    if (/^\s*(?:DROP|DELETE|INSERT|UPDATE|ALTER|TRUNCATE|GRANT|REVOKE|COPY|CREATE)\b/i.test(trimmed) || /;\s*(?:DROP|DELETE|INSERT|UPDATE|ALTER|SELECT)\b/i.test(trimmed)) {
+      return {
+        sql: trimmed,
+        parameters: [],
+        explanation: 'Direct SQL mutation/stacking attempt forwarded for security validator rejection.',
+        targetEntity: 'rejected',
+        isAnalytical: false,
+        aggregations: []
+      };
+    }
+
+    if (!getLlmEgressPolicy().enabled) {
       return this.generateFallbackSqlPlan(userQuery, schemaContext);
     }
 
@@ -38,9 +53,9 @@ ${schemaContext.formattedPromptSchema}
 ${conversationHistory ? `RECENT CONVERSATION CONTEXT:\n${conversationHistory}\n` : ''}
 
 CRITICAL RULES:
-1. ONLY produce SELECT queries. NEVER produce INSERT, UPDATE, DELETE, DROP, ALTER, TRUNCATE, or DDL statements.
-2. Output valid PostgreSQL SQL. Use standard double quotes for table and column names if needed or clean snake_case.
-3. For text comparisons, use case-insensitive matching like ILIKE '%term%' or lower(column) = lower('term').
+1. ONLY produce single-statement SELECT queries. NEVER produce INSERT, UPDATE, DELETE, DROP, ALTER, TRUNCATE, COPY, or DDL statements.
+2. Output valid PostgreSQL SQL against allowlisted oracle_* tables ONLY (never pg_catalog, information_schema, veyra_user, veyra_session, or credential tables).
+3. Use positional parameters ($1, $2) in "parameters" whenever filtering on user-supplied values rather than string concatenation.
 4. For multi-table queries, use ONLY verified join paths specified in the schema. Do NOT invent foreign keys.
 5. If the user asks for count, sum, average, or breakdown, use proper aggregate functions (COUNT, SUM, AVG, MIN, MAX) with GROUP BY.
 6. Always include an appropriate LIMIT (maximum 100) unless an aggregate function is calculating a single total.
@@ -58,29 +73,20 @@ CRITICAL RULES:
 }
 8. If the requested information is fundamentally impossible to answer with the accessible tables, set "sql": "", "isAmbiguous": true, "clarificationMessage": "Explanation of what is missing."`;
 
-      const endpoint = config.llmEndpoint || 'https://api.together.xyz/v1/chat/completions';
-      const model = config.groqModel || config.togetherModel || 'openai/gpt-oss-120b';
+      const model = config.groqModel || config.togetherModel || DEFAULT_LLM_MODEL;
 
-      const response = await axios.post(
-        endpoint,
-        {
-          model,
-          messages: [
-            { role: 'system', content: systemPrompt },
-            { role: 'user', content: userQuery }
-          ],
-          response_format: { type: 'json_object' },
-          temperature: 0.1,
-          max_tokens: 1000
-        },
-        {
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${apiKey}`
-          },
-          timeout: 25000
-        }
-      );
+      const response = await invokeApprovedLlmCompletion({
+        purpose: 'TEXT_TO_SQL',
+        model,
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: userQuery }
+        ],
+        response_format: { type: 'json_object' },
+        temperature: 0.1,
+        max_tokens: 3000, // leave room for hidden reasoning before the SQL JSON
+        timeoutMs: 25000
+      });
 
       const content = response.data.choices[0]?.message?.content;
       if (!content) {
@@ -219,16 +225,20 @@ CRITICAL RULES:
       };
     }
 
-    // Default primary table query
-    const targetTable = schemaContext.selectedTables[0] || 'oracle_raw_roles';
+    // No recognised pattern: ask instead of returning unrelated rows. (This used to fall back to
+    // `SELECT * FROM <first table> LIMIT 25`, which answered "hi" with 25 random roles.)
     return {
-      sql: `SELECT * FROM ${targetTable} LIMIT 25;`,
+      sql: '',
       parameters: [],
-      explanation: `General records from ${targetTable}`,
-      targetEntity: targetTable,
+      explanation: 'Question not understood by the offline query compiler',
+      targetEntity: schemaContext.selectedTables[0] || '',
       isAnalytical: false,
       aggregations: [],
-      suggestedVisualization: 'table'
+      isAmbiguous: true,
+      clarificationMessage:
+        "I couldn't work out which data you're asking for. Try naming what you want, for example: " +
+        "'Who has the <role name> role?', 'Which roles are assigned to <username>?', " +
+        "'Show inactive users', 'How many incidents are there?' or 'Show details of control <control id>'."
     };
   }
 }

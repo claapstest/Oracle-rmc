@@ -7,6 +7,7 @@ import {
   Eye,
   Sparkles,
   ArrowRight,
+  ArrowUpRight,
   Lock,
   Compass,
   CheckCircle2,
@@ -18,14 +19,15 @@ import {
   Settings as SettingsIcon,
   TerminalSquare
 } from 'lucide-react';
+import { StatCard } from '../components/ui/card-10';
 import { api } from '../services/api';
 import { TableExportControl } from '../components/TableExportControl';
 import {
   UserAccountHealth,
-  RoleDistributionDonut,
-  RiskTrend,
-  ProductActivityMonitor
+  RoleDistributionDonut
 } from '../components/DashboardComponents';
+import AdvancedControlsPage from './AdvancedControls';
+import { FyHead, FyRoleDistribution, FyAccountHealth, FyAuditActivity } from '../components/FernlyDashboardWidgets';
 
 interface DashboardProps {
   currentUser?: string;
@@ -401,15 +403,8 @@ export default function Dashboard({
       }] : []),
     ];
     return (
-      <div className="page-container" style={{ display: 'flex', flexDirection: 'column', gap: '1.4rem' }}>
-        <div style={{ marginBottom: '0.2rem' }}>
-          <h1 style={{ fontSize: '1.75rem', fontWeight: 800, color: '#0F172A', fontFamily: "'Outfit', 'Inter', sans-serif", margin: 0, letterSpacing: '-0.025em' }}>
-            Welcome back, {getFirstName(currentUser)}!
-          </h1>
-          <p style={{ color: '#64748B', fontSize: '0.95rem', margin: '0.35rem 0 0 0', fontWeight: 500 }}>
-            Manage users, integrations and system configuration.
-          </p>
-        </div>
+      <div className="page-container fy-dash">
+        <FyHead title={`Welcome back, ${getFirstName(currentUser)}!`} sub="Manage users, integrations and system configuration." />
 
         {adminError && adminSettings && (
           <div className="glass-panel" style={{ padding: '1rem 1.5rem', borderLeft: '4px solid var(--accent-amber, #F59E0B)' }}>
@@ -417,25 +412,25 @@ export default function Dashboard({
           </div>
         )}
 
-        <div className="dashboard-grid-3">
+        <div className="fy-rise dashboard-grid-3 ui-stat-card-grid" style={{ animationDelay: '0.3s' }}>
           {adminCards.map((card: any) => (
             <div
               key={card.key}
-              className="glass-panel stat-card"
+              className="ui-glass-card ui-admin-card"
               onClick={() => onNavigatePage?.(card.target)}
-              style={{ cursor: 'pointer', transition: 'all 0.2s ease', padding: '1.35rem 1.5rem' }}
+              style={{ cursor: 'pointer', padding: '1.35rem 1.5rem', ['--stat-accent' as string]: card.tileColor }}
               title={card.subtitle}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                 <div style={{ minWidth: 0, flex: 1 }}>
-                  <div className="stat-title" style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--text-primary)' }}>{card.title}</div>
-                  <div className="stat-subtitle">{card.subtitle}</div>
+                  <div className="ui-admin-card-title">{card.title}</div>
+                  <div className="ui-admin-card-sub">{card.subtitle}</div>
                 </div>
                 <div style={{ width: '44px', height: '44px', borderRadius: '12px', backgroundColor: card.tileBg, color: card.tileColor, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                   {card.icon}
                 </div>
               </div>
-              <div style={{ marginTop: '0.9rem', fontSize: '0.8rem', color: 'var(--text-secondary)', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={card.status}>
+              <div style={{ marginTop: '0.9rem', fontSize: '0.85rem', color: '#0F172A', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={card.status}>
                 {card.status}
               </div>
               {card.subStatus && (
@@ -556,7 +551,7 @@ export default function Dashboard({
       }] : []),
       ...(can('risk-certificates') ? [{
         key: 'access-governance',
-        title: 'Access Certificates',
+        title: 'Access Certification',
         subtitle: 'Audit user certification worksheets and review records.',
         status: 'Certification reviews active',
         icon: <Scale size={22} />,
@@ -568,15 +563,8 @@ export default function Dashboard({
     ];
 
     return (
-      <div className="page-container" style={{ display: 'flex', flexDirection: 'column', gap: '1.4rem' }}>
-        <div style={{ marginBottom: '0.2rem' }}>
-          <h1 style={{ fontSize: '1.75rem', fontWeight: 800, color: '#0F172A', fontFamily: "'Outfit', 'Inter', sans-serif", margin: 0, letterSpacing: '-0.025em' }}>
-            Welcome back, {getFirstName(currentUser)}!
-          </h1>
-          <p style={{ color: '#64748B', fontSize: '0.95rem', margin: '0.35rem 0 0 0', fontWeight: 500 }}>
-            Monitor audit activities, security posture, and access controls.
-          </p>
-        </div>
+      <div className="page-container fy-dash">
+        <FyHead title={`Welcome back, ${getFirstName(currentUser)}!`} sub="Monitor audit activities, security posture, and access controls." />
 
         {supError && (
           <div className="glass-panel" style={{ padding: '1rem 1.5rem', borderLeft: '4px solid var(--accent-red)' }}>
@@ -584,7 +572,7 @@ export default function Dashboard({
           </div>
         )}
 
-        <div className="dashboard-grid-3">
+        <div className="fy-rise dashboard-grid-3" style={{ animationDelay: '0.3s' }}>
           {supervisorCards.map((card) => (
             <div
               key={card.key}
@@ -682,57 +670,38 @@ export default function Dashboard({
       );
     }
     return (
-      <div className="page-container" style={{ display: 'flex', flexDirection: 'column', gap: '1.4rem' }}>
-        <div style={{ marginBottom: '0.2rem' }}>
-          <h1 style={{ fontSize: '1.75rem', fontWeight: 800, color: '#0F172A', fontFamily: "'Outfit', 'Inter', sans-serif", margin: 0, letterSpacing: '-0.025em' }}>
-            Welcome back, {getFirstName(currentUser)}!
-          </h1>
-          <p style={{ color: '#64748B', fontSize: '0.95rem', margin: '0.35rem 0 0 0', fontWeight: 500 }}>
-            Access and download audit reports.
-          </p>
-        </div>
+      <div className="page-container fy-dash">
+        <FyHead title={`Welcome back, ${getFirstName(currentUser)}!`} sub="Access and download audit reports." />
 
-        <div className="overview-kpi-grid">
-          <div className="glass-panel stat-card" style={{ padding: '1.35rem 1.5rem' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-              <div style={{ minWidth: 0, flex: 1 }}>
-                <div className="stat-title">Available Reports</div>
-                <div className="stat-value">{auTile(auMetrics.available)}</div>
-                <div className="stat-subtitle">Live report feeds reachable</div>
-              </div>
-              <div style={{ width: '44px', height: '44px', borderRadius: '12px', backgroundColor: '#FFFBEB', color: '#D97706', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                <FileText size={22} />
-              </div>
-            </div>
-          </div>
-          <div className="glass-panel stat-card" style={{ padding: '1.35rem 1.5rem' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-              <div style={{ minWidth: 0, flex: 1 }}>
-                <div className="stat-title">Report Records</div>
-                <div className="stat-value">{auTile(auMetrics.records)}</div>
-                <div className="stat-subtitle">Rows across report feeds</div>
-              </div>
-              <div style={{ width: '44px', height: '44px', borderRadius: '12px', backgroundColor: '#FEF2F2', color: '#DC2626', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                <Activity size={22} />
-              </div>
-            </div>
-          </div>
-          <div className="glass-panel stat-card" style={{ padding: '1.35rem 1.5rem' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-              <div style={{ minWidth: 0, flex: 1 }}>
-                <div className="stat-title">Completed Reports</div>
-                <div className="stat-value">{auTile(auMetrics.completed)}</div>
-                <div className="stat-subtitle">Completed or closed items</div>
-              </div>
-              <div style={{ width: '44px', height: '44px', borderRadius: '12px', backgroundColor: '#EFF6FF', color: '#2563EB', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                <CheckCircle2 size={22} />
-              </div>
-            </div>
-          </div>
+        <div className="fy-rise overview-kpi-grid ui-stat-card-grid" style={{ animationDelay: '0.3s' }}>
+          <StatCard
+            title="Available Reports"
+            value={typeof auMetrics.available === 'number' ? auMetrics.available : '—'}
+            formatValue={(n) => n.toLocaleString()}
+            icon={<FileText />}
+            accent="#D97706"
+            description="Live report feeds reachable"
+          />
+          <StatCard
+            title="Report Records"
+            value={typeof auMetrics.records === 'number' ? auMetrics.records : '—'}
+            formatValue={(n) => n.toLocaleString()}
+            icon={<Activity />}
+            accent="#DC2626"
+            description="Rows across report feeds"
+          />
+          <StatCard
+            title="Completed Reports"
+            value={typeof auMetrics.completed === 'number' ? auMetrics.completed : '—'}
+            formatValue={(n) => n.toLocaleString()}
+            icon={<CheckCircle2 />}
+            accent="#2563EB"
+            description="Completed or closed items"
+          />
         </div>
 
         {can('reports') && (
-        <div className="glass-panel stat-card" onClick={() => onNavigatePage?.('reports')} style={{ cursor: 'pointer', transition: 'all 0.2s ease', padding: '1.35rem 1.5rem' }} title="View reports">
+        <div className="glass-panel stat-card fy-rise" onClick={() => onNavigatePage?.('reports')} style={{ animationDelay: '0.45s', cursor: 'pointer', transition: 'all 0.2s ease', padding: '1.35rem 1.5rem' }} title="View reports">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
             <div style={{ minWidth: 0, flex: 1 }}>
               <div className="stat-title" style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--text-primary)' }}>Reports</div>
@@ -788,149 +757,60 @@ export default function Dashboard({
   }
 
   return (
-    <div className="page-container" style={{ display: 'flex', flexDirection: 'column', gap: '1.4rem' }}>
-      {/* ==========================================================
-          WELCOME GREETING - Clean Canvas Typography (Mock Screens 4, 5, 6, 7)
-          ========================================================== */}
-      <div style={{ marginBottom: '0.2rem' }}>
-        <h1 
-          style={{
-            fontSize: '1.75rem',
-            fontWeight: 800,
-            color: '#0F172A',
-            fontFamily: "'Outfit', 'Inter', sans-serif",
-            margin: 0,
-            letterSpacing: '-0.025em'
-          }}
-        >
-          Welcome back, {getFirstName(currentUser)}!
-        </h1>
-        <p style={{ color: '#64748B', fontSize: '0.95rem', margin: '0.35rem 0 0 0', fontWeight: 500 }}>
-          {getSubtitleText(currentUser)}
-        </p>
-      </div>
+    <div className="page-container fy-dash">
+      {/* Fernly page head: rising title + pill actions (navigation only) */}
+      <FyHead
+        title={`Welcome back, ${getFirstName(currentUser)}!`}
+        sub={getSubtitleText(currentUser)}
+      />
 
       {error && (
-        <div className="glass-panel" style={{ padding: '1rem 1.5rem', borderLeft: '4px solid var(--accent-red)' }}>
+        <div className="fy-card" style={{ borderLeft: '4px solid var(--accent-red)' }}>
           <p style={{ color: 'var(--accent-red)', fontSize: '0.9rem', fontWeight: 600, margin: 0 }}>{error}</p>
         </div>
       )}
 
-
-
-      {/* ==========================================================
-          3. TWO-COLUMN SECTION: Role Distribution & User Account Health
-          ========================================================== */}
-      <div className="dashboard-grid-2">
-        <RoleDistributionDonut stats={stats} onNavigatePage={onNavigatePage} />
-        <UserAccountHealth stats={stats} onNavigatePage={onNavigatePage} />
+      {/* Existing detailed widgets, restyled as Fernly cards */}
+      <div className="dashboard-grid-2 fy-rise" style={{ animationDelay: '0.5s' }}>
+        <FyRoleDistribution stats={stats} onNavigatePage={onNavigatePage} />
+        <FyAccountHealth stats={stats} onNavigatePage={onNavigatePage} />
       </div>
 
-      {/* ==========================================================
-          4. FULL-WIDTH ANALYTICS: Risk Trend (Line)
-          ========================================================== */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '1.35rem' }}>
-        <RiskTrend activityTrend={stats?.activityTrend ?? []} onNavigatePage={onNavigatePage} />
-      </div>
+      {/* Audit Activity (Yesterday) — Compact Analytics Widget */}
+      {can('audit') && (
+        <FyAuditActivity onNavigatePage={onNavigatePage} />
+      )}
 
-      {/* ==========================================================
-          5. PRODUCT-LEVEL AUDIT ACTIVITY MONITOR (Active Products with Recent Records)
-          ========================================================== */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '1.35rem' }}>
-        <ProductActivityMonitor onNavigatePage={onNavigatePage} />
-      </div>
-
-      {/* ==========================================================
-          6. BOTTOM INTELLIGENCE CALL-TO-ACTION & TRUST FOOTER
-          ========================================================== */}
-      <div className="glass-panel" style={{
-        padding: '1.4rem 2rem',
-        borderRadius: '14px',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        flexWrap: 'wrap',
-        gap: '1.25rem',
-        background: 'linear-gradient(135deg, rgba(37, 99, 235, 0.05) 0%, rgba(255, 255, 255, 0.95) 100%)',
-        border: '1px solid rgba(37, 99, 235, 0.15)'
-      }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
-          <div style={{
-            width: '42px',
-            height: '42px',
-            borderRadius: '10px',
-            backgroundColor: '#EFF6FF',
-            color: '#2563EB',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            flexShrink: 0
-          }}>
-            <Sparkles size={22} />
-          </div>
-          <div>
-            <div style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--text-primary)' }}>
-              Turn data into a safer tomorrow.
+      {/* Risk Management & Controls — Docked Card Top-Banner */}
+      <div className="fy-rise fy-card fy-controls-one" style={{ animationDelay: '0.54s' }}>
+        <div className="fy-controls-banner">
+          <div className="fy-controls-banner-left">
+            <div className="fy-controls-banner-icon" aria-hidden="true">
+              <ShieldAlert size={20} />
             </div>
-            <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', marginTop: '0.15rem' }}>
-              Use CLAAPS VEYRA to identify risks, monitor access, and ensure compliance — all in one place.
+            <div className="fy-controls-banner-text">
+              <h2 className="fy-controls-banner-title">Risk Management &amp; Controls</h2>
+              <p className="fy-controls-banner-sub">Access controls, posture &amp; incident metrics</p>
             </div>
           </div>
+          {onNavigatePage && can('risk-controls') && (
+            <button
+              type="button"
+              className="fy-controls-view-all"
+              onClick={() => onNavigatePage('risk-controls')}
+            >
+              <span>View All</span>
+              <ArrowRight size={15} />
+            </button>
+          )}
         </div>
-
-        {can('assistant') ? (
-          <button
-            onClick={() => onFAQSelect?.('Who has administrative and security privileges in Oracle Fusion?')}
-            style={{
-              backgroundColor: '#1D4ED8',
-              color: '#FFFFFF',
-              border: 'none',
-              borderRadius: '8px',
-              padding: '0.65rem 1.35rem',
-              fontSize: '0.86rem',
-              fontWeight: 600,
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '0.5rem',
-              boxShadow: '0 2px 8px rgba(29, 78, 216, 0.25)',
-              transition: 'all 0.18s ease'
-            }}
-            onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = '#1E40AF'; }}
-            onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = '#1D4ED8'; }}
-          >
-            <span>Ask VEYRA</span>
-            <ArrowRight size={15} />
-          </button>
-        ) : can('audit') ? (
-          <button
-            onClick={() => onNavigatePage?.('audit')}
-            style={{
-              backgroundColor: '#1D4ED8',
-              color: '#FFFFFF',
-              border: 'none',
-              borderRadius: '8px',
-              padding: '0.65rem 1.35rem',
-              fontSize: '0.86rem',
-              fontWeight: 600,
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '0.5rem',
-              boxShadow: '0 2px 8px rgba(29, 78, 216, 0.25)',
-              transition: 'all 0.18s ease'
-            }}
-            onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = '#1E40AF'; }}
-            onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = '#1D4ED8'; }}
-          >
-            <span>Review Audit Trail</span>
-            <ArrowRight size={15} />
-          </button>
-        ) : null}
+        <div className="fy-controls-body">
+          <AdvancedControlsPage environmentMode={environmentMode} hideHeader hideControlsTable useDonutChart useTanstackBars compactSwitch />
+        </div>
       </div>
 
       {/* Trust & Governance Badges Footer */}
-      <div style={{
+      <div className="fy-trust" style={{
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',

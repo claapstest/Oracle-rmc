@@ -1,27 +1,49 @@
 import axios, { AxiosInstance, AxiosError } from 'axios';
 import { config } from '../config.js';
+import { oracleCredentialProvider, type OracleCredentials } from './credentialProvider.js';
 
 export class OracleFusionClient {
   private client!: AxiosInstance;
+  private currentBaseUrl = '';
 
   constructor() {
     this.recreateClient();
   }
 
   recreateClient() {
+    this.applyCredentials({
+      baseUrl: config.oracle.baseUrl,
+      authType: config.oracle.authType,
+      username: config.oracle.username,
+      password: config.oracle.password,
+      token: config.oracle.token,
+    });
+  }
+
+  /**
+   * Recreates the HTTP client using credentials from the credential provider (VYR-042).
+   * Called by the ingestion pipeline before sync operations.
+   */
+  async recreateClientFromProvider(): Promise<void> {
+    const creds = await oracleCredentialProvider.getCredentials();
+    this.applyCredentials(creds);
+  }
+
+  private applyCredentials(creds: OracleCredentials): void {
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
       'Accept': 'application/json',
     };
 
-    if (config.oracle.authType === 'BEARER' && config.oracle.token) {
-      headers['Authorization'] = `Bearer ${config.oracle.token}`;
-    } else if (config.oracle.authType === 'BASIC' && config.oracle.username && config.oracle.password) {
-      const token = Buffer.from(`${config.oracle.username}:${config.oracle.password}`).toString('base64');
+    if (creds.authType === 'BEARER' && creds.token) {
+      headers['Authorization'] = `Bearer ${creds.token}`;
+    } else if (creds.authType === 'BASIC' && creds.username && creds.password) {
+      const token = Buffer.from(`${creds.username}:${creds.password}`).toString('base64');
       headers['Authorization'] = `Basic ${token}`;
     }
 
-    const activeBaseUrl = (config.oracle.baseUrl || '').trim();
+    const activeBaseUrl = (creds.baseUrl || '').trim();
+    this.currentBaseUrl = activeBaseUrl;
     if (!activeBaseUrl) {
       console.warn('[Oracle Config] No instance link configured. Set it in Oracle Integration (frontend) before requesting live data.');
     }
@@ -30,12 +52,13 @@ export class OracleFusionClient {
     this.client = axios.create({
       baseURL: activeBaseUrl || 'https://oracle-instance-not-configured.invalid',
       headers,
-      timeout: 30000, // 30 seconds
+      timeout: 30000,
     });
   }
 
   public requireInstanceConfigured(context = 'Oracle request'): void {
-    if (!config.oracle.baseUrl || !config.oracle.baseUrl.trim()) {
+    const activeUrl = this.currentBaseUrl || config.oracle.baseUrl || '';
+    if (!activeUrl.trim()) {
       throw new Error(`${context} failed: Oracle instance link is not configured. Please configure it in Oracle Integration (frontend) and try again.`);
     }
   }
@@ -257,6 +280,23 @@ export class OracleFusionClient {
     }
   }
 
+  async getUserAccounts(params: { limit?: number; offset?: number; expand?: string; onlyData?: boolean } = {}) {
+    try {
+      this.requireInstanceConfigured('User Accounts');
+      const response = await this.client.get('/hcmRestApi/resources/11.13.18.05/userAccounts', {
+        params: {
+          limit: params.limit ?? 100,
+          offset: params.offset ?? 0,
+          expand: params.expand ?? 'userAccountRoles',
+          onlyData: params.onlyData ?? true,
+        },
+      });
+      return response.data;
+    } catch (error) {
+      this.handleError(error, 'User Accounts API');
+    }
+  }
+
   async getWorkerAssignments(personId: string | number) {
     try {
       this.requireInstanceConfigured('Worker Assignments');
@@ -298,19 +338,111 @@ export class OracleFusionClient {
     options: {
       pageNumber?: number;
       pageSize?: number;
+      timeout?: number;
     } = {}
   ) {
     try {
       const pageNumber = options.pageNumber || 1;
       const pageSize = options.pageSize || 500;
-      const path = `/fscmRestApi/fndAuditRESTService/audittrail/getaudithistory?pageNumber=${pageNumber}&pageSize=${pageSize}`;
-      console.log(`[Oracle Audit Request] Path: ${path}`);
+      const timeout = options.timeout ?? 85000;
+      // Oracle fndAuditRESTService returns truncated results when ?pageNumber=1&pageSize=500 is passed;
+      // omit query params on page 1 so Oracle returns the full unpaginated auditData set (matching Postman).
+      const path = pageNumber > 1
+        ? `/fscmRestApi/fndAuditRESTService/audittrail/getaudithistory?pageNumber=${pageNumber}&pageSize=${pageSize}`
+        : `/fscmRestApi/fndAuditRESTService/audittrail/getaudithistory`;
+      console.log(`[Oracle Audit Request] Path: ${path} (timeout=${timeout}ms)`);
       console.log(`[Oracle Audit Request] Body: ${JSON.stringify(payload)}`);
       
-      const response = await this.client.post(path, payload);
+      const response = await this.client.post(path, payload, { timeout });
       return response.data;
     } catch (error) {
       this.handleError(error, 'Get Audit History API');
+    }
+  }
+
+  /**
+   * Streams only the first few lines/bytes of getaudithistory to extract "pageSize" (or "totalResults")
+   * and immediately destroys the stream so large auditData arrays are never downloaded.
+   */
+  async getAuditHistoryCountFast(
+    payload: Record<string, any>,
+    timeout = 30000
+  ): Promise<{ count: number }> {
+    const path = `/fscmRestApi/fndAuditRESTService/audittrail/getaudithistory`;
+    try {
+      const response = await this.client.post(path, payload, {
+        timeout,
+        responseType: 'stream'
+      });
+
+      const stream = response.data as NodeJS.ReadableStream & { destroy?: () => void };
+      return await new Promise<{ count: number }>((resolve, reject) => {
+        let headBuffer = '';
+        let settled = false;
+
+        const finish = (count: number) => {
+          if (settled) return;
+          settled = true;
+          try {
+            stream.destroy?.();
+          } catch (_) {}
+          resolve({ count });
+        };
+
+        const fail = (err: Error) => {
+          if (settled) return;
+          settled = true;
+          try {
+            stream.destroy?.();
+          } catch (_) {}
+          reject(err);
+        };
+
+        stream.on('data', (chunk: Buffer | string) => {
+          if (settled) return;
+          headBuffer += typeof chunk === 'string' ? chunk : chunk.toString('utf8');
+
+          const totalMatch = headBuffer.match(/"totalResults"\s*:\s*"?(\d+)"?/i);
+          if (totalMatch) {
+            finish(parseInt(totalMatch[1], 10) || 0);
+            return;
+          }
+
+          const pageSizeMatch = headBuffer.match(/"pageSize"\s*:\s*"?(\d+)"?/i);
+          if (pageSizeMatch) {
+            finish(parseInt(pageSizeMatch[1], 10) || 0);
+            return;
+          }
+
+          if (/"auditData"\s*:\s*\[\s*\]/i.test(headBuffer) || /"status"\s*:\s*"FAIL"/i.test(headBuffer)) {
+            finish(0);
+            return;
+          }
+
+          if (headBuffer.length >= 4096) {
+            // Head bytes read without pageSize; avoid downloading full body
+            finish(0);
+          }
+        });
+
+        stream.on('end', () => {
+          if (settled) return;
+          const totalMatch = headBuffer.match(/"totalResults"\s*:\s*"?(\d+)"?/i);
+          if (totalMatch) {
+            finish(parseInt(totalMatch[1], 10) || 0);
+            return;
+          }
+          const pageSizeMatch = headBuffer.match(/"pageSize"\s*:\s*"?(\d+)"?/i);
+          finish(pageSizeMatch ? parseInt(pageSizeMatch[1], 10) || 0 : 0);
+        });
+
+        stream.on('error', (err: Error) => {
+          if (settled) return;
+          fail(err);
+        });
+      });
+    } catch (error) {
+      this.handleError(error, 'Get Audit History Count API');
     }
   }
 

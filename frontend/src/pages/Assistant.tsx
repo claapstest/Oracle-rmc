@@ -3,18 +3,15 @@ import {
   Send,
   Sparkles,
   ChevronRight,
-  Terminal,
   Database,
   AlertTriangle,
   CornerDownRight,
   ArrowRight,
-  ArrowUp,
   Shield,
   Users,
   Award,
   FileText,
   ShieldAlert,
-  Search,
   Scale,
   RefreshCw,
   Edit2,
@@ -24,11 +21,26 @@ import {
   History,
   Clock,
   Trash2,
-  ChevronDown
+  ChevronDown,
+  Zap,
+  Search
 } from 'lucide-react';
 import { api, prepareInvestigationTabBridge } from '../services/api';
 import { PaginatedTable, AssignedRolesList } from '../components/InvestigationComponents';
 import { TableExportControl } from '../components/TableExportControl';
+import { VercelV0Chat, V0ToolbarButton } from '../components/ui/v0-ai-chat';
+import { StreamingMessage, useStreamedReveal } from '../components/ui/streaming-message';
+
+/**
+ * Ask VEYRA answer text rendered with the streaming-message UI. Answers arrive whole from the
+ * backend, so a newly arrived answer is revealed token by token on the client (display only).
+ * Single line breaks are kept as line breaks, as the previous pre-line rendering did.
+ */
+function VeyraAnswerText({ text, animate }: { text: string; animate: boolean }) {
+  const source = React.useMemo(() => (text || '').replace(/([^\n])\n(?!\n)/g, '$1  \n'), [text]);
+  const { text: shown, streaming } = useStreamedReveal(source, animate);
+  return <StreamingMessage content={shown} streaming={streaming} className="veyra-answer-text" />;
+}
 import {
   saveSecuritySession,
   loadSecuritySession,
@@ -147,11 +159,25 @@ export default function Assistant({
   const latestAssistantMsgRef = useRef<HTMLDivElement>(null);
   const chatContainerRef = useRef<HTMLDivElement>(null);
   const chatInputRef = useRef<HTMLTextAreaElement>(null);
-  const commandInputRef = useRef<HTMLInputElement>(null);
+
+  // Index of the answer that just replaced the loading bubble: only it plays the streaming reveal
+  const [revealIndex, setRevealIndex] = useState<number | null>(null);
+  const prevLastLoadingRef = useRef(false);
+  const commandInputRef = useRef<HTMLTextAreaElement>(null);
 
   const [showHistoryDropdown, setShowHistoryDropdown] = useState(false);
   const [highlightedMsgIndex, setHighlightedMsgIndex] = useState<number | null>(null);
   const historyDropdownRef = useRef<HTMLDivElement>(null);
+
+  // When the loading bubble turns into an answer, mark that answer for the streaming reveal
+  useEffect(() => {
+    const last = messages[messages.length - 1];
+    const lastLoading = !!last?.loading;
+    if (prevLastLoadingRef.current && last && !lastLoading && last.sender === 'assistant') {
+      setRevealIndex(messages.length - 1);
+    }
+    prevLastLoadingRef.current = lastLoading;
+  }, [messages]);
 
   // Close history dropdown when clicking outside
   useEffect(() => {
@@ -173,13 +199,26 @@ export default function Assistant({
       .filter(item => messages[item.index].sender === 'user' && item.text && typeof item.text === 'string');
   }, [messages]);
 
+  // Scroll only the chat list. Element.scrollIntoView() also scrolls every scrollable
+  // ancestor (the overlay, the content wrapper, <main>), which pushed the whole page up
+  // and left blank space under the chat input.
+  const scrollChatTo = (el: HTMLElement | null, block: 'start' | 'center' | 'end') => {
+    const box = chatContainerRef.current;
+    if (!box || !el) return;
+    const elTop = el.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
+    let top = elTop;
+    if (block === 'center') top = elTop - (box.clientHeight - el.offsetHeight) / 2;
+    if (block === 'end') top = box.scrollHeight;
+    box.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+  };
+
   const handleSelectHistoryQuestion = (targetIndex: number, text: string) => {
     setShowHistoryDropdown(false);
     setHighlightedMsgIndex(targetIndex);
     setTimeout(() => {
       const el = document.getElementById(`chat-msg-${targetIndex}`);
       if (el) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        scrollChatTo(el, 'center');
       }
     }, 120);
     setTimeout(() => setHighlightedMsgIndex(null), 3000);
@@ -245,9 +284,9 @@ export default function Assistant({
     if (messages.length > 1) {
       const lastMsg = messages[messages.length - 1];
       if (lastMsg.sender === 'assistant') {
-        latestAssistantMsgRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        scrollChatTo(latestAssistantMsgRef.current, 'start');
       } else {
-        messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+        scrollChatTo(messagesEndRef.current, 'end');
       }
     }
   }, [messages]);
@@ -548,16 +587,63 @@ export default function Assistant({
     return (
       <div style={{ marginTop: '0.75rem', display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
 
-        {/* Investigation Header */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', borderBottom: '1px solid var(--border-color)', paddingBottom: '0.65rem' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.68rem', fontWeight: 700, letterSpacing: '0.08em', color: 'var(--accent-blue)', textTransform: 'uppercase' }}>
-            <Shield size={13} style={{ strokeWidth: 2.5 }} />
-            <span>Oracle Risk Intelligence Assistant</span>
+        {/* Topic caption: the answer itself leads, written as a friendly narrative */}
+        {title && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-muted)' }}>
+            <Shield size={12} style={{ strokeWidth: 2.25, color: 'var(--accent-blue)' }} />
+            <span>{title}</span>
           </div>
-          <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 700, color: 'var(--text-primary)', letterSpacing: '-0.01em' }}>
-            {title}
-          </h3>
+        )}
+
+        {/* The answer (rendered before tables) */}
+        {summary && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+          {structured.isAiInvestigation && (
+            <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-secondary)' }}>
+              Here's my analysis
+            </span>
+          )}
+          {typeof summary === 'string' ? (
+            <VeyraAnswerText text={summary} animate={revealIndex === index} />
+          ) : (
+            <div style={{ fontSize: '0.9rem', color: 'var(--text-primary)', lineHeight: '1.45', fontWeight: 500, whiteSpace: 'pre-wrap' }}>
+              {renderMarkdownText(summary)}
+            </div>
+          )}
+          {keyFindings && keyFindings.length > 0 && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', paddingLeft: '0.5rem', marginTop: '0.25rem' }}>
+              {keyFindings.map((finding: string, idx: number) => (
+                <div key={idx} style={{ display: 'flex', gap: '0.5rem', alignItems: 'flex-start', fontSize: '0.85rem' }}>
+                  <CornerDownRight size={14} style={{ color: 'var(--accent-blue)', marginTop: '0.2rem', flexShrink: 0 }} />
+                  <span style={{ color: 'var(--text-secondary)' }}>{renderMarkdownText(finding)}</span>
+                </div>
+              ))}
+            </div>
+          )}
+          {riskHighlights && riskHighlights.length > 0 && (
+            <div style={{
+              marginTop: '0.25rem',
+              padding: '0.75rem 1rem',
+              backgroundColor: 'rgba(239, 68, 68, 0.04)',
+              borderLeft: '3px solid var(--accent-red)',
+              borderRadius: '0 var(--radius-sm) var(--radius-sm) 0',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '0.25rem'
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', color: 'var(--accent-red)', fontWeight: 700, fontSize: '0.75rem', textTransform: 'uppercase' }}>
+                <ShieldAlert size={14} />
+                <span>Worth a look</span>
+              </div>
+              {riskHighlights.map((highlight: string, idx: number) => (
+                <p key={idx} style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', lineHeight: '1.45', margin: 0 }}>
+                  {highlight}
+                </p>
+              ))}
+            </div>
+          )}
         </div>
+        )}
 
         {/* Primary Data: User Security Profile Custom Presentation (Cards Render First) */}
         {user && (
@@ -787,48 +873,6 @@ export default function Assistant({
             ))}
           </div>
         )}
-
-        {/* AI Security Insights (Rendered Second) */}
-        <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: '0.75rem', marginTop: '0.5rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-          <span style={{ fontSize: '0.75rem', fontWeight: 800, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-            {structured.isAiInvestigation ? 'AI Risk Analysis & Root Cause Insights' : 'Executive Security Insight'}
-          </span>
-          <div style={{ fontSize: '0.9rem', color: 'var(--text-primary)', lineHeight: '1.45', fontWeight: 500, whiteSpace: 'pre-wrap' }}>
-            {renderMarkdownText(summary)}
-          </div>
-          {keyFindings && keyFindings.length > 0 && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', paddingLeft: '0.5rem', marginTop: '0.25rem' }}>
-              {keyFindings.map((finding: string, idx: number) => (
-                <div key={idx} style={{ display: 'flex', gap: '0.5rem', alignItems: 'flex-start', fontSize: '0.85rem' }}>
-                  <CornerDownRight size={14} style={{ color: 'var(--accent-blue)', marginTop: '0.2rem', flexShrink: 0 }} />
-                  <span style={{ color: 'var(--text-secondary)' }}>{renderMarkdownText(finding)}</span>
-                </div>
-              ))}
-            </div>
-          )}
-          {riskHighlights && riskHighlights.length > 0 && (
-            <div style={{
-              marginTop: '0.25rem',
-              padding: '0.75rem 1rem',
-              backgroundColor: 'rgba(239, 68, 68, 0.04)',
-              borderLeft: '3px solid var(--accent-red)',
-              borderRadius: '0 var(--radius-sm) var(--radius-sm) 0',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '0.25rem'
-            }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', color: 'var(--accent-red)', fontWeight: 700, fontSize: '0.75rem', textTransform: 'uppercase' }}>
-                <ShieldAlert size={14} />
-                <span>Risk Warning</span>
-              </div>
-              {riskHighlights.map((highlight: string, idx: number) => (
-                <p key={idx} style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', margin: 0 }}>
-                  {highlight}
-                </p>
-              ))}
-            </div>
-          )}
-        </div>
 
       </div>
     );
@@ -1243,146 +1287,141 @@ export default function Assistant({
         // ====================================================
         <div style={{ display: 'flex', flexDirection: 'column', flex: 1, backgroundColor: 'var(--bg-primary)' }} className="animate-fade-in">
 
-          {/* Top Blue Gradient Hero Section */}
-          <div className="hero-gradient-header" style={{
-            padding: '3.5rem 1.5rem 4.5rem 1.5rem',
+          {/* Top Soft Sky-Blue AI Hero Section — Neural Mesh + Glowing AI Prompt Frame */}
+          <div className="hero-gradient-header assistant-ai-hero" style={{
+            padding: '2.75rem 1.5rem 3.85rem 1.5rem',
             position: 'relative',
             display: 'flex',
             flexDirection: 'column',
             alignItems: 'center',
             textAlign: 'center',
-            background: 'linear-gradient(135deg, #1E40AF 0%, #2563EB 55%, #60A5FA 100%)'
+            background: 'linear-gradient(165deg, #93C5FD 0%, #BFDBFE 44%, #DBEAFE 78%, #F8FAFF 100%)'
           }}>
 
-            {/* Elegant SVG Wave Curves Background (Strictly no dots or spheres) */}
-            <svg
-              viewBox="0 0 1440 320"
-              preserveAspectRatio="none"
-              style={{
-                position: 'absolute',
-                bottom: 0,
-                left: 0,
-                width: '100%',
-                height: '100%',
-                pointerEvents: 'none',
-                zIndex: 1,
-                opacity: 0.95
-              }}
-            >
-              <defs>
-                <linearGradient id="waveCurve1" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stopColor="#ffffff" stopOpacity="0.07" />
-                  <stop offset="100%" stopColor="#93C5FD" stopOpacity="0.18" />
-                </linearGradient>
-                <linearGradient id="waveCurve2" x1="100%" y1="0%" x2="0%" y2="100%">
-                  <stop offset="0%" stopColor="#ffffff" stopOpacity="0.05" />
-                  <stop offset="100%" stopColor="#60A5FA" stopOpacity="0.14" />
-                </linearGradient>
-                <linearGradient id="waveCurve3" x1="0%" y1="100%" x2="100%" y2="0%">
-                  <stop offset="0%" stopColor="#3B82F6" stopOpacity="0.12" />
-                  <stop offset="100%" stopColor="#ffffff" stopOpacity="0.04" />
-                </linearGradient>
-              </defs>
-              <path fill="url(#waveCurve1)" d="M0,160 C320,260,480,80,800,180 C1120,280,1280,120,1440,160 L1440,320 L0,320 Z" />
-              <path fill="url(#waveCurve2)" d="M0,220 C360,120,600,280,960,190 C1200,130,1360,240,1440,210 L1440,320 L0,320 Z" />
-              <path fill="url(#waveCurve3)" d="M0,90 C280,180,560,40,900,120 C1200,190,1350,80,1440,110 L1440,320 L0,320 Z" />
-            </svg>
+            {/* Clipped AI Backdrop: Ambient Orbs, Neural Constellation & Subtle Wave Curves */}
+            <div className="assistant-ai-backdrop" aria-hidden="true">
+              <div className="assistant-ai-center-glass" />
+              <div className="assistant-ai-orb assistant-ai-orb--cyan" />
+              <div className="assistant-ai-orb assistant-ai-orb--indigo" />
+
+              {/* Subtle Animated Neural Mesh */}
+              <svg
+                className="assistant-neural-svg"
+                viewBox="0 0 1200 360"
+                preserveAspectRatio="none"
+              >
+                <line className="assistant-neural-line" x1="90" y1="68" x2="270" y2="132" />
+                <line className="assistant-neural-line" x1="270" y1="132" x2="465" y2="58" />
+                <line className="assistant-neural-line" x1="735" y1="64" x2="930" y2="138" />
+                <line className="assistant-neural-line" x1="930" y1="138" x2="1110" y2="76" />
+                <line className="assistant-neural-line" x1="150" y1="230" x2="335" y2="175" />
+                <line className="assistant-neural-line" x1="860" y1="215" x2="1045" y2="165" />
+                <circle cx="90" cy="68" r="3" fill="#60A5FA" />
+                <circle cx="270" cy="132" r="4" fill="#2563EB" />
+                <circle cx="465" cy="58" r="2.5" fill="#60A5FA" />
+                <circle cx="735" cy="64" r="3.5" fill="#2563EB" />
+                <circle cx="930" cy="138" r="4" fill="#3B82F6" />
+                <circle cx="1110" cy="76" r="3" fill="#60A5FA" />
+                <circle cx="150" cy="230" r="2.5" fill="#3B82F6" />
+                <circle cx="1045" cy="165" r="3" fill="#60A5FA" />
+              </svg>
+
+              {/* Soft SVG Wave Curves */}
+              <svg
+                viewBox="0 0 1440 320"
+                preserveAspectRatio="none"
+                style={{
+                  position: 'absolute',
+                  bottom: 0,
+                  left: 0,
+                  width: '100%',
+                  height: '100%',
+                  pointerEvents: 'none',
+                  opacity: 0.65
+                }}
+              >
+                <defs>
+                  <linearGradient id="waveCurve1" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stopColor="#ffffff" stopOpacity="0.65" />
+                    <stop offset="100%" stopColor="#BFDBFE" stopOpacity="0.32" />
+                  </linearGradient>
+                  <linearGradient id="waveCurve2" x1="100%" y1="0%" x2="0%" y2="100%">
+                    <stop offset="0%" stopColor="#ffffff" stopOpacity="0.55" />
+                    <stop offset="100%" stopColor="#93C5FD" stopOpacity="0.22" />
+                  </linearGradient>
+                  <linearGradient id="waveCurve3" x1="0%" y1="100%" x2="100%" y2="0%">
+                    <stop offset="0%" stopColor="#DBEAFE" stopOpacity="0.35" />
+                    <stop offset="100%" stopColor="#ffffff" stopOpacity="0.45" />
+                  </linearGradient>
+                </defs>
+                <path fill="url(#waveCurve1)" d="M0,160 C320,260,480,80,800,180 C1120,280,1280,120,1440,160 L1440,320 L0,320 Z" />
+                <path fill="url(#waveCurve2)" d="M0,220 C360,120,600,280,960,190 C1200,130,1360,240,1440,210 L1440,320 L0,320 Z" />
+                <path fill="url(#waveCurve3)" d="M0,90 C280,180,560,40,900,120 C1200,190,1350,80,1440,110 L1440,320 L0,320 Z" />
+              </svg>
+            </div>
 
             {/* Hero Foreground Content */}
-            <div style={{ position: 'relative', zIndex: 2, maxWidth: '840px', width: '100%', margin: '0 auto' }}>
+            <div className="assistant-ai-hero-content" style={{ position: 'relative', zIndex: 2, maxWidth: '840px', width: '100%', margin: '0 auto', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
 
               {/* Badge: AI-Powered Security Intelligence */}
-              <div style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.5rem',
-                padding: '0.4rem 1.1rem',
-                borderRadius: '9999px',
-                backgroundColor: 'rgba(255, 255, 255, 0.15)',
-                border: '1px solid rgba(255, 255, 255, 0.25)',
-                marginBottom: '1.25rem',
-                backdropFilter: 'blur(8px)',
-                boxShadow: '0 2px 10px rgba(0, 0, 0, 0.05)'
-              }}>
-                <Sparkles size={15} style={{ color: '#ffffff' }} />
-                <span style={{ fontSize: '0.82rem', fontWeight: 600, color: '#ffffff', letterSpacing: '0.02em' }}>
-                  AI-Powered Security Intelligence
-                </span>
+              <div className="assistant-ai-status-pill">
+                <Sparkles size={14} style={{ color: '#2563EB', flexShrink: 0 }} aria-hidden="true" />
+                <span>AI-Powered Security Intelligence</span>
               </div>
 
-              {/* Title */}
-              <h1 className="assistant-hero-title">
-                Ask VEYRA
-              </h1>
+              {/* Branded AI Title Row */}
+              <div className="assistant-ai-title-row">
+                <span className="assistant-ai-logo-badge" aria-hidden="true">
+                  <img className="assistant-ai-logo-body" src="/logo-body.png" alt="" draggable={false} />
+                  <img className="veyra-launcher-logo-dot assistant-ai-logo-dot" src="/logo-dot.png" alt="" draggable={false} />
+                </span>
+                <h1 className="assistant-hero-title assistant-ai-wordmark">
+                  <span className="assistant-wordmark-ask">Ask</span>
+                  <span className="assistant-wordmark-veyra">VEYRA</span>
+                </h1>
+              </div>
 
               {/* Subtitle */}
               <p style={{
-                color: '#E0E7FF',
-                fontSize: '1.05rem',
-                maxWidth: '680px',
-                margin: '0 auto 2rem auto',
+                color: '#1E3A8A',
+                fontSize: '1rem',
+                maxWidth: '640px',
+                margin: '0 auto 1.65rem auto',
                 lineHeight: 1.5,
-                fontWeight: 400
+                fontWeight: 500
               }}>
-                Ask questions about your connected enterprise security, access, audit, and risk data.
+                Natural-language access, SoD, role &amp; audit investigation powered by AI.
               </p>
 
-              {/* Prominent White Rounded Search Bar */}
-              <div className="assistant-search-box">
-                <span style={{ color: 'var(--accent-blue)', display: 'flex', alignItems: 'center', marginRight: '0.85rem' }}>
-                  <Search size={22} strokeWidth={2.2} />
-                </span>
-
-                <input
-                  ref={commandInputRef}
-                  type="text"
-                  style={{
-                    flex: 1,
-                    height: '46px',
-                    fontSize: '1rem',
-                    border: 'none',
-                    outline: 'none',
-                    backgroundColor: 'transparent',
-                    color: '#0F172A',
-                    fontFamily: 'var(--font-main)',
-                    minWidth: 0
-                  }}
-                  placeholder='Ask VEYRA anything about your environment (e.g., "Who has the Supplier Manager role?")...'
-                  value={inputValue}
-                  onChange={(e) => setInputValue(e.target.value)}
-                  onKeyDown={(e) => e.key === 'Enter' && handleSend(inputValue)}
-                />
-
-                {/* History Trigger button if previous queries exist */}
+              {/* Glowing AI Prompt Frame (v0-style chat input) */}
+              <VercelV0Chat
+                className="assistant-v0-hero"
+                value={inputValue}
+                onValueChange={setInputValue}
+                onSubmit={(text) => handleSend(text)}
+                onKeyDown={handleKeyDown}
+                textareaRef={commandInputRef}
+                sendDisabled={sending}
+                placeholder='Ask VEYRA anything about your environment (e.g., "Who has the Supplier Manager role?")...'
+                rightSlot={
+                  <span className="assistant-ai-enter-hint">Press Enter ↵</span>
+                }
+                leftSlot={<>
+                  {/* History Trigger button if previous queries exist */}
                 {recentQueries.length > 0 && (
-                  <div ref={historyDropdownRef} style={{ position: 'relative', marginRight: '0.5rem' }}>
-                    <button
+                  <div ref={historyDropdownRef} style={{ position: 'relative' }}>
+                    <V0ToolbarButton
                       onClick={() => setShowHistoryDropdown(prev => !prev)}
-                      style={{
-                        fontSize: '0.75rem',
-                        padding: '0.35rem 0.65rem',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '0.35rem',
-                        cursor: 'pointer',
-                        borderRadius: '20px',
-                        border: '1px solid #E2E8F0',
-                        backgroundColor: '#F8FAFC',
-                        color: '#64748B',
-                        fontWeight: 600
-                      }}
                       title="View questions asked in the past 24 hours"
-                    >
-                      <History size={13} style={{ color: 'var(--accent-blue)' }} />
-                      <span>{recentQueries.length}</span>
-                      <ChevronDown size={12} />
-                    </button>
+                      icon={<History size={15} />}
+                      label={<>History ({recentQueries.length}) <ChevronDown size={12} /></>}
+                    />
 
                     {showHistoryDropdown && (
                       <div style={{
                         position: 'absolute',
                         top: '100%',
-                        right: 0,
+                        left: 0,
                         marginTop: '0.6rem',
                         width: '340px',
                         maxWidth: '90vw',
@@ -1452,30 +1491,41 @@ export default function Assistant({
                   </div>
                 )}
 
-                {/* Circular Blue Submit Button with ArrowUp */}
-                <button
-                  onClick={() => handleSend(inputValue)}
-                  disabled={!inputValue.trim() || sending}
-                  style={{
-                    width: '42px',
-                    height: '42px',
-                    borderRadius: '50%',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    backgroundColor: inputValue.trim() ? '#2563EB' : '#E2E8F0',
-                    color: inputValue.trim() ? '#ffffff' : '#94A3B8',
-                    border: 'none',
-                    cursor: inputValue.trim() ? 'pointer' : 'not-allowed',
-                    transition: 'all 0.2s ease',
-                    flexShrink: 0,
-                    boxShadow: inputValue.trim() ? '0 4px 12px rgba(37, 99, 235, 0.4)' : 'none'
-                  }}
-                  title="Send query"
-                >
-                  <ArrowUp size={20} strokeWidth={2.5} />
-                </button>
-              </div>
+                  {/* Quick AI Starter Chips */}
+                  <div className="assistant-ai-starters">
+                    <span className="assistant-ai-starters-label">Try:</span>
+                    {[
+                      { label: 'Top risky roles', question: 'Show top high-risk roles', icon: 'zap' as const },
+                      { label: 'Summarize incidents', question: 'Summarize open incidents', icon: 'shield' as const },
+                      { label: 'Recent role drift', question: 'Show recent role assignment changes in the last 7 days', icon: 'search' as const }
+                    ].map((starter) => (
+                      <button
+                        key={starter.label}
+                        type="button"
+                        className="assistant-ai-starter-chip"
+                        onClick={() => {
+                          setInputValue(starter.question);
+                          setTimeout(() => commandInputRef.current?.focus(), 20);
+                        }}
+                      >
+                        {starter.icon === 'zap' && <Zap size={12} className="assistant-starter-zap" aria-hidden="true" />}
+                        {starter.icon === 'shield' && <Shield size={12} className="assistant-starter-shield" aria-hidden="true" />}
+                        {starter.icon === 'search' && <Search size={12} className="assistant-starter-search" aria-hidden="true" />}
+                        <span>{starter.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                </>}
+                actions={questionCategories.map(cat => {
+                  const Icon = cat.icon;
+                  return {
+                    icon: <Icon size={15} />,
+                    label: cat.category.charAt(0) + cat.category.slice(1).toLowerCase(),
+                    active: selectedCategory === cat.category,
+                    onClick: () => setSelectedCategory(selectedCategory === cat.category ? 'ALL' : cat.category)
+                  };
+                })}
+              />
 
             </div>
 
@@ -1847,12 +1897,13 @@ export default function Assistant({
 
                   {msg.sender === 'assistant' && !msg.loading && (
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem', width: '100%' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', color: 'var(--accent-gold)', fontSize: '0.75rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', color: 'var(--accent-gold)', fontSize: '0.78rem', fontWeight: 700 }}>
                         <Sparkles size={14} />
-                        <span>Oracle Risk Intelligence Assistant</span>
+                        <span>Ask VEYRA</span>
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                        {/* Open Full Investigation in New Tab */}
+                        {/* Open Full Investigation in New Tab (only for answers backed by data) */}
+                        {msg.toolResult && (
                         <button
                           onClick={() => {
                             const investigationId = `inv_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
@@ -1941,6 +1992,7 @@ export default function Assistant({
                           <ExternalLink size={12} />
                           <span>Open Full Investigation ↗</span>
                         </button>
+                        )}
 
                         {/* Copy Answer */}
                         <button
@@ -2068,68 +2120,10 @@ export default function Assistant({
                     renderErrorCard(msg.toolResult)
                   ) : (
                     <>
-                      <p style={{ whiteSpace: 'pre-line', fontSize: '0.9rem' }}>
-                        {renderMarkdownText(msg.text)}
-                      </p>
+                      <VeyraAnswerText text={msg.text} animate={revealIndex === index} />
                       {/* Rich Structured Data Tables / Visuals */}
                       {msg.toolResult && renderRichData(msg.toolResult, msg.intent || '')}
                     </>
-                  )}
-
-                  {/* Data Source Indicators */}
-                  {msg.sender === 'assistant' && msg.toolResult && (
-                    <div style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '0.5rem',
-                      marginTop: '0.75rem',
-                      fontSize: '0.75rem',
-                      color: 'var(--text-secondary)',
-                      borderTop: '1px solid var(--border-color)',
-                      paddingTop: '0.5rem'
-                    }}>
-                      <Database size={12} style={{ color: msg.toolResult.success ? 'var(--accent-green)' : 'var(--accent-red)' }} />
-                      <span>Data Source: <strong>{msg.toolResult.dataSource}</strong></span>
-                      <span style={{ color: 'var(--text-muted)' }}>|</span>
-                      <span>Retrieved: {new Date(msg.toolResult.timestamp).toLocaleTimeString()}</span>
-                    </div>
-                  )}
-
-                  {/* Developer execution trace */}
-                  {msg.sender === 'assistant' && msg.toolResult && (
-                    <details
-                      open={expandedDetails[index] || false}
-                      onToggle={(e) => {
-                        const isOpen = (e.target as HTMLDetailsElement).open;
-                        setExpandedDetails(prev => ({ ...prev, [index]: isOpen }));
-                      }}
-                      style={{ marginTop: '0.5rem', fontSize: '0.75rem', color: 'var(--text-muted)' }}
-                    >
-                      <summary style={{ cursor: 'pointer', outline: 'none', display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
-                        <Terminal size={12} />
-                        <span>View API Execution Details</span>
-                      </summary>
-                      <div className="glass-panel" style={{
-                        marginTop: '0.5rem',
-                        padding: '0.75rem',
-                        backgroundColor: 'rgba(0, 0, 0, 0.2)',
-                        fontFamily: 'monospace',
-                        borderRadius: 'var(--radius-sm)',
-                        lineHeight: '1.4',
-                        overflowX: 'auto'
-                      }}>
-                        <div>{`// Intent detected by NLU:`}</div>
-                        <div style={{ color: '#f59e0b', marginBottom: '0.25rem' }}>{`intent: "${msg.intent || 'UNKNOWN'}"`}</div>
-                        <div>{`// Controlled operation executed:`}</div>
-                        <div style={{ color: '#a7f3d0', marginBottom: '0.25rem' }}>{`tool: "${msg.toolResult.tool}"`}</div>
-                        <div>{`// Query Parameters passed:`}</div>
-                        <div style={{ color: '#60a5fa', marginBottom: '0.25rem' }}>{`params: ${JSON.stringify(msg.toolResult.parameters)}`}</div>
-                        <div>{`// Server Status Code:`}</div>
-                        <div style={{ color: msg.toolResult.success ? '#34d399' : '#f87171' }}>
-                          {msg.toolResult.success ? 'HTTP 200 OK (Success)' : `Execution Failure: "${msg.toolResult.error}"`}
-                        </div>
-                      </div>
-                    </details>
                   )}
 
                 </div>
@@ -2160,41 +2154,19 @@ export default function Assistant({
             ))}
           </div>
 
-          {/* Chat message input bar */}
-          <div className="chat-input-bar" style={{ margin: '1rem 1.5rem 1.5rem 1.5rem' }}>
-            <textarea
-              ref={chatInputRef}
-              className="chat-input-textarea"
-              placeholder="Ask a question (e.g. 'Who has the <role name> role?' or 'Which roles are assigned to <username>?')..."
-              value={inputValue}
-              onChange={(e) => setInputValue(e.target.value)}
-              onKeyDown={handleKeyDown}
-              disabled={sending}
-              rows={1}
-            />
-            <button
-              style={{
-                padding: '0.4rem',
-                width: '32px',
-                height: '32px',
-                borderRadius: '50%',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                flexShrink: 0,
-                backgroundColor: inputValue.trim() && !sending ? 'var(--accent-blue)' : '#e2e8f0',
-                color: inputValue.trim() && !sending ? '#ffffff' : '#94a3b8',
-                border: 'none',
-                cursor: inputValue.trim() && !sending ? 'pointer' : 'not-allowed',
-                transition: 'all 0.2s ease',
-                boxShadow: inputValue.trim() && !sending ? '0 2px 6px rgba(53, 99, 233, 0.2)' : 'none'
-              }}
-              onClick={() => handleSend(inputValue)}
-              disabled={sending || !inputValue.trim()}
-            >
-              <ArrowUp size={16} strokeWidth={2.5} />
-            </button>
-          </div>
+          {/* Chat message input bar (v0 style) */}
+          <VercelV0Chat
+            variant="inline"
+            className="assistant-v0-inline"
+            value={inputValue}
+            onValueChange={setInputValue}
+            onSubmit={(text) => handleSend(text)}
+            onKeyDown={handleKeyDown}
+            textareaRef={chatInputRef}
+            disabled={sending}
+            minHeight={48}
+            placeholder="Ask a question (e.g. 'Who has the <role name> role?' or 'Which roles are assigned to <username>?')..."
+          />
 
         </div>
       )}

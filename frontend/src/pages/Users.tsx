@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useMemo } from 'react';
-import { Search, UserCheck, ShieldAlert, ArrowRight, User as UserIcon, X, Mail, Shield, Sparkles, ChevronLeft, ChevronRight, KeyRound } from 'lucide-react';
+import { Search, ArrowRight, X, ChevronLeft, ChevronRight, AlignLeft } from 'lucide-react';
 import { api } from '../services/api.js';
 import { EnterpriseExportControl } from '../components/EnterpriseExportControl';
 import { TableLoadingState } from '../components/TableLoadingState';
@@ -27,7 +27,7 @@ export default function Users({
   const [users, setUsers] = useState<any[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
-  const [selectedUser, setSelectedUser] = useState<any | null>(null);
+  const [wrapText, setWrapText] = useState<boolean>(false);
   const [loading, setLoading] = useState(true);
   const [initialLoading, setInitialLoading] = useState(true);
   const [error, setError] = useState('');
@@ -42,74 +42,6 @@ export default function Users({
   const [inactiveCount, setInactiveCount] = useState<number | null>(null);
 
   const [activeCategoryFilter, setActiveCategoryFilter] = useState(initialFilter);
-  const [drawerRoleSearch, setDrawerRoleSearch] = useState('');
-  const [drawerTab, setDrawerTab] = useState<'ROLES' | 'PRIVILEGES'>('ROLES');
-  const [userPrivileges, setUserPrivileges] = useState<any[]>([]);
-  const [privilegesLoading, setPrivilegesLoading] = useState(false);
-  const [drawerPrivilegeSearch, setDrawerPrivilegeSearch] = useState('');
-  const [totalUserPrivileges, setTotalUserPrivileges] = useState(0);
-
-  // Filtered assigned roles in drawer
-  const filteredDrawerRoles = useMemo(() => {
-    const roles: any[] = selectedUser?.assignedRoles || [];
-    const q = drawerRoleSearch.trim().toLowerCase();
-    if (!q) return roles;
-    return roles.filter((role: any) => {
-      const rName = typeof role === 'string' ? role : (role.roleName || role.displayName || role.roleCode || '');
-      const rCode = typeof role === 'string' ? role : (role.roleCode || role.value || '');
-      return rName.toLowerCase().includes(q) || rCode.toLowerCase().includes(q);
-    });
-  }, [selectedUser?.assignedRoles, drawerRoleSearch]);
-
-  // Filtered privileges in drawer
-  const filteredDrawerPrivileges = useMemo(() => {
-    const q = drawerPrivilegeSearch.trim().toLowerCase();
-    if (!q) return userPrivileges;
-    return userPrivileges.filter((p: any) => {
-      const pName = (p.privilegeName || '').toLowerCase();
-      const pCode = (p.privilegeCode || '').toLowerCase();
-      const pRole = (p.grantedViaRoleName || '').toLowerCase();
-      const pDesc = (p.description || '').toLowerCase();
-      return pName.includes(q) || pCode.includes(q) || pRole.includes(q) || pDesc.includes(q);
-    });
-  }, [userPrivileges, drawerPrivilegeSearch]);
-
-  // Lazy-load effective privileges on demand when Privileges tab is clicked
-  useEffect(() => {
-    if (selectedUser && drawerTab === 'PRIVILEGES') {
-      let isCancelled = false;
-      setPrivilegesLoading(true);
-      api.getPrivilegesByUser(selectedUser.userName, 1, 200)
-        .then((res: any) => {
-          if (!isCancelled && res?.privileges) {
-            setUserPrivileges(res.privileges);
-            setTotalUserPrivileges(res.total || res.privileges.length);
-          }
-        })
-        .catch((err: any) => {
-          console.error('[User Privileges Error]:', err);
-        })
-        .finally(() => {
-          if (!isCancelled) setPrivilegesLoading(false);
-        });
-      return () => { isCancelled = true; };
-    }
-  }, [selectedUser, drawerTab]);
-
-  // Synchronize internal selected user drawer with topbar Back button
-  useEffect(() => {
-    if (onRegisterBack) {
-      if (isActive && selectedUser) {
-        onRegisterBack({
-          canGoBack: true,
-          onBack: () => setSelectedUser(null),
-          label: 'Users List'
-        });
-      } else if (isActive) {
-        onRegisterBack(null);
-      }
-    }
-  }, [isActive, selectedUser, onRegisterBack]);
 
   useEffect(() => {
     return () => {
@@ -120,21 +52,16 @@ export default function Users({
   }, [onRegisterBack]);
 
   useEffect(() => {
-    setActiveCategoryFilter(initialFilter);
+    const norm = (initialFilter || '').trim().toUpperCase().replace(/[\s-]+/g, '_');
+    if (norm === 'UNASSIGNED' || norm.includes('ROLES_WITHOUT_USERS')) {
+      setActiveCategoryFilter('ALL');
+    } else {
+      setActiveCategoryFilter(initialFilter);
+    }
     setStatusFilter('ALL');
     setSearchTerm('');
-    setDrawerRoleSearch('');
     setCurrentPage(1);
-    setSelectedUser(null);
   }, [initialFilter]);
-
-  useEffect(() => {
-    setDrawerRoleSearch('');
-    setDrawerPrivilegeSearch('');
-    setDrawerTab('ROLES');
-    setUserPrivileges([]);
-    setTotalUserPrivileges(0);
-  }, [selectedUser]);
 
   // Helper for human-readable category filter label
   const getCategoryBadgeLabel = (filterKey: string) => {
@@ -161,15 +88,16 @@ export default function Users({
           startIndex,
           pageSize,
           activeCategoryFilter !== 'ALL' ? activeCategoryFilter : undefined,
-          statusFilter !== 'ALL' ? statusFilter : undefined
+          statusFilter !== 'ALL' ? statusFilter : undefined,
+          'database'
         );
         if (!isCancelled && res?.users) {
           setUsers(res.users);
           setTotalResults(res.totalResults !== undefined ? res.totalResults : res.users.length);
-          if (res.directoryTotal) setDirectoryTotal(res.directoryTotal);
+          if (res.directoryTotal !== undefined) setDirectoryTotal(res.directoryTotal);
           if (res.activeCount !== undefined) setActiveCount(res.activeCount);
           if (res.inactiveCount !== undefined) setInactiveCount(res.inactiveCount);
-          setDataSource(res.dataSource || 'Oracle Fusion SCIM API');
+          setDataSource(res.dataSource || 'Live Oracle Fusion API');
         }
       } catch (err) {
         if (!isCancelled) {
@@ -203,7 +131,12 @@ export default function Users({
       if (normCat && normCat !== 'ALL') {
         if (normCat === 'NO_ROLES' || normCat === 'WITHOUT_ROLES' || normCat === 'USERS_WITHOUT_ROLES') {
           matchesInsight = !user.assignedRoles || user.assignedRoles.length === 0;
-        } else if (normCat === 'ADMIN_ROLES' || normCat === 'SECURITY_ADMINISTRATORS' || normCat === 'SECURITY_ADMINS' || normCat === 'HIGH_RISK' || normCat === 'HIGH_RISK_USERS' || normCat === 'HIGH_RISK_ROLE_USERS') {
+        } else if (normCat === 'ADMIN_ROLES' || normCat === 'SECURITY_ADMINISTRATORS' || normCat === 'SECURITY_ADMINS') {
+          matchesInsight = Boolean(user.assignedRoles && user.assignedRoles.some((r: any) => {
+            const val = typeof r === 'string' ? r : (r.roleName || r.roleCode || '');
+            return val.includes('Security Administrator') || val.includes('IT Security Manager');
+          }));
+        } else if (normCat === 'HIGH_RISK' || normCat === 'HIGH_RISK_USERS' || normCat === 'HIGH_RISK_ROLE_USERS') {
           matchesInsight = Boolean(user.assignedRoles && user.assignedRoles.some((r: any) => {
             const val = typeof r === 'string' ? r : (r.roleName || r.roleCode || '');
             return val.includes('Security Administrator') || val.includes('IT Security Manager') || val.includes('AP Manager');
@@ -344,7 +277,18 @@ export default function Users({
           setCurrentPage(1);
         }}
         className="form-select"
-        style={{ width: '80px', padding: '0.2rem 0.5rem', fontSize: '0.8rem' }}
+        style={{
+          width: '78px',
+          minWidth: '78px',
+          height: '28px',
+          padding: '0.15rem 1.6rem 0.15rem 0.6rem',
+          fontSize: '0.8rem',
+          lineHeight: 1.2,
+          backgroundPosition: 'right 0.45rem center',
+          backgroundSize: '0.75rem',
+          borderRadius: '6px',
+          cursor: 'pointer'
+        }}
       >
         <option value={25}>25</option>
         <option value={50}>50</option>
@@ -396,7 +340,7 @@ export default function Users({
               Identity & Access Management
             </h1>
             <p style={{ color: '#E0E7FF', fontSize: '0.92rem', margin: 0, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
-              <span>Verify user statuses and trace role entitlements inside the {dataSource || 'Oracle Fusion'} catalog.</span>
+              <span>Verify user statuses and trace role entitlements across the identity catalog.</span>
               {activeCategoryFilter && activeCategoryFilter !== 'ALL' && (
                 <span style={{
                   display: 'inline-flex',
@@ -440,26 +384,6 @@ export default function Users({
               )}
             </p>
           </div>
-          <div style={{ position: 'relative', zIndex: 2 }}>
-            <div style={{
-              padding: '0.4rem 0.95rem',
-              fontSize: '0.78rem',
-              fontWeight: 600,
-              borderRadius: '9999px',
-              backgroundColor: 'rgba(255, 255, 255, 0.15)',
-              border: '1px solid rgba(255, 255, 255, 0.3)',
-              color: '#ffffff',
-              backdropFilter: 'blur(8px)'
-            }}>
-              {activeCategoryFilter && activeCategoryFilter !== 'ALL'
-                ? `${(directoryTotal > 0 ? directoryTotal : totalResults).toLocaleString()} ${getCategoryBadgeLabel(activeCategoryFilter)}`
-                : (directoryTotal > 0
-                    ? `${directoryTotal.toLocaleString()} Users in Directory`
-                    : totalResults > 0
-                      ? `${totalResults.toLocaleString()} Users in Directory`
-                      : 'Loading directory...')}
-            </div>
-          </div>
         </div>
 
         {error && (
@@ -478,7 +402,7 @@ export default function Users({
               type="text"
               className="form-input"
               style={{ paddingLeft: '2.5rem' }}
-              placeholder="Search by username or display name..."
+              placeholder="Search by username..."
               value={searchTerm}
               onChange={(e) => {
                 setSearchTerm(e.target.value);
@@ -524,19 +448,18 @@ export default function Users({
             availableColumns={[
               { key: 'userName', label: 'Username', defaultSelected: true },
               { key: 'userCategory', label: 'User Category', defaultSelected: true, getValue: (u: any) => u.userCategory || '' },
+              { key: 'personNumber', label: 'Person Number', defaultSelected: true, getValue: (u: any) => u.personNumber || '' },
               { key: 'firstName', label: 'First Name', defaultSelected: true, getValue: (u: any) => u.firstName || '' },
               { key: 'lastName', label: 'Last Name', defaultSelected: true, getValue: (u: any) => u.lastName || '' },
-              { key: 'displayName', label: 'Display Name', defaultSelected: false },
               { key: 'email', label: 'Email Address', defaultSelected: true, getValue: (u: any) => u.email || 'N/A' },
-              { key: 'status', label: 'Active', defaultSelected: true, getValue: (u: any) => u.active ? 'Active' : 'Inactive' },
+              { key: 'status', label: 'Status', defaultSelected: true, getValue: (u: any) => u.active ? 'Active' : 'Inactive' },
               { key: 'roleCount', label: 'Number of Roles', defaultSelected: true, getValue: (u: any) => Array.isArray(u.assignedRoles) ? u.assignedRoles.length : (typeof u.roleCount === 'number' ? u.roleCount : 0) },
-              { key: 'personNumber', label: 'Person Number', defaultSelected: true, getValue: (u: any) => u.personNumber || '' },
               { key: 'department', label: 'Department', defaultSelected: true, getValue: (u: any) => u.department || '' },
               { key: 'job', label: 'Job', defaultSelected: true, getValue: (u: any) => u.job || '' },
               { key: 'businessUnit', label: 'Business Unit', defaultSelected: true, getValue: (u: any) => u.businessUnit || '' },
               { key: 'location', label: 'Location', defaultSelected: true, getValue: (u: any) => u.location || '' },
               { key: 'manager', label: 'Manager', defaultSelected: true, getValue: (u: any) => u.manager || '' },
-              { key: 'assignedRoles', label: 'All Assigned Roles', defaultSelected: false, getValue: (u: any) => u.assignedRoles?.map((r: any) => typeof r === 'string' ? r : (`${r.roleName || r.roleCode || ''} [${r.roleCode || ''}]${r.autoProvisioned ? ` Auto:${r.autoProvisioned}` : ''}`)).join('; ') }
+              { key: 'assignedRoles', label: 'All Assigned Roles', defaultSelected: false, getValue: (u: any) => u.assignedRoles?.map((r: any) => typeof r === 'string' ? r : (r.roleName || r.roleCode || '')).filter(Boolean).join(', ') }
             ]}
             onFetchScopeData={async (scope) => {
               if (scope === 'PAGE') return filteredUsers;
@@ -548,7 +471,8 @@ export default function Users({
                 1,
                 countToFetch,
                 scope === 'FILTERED' && activeCategoryFilter !== 'ALL' ? activeCategoryFilter : undefined,
-                scope === 'FILTERED' && statusFilter !== 'ALL' ? statusFilter : undefined
+                scope === 'FILTERED' && statusFilter !== 'ALL' ? statusFilter : undefined,
+                'database'
               );
               return res?.users || [];
             }}
@@ -573,6 +497,22 @@ export default function Users({
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              onClick={() => setWrapText(prev => !prev)}
+              className={`btn ${wrapText ? 'btn-primary' : 'btn-secondary'}`}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.4rem',
+                fontSize: '0.8rem',
+                padding: '0.4rem 0.85rem'
+              }}
+              title={wrapText ? 'Switch to compact single-line view' : 'Wrap cells to show full text without truncation'}
+            >
+              <AlignLeft size={14} />
+              <span>{wrapText ? 'Wrap: Full Text' : 'Wrap: Compact'}</span>
+            </button>
             {renderRowsPerPageSelect()}
             {totalPages > 1 && renderPaginationButtons()}
           </div>
@@ -583,20 +523,20 @@ export default function Users({
           <table className="enterprise-table" style={{ minWidth: '1700px' }}>
             <thead>
               <tr>
-                <th>Username</th>
-                <th>User Category</th>
-                <th>First Name</th>
-                <th>Last Name</th>
-                <th>Email Address</th>
-                <th>Active</th>
-                <th>Number of Roles</th>
-                <th>Person Number</th>
-                <th>Department</th>
-                <th>Job</th>
-                <th>Business Unit</th>
-                <th>Location</th>
-                <th>Manager</th>
-                <th>Action</th>
+                <th style={{ minWidth: '220px', whiteSpace: wrapText ? 'normal' : 'nowrap' }}>Username</th>
+                <th style={{ minWidth: '120px', whiteSpace: 'nowrap' }}>User Category</th>
+                <th style={{ minWidth: '120px', whiteSpace: 'nowrap' }}>Person Number</th>
+                <th style={{ minWidth: '130px', whiteSpace: 'nowrap' }}>First Name</th>
+                <th style={{ minWidth: '150px', whiteSpace: 'nowrap' }}>Last Name</th>
+                <th style={{ minWidth: '240px', whiteSpace: wrapText ? 'normal' : 'nowrap' }}>Email Address</th>
+                <th style={{ minWidth: '80px', whiteSpace: 'nowrap' }}>Status</th>
+                <th style={{ minWidth: '80px', whiteSpace: 'nowrap' }}>Number of Roles</th>
+                <th style={{ minWidth: '140px', whiteSpace: wrapText ? 'normal' : 'nowrap' }}>Department</th>
+                <th style={{ minWidth: '140px', whiteSpace: wrapText ? 'normal' : 'nowrap' }}>Job</th>
+                <th style={{ minWidth: '150px', whiteSpace: wrapText ? 'normal' : 'nowrap' }}>Business Unit</th>
+                <th style={{ minWidth: '130px', whiteSpace: wrapText ? 'normal' : 'nowrap' }}>Location</th>
+                <th style={{ minWidth: '150px', whiteSpace: wrapText ? 'normal' : 'nowrap' }}>Manager</th>
+                <th style={{ position: 'sticky', right: 0, backgroundColor: 'var(--bg-secondary)', zIndex: 2, boxShadow: '-2px 0 4px rgba(0,0,0,0.06)', minWidth: '90px', textAlign: 'center' }}>Action</th>
               </tr>
             </thead>
             <tbody>
@@ -621,46 +561,42 @@ export default function Users({
                   return (
                   <tr
                     key={user.id}
-                    onClick={() => setSelectedUser(user)}
-                    style={{ cursor: 'pointer', backgroundColor: selectedUser?.id === user.id ? 'rgba(37, 99, 235, 0.06)' : '' }}
                   >
-                    <td><code>{user.userName}</code></td>
-                    <td>{user.userCategory || '—'}</td>
-                    <td style={{ fontWeight: 600 }}>{user.firstName || '—'}</td>
-                    <td style={{ fontWeight: 600 }}>{user.lastName || '—'}</td>
-                    <td>{user.email || 'N/A'}</td>
+                    <td style={{ whiteSpace: wrapText ? 'normal' : 'nowrap', wordBreak: wrapText ? 'break-word' : undefined }}><code>{user.userName}</code></td>
+                    <td style={{ whiteSpace: 'nowrap' }}>{user.userCategory || '—'}</td>
+                    <td style={{ whiteSpace: 'nowrap' }}>{user.personNumber || '—'}</td>
+                    <td style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{user.firstName || '—'}</td>
+                    <td style={{ fontWeight: 600, whiteSpace: wrapText ? 'normal' : 'nowrap' }}>{user.lastName || '—'}</td>
+                    <td style={{ whiteSpace: wrapText ? 'normal' : 'nowrap', wordBreak: wrapText ? 'break-word' : undefined }}>{user.email || 'N/A'}</td>
                     <td>
                       <span className={`badge ${user.active ? 'badge-active' : 'badge-inactive'}`}>
                         {user.active ? 'Active' : 'Inactive'}
                       </span>
                     </td>
-                    <td>{roleCount}</td>
-                    <td>{user.personNumber || '—'}</td>
-                    <td>{user.department || '—'}</td>
-                    <td>{user.job || '—'}</td>
-                    <td>{user.businessUnit || '—'}</td>
-                    <td>{user.location || '—'}</td>
-                    <td>{user.manager || '—'}</td>
-                    <td>
-                      <button 
+                    <td style={{ whiteSpace: 'nowrap' }}>{roleCount}</td>
+                    <td style={{ whiteSpace: wrapText ? 'normal' : 'nowrap' }}>{user.department || '—'}</td>
+                    <td style={{ whiteSpace: wrapText ? 'normal' : 'nowrap' }}>{user.job || '—'}</td>
+                    <td style={{ whiteSpace: wrapText ? 'normal' : 'nowrap' }}>{user.businessUnit || '—'}</td>
+                    <td style={{ whiteSpace: wrapText ? 'normal' : 'nowrap' }}>{user.location || '—'}</td>
+                    <td style={{ whiteSpace: wrapText ? 'normal' : 'nowrap' }}>{user.manager || '—'}</td>
+                    <td style={{ position: 'sticky', right: 0, backgroundColor: 'var(--bg-primary)', zIndex: 1, boxShadow: '-2px 0 4px rgba(0,0,0,0.06)' }}>
+                      <button
                         type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
+                        onClick={() => {
                           if (onInvestigateUser) {
                             onInvestigateUser(user.userName, user.displayName);
-                          } else {
-                            setSelectedUser(user);
                           }
                         }}
-                        className="btn btn-secondary" 
-                        style={{ 
-                          padding: '0.2rem 0.5rem', 
-                          fontSize: '0.72rem',
+                        className="btn btn-secondary"
+                        style={{
+                          padding: '0.3rem 0.75rem',
+                          fontSize: '0.75rem',
                           display: 'inline-flex',
                           alignItems: 'center',
-                          gap: '0.25rem',
+                          gap: '0.35rem',
                           color: 'var(--accent-blue)',
-                          borderColor: 'rgba(53, 99, 233, 0.25)'
+                          borderColor: 'rgba(53, 99, 233, 0.25)',
+                          whiteSpace: 'nowrap'
                         }}
                       >
                         <span>Inspect</span>
@@ -691,383 +627,6 @@ export default function Users({
           </div>
         )}
       </div>
-
-      {/* Right Column: User Details Sidebar Card */}
-      {selectedUser && (
-        <div className="glass-panel animate-fade-in users-roles-detail-panel" style={{
-          padding: '1.5rem'
-        }}>
-          
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem', borderBottom: '1px solid var(--border-color)', paddingBottom: '0.75rem' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-              <UserIcon size={18} style={{ color: 'var(--accent-gold)' }} />
-              <h3 style={{ fontSize: '1.1rem', fontWeight: 600, fontFamily: 'var(--font-header)', margin: 0 }}>
-                Security Entitlements
-              </h3>
-            </div>
-            <button
-              onClick={() => setSelectedUser(null)}
-              style={{ background: 'none', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer' }}
-            >
-              <X size={18} />
-            </button>
-          </div>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
-            
-            {/* Identity Profile: live User Details Report fields */}
-            <div>
-              <div style={{ fontSize: '1.2rem', fontWeight: 700 }}>{selectedUser.displayName}</div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginTop: '0.25rem', flexWrap: 'wrap' }}>
-                <code>{selectedUser.userName}</code>
-                <span style={{ color: 'var(--text-muted)' }}>•</span>
-                <span className={`badge ${selectedUser.active ? 'badge-active' : 'badge-inactive'}`} style={{ fontSize: '0.65rem' }}>
-                  {selectedUser.active ? 'Active' : 'Inactive'}
-                </span>
-                {selectedUser.userCategory && (
-                  <span className="badge badge-blue" style={{ fontSize: '0.65rem' }}>{selectedUser.userCategory}</span>
-                )}
-              </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.35rem 0.75rem', color: 'var(--text-secondary)', fontSize: '0.8rem', marginTop: '0.75rem' }}>
-                <div><strong>First Name:</strong> {selectedUser.firstName || '—'}</div>
-                <div><strong>Last Name:</strong> {selectedUser.lastName || '—'}</div>
-                <div><strong>Person Number:</strong> {selectedUser.personNumber || '—'}</div>
-                <div><strong>Department:</strong> {selectedUser.department || '—'}</div>
-                <div><strong>Job:</strong> {selectedUser.job || '—'}</div>
-                <div><strong>Business Unit:</strong> {selectedUser.businessUnit || '—'}</div>
-                <div><strong>Location:</strong> {selectedUser.location || '—'}</div>
-                <div><strong>Manager:</strong> {selectedUser.manager || '—'}</div>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', color: 'var(--text-secondary)', fontSize: '0.85rem', marginTop: '0.5rem' }}>
-                <Mail size={14} />
-                <span>{selectedUser.email || 'No email registered'}</span>
-              </div>
-            </div>
-
-            {/* Quick Action: Full Investigation */}
-            {onInvestigateUser && (
-              <button
-                onClick={() => onInvestigateUser(selectedUser.userName, selectedUser.displayName)}
-                className="btn btn-primary"
-                style={{
-                  width: '100%',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '0.5rem',
-                  padding: '0.6rem 1rem',
-                  fontSize: '0.82rem',
-                  fontWeight: 600,
-                  backgroundColor: 'var(--accent-blue)',
-                  color: '#ffffff',
-                  borderRadius: '6px',
-                  boxShadow: '0 2px 8px rgba(37, 99, 235, 0.25)'
-                }}
-              >
-                <Sparkles size={14} />
-                <span>Deep Security Investigation</span>
-              </button>
-            )}
-
-            {/* Sub-Tab Navigation inside Drawer: Roles vs Effective Privileges */}
-            <div>
-              <div style={{
-                display: 'flex',
-                borderBottom: '1px solid var(--border-color)',
-                gap: '0.75rem',
-                marginBottom: '0.75rem'
-              }}>
-                <button
-                  type="button"
-                  onClick={() => setDrawerTab('ROLES')}
-                  style={{
-                    background: 'none',
-                    border: 'none',
-                    cursor: 'pointer',
-                    paddingBottom: '0.45rem',
-                    fontSize: '0.8rem',
-                    fontWeight: 600,
-                    color: drawerTab === 'ROLES' ? 'var(--accent-blue)' : 'var(--text-secondary)',
-                    borderBottom: drawerTab === 'ROLES' ? '2px solid var(--accent-blue)' : '2px solid transparent',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '0.35rem',
-                    transition: 'all 0.15s ease'
-                  }}
-                >
-                  <Shield size={13} />
-                  <span>Direct Roles ({filteredDrawerRoles.length})</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setDrawerTab('PRIVILEGES')}
-                  style={{
-                    background: 'none',
-                    border: 'none',
-                    cursor: 'pointer',
-                    paddingBottom: '0.45rem',
-                    fontSize: '0.8rem',
-                    fontWeight: 600,
-                    color: drawerTab === 'PRIVILEGES' ? 'var(--accent-blue)' : 'var(--text-secondary)',
-                    borderBottom: drawerTab === 'PRIVILEGES' ? '2px solid var(--accent-blue)' : '2px solid transparent',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '0.35rem',
-                    transition: 'all 0.15s ease'
-                  }}
-                >
-                  <KeyRound size={13} />
-                  <span>Effective Privileges {totalUserPrivileges > 0 ? `(${totalUserPrivileges.toLocaleString()})` : ''}</span>
-                </button>
-              </div>
-
-              {drawerTab === 'PRIVILEGES' ? (
-                <div>
-                  <div style={{ position: 'relative', marginBottom: '0.65rem' }}>
-                    <Search size={13} style={{ position: 'absolute', left: '0.65rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
-                    <input
-                      type="text"
-                      placeholder="Search functional privileges..."
-                      value={drawerPrivilegeSearch}
-                      onChange={(e) => setDrawerPrivilegeSearch(e.target.value)}
-                      style={{
-                        width: '100%',
-                        padding: '0.35rem 1.8rem 0.35rem 2rem',
-                        fontSize: '0.78rem',
-                        borderRadius: '6px',
-                        border: '1px solid var(--border-color)',
-                        backgroundColor: 'var(--bg-tertiary)',
-                        color: 'var(--text-primary)',
-                        outline: 'none',
-                        boxSizing: 'border-box'
-                      }}
-                    />
-                    {drawerPrivilegeSearch && (
-                      <button
-                        type="button"
-                        onClick={() => setDrawerPrivilegeSearch('')}
-                        style={{
-                          position: 'absolute',
-                          right: '0.45rem',
-                          top: '50%',
-                          transform: 'translateY(-50%)',
-                          background: 'transparent',
-                          border: 'none',
-                          color: 'var(--text-muted)',
-                          cursor: 'pointer',
-                          padding: '2px',
-                          display: 'flex'
-                        }}
-                      >
-                        <X size={12} />
-                      </button>
-                    )}
-                  </div>
-
-                  {privilegesLoading ? (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', padding: '1rem 0' }}>
-                      <div style={{ height: '28px', width: '100%' }} className="skeleton" />
-                      <div style={{ height: '28px', width: '85%' }} className="skeleton" />
-                      <div style={{ height: '28px', width: '90%' }} className="skeleton" />
-                      <div style={{ textAlign: 'center', fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '0.25rem' }}>
-                        Resolving role hierarchy and granted privileges...
-                      </div>
-                    </div>
-                  ) : filteredDrawerPrivileges.length === 0 ? (
-                    <div style={{ padding: '1.5rem', textAlign: 'center', color: 'var(--text-secondary)', fontSize: '0.8rem' }}>
-                      {drawerPrivilegeSearch ? `No privileges match "${drawerPrivilegeSearch}".` : 'No functional privileges resolved for this user.'}
-                    </div>
-                  ) : (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', maxHeight: '420px', overflowY: 'auto' }}>
-                      {filteredDrawerPrivileges.map((p: any, idx: number) => (
-                        <div
-                          key={idx}
-                          style={{
-                            padding: '0.6rem 0.75rem',
-                            backgroundColor: 'var(--bg-secondary)',
-                            border: '1px solid var(--border-color)',
-                            borderRadius: '6px',
-                            display: 'flex',
-                            flexDirection: 'column',
-                            gap: '0.2rem'
-                          }}
-                        >
-                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.5rem' }}>
-                            <span style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-primary)' }}>
-                              {p.privilegeName || p.privilegeCode}
-                            </span>
-                            <span className="badge badge-blue" style={{ fontSize: '0.62rem', whiteSpace: 'nowrap' }}>
-                              Privilege
-                            </span>
-                          </div>
-                          <code style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>{p.privilegeCode}</code>
-                          {p.description && (
-                            <p style={{ margin: '0.2rem 0 0 0', fontSize: '0.72rem', color: 'var(--text-secondary)', lineHeight: '1.3' }}>
-                              {p.description}
-                            </p>
-                          )}
-                          <div style={{ marginTop: '0.3rem', fontSize: '0.68rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
-                            <span>Granted via:</span>
-                            <span style={{ color: 'var(--accent-blue)', fontWeight: 600 }}>{p.grantedViaRoleName}</span>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              ) : (
-                /* Assigned Roles List Tab */
-                <div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.4rem' }}>
-                    <div style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                      Directly Assigned Roles ({filteredDrawerRoles.length}{drawerRoleSearch.trim() && selectedUser.assignedRoles?.length ? ` of ${selectedUser.assignedRoles.length}` : ''})
-                    </div>
-                  </div>
-
-              {selectedUser.assignedRoles && selectedUser.assignedRoles.length > 0 && (
-                <div style={{ position: 'relative', marginBottom: '0.65rem' }}>
-                  <Search size={13} style={{ position: 'absolute', left: '0.65rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
-                  <input
-                    type="text"
-                    placeholder="Search roles..."
-                    value={drawerRoleSearch}
-                    onChange={(e) => setDrawerRoleSearch(e.target.value)}
-                    style={{
-                      width: '100%',
-                      padding: '0.35rem 1.8rem 0.35rem 2rem',
-                      fontSize: '0.78rem',
-                      borderRadius: '6px',
-                      border: '1px solid var(--border-color)',
-                      backgroundColor: 'var(--bg-tertiary)',
-                      color: 'var(--text-primary)',
-                      outline: 'none',
-                      boxSizing: 'border-box'
-                    }}
-                  />
-                  {drawerRoleSearch && (
-                    <button
-                      type="button"
-                      onClick={() => setDrawerRoleSearch('')}
-                      style={{
-                        position: 'absolute',
-                        right: '0.45rem',
-                        top: '50%',
-                        transform: 'translateY(-50%)',
-                        background: 'transparent',
-                        border: 'none',
-                        color: 'var(--text-muted)',
-                        cursor: 'pointer',
-                        padding: '2px',
-                        display: 'flex'
-                      }}
-                      title="Clear search"
-                    >
-                      <X size={12} />
-                    </button>
-                  )}
-                </div>
-              )}
-              
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', maxHeight: '400px', overflowY: 'auto' }}>
-                {(!selectedUser.assignedRoles || selectedUser.assignedRoles.length === 0) ? (
-                  <div style={{ color: 'var(--text-muted)', fontSize: '0.85rem', fontStyle: 'italic', padding: '0.5rem 0' }}>
-                    No roles directly assigned to this account.
-                  </div>
-                ) : filteredDrawerRoles.length === 0 ? (
-                  <div style={{ padding: '1rem', textAlign: 'center', color: 'var(--text-secondary)', fontSize: '0.8rem' }}>
-                    <div>No roles match "{drawerRoleSearch}".</div>
-                    <button
-                      type="button"
-                      onClick={() => setDrawerRoleSearch('')}
-                      style={{
-                        marginTop: '0.35rem',
-                        background: 'none',
-                        border: 'none',
-                        color: 'var(--accent-blue)',
-                        cursor: 'pointer',
-                        fontSize: '0.75rem',
-                        textDecoration: 'underline'
-                      }}
-                    >
-                      Clear search
-                    </button>
-                  </div>
-                ) : (
-                  filteredDrawerRoles.map((role: any, idx: number) => {
-                    const roleCode = typeof role === 'string' ? role : (role.roleCode || role.value || '');
-                    const roleName = typeof role === 'string' ? role : (role.roleName || role.displayName || roleCode);
-                    const autoProvisioned = typeof role === 'object' ? (role.autoProvisioned ?? null) : null;
-                    const category = typeof role === 'object' && role.category ? role.category : 'JOB';
-                    const isCustom = typeof role === 'object' ? Boolean(role.isCustom) : false;
-
-                    return (
-                      <div 
-                        key={idx} 
-                        style={{ 
-                          padding: '0.65rem 0.85rem', 
-                          backgroundColor: 'var(--bg-secondary)', 
-                          border: '1px solid var(--border-color)', 
-                          borderRadius: '6px',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: '0.25rem'
-                        }}
-                      >
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.5rem' }}>
-                          <span style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-primary)' }}>
-                            {roleName}
-                          </span>
-                          <span className={`badge ${category === 'DUTY' ? 'badge-blue' : category === 'ADMIN' ? 'badge-gold' : 'badge-gold'}`} style={{ fontSize: '0.65rem' }}>
-                            {category}
-                          </span>
-                        </div>
-                        
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                          <code style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>{roleCode}</code>
-                          <span style={{ display: 'flex', gap: '0.35rem', alignItems: 'center' }}>
-                            {autoProvisioned && (
-                              <span style={{ fontSize: '0.65rem', color: 'var(--accent-green, #059669)', fontWeight: 600 }}>Auto: {autoProvisioned}</span>
-                            )}
-                            {isCustom && (
-                              <span style={{ fontSize: '0.65rem', color: 'var(--accent-blue)', fontWeight: 600 }}>Custom</span>
-                            )}
-                          </span>
-                        </div>
-
-                        {onInspectRole && roleCode && (
-                          <div style={{ marginTop: '0.35rem', display: 'flex', justifyContent: 'flex-end' }}>
-                            <button
-                              onClick={() => onInspectRole(roleCode, roleName)}
-                              style={{
-                                background: 'none',
-                                border: 'none',
-                                padding: 0,
-                                fontSize: '0.72rem',
-                                color: 'var(--accent-blue)',
-                                cursor: 'pointer',
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: '0.2rem',
-                                fontWeight: 500
-                              }}
-                            >
-                              <span>Trace Hierarchy</span>
-                              <ArrowRight size={10} />
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })
-                )}
-              </div>
-            </div>
-          )}
-        </div>
-
-      </div>
-    </div>
-  )}
 
       </div>
     </div>

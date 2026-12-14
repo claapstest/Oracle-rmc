@@ -8,13 +8,32 @@ interface AdvancedControlsProps {
   isActive?: boolean;
   onBack?: () => void;
   onRegisterBack?: (config: { canGoBack: boolean; onBack: () => void; label?: string } | null) => void;
+  isSidebarOpen?: boolean;
+  onSetSidebarOpen?: (open: boolean) => void;
+  /** Hide the page hero when embedded inside another page such as the Dashboard. */
+  hideHeader?: boolean;
+  /** Show only the summary cards and charts, without the controls table. */
+  hideControlsTable?: boolean;
+  /** Use the dashboardcn DonutChart for the posture / incident rings. */
+  useDonutChart?: boolean;
+  /** Use the TanStack bar chart for the Top-10 rankings. */
+  useTanstackBars?: boolean;
+  /** Compact segmented Access/Transaction switch. */
+  compactSwitch?: boolean;
 }
 
 export default function AdvancedControls({
   environmentMode,
   isActive = true,
   onBack,
-  onRegisterBack
+  onRegisterBack,
+  isSidebarOpen,
+  onSetSidebarOpen,
+  hideHeader = false,
+  hideControlsTable = false,
+  useDonutChart = false,
+  useTanstackBars = false,
+  compactSwitch = false
 }: AdvancedControlsProps) {
   const [controls, setControls] = useState<AdvancedControlRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -68,7 +87,7 @@ export default function AdvancedControls({
     return (
       <div style={{ padding: '2rem', maxWidth: '1400px', margin: '0 auto' }} aria-busy="true" aria-label="Loading Advanced Controls">
         <div style={{ height: '35px', width: '260px', marginBottom: '1rem' }} className="skeleton" />
-        <div style={{ height: '20px', width: '450px', marginBottom: '2rem' }} className="skeleton" />
+        <div style={{ height: '20px', width: '450px', maxWidth: '100%', marginBottom: '2rem' }} className="skeleton" />
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '1rem', marginBottom: '2rem' }}>
           <div style={{ height: '90px' }} className="skeleton" />
           <div style={{ height: '90px' }} className="skeleton" />
@@ -82,7 +101,8 @@ export default function AdvancedControls({
   }
 
   return (
-    <div style={{ padding: '2rem', maxWidth: '1400px', width: '100%', margin: '0 auto' }}>
+    <div style={{ padding: hideHeader ? 0 : '2rem', maxWidth: hideHeader ? 'none' : '1400px', width: '100%', margin: '0 auto' }}>
+      {!hideHeader && (
       <div
         className="page-header-banner animate-fade-in"
         style={{
@@ -114,23 +134,8 @@ export default function AdvancedControls({
           </p>
         </div>
 
-        <div style={{ position: 'relative', zIndex: 2 }}>
-          <div
-            style={{
-              padding: '0.4rem 0.95rem',
-              fontSize: '0.78rem',
-              fontWeight: 600,
-              borderRadius: '9999px',
-              backgroundColor: 'rgba(255, 255, 255, 0.15)',
-              border: '1px solid rgba(255, 255, 255, 0.3)',
-              color: '#ffffff'
-            }}
-            aria-label={`Data source: ${dataSource || (environmentMode === 'ORACLE_FUSION' ? 'Live Oracle Fusion API' : 'Sample Data')}`}
-          >
-            {dataSource || (environmentMode === 'ORACLE_FUSION' ? 'Live Oracle Fusion API' : 'Sample Data')}
-          </div>
-        </div>
       </div>
+      )}
 
       {errorMessage && (
         <div className="glass-panel" style={{ padding: '1rem 1.5rem', borderLeft: '4px solid var(--accent-red)', marginBottom: '1.5rem', display: 'flex', alignItems: 'center', gap: '0.75rem' }} role="alert">
@@ -153,8 +158,14 @@ export default function AdvancedControls({
           isActive={isActive}
           onBack={onBack}
           onRegisterBack={onRegisterBack}
+          isSidebarOpen={isSidebarOpen}
+          onSetSidebarOpen={onSetSidebarOpen}
           embedded
           hideSectionHeader
+          hideControlsTable={hideControlsTable}
+          useDonutChart={useDonutChart}
+          useTanstackBars={useTanstackBars}
+          compactSwitch={compactSwitch}
         />
       </div>
     </div>

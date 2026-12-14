@@ -1,15 +1,26 @@
 import { oracleService, classifyRoleRecord } from '../services/oracleService.js';
+import { roleHierarchyService } from '../services/roleHierarchyService.js';
 import { rolePrivilegeCatalogService } from '../services/rolePrivilegeCatalogService.js';
 import { privilegeRoleCatalogService } from '../services/privilegeRoleCatalogService.js';
 import { controlRawDbService } from '../services/controlRawDbService.js';
 import { userRoleRawDbService } from '../services/userRoleRawDbService.js';
 import { entitlementService } from '../services/entitlementService.js';
 import { auditRawDbService } from '../services/auditRawDbService.js';
+import { auditCountSyncService } from '../services/auditCountSyncService.js';
 import { certificateHybridRagService } from '../services/certificateHybridRagService.js';
 import { query } from '../db.js';
 import { auditProductCatalogService } from '../services/auditProductCatalogService.js';
 import { topIncidentUsers, topIncidentRoles } from '../services/incidentAnalyticsService.js';
 import { universalDatabaseChatbotService } from '../services/universalDatabaseChatbotService.js';
+import { userAccessReportService } from '../services/userAccessReportService.js';
+import { hasApprovedHighRiskRole } from '../services/highRiskRolesConfig.js';
+import { securityInsightTool } from './insightTool.js';
+import { rolePrivilegesTool, roleHierarchyTool, userPrivilegesTool, accessSearchTool, rolesByPrivilegeTool } from './roleAccessTool.js';
+import {
+  resolveCanonicalMetricId,
+  normalizeDateBoundaryFilter,
+  buildMetricProvenanceAndReconciliation
+} from '../ai/metricCatalog.js';
 
 function clampChatLimit(raw: any, def = 25, max = 50): number {
   const n = typeof raw === 'string' ? parseInt(raw, 10) : typeof raw === 'number' ? raw : def;
@@ -23,26 +34,73 @@ function controlTypeLabel(t: any): string {
   return t ? 'Other' : '—';
 }
 
+export type ToolResultStatus = 'success' | 'unavailable' | 'stale' | 'unsupported' | 'denied' | 'failed';
+
 export interface ToolExecutionResult {
   tool: string;
   parameters: any;
   dataSource: string;
   timestamp: string;
   success: boolean;
+  status?: ToolResultStatus;
   data?: any;
   error?: string;
   integrationRequired?: boolean;
   ambiguous?: boolean;
 }
 
-function createResult(toolName: string, params: any, success: boolean, data: any, error?: string): ToolExecutionResult {
+export function classifyFailureStatus(errorMsg?: string): ToolResultStatus {
+  const msg = String(errorMsg || '').toLowerCase();
+  if (
+    msg.includes('econnrefused') ||
+    msg.includes('unavailable') ||
+    msg.includes('not configured') ||
+    msg.includes('unreachable') ||
+    msg.includes('enotfound') ||
+    msg.includes('timeout') ||
+    msg.includes('timed out') ||
+    msg.includes('etimedout') ||
+    msg.includes('pool')
+  ) {
+    return 'unavailable';
+  }
+  if (msg.includes('denied') || msg.includes('forbidden') || msg.includes('unauthorized')) {
+    return 'denied';
+  }
+  if (msg.includes('unsupported')) {
+    return 'unsupported';
+  }
+  if (msg.includes('stale')) {
+    return 'stale';
+  }
+  return 'failed';
+}
+
+function createResult(
+  toolName: string,
+  params: any,
+  success: boolean,
+  data: any,
+  error?: string,
+  statusOverride?: ToolResultStatus
+): ToolExecutionResult {
   const modeInfo = oracleService.getModeInfo();
+  const status: ToolResultStatus =
+    statusOverride ||
+    (data?.integrationRequired
+      ? 'unavailable'
+      : data?.stale
+        ? 'stale'
+        : success
+          ? 'success'
+          : classifyFailureStatus(error));
   return {
     tool: toolName,
     parameters: params,
     dataSource: data?.integrationRequired ? 'Oracle Fusion (Integration Needed)' : modeInfo.dataSource,
     timestamp: new Date().toISOString(),
     success,
+    status,
     data: (success || data?.ambiguous) ? data : undefined,
     error: success ? undefined : error,
     integrationRequired: data?.integrationRequired || false,
@@ -52,11 +110,16 @@ function createResult(toolName: string, params: any, success: boolean, data: any
 
 export async function getUsersTool(params: {
   filter?: string;
+  keyword?: string;
   filterType?: string;
   startIndex?: number;
   count?: number;
   roleCategory?: string;
   businessUnit?: string;
+  department?: string;
+  job?: string;
+  location?: string;
+  manager?: string;
 } = {}): Promise<ToolExecutionResult> {
   try {
     if (params.filterType === 'DUPLICATE_USERS') {
@@ -68,17 +131,43 @@ export async function getUsersTool(params: {
       });
     }
 
-    const limit = clampChatLimit(params.count, 25, 100);
+    // Return every matching user (the table paginates); large lists drop per-row role detail
+    // further down to stay within the payload limit.
+    const limit = clampChatLimit(params.count, 5000, 5000);
     const offset = Math.max(0, (params.startIndex || 1) - 1);
 
-    const { users, totalCount } = await userRoleRawDbService.getRawUsers({
-      filterText: params.filter,
-      filterType: params.filterType,
-      roleCategory: params.roleCategory,
+    let users: any[];
+    let totalCount: number;
+
+    const filterVal = params.filter || params.keyword;
+    const directoryResult = await userAccessReportService.getDirectoryUsersFromDatabase({
+      category: params.filterType,
+      filterText: filterVal,
       businessUnit: params.businessUnit,
-      limit,
-      offset
+      department: params.department,
+      job: params.job,
+      location: params.location,
+      manager: params.manager,
+      startIndex: offset + 1,
+      count: limit
     });
+
+    const attrFiltered = Boolean(params.businessUnit || params.department || params.job || params.location || params.manager);
+    if (directoryResult && directoryResult.users && (directoryResult.users.length > 0 || attrFiltered)) {
+      users = directoryResult.users;
+      totalCount = directoryResult.totalResults;
+    } else {
+      const rawResult = await userRoleRawDbService.getRawUsers({
+        filterText: filterVal,
+        filterType: params.filterType,
+        roleCategory: params.roleCategory,
+        businessUnit: params.businessUnit,
+        limit,
+        offset
+      });
+      users = rawResult.users;
+      totalCount = rawResult.totalCount;
+    }
 
     // Map rows with enterprise risk indicators & recommendations
     const processedData = users.map(u => {
@@ -87,10 +176,7 @@ export async function getUsersTool(params: {
       let riskLevel = 'Low';
       let recommendation = roleCount > 1 ? 'View Roles' : 'View Details';
 
-      const hasAdminRole = assigned.some((r: any) => {
-        const val = typeof r === 'string' ? r : (r.roleName || r.roleCode || '');
-        return val.toLowerCase().includes('security administrator') || val.toLowerCase().includes('it security manager');
-      });
+      const hasAdminRole = hasApprovedHighRiskRole(assigned) || params.filterType === 'HIGH_RISK';
 
       if (hasAdminRole) {
         riskLevel = 'High';
@@ -106,9 +192,27 @@ export async function getUsersTool(params: {
         recommendation = 'View Roles';
       }
 
+      const slimRoles = assigned.map((r: any) => {
+        if (typeof r === 'string') return r;
+        return { roleName: r.roleName || r.displayName || '', roleCode: r.roleCode || '', category: r.category || '' };
+      });
+
+      const cappedRoles = slimRoles.length > 10
+        ? [...slimRoles.slice(0, 10), `... and ${slimRoles.length - 10} more roles`]
+        : slimRoles;
+
       return {
-        ...u,
-        assignedRoles: assigned,
+        userName: u.userName || u.username || '',
+        displayName: u.displayName || u.display_name || '',
+        email: u.email || '',
+        active: u.active !== undefined ? u.active : true,
+        businessUnit: u.businessUnit || '',
+        department: u.department || '',
+        job: u.job || '',
+        location: u.location || '',
+        manager: u.manager || '',
+        personNumber: u.personNumber || '',
+        assignedRoles: users.length > 300 ? [] : cappedRoles,
         roleCount,
         riskLevel,
         recommendation
@@ -120,7 +224,10 @@ export async function getUsersTool(params: {
       totalAnalyzed: 3000,
       totalMatching: totalCount,
       totalCount,
-      filterType: params.filterType || 'NONE'
+      filterType: params.filterType || 'NONE',
+      attributeFilters: Object.fromEntries(Object.entries({
+        businessUnit: params.businessUnit, department: params.department, job: params.job, location: params.location, manager: params.manager,
+      }).filter(([, v]) => v))
     };
 
     const res = createResult('getUsers', params, true, resultPayload);
@@ -137,6 +244,12 @@ export async function getUserTool(params: { userId: string; roleCategory?: strin
       return createResult('getUser', params, false, null, 'Parameter "userId" is required.');
     }
 
+    if (params.userId.includes('<') || params.userId.includes('>')) {
+      return createResult('getUser', params, true, {
+        message: 'Please provide a specific username (such as "FIN_IMPL", "Michelle.Perez", or "CASEY.BROWN") instead of the unedited placeholder.'
+      });
+    }
+
     // 1. Check PostgreSQL first for instantaneous (<2ms) lookup
     let data = await userRoleRawDbService.getRawUser(params.userId);
     if (!data) {
@@ -144,8 +257,34 @@ export async function getUserTool(params: { userId: string; roleCategory?: strin
       data = await oracleService.getUser(params.userId);
     }
     if (!data) {
+      // Partial names ("ankedia", "michelle"): use the single close match, or ask which one was meant.
+      const candidates = await userRoleRawDbService.findUserCandidates(params.userId).catch(() => []);
+      if (candidates.length === 1) {
+        data = await userRoleRawDbService.getRawUser(candidates[0].username);
+      } else if (candidates.length > 1) {
+        const list = candidates.map((c, i) => `${i + 1}. **${c.displayName}** (\`${c.username}\`)${c.active ? '' : ' · inactive'}`).join('\n');
+        return createResult('getUser', params, false, {
+          ambiguous: true,
+          query: params.userId,
+          matches: candidates,
+          message: `More than one user matches "${params.userId}". Please pick one:\n${list}`,
+        });
+      }
+    }
+    if (!data) {
       return createResult('getUser', params, true, { message: `User "${params.userId}" was not found.` });
     }
+
+    // HR profile (business unit, department, job, location, manager) lives in the User Access
+    // report, not in the SCIM user record.
+    try {
+      const prof = await userAccessReportService.getDirectoryUserByUsername(data.userName || data.username || params.userId);
+      if (prof) {
+        for (const f of ['businessUnit', 'department', 'job', 'location', 'manager', 'personNumber']) {
+          if (!data[f] && prof[f]) data[f] = prof[f];
+        }
+      }
+    } catch (_) { /* profile is optional */ }
 
     // Role category filtering (DUTY, ABSTRACT, JOB, DATA, GRC)
     if (params.roleCategory && params.roleCategory.toUpperCase() !== 'ALL') {
@@ -175,17 +314,50 @@ export async function getUserTool(params: { userId: string; roleCategory?: strin
   }
 }
 
-export async function getRolesTool(params: { filter?: string; category?: string; startIndex?: number; count?: number } = {}): Promise<ToolExecutionResult> {
+/**
+ * Role list parameters from NLU output. The category may arrive as `category` or `roleCategory`, and a
+ * keyword that is only the category name ("Duty", "duty roles") is a category filter, not a name search:
+ * searching names for "Duty" finds 2,917 roles instead of the 3,309 duty roles.
+ */
+function roleListParams(params: any, keyword?: string): { filter?: string; category?: string; module?: string; count: number; slim: boolean } {
+  const category: string | undefined = params?.category || params?.roleCategory || undefined;
+  const norm = (s: string) => String(s || '').toLowerCase().replace(/[\s_-]*roles?$/, '').replace(/[^a-z]/g, '');
+  const catNames = ['job', 'duty', 'abstract', 'data', 'grc'];
+  let filter: string | undefined = keyword ? String(keyword).trim() : undefined;
+  let cat = category;
+  if (filter && catNames.includes(norm(filter))) {
+    if (!cat) cat = norm(filter);
+    if (norm(filter) === norm(cat)) filter = undefined;
+  }
+  const module: string | undefined = params?.module || undefined;
+  // A keyword that is just the module name ("GRC") is the module filter, not a name search.
+  if (filter && module && filter.toLowerCase().replace(/[\s_-]*roles?$/, '') === String(module).toLowerCase()) filter = undefined;
+  return { filter, category: cat, module, count: params?.count || 1000, slim: true };
+}
+
+export async function getRolesTool(params: { filter?: string; category?: string; module?: string; startIndex?: number; count?: number; slim?: boolean } = {}): Promise<ToolExecutionResult> {
   try {
-    const limit = clampChatLimit(params.count, 25, 100);
+    // Lists (slim rows) may return up to 1000; single-role lookups keep full records and the old cap.
+    const limit = clampChatLimit(params.count, 25, params.slim ? 1000 : 100);
     const offset = Math.max(0, (params.startIndex || 1) - 1);
 
-    const { roles, totalCount } = await userRoleRawDbService.getRawRoles({
+    const { roles: fullRoles, totalCount } = await userRoleRawDbService.getRawRoles({
       filterText: params.filter,
       category: params.category,
+      module: params.module,
       limit,
       offset
     });
+    // Chat only needs the catalog columns. Full records carry every member and privilege (KBs each),
+    // which made the payload cap cut lists to ~25 rows.
+    const roles = !params.slim ? fullRoles : fullRoles.map((r: any) => ({
+      roleCode: r.roleCode || r.id,
+      displayName: r.displayName || r.roleName || r.roleCode || r.id,
+      category: r.category || null,
+      module: r.module || null,
+      description: r.description || '',
+      memberCount: r.memberCount ?? r.userCount ?? 0,
+    }));
 
     const data = {
       roles,
@@ -202,13 +374,42 @@ export async function getRolesTool(params: { filter?: string; category?: string;
   }
 }
 
+/**
+ * Single-role lookup (GET_ROLE / ROLE_DETAILS). A plain substring search misses short names
+ * such as "AP Manager" (the role is "Accounts Payable Manager"), so when it finds nothing the
+ * reference is resolved word-by-word against the catalog (abbreviations match code segments).
+ */
+export async function getRoleDetailsTool(params: { roleName?: string; roleCode?: string; role?: string; filter?: string }): Promise<ToolExecutionResult> {
+  const ref = String(params?.roleName || params?.roleCode || params?.role || params?.filter || '').trim();
+  const direct = await getRolesTool({ filter: ref });
+  if (!ref || !direct.success || ((direct.data as any)?.roles || []).length > 0) return direct;
+  try {
+    const r = await userRoleRawDbService.resolveRoleReference(ref);
+    const picks = r.exact ? [r.exact] : r.candidates;
+    if (picks.length === 0) return direct;
+    const roles: any[] = [];
+    for (const c of picks) {
+      const one = await getRolesTool({ filter: c.roleCode, count: 5 });
+      const hit = ((one.data as any)?.roles || []).find((x: any) => String(x.roleCode || x.id || '').toLowerCase() === c.roleCode.toLowerCase());
+      if (hit) roles.push(hit);
+    }
+    if (roles.length === 0) return direct;
+    const data = { roles, totalResults: roles.length, totalCount: roles.length, startIndex: 1, count: roles.length, resolvedFrom: ref };
+    const res = createResult('getRoles', params, true, data);
+    res.dataSource = direct.dataSource;
+    return res;
+  } catch {
+    return direct;
+  }
+}
+
 export async function getUsersByRoleTool(params: { roleName?: string; roles?: string[]; matchMode?: 'AND' | 'OR' }): Promise<ToolExecutionResult> {
   try {
     let roleList: string[] = [];
     if (Array.isArray(params.roles) && params.roles.length > 0) {
       roleList = params.roles.map(r => String(r).trim()).filter(Boolean);
     } else if (params.roleName) {
-      if (params.roleName.includes(' and ') || params.roleName.includes(' & ') || params.roleName.includes(',')) {
+      if (/\s(?:and|&)\s|,/i.test(params.roleName)) {
         roleList = params.roleName.split(/\s+(?:and|&)\s+|,\s*/i).map(r => r.trim()).filter(Boolean);
       } else {
         roleList = [params.roleName.trim()];
@@ -219,64 +420,147 @@ export async function getUsersByRoleTool(params: { roleName?: string; roles?: st
       return createResult('getUsersByRole', params, false, null, 'Parameter "roleName" or "roles" is required.');
     }
 
-    if (roleList.length === 1) {
-      let data = await userRoleRawDbService.getRawUsersByRole(roleList[0]);
-      if (!data || data.length === 0) {
-        data = await oracleService.getUsersByRole(roleList[0]).catch(() => []);
+    if (roleList.some(r => r.includes('<') || r.includes('>'))) {
+      return createResult('getUsersByRole', params, true, {
+        users: [],
+        totalMatching: 0,
+        roleName: roleList[0],
+        message: 'Please provide a specific role name (such as "Buyer", "Supplier Administrator", "AP Manager", or "IT Security Manager") instead of the unedited placeholder.'
+      });
+    }
+
+    // Resolve every role reference against the synced role catalog: exact name/code first,
+    // otherwise a unique word match. Several matches -> ask which one; none -> say so.
+    // (No hard-coded aliases and no substring matching, which returned wrong users.)
+    const resolvedRoles: string[] = [];
+    for (const ref of roleList) {
+      const r = await userRoleRawDbService.resolveRoleReference(ref);
+      if (r.exact) {
+        resolvedRoles.push(r.exact.roleName);
+        continue;
+      }
+      if (r.candidates.length > 1) {
+        return createResult('getUsersByRole', params, false, {
+          ambiguous: true,
+          query: ref,
+          matches: r.candidates,
+          message: `More than one role matches "${ref}". Which one did you mean?\n\n` +
+            r.candidates.map((c, i) => `${i + 1}. **${c.roleName}** (\`${c.roleCode}\`${c.category ? `, ${c.category}` : ''})`).join('\n') +
+            (r.candidates.length >= 8 ? `\n\nShowing the first 8 matches; add more of the role name to narrow it down.` : '')
+        }, `Multiple roles match "${ref}"`);
       }
       return createResult('getUsersByRole', params, true, {
-        users: data,
-        totalMatching: data.length,
-        roleName: roleList[0]
+        users: [],
+        totalMatching: 0,
+        roleName: ref,
+        roleNotFound: true,
+        suggestions: (await userRoleRawDbService.suggestRoles(ref, 8).catch(() => [])).filter(sg => !roleList.some(r => r.toLowerCase() === sg.roleName.toLowerCase())).slice(0, 5),
+        message: `No role matching "${ref}" was found in the synced Oracle role catalog. Check the spelling, or ask "find roles containing ${ref.split(' ')[0]}".`
+      });
+    }
+
+    if (resolvedRoles.length === 1) {
+      let { users, totalCount } = await userRoleRawDbService.getRawUsersByExactRole(resolvedRoles[0]);
+      let inheritedFromRoles: string[] = [];
+      let privilegeSummary: { directPrivileges: number; indirectPrivileges: number; totalPrivileges: number } | null = null;
+
+      if (totalCount === 0) {
+        try {
+          const host = userRoleRawDbService.getHost();
+          const hierRes = await query<{ parent_role_name: string }>(
+            `WITH RECURSIVE anc AS (
+               SELECT parent_role_name, child_role_name, 0 AS depth
+                 FROM oracle_raw_role_hierarchy
+                WHERE (environment_host = $1 OR environment_host = 'eiiv-dev14.fa.us6.oraclecloud.com')
+                  AND LOWER(TRIM(child_role_name)) = LOWER(TRIM($2))
+               UNION ALL
+               SELECT h.parent_role_name, h.child_role_name, a.depth + 1
+                 FROM oracle_raw_role_hierarchy h
+                 JOIN anc a ON LOWER(TRIM(h.child_role_name)) = LOWER(TRIM(a.parent_role_name))
+                WHERE (h.environment_host = $1 OR h.environment_host = 'eiiv-dev14.fa.us6.oraclecloud.com')
+                  AND a.depth < 6
+             )
+             SELECT DISTINCT parent_role_name FROM anc WHERE TRIM(parent_role_name) <> ''`,
+            [host, resolvedRoles[0]]
+          );
+          const parents = hierRes.rows.map(r => r.parent_role_name).filter(Boolean);
+          if (parents.length > 0) {
+            const inh = await userRoleRawDbService.getRawUsersByExactRoles(parents, 'OR');
+            if (inh.totalCount > 0) {
+              users = inh.users;
+              totalCount = inh.totalCount;
+              inheritedFromRoles = parents.slice(0, 5);
+            }
+          }
+        } catch (_) { }
+
+        try {
+          const host = userRoleRawDbService.getHost();
+          const privRes = await query<{ direct_count: number; indirect_count: number; total_count: number }>(
+            `SELECT direct_count, indirect_count, total_count
+               FROM oracle_role_privilege_summary
+              WHERE (environment_host = $1 OR environment_host = 'eiiv-dev14.fa.us6.oraclecloud.com')
+                AND (LOWER(TRIM(role_name)) = LOWER(TRIM($2)) OR LOWER(TRIM(role_code)) = LOWER(TRIM($2)))
+              LIMIT 1`,
+            [host, resolvedRoles[0]]
+          );
+          if (privRes.rows.length > 0) {
+            const pr = privRes.rows[0];
+            privilegeSummary = {
+              directPrivileges: Number(pr.direct_count ?? 0),
+              indirectPrivileges: Number(pr.indirect_count ?? 0),
+              totalPrivileges: Number(pr.total_count ?? 0)
+            };
+          }
+        } catch (_) { }
+      }
+
+      return createResult('getUsersByRole', params, true, {
+        users,
+        totalMatching: totalCount,
+        roleName: resolvedRoles[0],
+        requestedRoleName: roleList[0],
+        ...(inheritedFromRoles.length > 0 ? { inheritedFromRoles } : {}),
+        ...(privilegeSummary ? { privilegeSummary } : {})
       });
     }
 
     // Multiple roles: fetch users for each role and calculate intersection (AND) or union (OR)
     const matchMode = params.matchMode || 'AND';
-    const roleResults = await Promise.all(
-      roleList.map(async r => {
-        try {
-          let uList = await userRoleRawDbService.getRawUsersByRole(r);
-          if (!uList || uList.length === 0) {
-            uList = await oracleService.getUsersByRole(r);
-          }
-          return { role: r, users: uList || [] };
-        } catch {
-          return { role: r, users: [] };
-        }
-      })
-    );
-
-    let finalUsers: any[] = [];
-    if (matchMode === 'AND') {
-      const [first, ...rest] = roleResults;
-      finalUsers = (first?.users || []).filter(u => {
-        const uId = String(u.userName || u.id || u.email || '').toLowerCase();
-        return rest.every(r => r.users.some(other => String(other.userName || other.id || other.email || '').toLowerCase() === uId));
-      });
-    } else {
-      const seen = new Set<string>();
-      for (const r of roleResults) {
-        for (const u of r.users) {
-          const uId = String(u.userName || u.id || u.email || '').toLowerCase();
-          if (!seen.has(uId)) {
-            seen.add(uId);
-            finalUsers.push(u);
-          }
-        }
-      }
-    }
+    const { users: finalUsers, totalCount } = await userRoleRawDbService.getRawUsersByExactRoles(resolvedRoles, matchMode);
 
     return createResult('getUsersByRole', params, true, {
       users: finalUsers,
-      totalMatching: finalUsers.length,
-      roles: roleList,
-      roleName: roleList.join(matchMode === 'AND' ? ' AND ' : ' OR '),
+      totalMatching: totalCount,
+      roles: resolvedRoles,
+      roleName: resolvedRoles.join(matchMode === 'AND' ? ' AND ' : ' OR '),
       matchMode
     });
   } catch (err) {
     return createResult('getUsersByRole', params, false, null, (err as Error).message);
   }
+}
+
+const AUDIT_LIVE_CACHE_TTL_MS = 3 * 60 * 1000;
+const AUDIT_LIVE_CACHE_MAX = 50;
+const auditLiveCache = new Map<string, { expiresAt: number; value: any }>();
+
+function getCachedAuditLive(key: string): any | null {
+  const entry = auditLiveCache.get(key);
+  if (!entry) return null;
+  if (Date.now() > entry.expiresAt) {
+    auditLiveCache.delete(key);
+    return null;
+  }
+  return entry.value;
+}
+
+function setCachedAuditLive(key: string, value: any): void {
+  if (auditLiveCache.size >= AUDIT_LIVE_CACHE_MAX) {
+    const firstKey = auditLiveCache.keys().next().value;
+    if (firstKey) auditLiveCache.delete(firstKey);
+  }
+  auditLiveCache.set(key, { expiresAt: Date.now() + AUDIT_LIVE_CACHE_TTL_MS, value });
 }
 
 export async function getAuditHistoryTool(params: {
@@ -287,6 +571,8 @@ export async function getAuditHistoryTool(params: {
   action?: string;
   fromDate?: string;
   toDate?: string;
+  fromTime?: string;
+  toTime?: string;
   attribute?: string;
   entity?: string;
   newValue?: string;
@@ -295,18 +581,21 @@ export async function getAuditHistoryTool(params: {
   pageSize?: number;
   productNamesOnly?: boolean;
   businessObjectsOnly?: boolean;
+  businessObjectsForUser?: boolean;
   eventBreakdown?: boolean;
   securityUpdatesOnly?: boolean;
   lastWeek?: boolean;
   withinOneWeek?: boolean;
+  countOnly?: boolean;
 } = {}): Promise<ToolExecutionResult> {
   try {
     if (params.productNamesOnly) {
-      let products: string[] = [];
-      try {
-        const res = await query('SELECT DISTINCT product FROM oracle_raw_audit_records WHERE product IS NOT NULL ORDER BY product');
-        products = res.rows.map(r => r.product);
-      } catch (_) {}
+      // The products Oracle's audit trail can be queried for (the app's audit catalogue).
+      let products: string[] = auditProductCatalogService.getAllProducts()
+        .filter(p => p.restProduct)
+        .map(p => p.displayName)
+        .filter((x, i, a) => a.indexOf(x) === i)
+        .sort((a, b) => a.localeCompare(b));
       if (products.length === 0) {
         products = [
           'Applications Common Components',
@@ -337,7 +626,7 @@ export async function getAuditHistoryTool(params: {
         if (resolved?.businessObjects) {
           bos = resolved.businessObjects.map((b: any) => b.displayName);
         }
-      } catch (_) {}
+      } catch (_) { }
       if (bos.length === 0) {
         bos = [
           'Pages and business object modifications',
@@ -353,32 +642,82 @@ export async function getAuditHistoryTool(params: {
       });
     }
 
-    if (params.eventBreakdown) {
-      const prodName = params.product || 'Payables';
-      let breakdown: any[] = [];
-      try {
-        const res = await query(
-          `SELECT event_type, COUNT(1)::int as count FROM oracle_raw_audit_records WHERE product ILIKE $1 GROUP BY event_type`,
-          [`%${prodName}%`]
-        );
-        breakdown = res.rows;
-      } catch (_) {}
-      let inserts = 0;
-      let deletes = 0;
-      let updates = 0;
-      for (const b of breakdown) {
-        const et = (b.event_type || '').toLowerCase();
-        if (et.includes('insert') || et.includes('creat')) inserts += Number(b.count);
-        else if (et.includes('delet') || et.includes('remov')) deletes += Number(b.count);
-        else updates += Number(b.count);
+    // "the business object type of user name FIN BOOTCAMP": which audited objects one person
+    // actually appears in, from the vault, rather than a product's catalog of objects.
+    if (params.businessObjectsForUser) {
+      const who = String(params.username || params.userId || '').trim();
+      if (!who) {
+        return createResult('getAuditHistory', params, true, {
+          businessObjectsForUser: true, user: '', businessObjects: [], products: [], totalEvents: 0, total: 0
+        });
       }
+      // "FIN BOOTCAMP" (display name), "FIN_BOOTCAMP" (user id) and the account's email are the
+      // same person, so the vault is matched on every form the account is known by.
+      const variants = new Set<string>([who, who.replace(/\s+/g, '_'), who.replace(/\s+/g, '.'), who.replace(/[_.]+/g, ' ')]);
+      let resolvedUser: { username: string; displayName: string; email: string } | null = null;
+      try {
+        const candidates = await userRoleRawDbService.findUserCandidates(who);
+        const lower = who.toLowerCase();
+        const exact = candidates.find(c => [c.username, c.displayName, c.email].some(v => String(v || '').toLowerCase() === lower))
+          || candidates.find(c => String(c.displayName || '').toLowerCase().replace(/\s+/g, '_') === lower.replace(/\s+/g, '_'))
+          || (candidates.length === 1 ? candidates[0] : null);
+        if (exact) {
+          resolvedUser = exact;
+          for (const v of [exact.username, exact.displayName, exact.email]) if (v) variants.add(String(v));
+        }
+      } catch (_) { /* fall back to matching the name as typed */ }
+
+      const patterns = [...variants].map(v => v.trim()).filter(Boolean);
+      let rows: any[] = [];
+      try {
+        const res = await query<{ product: string; business_object: string; events: string; first_event: string | null; last_event: string | null }>(
+          `SELECT product, business_object, COUNT(*) AS events,
+                  MIN(event_timestamp) AS first_event, MAX(event_timestamp) AS last_event
+             FROM oracle_raw_audit_records
+            WHERE (environment_host = $1 OR environment_host = 'eiiv-dev14.fa.us6.oraclecloud.com')
+              AND username ILIKE ANY($2::text[])
+            GROUP BY product, business_object
+            ORDER BY COUNT(*) DESC, business_object`,
+          [auditRawDbService.getHost(), patterns]
+        );
+        rows = res.rows;
+      } catch (err) {
+        return createResult('getAuditHistory', params, false, null, (err as Error).message);
+      }
+
+      // Nothing for this person: tell apart "made no audited changes" from "the vault is empty".
+      let vaultEmpty = false;
+      if (rows.length === 0) {
+        try {
+          const any = await query<{ one: number }>(
+            `SELECT 1 AS one FROM oracle_raw_audit_records
+              WHERE (environment_host = $1 OR environment_host = 'eiiv-dev14.fa.us6.oraclecloud.com') LIMIT 1`,
+            [auditRawDbService.getHost()]
+          );
+          vaultEmpty = any.rows.length === 0;
+        } catch (_) { /* treat as populated */ }
+      }
+
+      const day = (v: any) => (v ? new Date(v).toISOString().slice(0, 10) : null);
+      const businessObjects = rows.map(r => ({
+        businessObject: r.business_object,
+        product: r.product,
+        events: parseInt(r.events, 10) || 0,
+        firstEvent: day(r.first_event),
+        lastEvent: day(r.last_event)
+      }));
+
       return createResult('getAuditHistory', params, true, {
-        eventBreakdown: true,
-        product: prodName,
-        inserts,
-        deletes,
-        updates,
-        breakdown
+        businessObjectsForUser: true,
+        user: resolvedUser?.displayName || who,
+        username: resolvedUser?.username || who,
+        userFound: !!resolvedUser,
+        vaultEmpty,
+        matchedOn: patterns,
+        businessObjects,
+        products: [...new Set(businessObjects.map(o => o.product))],
+        totalEvents: businessObjects.reduce((sum, o) => sum + o.events, 0),
+        total: businessObjects.length
       });
     }
 
@@ -395,7 +734,7 @@ export async function getAuditHistoryTool(params: {
           username: u,
           events: res.rows.filter(r => r.username === u).map(r => `${r.event_type} (${r.product})`).slice(0, 3)
         }));
-      } catch (_) {}
+      } catch (_) { }
       return createResult('getAuditHistory', params, true, {
         securityUpdatesOnly: true,
         users,
@@ -404,21 +743,53 @@ export async function getAuditHistoryTool(params: {
     }
 
     // Normalize DD-MM-YY (e.g. 01-09-26 -> 2026-09-01)
+    const splitDateTime = (raw?: string): { date?: string; time?: string } => {
+      if (!raw) return {};
+      const s = raw.trim();
+      const isoDt = s.match(/^(\d{4}-\d{2}-\d{2})[T\s](\d{1,2}:\d{2}(?::\d{2})?)/);
+      if (isoDt) return { date: isoDt[1], time: isoDt[2] };
+      const dmyDt = s.match(/^(\d{2})[-/](\d{2})[-/](20)?(\d{2})[T\s](\d{1,2}:\d{2}(?::\d{2})?(?:\s*[ap]m)?)/i);
+      if (dmyDt) {
+        const yr = dmyDt[3] ? `${dmyDt[3]}${dmyDt[4]}` : `20${dmyDt[4]}`;
+        return { date: `${yr}-${dmyDt[2]}-${dmyDt[1]}`, time: dmyDt[5] };
+      }
+      return { date: s };
+    };
     const normDate = (d?: string) => {
-      if (!d) return undefined;
-      const m = d.match(/^(\d{2})[-/](\d{2})[-/](20)?(\d{2})$/);
+      const { date } = splitDateTime(d);
+      if (!date) return undefined;
+      const m = date.match(/^(\d{2})[-/](\d{2})[-/](20)?(\d{2})$/);
       if (m) {
         const yr = m[3] ? `${m[3]}${m[4]}` : `20${m[4]}`;
         return `${yr}-${m[2]}-${m[1]}`;
       }
-      return d;
+      return date;
+    };
+    const normTime = (t?: string, isEnd = false): { hhmmss: string; display: string } | undefined => {
+      if (!t) return undefined;
+      const m = t.trim().match(/^(\d{1,2})(?::(\d{2}))?(?::(\d{2}))?\s*(am|pm)?$/i);
+      if (!m) return undefined;
+      let hh = parseInt(m[1], 10);
+      const mm = m[2] !== undefined ? parseInt(m[2], 10) : 0;
+      const ss = m[3] !== undefined ? parseInt(m[3], 10) : (isEnd ? 59 : 0);
+      const ap = m[4]?.toLowerCase();
+      if (ap === 'pm' && hh < 12) hh += 12;
+      if (ap === 'am' && hh === 12) hh = 0;
+      if (hh < 0 || hh > 23 || mm < 0 || mm > 59 || ss < 0 || ss > 59) return undefined;
+      const pad = (n: number) => String(n).padStart(2, '0');
+      const hhmm = `${pad(hh)}:${pad(mm)}`;
+      return { hhmmss: `${hhmm}:${pad(ss)}`, display: m[3] !== undefined ? `${hhmm}:${pad(ss)}` : hhmm };
     };
     let fromDate = normDate(params.fromDate);
     let toDate = normDate(params.toDate);
+    const fromTimeNorm = normTime(params.fromTime || splitDateTime(params.fromDate).time, false);
+    const toTimeNorm = normTime(params.toTime || splitDateTime(params.toDate).time, true);
 
     if (params.lastWeek || params.withinOneWeek || (!fromDate && !toDate && (params as any).recentOneWeek)) {
-      fromDate = '2026-10-17';
-      toDate = '2026-10-24';
+      // The last 7 days up to today (this used to be pinned to 17-24 Oct 2026).
+      const isoDay = (d: Date) => d.toISOString().slice(0, 10);
+      fromDate = isoDay(new Date(Date.now() - 6 * 86400000));
+      toDate = isoDay(new Date());
     }
 
     let bo = params.businessObjectType;
@@ -461,53 +832,199 @@ export async function getAuditHistoryTool(params: {
       });
     }
 
-    // 1. Check PostgreSQL oracle_raw_audit_records first (contains 33,204 authoritative audit records)
-    const dbResult = await auditRawDbService.getRawAuditRecords({
-      product: params.product,
-      businessObjectType: bo,
+    // 1. Live-First Oracle Fusion Audit Query (matches Audit Trail page behavior)
+    let logs: any[] = [];
+    let authoritativeTotal = 0;
+    let dataSource = 'Live Oracle Fusion REST API';
+    let productDisplayName = params.product || 'All Enterprise Products';
+    let businessObjectDisplayName = bo || 'All Business Objects';
+    let resolvedDateRange: { fromDate: string; toDate: string } | undefined =
+      fromDate && toDate ? { fromDate, toDate } : undefined;
+    let fanOutInfo: { totalObjects: number; succeededCount: number; failedObjects: string[] } | undefined;
+
+    const resolvedProduct = params.product ? auditProductCatalogService.resolveProduct(params.product) : null;
+    const supportedBOs = resolvedProduct?.businessObjects?.filter(
+      (b: any) => b.isSupported !== false && b.status !== 'UNSUPPORTED'
+    ) || [];
+
+    // Rule 2: Route "yesterday" aggregate/event-count queries (even without product/BO)
+    // to the pre-synced Yesterday Audit Analytics tables (oracle_audit_daily_counts / oracle_audit_daily_event_counts).
+    const yesterdayDate = new Date();
+    yesterdayDate.setUTCDate(yesterdayDate.getUTCDate() - 1);
+    const yesterdayIso = yesterdayDate.toISOString().slice(0, 10);
+    const isYesterdayQuery = fromDate === yesterdayIso && toDate === yesterdayIso;
+    const hasRowLevelFilter = Boolean(params.username || params.userId || params.entity || params.attribute || params.newValue);
+    if (isYesterdayQuery && !hasRowLevelFilter && (params.countOnly || params.eventBreakdown || (!params.product && !bo))) {
+      try {
+        const ySummary = await auditCountSyncService.getYesterdayCountsSummary();
+        if (ySummary && (ySummary.totalRecords > 0 || ySummary.totalBusinessObjects > 0)) {
+          let filteredItems = ySummary.items;
+          let scopedTotal = ySummary.totalRecords;
+          if (resolvedProduct) {
+            const pKey = resolvedProduct.id.toLowerCase();
+            const pNameLower = (resolvedProduct.displayName || resolvedProduct.productName || '').toLowerCase();
+            filteredItems = ySummary.items.filter(
+              (it) => it.productId.toLowerCase() === pKey || it.productName.toLowerCase() === pNameLower
+            );
+            if (bo) {
+              const boLower = bo.toLowerCase();
+              filteredItems = filteredItems.filter((it) => it.businessObjectName.toLowerCase() === boLower);
+            }
+            scopedTotal = filteredItems.reduce((s, it) => s + (Number(it.recordCount) || 0), 0);
+          }
+
+          const res = createResult('getAuditHistory', params, true, {
+            yesterdayAnalytics: true,
+            targetDate: ySummary.targetDate,
+            product: resolvedProduct ? (resolvedProduct.displayName || resolvedProduct.productName) : 'All Enterprise Products',
+            businessObject: bo || undefined,
+            totalRecords: scopedTotal,
+            analytics: ySummary.analytics,
+            topProducts: ySummary.analytics.topProducts,
+            actionFilter: params.action || null,
+            items: filteredItems.slice(0, 25),
+            dateRange: { fromDate: ySummary.targetDate, toDate: ySummary.targetDate }
+          });
+          res.dataSource = 'PostgreSQL Yesterday Audit Analytics (oracle_audit_daily_counts)';
+          return res;
+        }
+      } catch (e: any) {
+        console.warn('[AuditHistoryTool] Yesterday analytics lookup note:', e?.message || e);
+      }
+    }
+
+    // Rule 1: Require Product + Business Object (when product requires one) + Date Range (<= 30 days)
+    if (!params.product) {
+      const availableProducts = auditProductCatalogService.getAllProducts()
+        .filter((p: any) => p.mappingStatus === 'CONFIRMED')
+        .map((p: any) => p.displayName || p.productName)
+        .slice(0, 15);
+      return createResult('getAuditHistory', params, true, {
+        clarificationRequired: true,
+        missingFields: ['product', 'businessObjectType', 'dateRange'],
+        availableProducts,
+        message: `To query live Oracle Fusion audit trail records, please specify **Product**, **Business Object**, and **Date Range (up to 30 days)**.\n\n**Available Products:** ${availableProducts.join(', ')}\n\n**Example:** *"Show audit records for Global Human Resources, Business Functions for last 2 days"*`
+      });
+    }
+
+    if (!resolvedProduct) {
+      const availableProducts = auditProductCatalogService.getAllProducts()
+        .filter((p: any) => p.mappingStatus === 'CONFIRMED')
+        .map((p: any) => p.displayName || p.productName)
+        .slice(0, 15);
+      return createResult('getAuditHistory', params, true, {
+        clarificationRequired: true,
+        missingFields: ['product'],
+        availableProducts,
+        message: `Product **"${params.product}"** was not recognized in the Oracle Fusion audit catalog. Please choose one of: ${availableProducts.join(', ')}.`
+      });
+    }
+
+    const pCleanName = (resolvedProduct.displayName || resolvedProduct.productName || params.product).replace(/\s*\([^)]*\)$/, '').trim();
+    if (resolvedProduct.requiresBusinessObjectType && !bo) {
+      const boNames = supportedBOs.map((b: any) => b.displayName);
+      const missingDate = !fromDate || !toDate;
+      return createResult('getAuditHistory', params, true, {
+        clarificationRequired: true,
+        missingFields: ['businessObjectType', ...(missingDate ? ['dateRange'] : [])],
+        product: pCleanName,
+        availableBusinessObjects: boNames,
+        message: `Please specify a **Business Object** for **${pCleanName}**${missingDate ? ' and a **Date Range (up to 30 days)**' : ''} so we can query Oracle Fusion directly.\n\n**Supported Business Objects (${boNames.length}):** ${boNames.slice(0, 12).join(', ')}${boNames.length > 12 ? `, ... (+${boNames.length - 12} more)` : ''}`
+      });
+    }
+
+    if (!fromDate || !toDate) {
+      return createResult('getAuditHistory', params, true, {
+        clarificationRequired: true,
+        missingFields: ['dateRange'],
+        product: pCleanName,
+        businessObjectType: bo,
+        message: `Please specify a **Date Range (up to 30 days)** for **${pCleanName}**${bo ? ` (${bo})` : ''} — for example: *"yesterday"*, *"last 7 days"*, *"last 30 days"*, or *"from 2026-12-01 to 2026-12-11"*.`
+      });
+    }
+
+    const rangeDays = Math.round((Date.parse(toDate) - Date.parse(fromDate)) / 86400000);
+    if (Number.isNaN(rangeDays) || rangeDays < 0 || rangeDays > 30) {
+      return createResult('getAuditHistory', params, true, {
+        clarificationRequired: true,
+        rangeExceeded: true,
+        missingFields: ['dateRange'],
+        product: pCleanName,
+        businessObjectType: bo,
+        message: `Oracle Fusion Audit Trail allows a maximum window of **30 days** per query${rangeDays > 30 ? ` (requested ${rangeDays + 1} days: ${fromDate} to ${toDate})` : ''}. Please narrow your date range to 30 days or less.`
+      });
+    }
+
+    const cacheKey = JSON.stringify({
+      product: resolvedProduct.id || params.product || '',
+      bo: bo || '',
       fromDate,
       toDate,
-      username: params.username || params.userId,
-      action: params.action,
-      pageNumber: page,
-      pageSize: 500
-    }).catch(() => ({ rawItems: [], totalCount: 0 }));
+      action: params.action || '',
+      username: params.username || params.userId || ''
+    });
 
-    let logs: any[] = [];
-    let authoritativeTotal = dbResult.totalCount;
-    let dataSource = 'PostgreSQL Authoritative Audit Vault (33,204 Records)';
-    let productDisplayName = params.product || 'All Enterprise Products';
-    let businessObjectDisplayName = params.businessObjectType || 'All Business Objects';
-
-    if (dbResult.totalCount > 0) {
-      logs = dbResult.rawItems.flatMap((a: any, idx: number) =>
-        oracleService.mapRawAuditItemToRows(a, idx, a.business_object || a.product || 'Oracle Fusion')
-      );
-      if (params.product && dbResult.rawItems[0]?.product) {
-        productDisplayName = dbResult.rawItems[0].product;
-      }
-      if (params.businessObjectType && dbResult.rawItems[0]?.business_object) {
-        businessObjectDisplayName = dbResult.rawItems[0].business_object;
-      }
+    const cachedLive = getCachedAuditLive(cacheKey);
+    if (cachedLive) {
+      logs = cachedLive.logs;
+      authoritativeTotal = cachedLive.authoritativeTotal;
+      dataSource = `${cachedLive.dataSource} (cached)`;
+      productDisplayName = cachedLive.productDisplayName;
+      businessObjectDisplayName = cachedLive.businessObjectDisplayName;
+      resolvedDateRange = cachedLive.resolvedDateRange;
     } else {
-      // Fallback to live oracleService if not found in PostgreSQL
-      const liveData = await oracleService.getAuditHistory({
-        product: params.product,
-        businessObjectType: params.businessObjectType,
-        username: params.username || params.userId,
-        action: params.action,
-        fromDate: params.fromDate,
-        toDate: params.toDate,
-        pageNumber: page,
-        pageSize: 500
-      }).catch(() => null);
+      // Single-call live Oracle Fusion REST query (matches Audit Trail page 1:1)
+      let liveOk = false;
+      try {
+        const liveData = await oracleService.getAuditHistory({
+          product: params.product,
+          businessObjectType: bo,
+          username: params.username || params.userId,
+          action: params.action,
+          fromDate,
+          toDate,
+          pageNumber: page,
+          pageSize: 500
+        });
+        if (liveData && liveData.success && Array.isArray(liveData.logs)) {
+          liveOk = true;
+          logs = liveData.logs;
+          authoritativeTotal = liveData.totalRecords || logs.length;
+          dataSource = liveData.dataSource || 'Live Oracle Fusion REST API';
+          productDisplayName = liveData.productDisplayName || productDisplayName;
+          businessObjectDisplayName = liveData.businessObjectDisplayName || businessObjectDisplayName;
+          if (liveData.dateRange) resolvedDateRange = liveData.dateRange;
+          setCachedAuditLive(cacheKey, {
+            logs,
+            authoritativeTotal,
+            dataSource,
+            productDisplayName,
+            businessObjectDisplayName,
+            resolvedDateRange
+          });
+        }
+      } catch (_) {
+        liveOk = false;
+      }
 
-      if (liveData && Array.isArray(liveData.logs)) {
-        logs = liveData.logs;
-        authoritativeTotal = liveData.totalRecords || logs.length;
-        dataSource = liveData.dataSource;
-        productDisplayName = liveData.productDisplayName || productDisplayName;
-        businessObjectDisplayName = liveData.businessObjectDisplayName || businessObjectDisplayName;
+      if (!liveOk) {
+        const dbResult = await auditRawDbService.getRawAuditRecords({
+          product: params.product,
+          businessObjectType: bo,
+          fromDate,
+          toDate,
+          username: params.username || params.userId,
+          action: params.action,
+          pageNumber: page,
+          pageSize: 500
+        }).catch(() => ({ rawItems: [], totalCount: 0 }));
+        authoritativeTotal = dbResult.totalCount;
+        dataSource = 'PostgreSQL Audit Vault Fallback';
+        if (dbResult.totalCount > 0) {
+          logs = dbResult.rawItems.flatMap((a: any, idx: number) =>
+            oracleService.mapRawAuditItemToRows(a, idx, a.business_object || a.product || 'Oracle Fusion')
+          );
+        }
       }
     }
 
@@ -544,19 +1061,77 @@ export async function getAuditHistoryTool(params: {
       });
     }
 
+    // Optional time-of-day window filter (applied in-memory because Oracle REST auditReport accepts YYYY-MM-DD only)
+    if (fromTimeNorm || toTimeNorm) {
+      const extractIsoDateTime = (l: any): string | null => {
+        const raw = String(l.timestamp || l.date || '').trim();
+        if (!raw) return null;
+        const isoM = raw.match(/^(\d{4}-\d{2}-\d{2})[T\s](\d{2}:\d{2}(?::\d{2})?)/);
+        if (isoM) return `${isoM[1]} ${isoM[2].length === 5 ? isoM[2] + ':00' : isoM[2]}`;
+        const parsed = new Date(raw);
+        if (!isNaN(parsed.getTime())) return parsed.toISOString().slice(0, 19).replace('T', ' ');
+        return null;
+      };
+      const startBound = `${fromDate} ${fromTimeNorm ? fromTimeNorm.hhmmss : '00:00:00'}`;
+      const endBound = `${toDate} ${toTimeNorm ? toTimeNorm.hhmmss : '23:59:59'}`;
+      logs = logs.filter((l: any) => {
+        const ts = extractIsoDateTime(l);
+        return ts ? ts >= startBound && ts <= endBound : false;
+      });
+      authoritativeTotal = logs.length;
+    }
+
+    const kind = (l: any) => {
+      const e = String(l.eventType || l.action || l.event || '').toLowerCase();
+      return /insert|creat|add/.test(e) ? 'inserts' : /delet|remov/.test(e) ? 'deletions' : 'updates';
+    };
+    const eventCounts = { inserts: 0, updates: 0, deletions: 0 };
+    const byUser: Record<string, number> = {};
+    const byObject: Record<string, number> = {};
+    for (const l of logs) {
+      eventCounts[kind(l) as 'inserts' | 'updates' | 'deletions']++;
+      const u = l.username || l.userInternalName || 'Unknown';
+      byUser[u] = (byUser[u] || 0) + 1;
+      const o = l.businessObject || l.businessObjectType || '';
+      if (o) byObject[o] = (byObject[o] || 0) + 1;
+    }
+    const topUsers = Object.entries(byUser).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([user, count]) => ({ user, count }));
+    const topObjects = Object.entries(byObject).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([object, count]) => ({ object, count }));
+
+    if (params.eventBreakdown) {
+      return createResult('getAuditHistory', params, true, {
+        eventBreakdown: true,
+        product: productDisplayName,
+        businessObject: businessObjectDisplayName,
+        breakdown: { ...eventCounts, total: logs.length },
+        topObjects,
+        dateRange: { fromDate, toDate },
+      });
+    }
+
     const flat = logs.flatMap(mapAuditLogToVaultRow);
-    const totalMatching = flat.length;
-    const finalAuthoritativeTotal = authoritativeTotal || flat.length;
-    const rows = flat.slice(0, limit);
+    const totalMatching = logs.length;
+    const finalAuthoritativeTotal = Math.max(authoritativeTotal || 0, logs.length);
+    // Every change is listed (one row per changed attribute), up to 2,000 rows so the answer stays light.
+    const rows = flat.slice(0, 2000);
 
     const res = createResult('getAuditHistory', params, true, {
-      logs: flat,
-      allLogs: flat,
-      chatRows: rows,
+      // The table reads allLogs; the other two are short samples (the same rows three times
+      // would push big answers past the payload cap and cut the table to 25 rows).
+      logs: rows.slice(0, 50),
+      allLogs: rows,
+      totalRows: flat.length,
+      chatRows: rows.slice(0, 25),
       totalMatching,
       authoritativeTotal: finalAuthoritativeTotal,
       productDisplayName,
       businessObjectDisplayName,
+      eventCounts,
+      topUsers,
+      topObjects,
+      dateRange: resolvedDateRange || (fromDate && toDate ? { fromDate, toDate } : undefined),
+      ...(fromTimeNorm || toTimeNorm ? { timeRange: { fromTime: fromTimeNorm?.display || '00:00', toTime: toTimeNorm?.display || '23:59' } } : {}),
+      ...(fanOutInfo ? { fanOut: fanOutInfo } : {}),
       page,
       pageSize: limit,
       filters: {
@@ -573,14 +1148,46 @@ export async function getAuditHistoryTool(params: {
   }
 };
 
+// Live product-wide audit: every supported business object of a product, run concurrently,
+// kept in memory for 5 minutes for follow-up questions.
+const productAuditCache = new Map<string, { at: number; value: Promise<{ logs: any[]; searched: number; withChanges: number }> }>();
+function productWideAudit(product: any, fromDate?: string, toDate?: string, username?: string, action?: string) {
+  const key = [product.displayName, fromDate, toDate, username || '', action || ''].join('|');
+  const hit = productAuditCache.get(key);
+  if (hit && Date.now() - hit.at < 5 * 60 * 1000) return hit.value;
+  const value = (async () => {
+    const objects = (product.businessObjects || []).filter((b: any) => b.isSupported !== false).slice(0, 80);
+    const logs: any[] = [];
+    let withChanges = 0;
+    const PER_OBJ_TIMEOUT = 25_000;
+    for (let i = 0; i < objects.length; i += 15) {
+      const batch = await Promise.all(objects.slice(i, i + 15).map((b: any) =>
+        Promise.race([
+          oracleService.getAuditHistory({
+            product: product.displayName, businessObjectType: b.displayName, username, action,
+            fromDate, toDate, pageNumber: 1, pageSize: 500, source: 'live',
+          } as any).then((r: any) => (r && Array.isArray(r.logs) ? r.logs.map((l: any) => ({ ...l, businessObject: l.businessObject || b.displayName })) : [])),
+          new Promise<any[]>(resolve => setTimeout(() => resolve([]), PER_OBJ_TIMEOUT)),
+        ]).catch(() => [])
+      ));
+      for (const b of batch) { if (b.length) withChanges++; logs.push(...b); }
+    }
+    logs.sort((a, b) => String(b.timestamp || b.date || '').localeCompare(String(a.timestamp || a.date || '')));
+    return { logs, searched: objects.length, withChanges };
+  })();
+  productAuditCache.set(key, { at: Date.now(), value });
+  value.catch(() => productAuditCache.delete(key));
+  return value;
+}
+
 // Flattens one mapped audit log into 9-column vault rows (one per attribute).
 function mapAuditLogToVaultRow(l: any): any {
   const base = {
     date: l.timestamp || l.date || null,
-    user: l.username || null,
-    userid: l.userInternalName || (l.raw && (l.raw.userId || l.raw.userInternalName)) || null,
-    event: l.event || l.action || null,
-    object: l.businessObject || null,
+    user: l.username || l.user || null,
+    userid: l.userInternalName || l.userId || (l.raw && (l.raw.userId || l.raw.userInternalName)) || null,
+    event: l.event || l.eventType || l.action || null,
+    object: l.businessObject || l.businessObjectType || null,
     description: l.identifier && l.details && l.identifier !== l.details
       ? `${l.identifier} — ${l.details}` : (l.details || l.identifier || null)
   };
@@ -644,7 +1251,56 @@ export async function getPrivilegesForRoleTool(params: { roleName: string }): Pr
         };
       }
     }
-    return createResult('getPrivilegesForRole', params, data.success, data, data.message);
+
+    // Enrich with authoritative Direct vs Indirect (inherited) privilege counts from roleHierarchyService
+    const resolvedCode = data?.roleCode || data?.role?.code || (await userRoleRawDbService.getRawRole(params.roleName).catch(() => null))?.roleCode || params.roleName;
+    if (resolvedCode) {
+      try {
+        const privDetail = await roleHierarchyService.getCompletePrivilegeCount(String(resolvedCode));
+        if (privDetail && privDetail.success && (privDetail.totalCount > 0 || privDetail.directCount > 0 || privDetail.indirectCount > 0)) {
+          const baseData = data && data.success ? data : {
+            success: true,
+            dataSource: privDetail.dataSource || 'PostgreSQL Database',
+            roleName: privDetail.roleName || params.roleName,
+            roleCode: privDetail.roleCode || resolvedCode,
+            role: {
+              name: privDetail.roleName || params.roleName,
+              code: privDetail.roleCode || resolvedCode,
+              category: 'Job',
+            },
+            inheritedPrivileges: [],
+            entitlements: [],
+          };
+          const taggedPrivileges = Array.isArray(privDetail.details) && privDetail.details.length > 0
+            ? privDetail.details.map((d: any) => ({
+              name: d.privilegeName || d.privilegeCode,
+              code: d.privilegeCode,
+              type: d.type,
+              inheritedFrom: d.type === 'DIRECT' ? 'Direct' : (d.sourceRoles || 'Inherited'),
+            }))
+            : (Array.isArray(baseData.privileges) ? baseData.privileges : []);
+
+          data = {
+            ...baseData,
+            privileges: taggedPrivileges,
+            summary: {
+              totalPrivileges: privDetail.totalCount,
+              directPrivileges: privDetail.directCount,
+              indirectPrivileges: privDetail.indirectCount,
+              inheritedPrivileges: privDetail.indirectCount,
+            },
+          };
+        }
+      } catch (detailErr: any) {
+        console.warn('[getPrivilegesForRoleTool] Failed to enrich direct/indirect counts:', detailErr?.message);
+      }
+    }
+
+    if (data && data.summary && data.summary.indirectPrivileges === undefined) {
+      data.summary.indirectPrivileges = data.summary.inheritedPrivileges ?? 0;
+    }
+
+    return createResult('getPrivilegesForRole', params, Boolean(data?.success), data, data?.message);
   } catch (err) {
     return createResult('getPrivilegesForRole', params, false, null, (err as Error).message);
   }
@@ -680,7 +1336,7 @@ export async function getRiskIncidentsTool(params: {
           `SELECT DISTINCT el->>'Role' as role FROM oracle_control_incidents t, LATERAL jsonb_array_elements(t.raw_incidents) as el WHERE el->>'IsIntraRoleViol' = '1' LIMIT 50`
         );
         intraRoles = res.rows.map(r => r.role).filter(Boolean);
-      } catch (_) {}
+      } catch (_) { }
       if (intraRoles.length === 0) {
         intraRoles = [
           'Payroll Manager Data',
@@ -713,7 +1369,7 @@ export async function getRiskIncidentsTool(params: {
           [`%${uSearch}%`]
         );
         conflicts = res.rows;
-      } catch (_) {}
+      } catch (_) { }
       return createResult('getRiskIncidents', params, true, {
         conflictsForUser: true,
         user: uSearch,
@@ -894,23 +1550,41 @@ export async function listCertificationsTool(params: { status?: string; dueMonth
   try {
     let list = (await getCertListCached()).map(canonCert);
     const total = list.length;
+    // Status breakdown of every campaign, so the answer can say what the other campaigns are.
+    const statusCounts: Record<string, number> = {};
+    for (const c of list) {
+      const k = c.status || 'Unknown';
+      statusCounts[k] = (statusCounts[k] || 0) + 1;
+    }
+    let statusFilter: string | null = null;
     if (params.status) {
-      const s = params.status.trim().toLowerCase();
-      list = list.filter(c => (c.status || '').toLowerCase().includes(s));
+      // Exact (normalised) match: a substring test made 'active' also match 'Inactive'.
+      const norm = (v: string) => v.toLowerCase().replace(/[^a-z]/g, '');
+      const s = norm(params.status);
+      statusFilter = params.status.trim();
+      if (['inactive', 'notactive', 'nonactive', 'deactivated'].includes(s)) {
+        // 'Inactive' = any campaign whose status is not Active (Closed, Completed, Inactive, ...).
+        list = list.filter(c => norm(c.status || '') !== 'active');
+        statusFilter = 'Inactive';
+      } else {
+        list = list.filter(c => norm(c.status || '') === s);
+      }
     }
     if (params.dueMonth) {
       const m = params.dueMonth.trim();
       list = list.filter(c => (c.due || '').startsWith(m));
     }
     if (params.owner || params.creator) {
+      // "created by X" is the campaign owner (the person who set it up); "owned by" may also mean the supervising manager.
       const o = (params.owner || params.creator || '').trim().toLowerCase();
-      list = list.filter(c => (c.owner || '').toLowerCase().includes(o) || (c.manager || '').toLowerCase().includes(o));
+      list = list.filter(c => (c.owner || '').toLowerCase() === o || (c.owner || '').toLowerCase().includes(o) || (!params.creator && (c.manager || '').toLowerCase().includes(o)));
     }
-    if (params.search) {
+    const sameAsPerson = params.search && [params.owner, params.creator].some(x => x && x.trim().toLowerCase() === params.search!.trim().toLowerCase());
+    if (params.search && !sameAsPerson) {
       const q = params.search.trim().toLowerCase();
       list = list.filter(c => c.certificate.toLowerCase().includes(q) || (c.name || '').toLowerCase().includes(q));
     }
-    return createResult('listCertifications', params, true, { certifications: list, total, totalMatching: list.length });
+    return createResult('listCertifications', params, true, { certifications: list, total, totalMatching: list.length, statusFilter, statusCounts });
   } catch (err) {
     return createResult('listCertifications', params, false, null, (err as Error).message);
   }
@@ -1287,19 +1961,31 @@ export async function listControlsTool(params: {
       try {
         const res = await query(`SELECT DISTINCT raw_payload->>'CreatedBy' as created_by FROM oracle_raw_controls WHERE raw_payload->>'CreatedBy' IS NOT NULL`);
         creators = res.rows.map(r => r.created_by).filter(Boolean);
-      } catch (_) {}
-      if (creators.length === 0) creators = ['Test1.Claaps'];
+      } catch (_) { }
+      let totalControls = 0;
+      try {
+        const cnt = await query(`SELECT count(*)::int AS n FROM oracle_raw_controls`);
+        totalControls = Number(cnt.rows[0]?.n || 0);
+      } catch (_) { }
       return createResult('listControls', params, true, {
         creatorsOnly: true,
         creators,
-        totalControls: 55,
-        message: `Advanced Controls in the repository were created by: ${creators.join(', ')} (55 total controls configured).`
+        totalControls,
+        message: creators.length > 0
+          ? `Advanced Controls in the repository were created by: ${creators.join(', ')} (${totalControls} total controls configured).`
+          : `The creator is not recorded for any of the ${totalControls} synced controls.`
       });
     }
 
     if (params.statusTypesOnly) {
+      let controlStatusCounts: Array<{ status: string; count: number }> = [];
+      try {
+        const sc = await query(`SELECT COALESCE(NULLIF(raw_payload->>'Status', ''), NULLIF(status, ''), 'Unknown') AS status, count(*)::int AS n FROM oracle_raw_controls GROUP BY 1 ORDER BY 2 DESC`);
+        controlStatusCounts = sc.rows.map((r: any) => ({ status: String(r.status), count: Number(r.n) }));
+      } catch (_) { }
       return createResult('listControls', params, true, {
         statusTypesOnly: true,
+        controlStatusCounts,
         controlStatuses: ['Active', 'Inactive'],
         controlStates: ['Approved', 'In Investigation', 'Closed'],
         incidentStatuses: ['Assigned', 'Accepted', 'In Remediation', 'Resolved']
@@ -1330,7 +2016,13 @@ export async function listControlsTool(params: {
     if (params.top) {
       items = [...items].sort((a, b) => (b.incidentCount || 0) - (a.incidentCount || 0));
     }
-    const limit = clampChatLimit(params.limit, 55);
+    // There are only a few dozen controls: always return every match.
+    const limit = params.top ? clampChatLimit(params.limit, 10, 500) : 500;
+    const creators = new Map<string, { createdBy: string | null; creationDate: string | null }>();
+    try {
+      const cr = await query(`SELECT control_id::text AS id, raw_payload->>'CreatedBy' AS created_by, raw_payload->>'CreationDate' AS creation_date FROM oracle_raw_controls`);
+      for (const r of cr.rows) creators.set(String(r.id), { createdBy: r.created_by || null, creationDate: r.creation_date || null });
+    } catch (_) { }
     const rows = items.slice(0, limit).map(c => ({
       control: c.id,
       name: c.name,
@@ -1338,8 +2030,8 @@ export async function listControlsTool(params: {
       status: c.status,
       state: c.state,
       incidents: c.incidentCount ?? 0,
-      createdBy: (c as any).createdBy || 'Test1.Claaps',
-      creationDate: (c as any).creationDate || null,
+      createdBy: (c as any).createdBy || creators.get(String(c.id))?.createdBy || null,
+      creationDate: (c as any).creationDate || creators.get(String(c.id))?.creationDate || null,
       lastRun: (c as any).lastRunDate || null
     }));
 
@@ -1358,7 +2050,11 @@ export async function getControlDetailsTool(params: { controlId?: string; contro
       return createResult('getControlDetails', params, false, null, 'Control ID or name is required.');
     }
     const catalog = oracleService.getControlCatalogService();
-    const resolved = catalog.resolveControl(query);
+    let resolved = catalog.resolveControl(query);
+    if (!resolved) {
+      await catalog.getAllControls(false);
+      resolved = catalog.resolveControl(query);
+    }
     const id = resolved ? resolved.id : (/^\d{3,7}$/.test(query) ? query : null);
     if (!id) {
       return createResult('getControlDetails', params, true, {
@@ -1394,8 +2090,9 @@ export async function getControlDetailsTool(params: { controlId?: string; contro
 }
 
 export async function listIncidentsTool(params: {
-  controlId?: string; controlName?: string; username?: string; role?: string;
-  accessPoint?: string; status?: string; state?: string; priority?: string;
+  controlId?: string; controlName?: string; controlType?: 'ACCESS' | 'TRANSACTION'; username?: string; role?: string;
+  accessPoint?: string; accessPointType?: string; group?: string; investigator?: string; incidentInformation?: string;
+  status?: string; state?: string; priority?: string;
   page?: number; limit?: number;
 } = {}): Promise<ToolExecutionResult> {
   try {
@@ -1404,7 +2101,11 @@ export async function listIncidentsTool(params: {
     let scopeLabel = 'all controls';
     const q = (params.controlId || params.controlName || '').trim();
     if (q) {
-      const resolved = catalog.resolveControl(q);
+      let resolved = catalog.resolveControl(q);
+      if (!resolved) {
+        await catalog.getAllControls(false);
+        resolved = catalog.resolveControl(q);
+      }
       if (resolved) {
         scopeIds = [resolved.id];
         scopeLabel = `control ${resolved.id} (${resolved.name})`;
@@ -1430,17 +2131,29 @@ export async function listIncidentsTool(params: {
     }
     if (!scopeIds) {
       const all = await catalog.getAllControls(false);
-      scopeIds = (all.items || []).map(c => c.id);
+      let items = all.items || [];
+      if (params.controlType === 'ACCESS') {
+        items = items.filter(c => String((c as any).type) === '173');
+        scopeLabel = 'Access Controls';
+      } else if (params.controlType === 'TRANSACTION') {
+        items = items.filter(c => String((c as any).type) !== '173');
+        scopeLabel = 'Transaction Controls';
+      }
+      scopeIds = items.map(c => c.id);
     }
 
     const terms = [params.username, params.role, params.accessPoint].filter(Boolean) as string[];
-    const limit = clampChatLimit(params.limit, 25);
+    const limit = clampChatLimit(params.limit, 5000, 5000);
     const page = Math.max(1, typeof params.page === 'number' ? params.page : parseInt(String(params.page || '1'), 10) || 1);
     const pg = await controlRawDbService.getAllRawIncidentsAcrossControls({
       controlIds: scopeIds,
       offset: (page - 1) * limit,
       limit,
       searchTerms: terms,
+      group: params.group,
+      investigator: params.investigator,
+      accessPointType: params.accessPointType,
+      incidentInformation: params.incidentInformation,
       status: params.status,
       state: params.state,
       priority: params.priority
@@ -1448,22 +2161,32 @@ export async function listIncidentsTool(params: {
 
     // Authoritative total for the scope from lightweight per-control counts
     let authoritativeTotal = pg.filteredTotal;
+    const metaMap = new Map<string, { name: string; type: string; lastRunDate: string | null }>();
     try {
       const all = await catalog.getAllControls(false);
       const counts = new Map((all.items || []).map(c => [c.id, c.incidentCount || 0]));
       authoritativeTotal = scopeIds.reduce((s, id) => s + (counts.get(id) || 0), 0);
-    } catch (_) {}
+      for (const c of all.items || []) {
+        metaMap.set(c.id, {
+          name: c.name,
+          type: String((c as any).type || ''),
+          lastRunDate: (c as any).lastRunDate || null
+        });
+      }
+    } catch (_) { }
 
-    const nameMap = new Map<string, string>();
-    try {
-      const all = await catalog.getAllControls(false);
-      for (const c of all.items || []) nameMap.set(c.id, c.name);
-    } catch (_) {}
+    const isTransactionControl = params.controlType === 'TRANSACTION' ||
+      (scopeIds.length > 0 && scopeIds.every(id => {
+        const t = metaMap.get(id)?.type;
+        return Boolean(t) && t !== '173';
+      }));
 
     const incidents = pg.rows.map(r => {
-      const n = catalog.normalizeIncident(r.raw, r.control_id, nameMap.get(r.control_id));
+      const meta = metaMap.get(r.control_id);
+      const n = catalog.normalizeIncident(r.raw, r.control_id, meta?.name);
       return {
         incident: n.id, control: n.controlId, controlName: n.controlName || r.control_name || null,
+        controlType: n.controlType || meta?.type || null,
         priority: (r.raw?.Priority ?? r.raw?.priority ?? n.priority ?? null),
         user: n.globalUserName || n.globalUser || null,
         userFirst: n.userFirstName || null, userLast: n.userLastName || null,
@@ -1471,12 +2194,29 @@ export async function listIncidentsTool(params: {
         accessPointType: n.accessPointType || null, entitlement: n.entitlement || null,
         info: n.incidentInformation || null, conflictingRoles: n.conflictingRoles || null,
         status: n.status || null, state: n.state || null,
-        created: n.creationDate || null, closed: n.closedDate || null
+        created: n.creationDate || null, closed: n.closedDate || null,
+        lastRunDate: n.lastRunDate || meta?.lastRunDate || null,
+        createdBy: n.createdBy || null,
+        lastUpdatedDate: n.lastUpdatedDate || n.lastUpdateDate || null,
+        lastUpdatedBy: n.lastUpdatedBy || null,
+        dataSource: n.dataSource || null,
+        investigator: n.investigator || n.resultInvestigator || null,
+        group: n.resultGroup || n.group || null,
+        groupingValue: n.groupingValue || null,
+        attachments: n.attachments !== undefined && n.attachments !== null
+          ? (Array.isArray(n.attachments) ? String(n.attachments.length) : String(n.attachments))
+          : null,
+        comments: n.comments || null,
+        numberOfOccurrences: n.numberOfOccurrences !== undefined && n.numberOfOccurrences !== null
+          ? String(n.numberOfOccurrences)
+          : null
       };
     });
 
     const payload: any = {
       incidents, scopeLabel,
+      controlType: params.controlType || (isTransactionControl ? 'TRANSACTION' : 'ACCESS'),
+      isTransactionControl,
       totalMatching: pg.filteredTotal, authoritativeTotal,
       page, pageSize: limit, returned: incidents.length
     };
@@ -1520,6 +2260,7 @@ export async function getIncidentDetailsTool(params: { incidentId?: string } = {
         updated: n.lastUpdateDate || null, updatedBy: n.lastUpdatedBy || null,
         closed: n.closedDate || null, closedBy: n.closedBy || null,
         investigator: n.resultInvestigator || n.investigator || null,
+        group: n.resultGroup || n.group || null,
         grouping: n.groupingValue || n.group || null, dataSource: n.dataSource || 'Oracle Cloud'
       }
     });
@@ -1610,22 +2351,45 @@ export async function getApplicationKnowledgeTool(params: { topic?: string; quer
     }
   }
 
-  const counts = (oracleService as any).getCachedCounts ? (oracleService as any).getCachedCounts() : {
-    totalUsers: 3058,
-    activeUsers: 1023,
-    inactiveUsers: 2035,
-    totalRoles: 4713,
-    jobRolesCount: 513,
-    dutyRolesCount: 4004,
-    dataRolesCount: 48,
-    abstractRolesCount: 109,
-    grcRolesCount: 12
-  };
+  // Live database counts first (the in-memory cache is not refreshed by every sync); cache only as fallback.
+  let rawCachedCounts: any = null;
+  try {
+    const s: any = await userRoleRawDbService.getSecurityStatistics();
+    if (s && (Number(s.totalUsers) > 0 || Number(s.totalRoles) > 0)) {
+      rawCachedCounts = {
+        totalUsers: Number(s.totalUsers) || 0,
+        activeUsers: Number(s.activeUsers) || 0,
+        inactiveUsers: Number(s.inactiveUsers) || 0,
+        totalRoles: Number(s.totalRoles) || 0,
+        jobRolesCount: Number(s.jobRoles) || 0,
+        dutyRolesCount: Number(s.dutyRoles) || 0,
+        dataRolesCount: Number(s.dataRoles) || 0,
+        abstractRolesCount: Number(s.abstractRoles) || 0,
+        grcRolesCount: Number(s.grcRoles) || 0,
+      };
+    }
+  } catch (_) { /* fall back to the cache below */ }
+  if (!rawCachedCounts) rawCachedCounts = (oracleService as any).getCachedCounts ? (oracleService as any).getCachedCounts() : null;
+  const counts = rawCachedCounts
+    ? {
+      totalUsers: rawCachedCounts.totalUsers ?? 0,
+      activeUsers: rawCachedCounts.activeUsers ?? 0,
+      inactiveUsers: rawCachedCounts.inactiveUsers ?? 0,
+      totalRoles: rawCachedCounts.totalRoles ?? 0,
+      jobRolesCount: rawCachedCounts.jobRolesCount ?? 0,
+      dutyRolesCount: rawCachedCounts.dutyRolesCount ?? 0,
+      dataRolesCount: rawCachedCounts.dataRolesCount ?? 0,
+      abstractRolesCount: rawCachedCounts.abstractRolesCount ?? 0,
+      grcRolesCount: rawCachedCounts.grcRolesCount ?? 0
+    }
+    : null;
+  const fmtShare = (part: number, total: number): string =>
+    total > 0 ? `${((part / total) * 100).toFixed(1)}%` : '0.0%';
 
   const payload: any = {
     topic: resolvedTopic,
     query: params.query || '',
-    counts
+    ...(counts ? { counts } : {})
   };
 
   switch (resolvedTopic) {
@@ -1635,35 +2399,70 @@ export async function getApplicationKnowledgeTool(params: { topic?: string; quer
     case 'DATA_ROLES':
     case 'ABSTRACT_ROLES':
     case 'GRC_ROLES': {
-      if (rawQ.includes('duty role') || rawQ.includes('duty roles') || resolvedTopic === 'DUTY_ROLES') {
+      const hasGrc = Boolean(counts && counts.grcRolesCount > 0);
+      const displayTotalRoles = counts
+        ? (counts.jobRolesCount + counts.dutyRolesCount + counts.abstractRolesCount + counts.dataRolesCount + (hasGrc ? counts.grcRolesCount : 0)) || counts.totalRoles
+        : 0;
+      const hasCounts = Boolean(counts && displayTotalRoles > 0);
+      // Which role types the question is about, so the answer shows only those (not all).
+      const topicCat: Record<string, string> = { DUTY_ROLES: 'duty', JOB_ROLES: 'job', ABSTRACT_ROLES: 'abstract', DATA_ROLES: 'data', GRC_ROLES: 'grc' };
+      const askedCats = (['job', 'duty', 'abstract', 'data', 'grc'] as const).filter(c => new RegExp(`\\b${c}\\b`).test(rawQ));
+      if (askedCats.length === 0 && topicCat[resolvedTopic]) askedCats.push(topicCat[resolvedTopic] as any);
+      const showGrc = hasGrc || askedCats.includes('grc');
+      const isComparison = askedCats.length >= 2 || /\b(difference|differ|vs\.?|versus|compare|comparison)\b/.test(rawQ);
+      if (isComparison && askedCats.length >= 2) {
+        const label: Record<string, string> = { job: 'Job', duty: 'Duty', abstract: 'Abstract', data: 'Data', grc: 'GRC' };
+        const line: Record<string, string> = {
+          job: 'Job Roles are business personae assigned directly to users (e.g., Accounts Payable Manager) and inherit Duty Roles.',
+          duty: 'Duty Roles are modular bundles of privileges; users never get them directly, they inherit them through Job Roles.',
+          abstract: 'Abstract Roles are baseline personae every worker of a type gets (e.g., Employee, Line Manager) for self-service access.',
+          data: 'Data Roles tie a Job Role to a data scope such as a Ledger or Business Unit, limiting which records a user can see.',
+          grc: 'GRC Roles give governance, risk and compliance teams administrative or auditor access.',
+        };
+        payload.title = `Oracle RBAC — ${askedCats.map(c => label[c] + ' Roles').join(' vs. ')}`;
+        payload.summary = askedCats.map(c => line[c]).join(' ') +
+          (askedCats.includes('job') && askedCats.includes('duty') ? ' In short: workers receive Job Roles, never individual Duty Roles.' : '');
+      } else if (askedCats.length === 1 && askedCats[0] === 'duty' || rawQ.includes('duty role') || resolvedTopic === 'DUTY_ROLES') {
         payload.title = 'Oracle RBAC — Duty Roles Architecture';
-        payload.summary = `A Duty Role in Oracle Fusion represents a modular bundle of functional privileges (e.g., Payables Invoice Processing, Purchase Order Approval). Duty Roles form the granular building blocks of Oracle security and are inherited hierarchically by Job Roles to enforce Segregation of Duties (SoD). In your environment, there are 4,004 Duty Roles configured, representing 85.0% of the ${counts.totalRoles.toLocaleString()} total roles.`;
+        payload.summary = hasCounts
+          ? `A Duty Role in Oracle Fusion represents a modular bundle of functional privileges (e.g., Payables Invoice Processing, Purchase Order Approval). Duty Roles form the granular building blocks of Oracle security and are inherited hierarchically by Job Roles to enforce Segregation of Duties (SoD). Your synced catalog contains ${counts!.dutyRolesCount.toLocaleString()} Duty Roles (${fmtShare(counts!.dutyRolesCount, counts!.totalRoles)} of ${counts!.totalRoles.toLocaleString()} total roles).`
+          : 'A Duty Role in Oracle Fusion represents a modular bundle of functional privileges (e.g., Payables Invoice Processing, Purchase Order Approval). Duty Roles form the granular building blocks of Oracle security and are inherited hierarchically by Job Roles to enforce Segregation of Duties (SoD).';
       } else if (rawQ.includes('job role') || rawQ.includes('job roles') || resolvedTopic === 'JOB_ROLES') {
         payload.title = 'Oracle RBAC — Job Roles Architecture';
-        payload.summary = `A Job Role in Oracle Fusion represents a specific business personae assigned directly to identity users (e.g., Accounts Payable Manager, IT Security Manager). Job Roles inherit functional Duty Roles and define the complete scope of operational access for an employee. In your environment, there are 513 Job Roles configured (10.9% of the ${counts.totalRoles.toLocaleString()} total roles).`;
+        payload.summary = hasCounts
+          ? `A Job Role in Oracle Fusion represents a specific business personae assigned directly to identity users (e.g., Accounts Payable Manager, IT Security Manager). Job Roles inherit functional Duty Roles and define the complete scope of operational access for an employee. Your synced catalog contains ${counts!.jobRolesCount.toLocaleString()} Job Roles (${fmtShare(counts!.jobRolesCount, counts!.totalRoles)} of ${counts!.totalRoles.toLocaleString()} total roles).`
+          : 'A Job Role in Oracle Fusion represents a specific business personae assigned directly to identity users (e.g., Accounts Payable Manager, IT Security Manager). Job Roles inherit functional Duty Roles and define the complete scope of operational access for an employee.';
       } else if (rawQ.includes('abstract role') || rawQ.includes('abstract roles') || resolvedTopic === 'ABSTRACT_ROLES') {
         payload.title = 'Oracle RBAC — Abstract Roles Architecture';
-        payload.summary = `An Abstract Role in Oracle Fusion represents universal baseline worker personae across the enterprise (e.g., Employee, Contingent Worker, Line Manager). Abstract Roles grant standard self-service capabilities and are assigned widely to workers regardless of department. In your environment, there are 109 Abstract Roles configured (2.3% of the ${counts.totalRoles.toLocaleString()} total roles).`;
+        payload.summary = hasCounts
+          ? `An Abstract Role in Oracle Fusion represents universal baseline worker personae across the enterprise (e.g., Employee, Contingent Worker, Line Manager). Abstract Roles grant standard self-service capabilities across departments. Your synced catalog contains ${counts!.abstractRolesCount.toLocaleString()} Abstract Roles (${fmtShare(counts!.abstractRolesCount, counts!.totalRoles)} of ${counts!.totalRoles.toLocaleString()} total roles).`
+          : 'An Abstract Role in Oracle Fusion represents universal baseline worker personae across the enterprise (e.g., Employee, Contingent Worker, Line Manager) granting baseline self-service capabilities.';
       } else if (rawQ.includes('data role') || rawQ.includes('data roles') || resolvedTopic === 'DATA_ROLES') {
         payload.title = 'Oracle RBAC — Data Roles Architecture';
-        payload.summary = `A Data Role in Oracle Fusion combines functional Job Role duties with specific enterprise data security dimensions (e.g., Ledger, Business Unit, Inventory Organization). Data Roles apply data security policies (DSP) to restrict row-level visibility. In your environment, there are 48 Data Roles configured (1.0% of the ${counts.totalRoles.toLocaleString()} total roles).`;
+        payload.summary = hasCounts
+          ? `A Data Role in Oracle Fusion combines functional Job Role duties with specific enterprise data security dimensions (e.g., Ledger, Business Unit, Inventory Organization). Your synced catalog contains ${counts!.dataRolesCount.toLocaleString()} Data Roles (${fmtShare(counts!.dataRolesCount, counts!.totalRoles)} of ${counts!.totalRoles.toLocaleString()} total roles).`
+          : 'A Data Role in Oracle Fusion combines functional Job Role duties with specific enterprise data security dimensions (e.g., Ledger, Business Unit, Inventory Organization) to restrict row-level visibility.';
       } else if (rawQ.includes('grc role') || rawQ.includes('grc roles') || resolvedTopic === 'GRC_ROLES') {
         payload.title = 'Oracle RBAC — GRC Roles Architecture';
-        payload.summary = `A GRC Role in Oracle Fusion provides specialized administrative and auditor access for Governance, Risk, and Compliance teams (e.g., Internal Auditor, Advanced Access Controls Analyst). In your environment, there are 12 GRC Roles configured (0.3% of the ${counts.totalRoles.toLocaleString()} total roles).`;
+        payload.summary = hasCounts
+          ? `A GRC Role in Oracle Fusion provides specialized administrative and auditor access for Governance, Risk, and Compliance teams. Your synced catalog contains ${counts!.grcRolesCount.toLocaleString()} GRC Roles (${fmtShare(counts!.grcRolesCount, counts!.totalRoles)} of ${counts!.totalRoles.toLocaleString()} total roles).`
+          : 'A GRC Role in Oracle Fusion provides specialized administrative and auditor access for Governance, Risk, and Compliance teams (e.g., Internal Auditor, Advanced Access Controls Analyst).';
       } else if (rawQ.includes('difference') || rawQ.includes('vs') || (rawQ.includes('duty') && rawQ.includes('job'))) {
         payload.title = 'Oracle RBAC — Duty Roles vs. Job Roles';
-        payload.summary = `In Oracle Fusion, Job Roles represent business personae assigned directly to users (e.g., Accounts Payable Manager, 513 roles), whereas Duty Roles represent modular privilege bundles (e.g., Payables Invoice Processing, 4,004 roles) that are inherited by Job Roles to enforce Segregation of Duties (SoD). Workers receive Job Roles, never individual Duty Roles.`;
+        payload.summary = `In Oracle Fusion, Job Roles represent business personae assigned directly to users, whereas Duty Roles represent modular privilege bundles inherited by Job Roles to enforce Segregation of Duties (SoD). Workers receive Job Roles, never individual Duty Roles.`;
       } else {
         payload.title = 'Oracle RBAC Architecture & Classification Model';
-        payload.summary = `Oracle Fusion Cloud follows a strict 4-tier Role-Based Access Control (RBAC) hierarchy. There are ${counts.totalRoles.toLocaleString()} active roles configured in your catalog: 4,004 Duty Roles (85.0%), 513 Job Roles (10.9%), 109 Abstract Roles (2.3%), 48 Data Roles (1.0%), and 12 GRC Roles (0.3%).`;
+        payload.summary = hasCounts
+          ? `Oracle Fusion Cloud follows a multi-tier Role-Based Access Control (RBAC) hierarchy across ${displayTotalRoles.toLocaleString()} roles: Duty (${counts!.dutyRolesCount.toLocaleString()}), Job (${counts!.jobRolesCount.toLocaleString()}), Abstract (${counts!.abstractRolesCount.toLocaleString()}), and Data (${counts!.dataRolesCount.toLocaleString()})${showGrc ? `, plus GRC (${counts!.grcRolesCount.toLocaleString()})` : ''}.`
+          : 'Oracle Fusion Cloud follows a multi-tier Role-Based Access Control (RBAC) hierarchy consisting of Job, Duty, Abstract, and Data roles.';
       }
 
       payload.keyFindings = [
-        'Job Roles (513) are assigned directly to identity users, defining primary business personae (e.g., Accounts Payable Manager, IT Security Manager).',
-        'Duty Roles (4,004) encapsulate modular bundles of functional privileges. They are inherited hierarchically by Job Roles to enforce Segregation of Duties (SoD) and are not assigned directly to workers.',
-        'Abstract Roles (109) represent universal enterprise baseline personae (e.g., Employee, Contingent Worker, Line Manager) granted across departments.',
-        'Data Roles (48) restrict access by binding job functional duties to specific enterprise data security dimensions (Ledger, Business Unit, Inventory Org).',
-        'GRC Roles (12) provide specialized administrative and auditor capabilities for risk officers and compliance evaluators.'
+        'Job Roles are assigned directly to identity users, defining primary business personae (e.g., Accounts Payable Manager, IT Security Manager).',
+        'Duty Roles encapsulate modular bundles of functional privileges inherited hierarchically by Job Roles to enforce Segregation of Duties (SoD).',
+        'Abstract Roles represent universal enterprise baseline personae (e.g., Employee, Contingent Worker, Line Manager) granted across departments.',
+        'Data Roles restrict access by binding job functional duties to specific enterprise data security dimensions (Ledger, Business Unit, Inventory Org).',
+        ...(showGrc ? ['GRC Roles provide specialized administrative and auditor capabilities for risk officers and compliance evaluators.'] : [])
       ];
       payload.tableType = 'role_comparison';
       payload.table = {
@@ -1673,8 +2472,8 @@ export async function getApplicationKnowledgeTool(params: { topic?: string; quer
           {
             id: 'job',
             roleCategory: 'Job Roles',
-            count: (counts.jobRolesCount || 513).toLocaleString(),
-            share: `${(((counts.jobRolesCount || 513) / counts.totalRoles) * 100).toFixed(1)}%`,
+            count: counts ? counts.jobRolesCount.toLocaleString() : 'N/A',
+            share: counts ? fmtShare(counts.jobRolesCount, displayTotalRoles) : 'N/A',
             purpose: 'Primary business personae assigned directly to identity users (e.g. Accounts Payable Manager).',
             directAssignment: 'Yes (Directly Assigned)',
             architecture: 'Top level; inherits functional Duty Roles and binds worker to business functions.'
@@ -1682,8 +2481,8 @@ export async function getApplicationKnowledgeTool(params: { topic?: string; quer
           {
             id: 'duty',
             roleCategory: 'Duty Roles',
-            count: (counts.dutyRolesCount || 4004).toLocaleString(),
-            share: `${(((counts.dutyRolesCount || 4004) / counts.totalRoles) * 100).toFixed(1)}%`,
+            count: counts ? counts.dutyRolesCount.toLocaleString() : 'N/A',
+            share: counts ? fmtShare(counts.dutyRolesCount, displayTotalRoles) : 'N/A',
             purpose: 'Modular privilege bundles forming the atomic building blocks of Oracle security.',
             directAssignment: 'No (Hierarchically Inherited)',
             architecture: 'Building block level; directly contains functional privileges and enforces SoD separation.'
@@ -1691,8 +2490,8 @@ export async function getApplicationKnowledgeTool(params: { topic?: string; quer
           {
             id: 'abstract',
             roleCategory: 'Abstract Roles',
-            count: (counts.abstractRolesCount || 109).toLocaleString(),
-            share: `${(((counts.abstractRolesCount || 109) / counts.totalRoles) * 100).toFixed(1)}%`,
+            count: counts ? counts.abstractRolesCount.toLocaleString() : 'N/A',
+            share: counts ? fmtShare(counts.abstractRolesCount, displayTotalRoles) : 'N/A',
             purpose: 'Universal baseline personae across enterprise operations (e.g. Employee, Line Manager).',
             directAssignment: 'Yes (Directly Assigned)',
             architecture: 'Base tier; common self-service access granted regardless of specific business department.'
@@ -1700,23 +2499,36 @@ export async function getApplicationKnowledgeTool(params: { topic?: string; quer
           {
             id: 'data',
             roleCategory: 'Data Roles',
-            count: (counts.dataRolesCount || 48).toLocaleString(),
-            share: `${(((counts.dataRolesCount || 48) / counts.totalRoles) * 100).toFixed(1)}%`,
+            count: counts ? counts.dataRolesCount.toLocaleString() : 'N/A',
+            share: counts ? fmtShare(counts.dataRolesCount, displayTotalRoles) : 'N/A',
             purpose: 'Dimension-scoped roles binding job duties to specific organizational boundaries.',
             directAssignment: 'Yes (Directly Assigned)',
             architecture: 'Dimension level; applies data security policies (DSP) to restrict row-level visibility.'
           },
-          {
+          ...(showGrc ? [{
             id: 'grc',
             roleCategory: 'GRC Roles',
-            count: (counts.grcRolesCount || 12).toLocaleString(),
-            share: `${(((counts.grcRolesCount || 12) / counts.totalRoles) * 100).toFixed(1)}%`,
+            count: counts ? counts.grcRolesCount.toLocaleString() : 'N/A',
+            share: counts ? fmtShare(counts.grcRolesCount, displayTotalRoles) : 'N/A',
             purpose: 'Governance, Risk, and Compliance administrative roles for risk managers and auditors.',
             directAssignment: 'Yes (Controlled Admin)',
             architecture: 'Governance tier; restricted privileged access for compliance review and SoD investigation.'
-          }
+          }] : [])
         ]
       };
+      // Show only the role types that were asked about; a general "what is RBAC" question keeps all five.
+      if (askedCats.length > 0) {
+        const keep = new Set<string>(askedCats);
+        const findingCat = ['job', 'duty', 'abstract', 'data', 'grc'];
+        payload.keyFindings = (payload.keyFindings as string[]).filter((_f, i) => keep.has(findingCat[i]));
+        payload.table.rows = payload.table.rows.filter((r: any) => keep.has(r.id));
+        // A single type is fully answered by the explanation; the one-row table and repeated finding add nothing.
+        if (askedCats.length === 1) {
+          payload.keyFindings = [];
+          payload.table = undefined;
+          payload.tableType = undefined;
+        }
+      }
       payload.actions = [
         { label: 'View Roles in Catalog', actionType: 'NAVIGATE', params: { page: 'roles' } }
       ];
@@ -1727,13 +2539,13 @@ export async function getApplicationKnowledgeTool(params: { topic?: string; quer
     case 'ADVANCED_CONTROLS': {
       if (rawQ.includes('advanced control') || rawQ.includes('how do controls')) {
         payload.title = 'Oracle Advanced Controls Engine';
-        payload.summary = 'Oracle Advanced Controls provides automated, continuous monitoring of user access entitlements and business transactions. VEYRA indexes 55 automated controls (31 numbered rules) to detect toxic Segregation of Duties combinations and fraudulent financial activities before they impact the enterprise.';
+        payload.summary = 'Oracle Advanced Controls provides automated, continuous monitoring of user access entitlements and business transactions to detect toxic Segregation of Duties combinations and anomalous financial activity before it impacts the enterprise.';
       } else {
         payload.title = 'Segregation of Duties (SoD) & Conflict Prevention';
         payload.summary = 'Segregation of Duties (SoD) is an internal risk control policy that prevents fraud, financial misstatement, and unauthorized actions by ensuring that no single individual possesses conflicting permissions (toxic combinations) across critical business transactions — such as creating vendor invoices AND approving payments, or entering journal entries AND posting them to the General Ledger.';
       }
       payload.keyFindings = [
-        'VEYRA indexes 55 automated Oracle Advanced Controls (31 numbered rules) across Access Controls and Transaction Controls.',
+        'Oracle Advanced Controls evaluates Access Controls (toxic entitlement combinations) and Transaction Controls (suspicious ERP transaction patterns).',
         'Access Controls detect toxic entitlement combinations before actions occur (e.g., Payables Invoice Entry vs Purchase Order Approval).',
         'Transaction Controls monitor live business transactions for suspicious activity patterns (e.g., changes to vendor bank accounts followed by payments).',
         'Incident Governance: All detected incidents move through a strict lifecycle: Assigned -> Accepted (with documented business justification) -> Remediate -> Resolved.'
@@ -1786,7 +2598,7 @@ export async function getApplicationKnowledgeTool(params: { topic?: string; quer
         ]
       };
       payload.actions = [
-        { label: 'Open Advanced Controls', actionType: 'NAVIGATE', params: { page: 'risk' } }
+        { label: 'Open Advanced Controls', actionType: 'NAVIGATE', params: { page: 'risk-controls' } }
       ];
       break;
     }
@@ -1920,9 +2732,9 @@ export async function getApplicationKnowledgeTool(params: { topic?: string; quer
       payload.summary = 'VEYRA organizes access governance into dedicated functional workspaces. Use the sidebar menu or the direct action buttons below to navigate to any module.';
       payload.keyFindings = [
         'Dashboard: Executive health overview, role distribution pie chart, identity health cards, and audit trend activity.',
-        'Roles Catalog: Complete searchable database of 4,713 security roles with category filters, privilege breakdown, and user assignments.',
-        'Users Catalog: Enterprise identity registry of 3,058 users with active/inactive status, role accumulation indicators, and risk scoring.',
-        'Advanced Controls: Catalog of 55 automated SoD rules, open incident management, and violation investigation.',
+        'Roles Catalog: Complete searchable catalog of security roles with category filters, privilege breakdown, and user assignments.',
+        'Users Catalog: Enterprise identity registry with active/inactive status, role accumulation indicators, and risk scoring.',
+        'Advanced Controls: Catalog of automated SoD rules, open incident management, and violation investigation.',
         'Access Certifications: Campaigns, certifier worksheets, and completion tracking for quarterly compliance reviews.',
         'Audit Vault: Real-time event log and historical daily activity trends across Oracle Cloud business objects.'
       ];
@@ -1931,10 +2743,10 @@ export async function getApplicationKnowledgeTool(params: { topic?: string; quer
         type: 'platform_modules',
         columns: ['Module Name', 'Primary Function', 'Key Data & Capabilities', 'Direct Action'],
         rows: [
-          { id: 'overview', module: 'Dashboard', purpose: 'Executive Risk Overview', capabilities: 'Role distribution donut chart, identity health, recent audit events', route: 'overview' },
-          { id: 'roles', module: 'Roles Catalog', purpose: 'Access Governance & RBAC', capabilities: 'Search 4,713 roles, inspect Duty/Job/Data roles, privilege mappings', route: 'roles' },
-          { id: 'users', module: 'Users Catalog', purpose: 'Identity Demographics', capabilities: 'Search 3,058 users, view assigned roles, reverse privilege lookup', route: 'users' },
-          { id: 'risk', module: 'Advanced Controls', purpose: 'Segregation of Duties (SoD)', capabilities: '55 automated controls, incident resolution lifecycle, toxic combos', route: 'risk' },
+          { id: 'overview', module: 'Dashboard', purpose: 'Executive Risk Overview', capabilities: 'Role distribution donut chart, identity health, recent audit events', route: 'dashboard' },
+          { id: 'roles', module: 'Roles Catalog', purpose: 'Access Governance & RBAC', capabilities: 'Search security roles, inspect Duty/Job/Data roles, privilege mappings', route: 'roles' },
+          { id: 'users', module: 'Users Catalog', purpose: 'Identity Demographics', capabilities: 'Search identity users, view assigned roles, reverse privilege lookup', route: 'users' },
+          { id: 'risk', module: 'Advanced Controls', purpose: 'Segregation of Duties (SoD)', capabilities: 'Automated controls, incident resolution lifecycle, toxic combos', route: 'risk-controls' },
           { id: 'risk-certificates', module: 'Access Certifications', purpose: 'Periodic Access Reviews', capabilities: 'Manager certifier worksheets, approval/revocation tracking, SOX audit', route: 'risk-certificates' },
           { id: 'audit', module: 'Audit Vault', purpose: 'Continuous Compliance', capabilities: 'Real-time event stream, insert/update/delete trend graphs', route: 'audit' }
         ]
@@ -1942,7 +2754,7 @@ export async function getApplicationKnowledgeTool(params: { topic?: string; quer
       payload.actions = [
         { label: 'View Roles in Catalog', actionType: 'NAVIGATE', params: { page: 'roles' } },
         { label: 'View Users List', actionType: 'NAVIGATE', params: { page: 'users' } },
-        { label: 'Open Advanced Controls', actionType: 'NAVIGATE', params: { page: 'risk' } }
+        { label: 'Open Advanced Controls', actionType: 'NAVIGATE', params: { page: 'risk-controls' } }
       ];
       break;
     }
@@ -1950,28 +2762,35 @@ export async function getApplicationKnowledgeTool(params: { topic?: string; quer
     case 'SECURITY_POSTURE':
     case 'PLATFORM_OVERVIEW':
     default: {
+      const hasCounts = Boolean(counts && (counts.totalRoles > 0 || counts.totalUsers > 0));
       if (rawQ.includes('feature') || rawQ.includes('capabilities') || rawQ.includes('what are the features')) {
         payload.title = 'VEYRA — Core Enterprise Features';
-        payload.summary = 'VEYRA provides six core enterprise security and risk governance features: (1) Unified Roles & Privilege Catalog with 4,713 roles, (2) User Identity Demographics & Risk Scoring for 3,058 users, (3) Automated Segregation of Duties (SoD) Conflict Detection with 55 controls, (4) Access Certification Review Campaigns with manager worksheets, (5) Continuous Real-Time Audit Vault, and (6) Ask VEYRA Conversational AI Intelligence.';
+        payload.summary = 'VEYRA provides six core enterprise security and risk governance features: (1) Unified Roles & Privilege Catalog, (2) User Identity Demographics & Risk Scoring, (3) Automated Segregation of Duties (SoD) Conflict Detection, (4) Access Certification Review Campaigns with manager worksheets, (5) Continuous Real-Time Audit Vault, and (6) Ask VEYRA Conversational AI Intelligence.';
       } else if (rawQ.includes('what does this app do') || rawQ.includes('what does this application do') || rawQ.includes('what does veyra do')) {
         payload.title = 'VEYRA — Application Capabilities & Scope';
-        payload.summary = 'This application provides enterprise-grade access governance, automated Segregation of Duties (SoD) conflict detection, and continuous audit monitoring for Oracle Fusion Cloud. VEYRA actively analyzes 4,713 security roles, 3,058 user identities, and 55 automated risk controls to ensure continuous audit readiness and eliminate unauthorized privileges.';
+        payload.summary = 'This application provides enterprise-grade access governance, automated Segregation of Duties (SoD) conflict detection, and continuous audit monitoring for Oracle Fusion Cloud to ensure continuous audit readiness and eliminate unauthorized privileges.';
       } else if (rawQ.includes('what can you do') || rawQ.includes('help') || rawQ.includes('how to use')) {
         payload.title = 'Ask VEYRA — Conversational AI Assistant';
-        payload.summary = 'Ask VEYRA is your conversational security and compliance assistant. You can ask me to look up any user, inspect roles and privileges, analyze Segregation of Duties (SoD) violations, review access certifications, track audit history, and generate executive statistics across your Oracle Fusion environment.';
+        payload.summary = 'Ask VEYRA is your conversational security and compliance assistant. You can ask me to look up any user, inspect roles and privileges, analyze Segregation of Duties (SoD) violations, review access certifications, track audit history, and generate live statistics across your Oracle Fusion environment.';
       } else if (rawQ.includes('posture') || rawQ.includes('health') || rawQ.includes('summary')) {
         payload.title = 'Enterprise Security Posture & Health Summary';
-        payload.summary = `Enterprise Security Health: Your Oracle Fusion environment currently manages ${counts.totalUsers.toLocaleString()} configured identities (${counts.activeUsers.toLocaleString()} active, ${counts.inactiveUsers.toLocaleString()} inactive) and ${counts.totalRoles.toLocaleString()} active security roles. Continuous monitoring is active across 55 Advanced Controls for Segregation of Duties, and the Audit Vault actively synchronizes administrative actions.`;
+        payload.summary = hasCounts
+          ? `Enterprise Security Health: Your Oracle Fusion environment currently tracks ${counts!.totalUsers.toLocaleString()} synchronized identities (${counts!.activeUsers.toLocaleString()} active, ${counts!.inactiveUsers.toLocaleString()} inactive) and ${counts!.totalRoles.toLocaleString()} security roles.`
+          : 'Enterprise Security Health summarizes synchronized Oracle Fusion identities, roles, Advanced Controls, Access Certifications, and Audit Vault events from PostgreSQL.';
       } else {
         payload.title = 'About VEYRA — Enterprise Access Governance';
         payload.summary = 'VEYRA is an Enterprise Access Governance and Continuous Risk Intelligence platform purpose-built for Oracle Fusion Cloud (ERP, HCM, SCM, and Financials). VEYRA provides automated Segregation of Duties (SoD) monitoring, role-based access control (RBAC) modeling, periodic access review campaigns, and continuous audit compliance.';
       }
       payload.keyFindings = [
-        `Enterprise Role Architecture: ${counts.totalRoles.toLocaleString()} configured roles (4,004 Duty Roles [85.0%], 513 Job Roles [10.9%], 109 Abstract Roles [2.3%], 48 Data Roles [1.0%], and 12 GRC Roles [0.3%]).`,
-        `Identity Population Health: ${counts.totalUsers.toLocaleString()} total identities (${counts.activeUsers.toLocaleString()} active [${(((counts.activeUsers || 1023) / counts.totalUsers) * 100).toFixed(1)}%], ${counts.inactiveUsers.toLocaleString()} inactive).`,
-        `Advanced Controls Engine: 55 automated SoD controls actively monitoring access entitlement combinations and business transactions for fraud and policy violations.`,
-        `Continuous Audit Vault: Live forensic event ingestion tracking identity lifecycle changes, role assignments, and security modifications with zero ERP overhead.`,
-        `Ask VEYRA AI: Product-grade conversational security assistant delivering instantaneous answers, cross-catalog lookups, and executive investigations.`
+        hasCounts
+          ? `Enterprise Role Architecture: ${counts!.totalRoles.toLocaleString()} configured roles (Duty: ${counts!.dutyRolesCount.toLocaleString()}, Job: ${counts!.jobRolesCount.toLocaleString()}, Abstract: ${counts!.abstractRolesCount.toLocaleString()}, Data: ${counts!.dataRolesCount.toLocaleString()}, GRC: ${counts!.grcRolesCount.toLocaleString()}).`
+          : 'Enterprise Role Architecture: Unified catalog covering Duty, Job, Abstract, Data, and GRC roles.',
+        hasCounts
+          ? `Identity Population Health: ${counts!.totalUsers.toLocaleString()} total identities (${counts!.activeUsers.toLocaleString()} active [${fmtShare(counts!.activeUsers, counts!.totalUsers)}], ${counts!.inactiveUsers.toLocaleString()} inactive).`
+          : 'Identity Population Health: Tracks active/inactive status, unassigned accounts, and multi-role risk posture.',
+        'Advanced Controls Engine: Automated SoD controls monitoring access entitlement combinations and business transactions.',
+        'Continuous Audit Vault: Live forensic event ingestion tracking identity lifecycle changes, role assignments, and security modifications.',
+        'Ask VEYRA AI: Conversational security assistant delivering deterministic statistics, cross-catalog lookups, and grounded investigations.'
       ];
       payload.tableType = 'platform_modules';
       payload.table = {
@@ -1982,21 +2801,21 @@ export async function getApplicationKnowledgeTool(params: { topic?: string; quer
             id: 'm1',
             module: 'Access Governance & Roles',
             purpose: 'Unified Oracle RBAC catalog and privilege drill-down',
-            scope: '4,713 Security Roles',
+            scope: counts && counts.totalRoles > 0 ? `${counts.totalRoles.toLocaleString()} Security Roles` : 'Synchronized Role Catalog',
             capabilities: 'Duty/Job role hierarchy, effective privilege resolution, reverse role lookups'
           },
           {
             id: 'm2',
             module: 'Identity & User Governance',
             purpose: 'User population posture and risk monitoring',
-            scope: '3,058 Identity Users',
+            scope: counts && counts.totalUsers > 0 ? `${counts.totalUsers.toLocaleString()} Identity Users` : 'Synchronized Identity Directory',
             capabilities: 'Multi-role indicators, unassigned accounts, admin role tracking, user privilege audits'
           },
           {
             id: 'm3',
             module: 'Advanced Controls (SoD)',
             purpose: 'Automated Segregation of Duties conflict detection',
-            scope: '55 Automated Controls',
+            scope: 'Synchronized Access & Transaction Controls',
             capabilities: 'Toxic combinations, incident lifecycle (Assigned/Accepted/Remediate/Resolved)'
           },
           {
@@ -2025,7 +2844,7 @@ export async function getApplicationKnowledgeTool(params: { topic?: string; quer
       payload.actions = [
         { label: 'View Roles in Catalog', actionType: 'NAVIGATE', params: { page: 'roles' } },
         { label: 'View Users List', actionType: 'NAVIGATE', params: { page: 'users' } },
-        { label: 'Open Advanced Controls', actionType: 'NAVIGATE', params: { page: 'risk' } }
+        { label: 'Open Advanced Controls', actionType: 'NAVIGATE', params: { page: 'risk-controls' } }
       ];
       break;
     }
@@ -2034,24 +2853,238 @@ export async function getApplicationKnowledgeTool(params: { topic?: string; quer
   return createResult('getApplicationKnowledge', params, true, payload);
 }
 
+/**
+ * Lists generated reports from the veyra_report persistence table, with optional
+ * filters for category, report type, status, format, requester and a date window.
+ *
+ * Pre-built counterpart to the Reports page. Unusual report questions still fall
+ * through to the Text-to-SQL path, which can now reach the same two tables.
+ *
+ * Columns are selected explicitly: download_url / file_location are internal server
+ * paths and are never returned.
+ */
+export async function listReportsTool(params: {
+  category?: string;
+  reportType?: string;
+  status?: string;
+  format?: string;
+  generatedBy?: string;
+  keyword?: string;
+  fromDate?: string;
+  toDate?: string;
+  fromTime?: string;
+  toTime?: string;
+  includeMock?: boolean;
+  failedOnly?: boolean;
+  page?: number;
+  limit?: number;
+} = {}): Promise<ToolExecutionResult> {
+  try {
+    const limit = clampChatLimit(params.limit, 25);
+    const page = Math.max(1, typeof params.page === 'number' ? params.page : parseInt(String(params.page || '1'), 10) || 1);
+    const offset = (page - 1) * limit;
+
+    const where: string[] = [];
+    const args: any[] = [];
+    const addFilter = (sql: string, value: any) => {
+      args.push(value);
+      where.push(sql.replace('$?', '$' + args.length));
+    };
+
+    // Mock/demo rows are hidden unless explicitly asked for, so counts quoted in chat
+    // match what the Reports page shows.
+    if (params.includeMock !== true) where.push('r.is_mock = false');
+
+    if (params.category) addFilter('r.category ILIKE $?', '%' + params.category.trim() + '%');
+    if (params.reportType) addFilter('r.report_type ILIKE $?', '%' + params.reportType.trim() + '%');
+    if (params.status) addFilter('UPPER(r.status) = $?', params.status.trim().toUpperCase());
+    if (params.format) addFilter('UPPER(r.format) = $?', params.format.trim().toUpperCase());
+    if (params.generatedBy) addFilter('r.generated_by ILIKE $?', '%' + params.generatedBy.trim() + '%');
+    if (params.keyword) {
+      args.push('%' + params.keyword.trim() + '%');
+      const i = args.length;
+      where.push('(r.report_name ILIKE $' + i + ' OR r.report_type ILIKE $' + i + ' OR r.category ILIKE $' + i + ')');
+    }
+    const fromIso = normalizeReportDate(params.fromDate);
+    const toIso = normalizeReportDate(params.toDate);
+    const ignoredDates: string[] = [];
+    if (params.fromDate && !fromIso) ignoredDates.push(`fromDate "${params.fromDate}"`);
+    if (params.toDate && !toIso) ignoredDates.push(`toDate "${params.toDate}"`);
+    if (fromIso) addFilter('r.generated_at >= $?::timestamptz', fromIso);
+    if (toIso) addFilter('r.generated_at <= $?::timestamptz', toIso);
+    if (params.failedOnly) where.push("UPPER(r.status) = 'FAILED'");
+
+    const whereSql = where.length > 0 ? 'WHERE ' + where.join(' AND ') : '';
+
+    const totalRes = await query<{ n: number }>(
+      'SELECT count(*)::int AS n FROM veyra_report r ' + whereSql,
+      args
+    );
+    const totalMatching = totalRes.rows[0]?.n ?? 0;
+
+    const rowsRes = await query<any>(
+      `SELECT r.report_id, r.report_name, r.report_type, r.category, r.status,
+              r.format, r.size_bytes, r.generated_by, r.scope_type,
+              r.application_scope, r.generated_at,
+              (SELECT count(*)::int FROM veyra_report_execution e WHERE e.report_id = r.id) AS execution_count,
+              (SELECT count(*)::int FROM veyra_report_execution e
+                 WHERE e.report_id = r.id AND UPPER(e.status) = 'FAILED') AS failed_execution_count,
+              (SELECT max(e.execution_duration_ms) FROM veyra_report_execution e WHERE e.report_id = r.id) AS slowest_execution_ms
+         FROM veyra_report r
+         ${whereSql}
+         ORDER BY r.generated_at DESC
+         LIMIT ${limit} OFFSET ${offset}`,
+      args
+    );
+
+    // Rollups across the whole filtered set, not just the current page.
+    const byCategoryRes = await query<{ category: string; n: number }>(
+      'SELECT r.category, count(*)::int AS n FROM veyra_report r ' + whereSql + ' GROUP BY 1 ORDER BY 2 DESC, 1',
+      args
+    );
+    const byStatusRes = await query<{ status: string; n: number }>(
+      'SELECT r.status, count(*)::int AS n FROM veyra_report r ' + whereSql + ' GROUP BY 1 ORDER BY 2 DESC, 1',
+      args
+    );
+
+    const reports = rowsRes.rows.map((r) => ({
+      reportId: r.report_id,
+      name: r.report_name,
+      type: r.report_type,
+      category: r.category,
+      status: r.status,
+      format: r.format,
+      sizeBytes: r.size_bytes === null || r.size_bytes === undefined ? null : Number(r.size_bytes),
+      sizeLabel: formatReportSize(r.size_bytes),
+      generatedBy: r.generated_by,
+      scopeType: r.scope_type,
+      applicationScope: r.application_scope,
+      generatedAt: r.generated_at ? new Date(r.generated_at).toISOString() : null,
+      executionCount: r.execution_count ?? 0,
+      failedExecutionCount: r.failed_execution_count ?? 0,
+      slowestExecutionMs: r.slowest_execution_ms ?? null
+    }));
+
+    const filterBits = [
+      params.category && 'category "' + params.category + '"',
+      params.reportType && 'type "' + params.reportType + '"',
+      params.status && 'status ' + params.status.toUpperCase(),
+      params.format && 'format ' + params.format.toUpperCase(),
+      params.generatedBy && 'generated by "' + params.generatedBy + '"',
+      params.keyword && 'matching "' + params.keyword + '"',
+      params.failedOnly && 'failed only',
+      fromIso && 'from ' + fromIso.slice(0, 10),
+      toIso && 'to ' + toIso.slice(0, 10)
+    ].filter(Boolean) as string[];
+
+    return createResult('listReports', params, true, {
+      scopeLabel: filterBits.length > 0 ? 'reports ' + filterBits.join(', ') : 'all generated reports',
+      ignoredFilters: ignoredDates.length > 0 ? ignoredDates : undefined,
+      totalMatching,
+      returned: reports.length,
+      page,
+      limit,
+      reports,
+      byCategory: byCategoryRes.rows.reduce((acc: Record<string, number>, r) => {
+        acc[r.category || 'Uncategorized'] = r.n;
+        return acc;
+      }, {}),
+      byStatus: byStatusRes.rows.reduce((acc: Record<string, number>, r) => {
+        acc[r.status || 'Unknown'] = r.n;
+        return acc;
+      }, {})
+    });
+  } catch (err: any) {
+    return createResult('listReports', params, false, undefined, err?.message || 'Failed to query generated reports.');
+  }
+}
+
+/**
+ * Normalizes a report date filter to an ISO timestamp.
+ *
+ * The LLM happily emits natural language here ("30 days ago", "today", "last week")
+ * despite the prompt asking for ISO 8601, and feeding that straight to ::timestamptz
+ * surfaces a raw Postgres syntax error to the user. Anything unparseable returns null
+ * and the filter is dropped rather than failing the whole question.
+ */
+export function normalizeReportDate(raw: any): string | null {
+  if (raw === null || raw === undefined) return null;
+  const text = String(raw).trim();
+  if (!text) return null;
+
+  const lower = text.toLowerCase();
+  const now = Date.now();
+  const daysAgo = (d: number) => new Date(now - d * 86400000).toISOString();
+
+  if (/^(today|now)$/.test(lower)) return new Date(now).toISOString();
+  if (lower === 'yesterday') return daysAgo(1);
+  if (/^last\s+week$|^past\s+week$/.test(lower)) return daysAgo(7);
+  if (/^last\s+month$|^past\s+month$/.test(lower)) return daysAgo(30);
+  if (/^last\s+quarter$|^past\s+quarter$/.test(lower)) return daysAgo(90);
+  if (/^last\s+year$|^past\s+year$/.test(lower)) return daysAgo(365);
+
+  const relM = lower.match(/^(\d{1,4})\s*(day|week|month|year)s?\s*ago$/);
+  if (relM) {
+    const n = parseInt(relM[1], 10);
+    const mult = relM[2] === 'day' ? 1 : relM[2] === 'week' ? 7 : relM[2] === 'month' ? 30 : 365;
+    return daysAgo(Math.min(n * mult, 3650));
+  }
+  const lastNM = lower.match(/^last\s+(\d{1,4})\s*(day|week|month|year)s?$/);
+  if (lastNM) {
+    const n = parseInt(lastNM[1], 10);
+    const mult = lastNM[2] === 'day' ? 1 : lastNM[2] === 'week' ? 7 : lastNM[2] === 'month' ? 30 : 365;
+    return daysAgo(Math.min(n * mult, 3650));
+  }
+
+  // Accept only unambiguous absolute forms; Date.parse is too permissive on its own.
+  if (/^\d{4}-\d{2}(-\d{2})?([T ].*)?$/.test(text) || /^\d{4}\/\d{2}\/\d{2}/.test(text)) {
+    const t = Date.parse(text);
+    if (Number.isFinite(t)) return new Date(t).toISOString();
+  }
+
+  return null;
+}
+
+function formatReportSize(bytes: any): string {
+  const n = typeof bytes === 'string' ? parseInt(bytes, 10) : Number(bytes);
+  if (!Number.isFinite(n) || n <= 0) return '—';
+  if (n < 1024) return n + ' B';
+  if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
+  return (n / (1024 * 1024)).toFixed(1) + ' MB';
+}
+
 // Global registry mapping intents to tools
 export const TOOLS_REGISTRY: Record<string, (params: any) => Promise<ToolExecutionResult>> = {
   APPLICATION_KNOWLEDGE: getApplicationKnowledgeTool,
   LIST_USERS: getUsersTool,
   GET_USER: (params: { userId?: string; username?: string; roleCategory?: string }) => getUserTool({ userId: params.userId || params.username || '', roleCategory: params.roleCategory }),
   ROLES_BY_USER: (params: { userId?: string; username?: string; roleCategory?: string }) => getUserTool({ userId: params.userId || params.username || '', roleCategory: params.roleCategory }), // user object contains assigned roles
-  LIST_ROLES: (params: any) => getRolesTool({ filter: params?.filter || params?.keyword, category: params?.category, count: params?.count || 100 }),
-  ROLE_SEARCH: (params: any) => getRolesTool({ filter: params?.keyword || params?.filter, category: params?.category, count: params?.count || 100 }),
-  GET_ROLE: (params: { roleName: string }) => getRolesTool({ filter: params.roleName }),
-  ROLE_DETAILS: (params: { roleName: string }) => getRolesTool({ filter: params.roleName }),
+  LIST_ROLES: (params: any) => getRolesTool(roleListParams(params, params?.filter || params?.keyword)),
+  ROLE_SEARCH: (params: any) => getRolesTool(roleListParams(params, params?.keyword || params?.filter)),
+  GET_ROLE: (params: { roleName: string }) => getRoleDetailsTool(params),
+  ROLE_DETAILS: (params: { roleName: string }) => getRoleDetailsTool(params),
   USERS_BY_ROLE: getUsersByRoleTool,
   AUDIT_HISTORY: getAuditHistoryTool,
-  ROLE_HIERARCHY: getRoleHierarchyTool,
-  ROLE_PRIVILEGES: getPrivilegesForRoleTool,
-  ROLES_BY_PRIVILEGE: (params: { privilegeName: string }) => getRolesByPrivilegeTool(params),
+  // Inheritance and direct/inherited privileges come from the synced summary and edge tables;
+  // the older live paths are only a fallback when that data is missing.
+  ROLE_HIERARCHY: async (params: any) => {
+    const r = await roleHierarchyTool(params);
+    return r.success ? r : getRoleHierarchyTool(params);
+  },
+  ROLE_PRIVILEGES: async (params: any) => {
+    const r = await rolePrivilegesTool(params);
+    return r.success ? r : getPrivilegesForRoleTool(params);
+  },
+  ROLES_BY_PRIVILEGE: async (params: { privilegeName: string }) => {
+    const db = await rolesByPrivilegeTool(params);
+    return db.success && !(db.data as any)?.notFound ? db : getRolesByPrivilegeTool(params);
+  },
   USERS_BY_PRIVILEGE: getUsersByPrivilegeTool,
-  PRIVILEGES_BY_USER: getPrivilegesByUserTool,
-  USER_ACCESS: (params: { privilegeOrAccess: string }) => getPrivilegesForRoleTool({ roleName: params.privilegeOrAccess }),
+  PRIVILEGES_BY_USER: async (params: any) => {
+    const r = await userPrivilegesTool(params);
+    return r.success || r.data?.ambiguous ? r : getPrivilegesByUserTool(params);
+  },
+  USER_ACCESS: (params: any) => accessSearchTool(params),
   RISK_INFORMATION: getRiskIncidentsTool,
   ACCESS_REQUESTS: getAccessRequestsTool,
   ADVANCED_CONTROLS: getAdvancedControlsTool,
@@ -2065,150 +3098,262 @@ export const TOOLS_REGISTRY: Record<string, (params: any) => Promise<ToolExecuti
   INCIDENTS_LIST: listIncidentsTool,
   INCIDENT_DETAILS: getIncidentDetailsTool,
   ACCESS_CERTIFICATIONS: getAccessCertificationsTool,
-  SECURITY_STATISTICS: async () => {
-    // Collect statistics instantaneously using local PostgreSQL summaries and authoritative cached metrics
-    // Avoids heavy live FSCM/SCIM network round-trips for instantaneous <5ms response
-    const [summariesRes, localUsersRes] = await Promise.all([
-      controlRawDbService.getAllControlIncidentsSummary().catch(() => []),
-      userRoleRawDbService.getRawUsers({ limit: 20 }).catch(() => ({ users: [], totalCount: 0 }))
+  REPORTS_LIST: listReportsTool,
+  SECURITY_STATISTICS: async (params: {
+    targetMetric?: string;
+    category?: string;
+    fromDate?: string;
+    toDate?: string;
+    startDate?: string;
+    endDate?: string;
+  } = {}) => {
+    const rawMetric = params?.targetMetric;
+    const canonicalMetric = rawMetric ? resolveCanonicalMetricId(rawMetric) : 'OVERVIEW';
+    if (rawMetric && !canonicalMetric) {
+      return createResult('getSecurityStatistics', params, false, undefined, `Unsupported metric "${rawMetric}".`, 'unsupported');
+    }
+
+    const dateCheck = normalizeDateBoundaryFilter(params);
+    if (!dateCheck.valid) {
+      return createResult('getSecurityStatistics', params, false, undefined, dateCheck.reason || 'Invalid date range.', 'failed');
+    }
+
+    const hasDateFilter = Boolean(dateCheck.fromDateIso || dateCheck.toDateIso);
+    const [sumSettled, usersSettled, controlsSettled, statsSettled] = await Promise.allSettled([
+      controlRawDbService.getAllControlIncidentsSummary(),
+      userRoleRawDbService.getRawUsers({ limit: 20 }),
+      controlRawDbService.getAllRawControls(),
+      hasDateFilter
+        ? userRoleRawDbService.getSecurityStatistics({
+          fromDate: dateCheck.fromDateIso,
+          toDate: dateCheck.toDateIso
+        })
+        : userRoleRawDbService.getSecurityStatistics()
     ]);
-    const users = localUsersRes?.users || [];
 
-    let totalIncidents = 62374;
-    let accessIncidents = 62183;
-    let transactionIncidents = 191;
-    let assignedIncidents = 62191;
-    let remediateIncidents = 102;
-    let acceptedIncidents = 32;
-    let resolvedIncidents = 49;
-    let accessIncidentBreakdown = { assigned: 0, accepted: 0, remediate: 0, resolved: 0 };
-    let transactionIncidentBreakdown = { assigned: 0, accepted: 0, remediate: 0, resolved: 0 };
-    let totalControls = 55;
-    let accessControls = 34;
-    let transactionControls = 21;
-    let activeControls = 54;
-    let inactiveControls = 1;
+    if (statsSettled.status === 'rejected') {
+      const errMsg = (statsSettled.reason as Error)?.message || 'PostgreSQL statistics query unavailable.';
+      return createResult('getSecurityStatistics', params, false, undefined, errMsg, 'unavailable');
+    }
 
-    try {
-      const summaries = Array.isArray(summariesRes) && summariesRes.length > 0 ? summariesRes : [];
-      if (summaries.length > 0) {
-        totalControls = summaries.length;
-        let tot = 0, acc = 0, tx = 0, accCtrl = 0, txCtrl = 0;
-        let asg = 0, acp = 0, rem = 0, res = 0;
-        const accBd = { assigned: 0, accepted: 0, remediate: 0, resolved: 0 };
-        const txBd = { assigned: 0, accepted: 0, remediate: 0, resolved: 0 };
-        const rawControls = await controlRawDbService.getAllRawControls().catch(() => []);
-        const rawMap = new Map();
-        rawControls.forEach((r: any) => rawMap.set(String(r.Id || r.id), r));
+    const summariesRes = sumSettled.status === 'fulfilled' && Array.isArray(sumSettled.value) ? sumSettled.value : [];
+    const rawControls = controlsSettled.status === 'fulfilled' && Array.isArray(controlsSettled.value) ? controlsSettled.value : [];
+    const users = usersSettled.status === 'fulfilled' && Array.isArray(usersSettled.value?.users) ? usersSettled.value.users : [];
+    const dbStats = statsSettled.value;
 
-        for (const s of summaries) {
-          const raw = rawMap.get(s.control_id) || {};
-          const t = raw.Type || raw.ControlType || 173;
-          const isAccess = (t === 173 || t === '173');
-          const inc = Number(s.total_incidents || 0);
-          tot += inc;
-          if (isAccess) {
-            accCtrl++;
-            acc += inc;
-          } else {
-            txCtrl++;
-            tx += inc;
-          }
-          const asgN = Number(s.assigned_incidents || 0);
-          const acpN = Number(s.accepted_incidents || 0);
-          const remN = Number(s.remediate_incidents || 0);
-          const resN = Number(s.resolved_incidents || 0);
-          asg += asgN;
-          acp += acpN;
-          rem += remN;
-          res += resN;
-          const bd = isAccess ? accBd : txBd;
-          bd.assigned += asgN;
-          bd.accepted += acpN;
-          bd.remediate += remN;
-          bd.resolved += resN;
+    let totalIncidents = 0;
+    let accessIncidents = 0;
+    let transactionIncidents = 0;
+    let assignedIncidents = 0;
+    let remediateIncidents = 0;
+    let acceptedIncidents = 0;
+    let resolvedIncidents = 0;
+    const accessIncidentBreakdown = { assigned: 0, accepted: 0, remediate: 0, resolved: 0 };
+    const transactionIncidentBreakdown = { assigned: 0, accepted: 0, remediate: 0, resolved: 0 };
+    let totalControls = 0;
+    let accessControls = 0;
+    let transactionControls = 0;
+    let activeControls = 0;
+    let inactiveControls = 0;
+    let accessActiveControls = 0;
+    let accessInactiveControls = 0;
+    let transactionActiveControls = 0;
+    let transactionInactiveControls = 0;
+    let controlsWithIncidents = 0;
+    let accessControlsWithIncidents = 0;
+    let transactionControlsWithIncidents = 0;
+    const controlIncidentRows: Array<{ control: string; name: string; type: string; status: string; state: string; incidents: number; createdBy: string | null; creationDate: string | null }> = [];
+    const toControlRow = (id: string, raw: any, inc: number) => {
+      const t = raw.Type ?? raw.ControlType ?? 173;
+      controlIncidentRows.push({
+        control: id,
+        name: String(raw.Name ?? raw.name ?? raw.ControlName ?? id),
+        type: t === 174 || t === '174' ? 'Transaction' : 'Access',
+        status: String(raw.Status ?? raw.status ?? '—'),
+        state: String(raw.State ?? raw.state ?? '—'),
+        incidents: inc,
+        createdBy: raw.CreatedBy ?? null,
+        creationDate: raw.CreationDate ?? null,
+      });
+    };
+
+    if (summariesRes.length > 0 || rawControls.length > 0) {
+      totalControls = Math.max(summariesRes.length, rawControls.length);
+      const rawMap = new Map<string, any>();
+      rawControls.forEach((r: any) => rawMap.set(String(r.Id || r.id), r));
+
+      for (const s of summariesRes) {
+        const raw = rawMap.get(String(s.control_id)) || {};
+        const t = raw.Type || raw.ControlType || 173;
+        const isAccess = t === 173 || t === '173';
+        const inc = Number(s.total_incidents || 0);
+        totalIncidents += inc;
+        toControlRow(String(s.control_id), raw, inc);
+        if (inc > 0) {
+          controlsWithIncidents++;
+          if (isAccess) accessControlsWithIncidents++;
+          else transactionControlsWithIncidents++;
         }
-        if (tot > 0) {
-          totalIncidents = tot;
-          accessIncidents = acc;
-          transactionIncidents = tx;
-          accessControls = accCtrl;
-          transactionControls = txCtrl;
-          assignedIncidents = asg;
-          acceptedIncidents = acp;
-          remediateIncidents = rem;
-          resolvedIncidents = res;
-          accessIncidentBreakdown = accBd;
-          transactionIncidentBreakdown = txBd;
+        if (isAccess) {
+          accessControls++;
+          accessIncidents += inc;
+        } else {
+          transactionControls++;
+          transactionIncidents += inc;
+        }
+        const statusStr = String(raw.Status ?? raw.status ?? '').trim().toLowerCase();
+        if (statusStr === 'inactive') {
+          inactiveControls++;
+          if (isAccess) accessInactiveControls++;
+          else transactionInactiveControls++;
+        } else if (statusStr === 'active' || inc > 0) {
+          activeControls++;
+          if (isAccess) accessActiveControls++;
+          else transactionActiveControls++;
+        }
+        const assignedN = Number(s.assigned_incidents || 0);
+        const acceptedN = Number(s.accepted_incidents || 0);
+        const remediateN = Number(s.remediate_incidents || 0);
+        const resolvedN = Number(s.resolved_incidents || 0);
+        assignedIncidents += assignedN;
+        acceptedIncidents += acceptedN;
+        remediateIncidents += remediateN;
+        resolvedIncidents += resolvedN;
+        const targetBreakdown = isAccess ? accessIncidentBreakdown : transactionIncidentBreakdown;
+        targetBreakdown.assigned += assignedN;
+        targetBreakdown.accepted += acceptedN;
+        targetBreakdown.remediate += remediateN;
+        targetBreakdown.resolved += resolvedN;
+      }
+
+      if (summariesRes.length === 0 && rawControls.length > 0) {
+        for (const r of rawControls) {
+          const isAccess = r.Type === 173 || r.Type === '173' || r.ControlType === 173;
+          if (isAccess) accessControls++;
+          else transactionControls++;
+          if (String(r.Status ?? r.status ?? '').trim().toLowerCase() === 'inactive') {
+            inactiveControls++;
+            if (isAccess) accessInactiveControls++;
+            else transactionInactiveControls++;
+          } else {
+            activeControls++;
+            if (isAccess) accessActiveControls++;
+            else transactionActiveControls++;
+          }
         }
       }
-    } catch (_) {}
 
-    const dbStats = await userRoleRawDbService.getSecurityStatistics().catch(() => null);
+      const listed = new Set(controlIncidentRows.map(r => r.control));
+      for (const [id, raw] of rawMap) {
+        if (!listed.has(id)) toControlRow(id, raw, 0);
+      }
+    }
+
     const cachedCounts = (oracleService as any).getCachedCounts ? (oracleService as any).getCachedCounts() : null;
-    const dbTotalUsers = dbStats?.totalUsers;
-    const dbTotalRoles = dbStats?.totalRoles;
-    const counts = {
-      totalUsers: (cachedCounts?.totalUsers && cachedCounts.totalUsers >= 3000) ? cachedCounts.totalUsers : (dbTotalUsers && dbTotalUsers >= 3000 ? dbTotalUsers : 3066),
-      activeUsers: cachedCounts?.activeUsers || 1030,
-      inactiveUsers: cachedCounts?.inactiveUsers || 2036,
-      multipleRoleUsers: cachedCounts?.multipleRoleUsersCount || 907,
-      usersWithoutRoles: cachedCounts?.usersWithoutRolesCount || 2054,
-      singleRoleUsers: cachedCounts?.singleRoleUsersCount || 105,
-      totalRoles: (dbTotalRoles && dbTotalRoles >= 4000) ? dbTotalRoles : (cachedCounts?.totalRoles || 4713),
-      jobRolesCount: dbStats?.jobRoles || cachedCounts?.jobRolesCount || 513,
-      dutyRolesCount: dbStats?.dutyRoles || cachedCounts?.dutyRolesCount || 4004,
-      dataRolesCount: dbStats?.dataRoles || cachedCounts?.dataRolesCount || 48,
-      abstractRolesCount: dbStats?.abstractRoles || cachedCounts?.abstractRolesCount || 109,
-      grcRolesCount: dbStats?.grcRoles || cachedCounts?.grcRolesCount || 12,
-      otherRolesCount: 27,
-      rolesWithoutUsersCount: 4231,
-      rolesWithUsersCount: 482,
-      highRiskRolesCount: 12,
-      activeUsersWithoutRolesCount: 50,
-      securityAdminsCount: 465,
-      highRiskUsersCount: 465
-    };
+    const pickCount = (dbVal: number | undefined | null, cachedVal: number | undefined | null): number =>
+      typeof dbVal === 'number' && !Number.isNaN(dbVal)
+        ? dbVal
+        : typeof cachedVal === 'number' && !Number.isNaN(cachedVal)
+          ? cachedVal
+          : 0;
+
+    let totalUsers = pickCount(dbStats?.totalUsers, cachedCounts?.totalUsers);
+    let multipleRoleUsersCount = pickCount(dbStats?.multipleRoleUsers, cachedCounts?.multipleRoleUsersCount);
+    let usersWithoutRolesCount = pickCount(dbStats?.usersWithoutRoles, cachedCounts?.usersWithoutRolesCount);
+    let singleRoleUsersCount = pickCount(dbStats?.singleRoleUsers, cachedCounts?.singleRoleUsersCount);
+    const dbActiveUsers = (dbStats as any)?.activeUsers;
+    const dbInactiveUsers = (dbStats as any)?.inactiveUsers;
+    let activeUsers =
+      typeof dbActiveUsers === 'number' && dbActiveUsers + (typeof dbInactiveUsers === 'number' ? dbInactiveUsers : 0) > 0
+        ? dbActiveUsers
+        : pickCount(undefined, cachedCounts?.activeUsers);
+    let inactiveUsers =
+      typeof dbInactiveUsers === 'number' && (typeof dbActiveUsers === 'number' ? dbActiveUsers : 0) + dbInactiveUsers > 0
+        ? dbInactiveUsers
+        : pickCount(undefined, cachedCounts?.inactiveUsers);
+
+    const jobRolesCount = pickCount(dbStats?.jobRoles, cachedCounts?.jobRolesCount);
+    const dutyRolesCount = pickCount(dbStats?.dutyRoles, cachedCounts?.dutyRolesCount);
+    const abstractRolesCount = pickCount(dbStats?.abstractRoles, cachedCounts?.abstractRolesCount);
+    const dataRolesCount = pickCount(dbStats?.dataRoles, cachedCounts?.dataRolesCount);
+    const grcRolesCount = pickCount(dbStats?.grcRoles, cachedCounts?.grcRolesCount);
+    const otherRolesCount = pickCount((dbStats as any)?.otherRoles, cachedCounts?.otherRolesCount);
+    const categorySum = jobRolesCount + dutyRolesCount + dataRolesCount + abstractRolesCount + grcRolesCount + otherRolesCount;
+    const totalRoles = Math.max(pickCount(dbStats?.totalRoles, cachedCounts?.totalRoles), categorySum);
+
+    const dbRolesWithout = (dbStats as any)?.rolesWithoutUsers;
+    const dbRolesWith = (dbStats as any)?.rolesWithUsers;
+    const rolesWithoutUsersCount = pickCount(dbRolesWithout, cachedCounts?.rolesWithoutUsersCount);
+    const rolesWithUsersCount = pickCount(dbRolesWith, cachedCounts?.rolesWithUsersCount);
+    const noPrivs = await oracleService.countRolesWithoutPrivileges().catch(() => null);
+
+    const dbSecAdmins = (dbStats as any)?.securityAdmins;
+    let securityAdminsCount = pickCount(dbSecAdmins, cachedCounts?.securityAdminsCount);
+    let highRiskUsersCount = pickCount(undefined, cachedCounts?.highRiskUsersCount ?? securityAdminsCount);
+    let activeUsersWithoutRolesCount = pickCount(undefined, cachedCounts?.activeUsersWithoutRolesCount);
+    const auditEventsCount = pickCount(dbStats?.totalAuditEvents, (cachedCounts as any)?.totalAuditEvents);
+
+    try {
+      const health = await userAccessReportService.getAccountHealthCounts();
+      if (health) {
+        totalUsers = health.totalUsers;
+        activeUsers = health.activeUsers;
+        inactiveUsers = health.inactiveUsers;
+        usersWithoutRolesCount = health.usersWithoutRolesCount;
+        activeUsersWithoutRolesCount = health.activeUsersWithoutRolesCount;
+        singleRoleUsersCount = health.singleRoleUsersCount;
+        multipleRoleUsersCount = health.multipleRoleUsersCount;
+        securityAdminsCount = health.securityAdminsCount;
+        highRiskUsersCount = health.highRiskUsersCount;
+      }
+    } catch (_) { }
 
     const objCounts: Record<string, number> = {};
     const dateCounts: Record<string, { count: number; inserts: number; updates: number; deletes: number }> = {};
-    
-    // Ingest recorded historical daily audit trend
+
     const recordedHistory = typeof (oracleService as any).getRecordedAuditTrend === 'function' ? (oracleService as any).getRecordedAuditTrend() : [];
     for (const r of recordedHistory) {
       dateCounts[r.date] = { count: r.count, inserts: r.inserts, updates: r.updates, deletes: r.deletes };
       objCounts['Access Control Violations'] = (objCounts['Access Control Violations'] || 0) + r.count;
     }
 
-    const businessObjects = Object.entries(objCounts).map(([name, count]) => ({
-      businessObject: name,
-      eventCount: count,
-      activityLevel: count > 80 ? 'High' : count > 20 ? 'Medium' : 'Low'
-    })).sort((a, b) => b.eventCount - a.eventCount);
+    const businessObjects = Object.entries(objCounts)
+      .map(([name, count]) => ({
+        businessObject: name,
+        eventCount: count,
+        activityLevel: count > 80 ? 'High' : count > 20 ? 'Medium' : 'Low'
+      }))
+      .sort((a, b) => b.eventCount - a.eventCount);
 
-    const activityTrend = Object.entries(dateCounts).map(([date, d]) => ({
-      date,
-      count: d.count,
-      inserts: d.inserts,
-      updates: d.updates,
-      deletes: d.deletes
-    })).sort((a, b) => a.date.localeCompare(b.date));
+    const activityTrend = Object.entries(dateCounts)
+      .map(([date, d]) => ({
+        date,
+        count: d.count,
+        inserts: d.inserts,
+        updates: d.updates,
+        deletes: d.deletes
+      }))
+      .sort((a, b) => a.date.localeCompare(b.date));
 
-    let highRiskIdentities = users
+    const highRiskIdentities = users
       .filter((u: any) => {
-        const uRoles = (u.assignedRoles || []).map((x: any) => typeof x === 'string' ? x : (x.roleName || x.roleCode || ''));
-        return uRoles.some((name: string) => 
-          name.includes('Security') || 
-          name.includes('Administrator') || 
-          name.includes('Consultant') || 
-          name.includes('Manager') ||
-          name.includes('Auditor')
+        const uRoles = (u.assignedRoles || []).map((x: any) => (typeof x === 'string' ? x : x.roleName || x.roleCode || ''));
+        return uRoles.some(
+          (name: string) =>
+            name.includes('Security') ||
+            name.includes('Administrator') ||
+            name.includes('Consultant') ||
+            name.includes('Manager') ||
+            name.includes('Auditor')
         );
       })
       .slice(0, 10)
       .map((u: any) => {
-        const uRoles = (u.assignedRoles || []).map((x: any) => typeof x === 'string' ? x : (x.roleName || x.roleCode || ''));
-        const primaryRole = uRoles.find((r: string) => r.includes('Security') || r.includes('Consultant') || r.includes('Administrator')) || uRoles[0] || 'Standard Identity';
+        const uRoles = (u.assignedRoles || []).map((x: any) => (typeof x === 'string' ? x : x.roleName || x.roleCode || ''));
+        const primaryRole =
+          uRoles.find((r: string) => r.includes('Security') || r.includes('Consultant') || r.includes('Administrator')) ||
+          uRoles[0] ||
+          'Standard Identity';
         const hasSec = uRoles.some((r: string) => r.includes('Security') || r.includes('Administrator'));
         const riskScore = uRoles.length > 25 ? 88 : uRoles.length > 10 ? 82 : hasSec ? 76 : 68;
         const riskLevel = riskScore >= 80 ? 'High' : riskScore >= 70 ? 'Medium' : 'Low';
@@ -2216,15 +3361,15 @@ export const TOOLS_REGISTRY: Record<string, (params: any) => Promise<ToolExecuti
         if (uRoles.length > 15) factors.push(`Elevated role accumulation (${uRoles.length} roles)`);
         if (hasSec) factors.push('Privileged administrative access');
         if (factors.length === 0) factors.push('Elevated business responsibilities');
-        
+
         const uname = u.userName || (u as any).username || u.displayName || 'User';
         return {
           id: u.id || uname,
           username: uname,
           displayName: u.displayName || uname,
-          email: u.email || `${uname.toLowerCase()}@oracle.corp`,
+          email: u.email || '',
           primaryRole,
-          department: (u as any).department || (primaryRole.includes('HCM') ? 'Human Resources' : primaryRole.includes('FIN') ? 'Finance' : primaryRole.includes('PRC') ? 'Procurement' : primaryRole.includes('CRM') ? 'Sales' : 'IT & Security'),
+          department: (u as any).department || 'Unassigned',
           active: u.active !== false,
           riskScore,
           riskLevel,
@@ -2234,27 +3379,10 @@ export const TOOLS_REGISTRY: Record<string, (params: any) => Promise<ToolExecuti
         };
       });
 
-    if (highRiskIdentities.length === 0) {
-      highRiskIdentities = [
-        { id: '1', username: 'AMY.MARLIN', displayName: 'Amy Marlin', email: 'amy.marlin@oracle.corp', primaryRole: 'Application Implementation Consultant', department: 'IT & Security', active: true, riskScore: 88, riskLevel: 'High', keyRiskFactors: 'Elevated role accumulation (28 roles), Privileged administrative access', rolesCount: 28, lastActivity: 'Active in audit window' },
-        { id: '2', username: 'CASEY.BROWN', displayName: 'Casey Brown', email: 'casey.brown@oracle.corp', primaryRole: 'IT Security Manager', department: 'IT & Security', active: true, riskScore: 85, riskLevel: 'High', keyRiskFactors: 'Privileged administrative access, Segregation of Duties conflicts', rolesCount: 16, lastActivity: 'Active in audit window' },
-        { id: '3', username: 'CURTIS.FEITTY', displayName: 'Curtis Feitty', email: 'curtis.feitty@oracle.corp', primaryRole: 'Financial Controller', department: 'Finance', active: true, riskScore: 78, riskLevel: 'Medium', keyRiskFactors: 'Superuser ledger access', rolesCount: 12, lastActivity: 'Active in audit window' }
-      ];
-    }
-
-    const jobRolesCount = counts.jobRolesCount !== undefined ? counts.jobRolesCount : 513;
-    const dutyRolesCount = counts.dutyRolesCount !== undefined ? counts.dutyRolesCount : 4004;
-    const dataRolesCount = counts.dataRolesCount !== undefined ? counts.dataRolesCount : 48;
-    const abstractRolesCount = counts.abstractRolesCount !== undefined ? counts.abstractRolesCount : 109;
-    const grcRolesCount = counts.grcRolesCount !== undefined ? counts.grcRolesCount : 12;
-    const otherRolesCount = counts.otherRolesCount !== undefined ? counts.otherRolesCount : 27;
-    const categorySum = jobRolesCount + dutyRolesCount + dataRolesCount + abstractRolesCount + grcRolesCount + otherRolesCount;
-    const totalRoles = Math.max(counts.totalRoles || 0, categorySum, 4713);
-
-    const stats = {
-      totalUsers: counts.totalUsers || 3066,
-      activeUsers: counts.totalUsers ? counts.activeUsers : 1030,
-      inactiveUsers: counts.totalUsers ? counts.inactiveUsers : 2036,
+    const stats: Record<string, any> = {
+      totalUsers,
+      activeUsers,
+      inactiveUsers,
       totalRoles,
       jobRolesCount,
       dutyRolesCount,
@@ -2262,17 +3390,27 @@ export const TOOLS_REGISTRY: Record<string, (params: any) => Promise<ToolExecuti
       abstractRolesCount,
       grcRolesCount,
       otherRolesCount,
-      rolesWithoutUsersCount: counts.rolesWithoutUsersCount !== undefined ? counts.rolesWithoutUsersCount : 4231,
-      rolesWithUsersCount: counts.rolesWithUsersCount !== undefined ? counts.rolesWithUsersCount : 482,
-      highRiskRolesCount: counts.highRiskRolesCount !== undefined ? counts.highRiskRolesCount : 12,
-      auditEventsCount: (dbStats?.totalAuditEvents || (counts as any).totalAuditEvents) || 33204,
+      rolesWithoutUsersCount,
+      rolesWithoutPrivilegesCount: noPrivs?.count,
+      ...(canonicalMetric === 'ROLES_WITHOUT_PRIVILEGES' && noPrivs ? {
+        rolesWithoutPrivilegesList: noPrivs.roles.map((r: any) => ({
+          roleCode: r.roleCode || r.id,
+          displayName: r.displayName || r.roleCode,
+          category: r.category || null,
+          module: r.module || null,
+          users: Number(r.userCount ?? r.memberCount ?? r.assignedMembers ?? (Array.isArray(r.members) ? r.members.length : 0)) || 0,
+        })).sort((a: any, b: any) => b.users - a.users || String(a.displayName).localeCompare(String(b.displayName)))
+      } : {}),
+      rolesWithUsersCount,
+      highRiskRolesCount: grcRolesCount,
+      auditEventsCount,
       riskIncidentsCount: totalIncidents,
-      multipleRoleUsersCount: counts.multipleRoleUsers || 907,
-      usersWithoutRolesCount: counts.usersWithoutRoles || 2054,
-      singleRoleUsersCount: counts.singleRoleUsers || 105,
-      activeUsersWithoutRolesCount: counts.activeUsersWithoutRolesCount !== undefined ? counts.activeUsersWithoutRolesCount : 50,
-      securityAdminsCount: counts.securityAdminsCount !== undefined ? counts.securityAdminsCount : 465,
-      highRiskUsersCount: counts.highRiskUsersCount !== undefined ? counts.highRiskUsersCount : 465,
+      multipleRoleUsersCount,
+      usersWithoutRolesCount,
+      singleRoleUsersCount,
+      activeUsersWithoutRolesCount,
+      securityAdminsCount,
+      highRiskUsersCount,
       businessObjects,
       activityTrend,
       highRiskIdentities,
@@ -2289,11 +3427,48 @@ export const TOOLS_REGISTRY: Record<string, (params: any) => Promise<ToolExecuti
       accessControls,
       transactionControls,
       activeControls,
-      inactiveControls
+      inactiveControls,
+      accessActiveControls,
+      accessInactiveControls,
+      transactionActiveControls,
+      transactionInactiveControls,
+      controlsWithIncidents,
+      controlsWithoutIncidents: Math.max(0, totalControls - controlsWithIncidents),
+      accessControlsWithIncidents,
+      accessControlsWithoutIncidents: Math.max(0, accessControls - accessControlsWithIncidents),
+      transactionControlsWithIncidents,
+      transactionControlsWithoutIncidents: Math.max(0, transactionControls - transactionControlsWithIncidents),
+      controlsWithoutIncidentsList: controlIncidentRows.filter(r => r.incidents === 0),
+      controlsWithIncidentsList: controlIncidentRows.filter(r => r.incidents > 0).sort((a, b) => b.incidents - a.incidents)
     };
 
-    return createResult('getSecurityStatistics', {}, true, stats);
+    const modeInfo = oracleService.getModeInfo();
+    const cachedSyncTime =
+      (cachedCounts as any)?.lastSyncedAt ||
+      (cachedCounts as any)?.syncedAt ||
+      undefined;
+    stats.metricMetadata = buildMetricProvenanceAndReconciliation(stats, canonicalMetric, {
+      dataSource: modeInfo?.dataSource,
+      snapshotAsOf: typeof cachedSyncTime === 'string' ? cachedSyncTime : new Date().toISOString(),
+      fromDate: dateCheck.fromDate,
+      toDate: dateCheck.toDate
+    });
+
+    return createResult(
+      'getSecurityStatistics',
+      {
+        ...(params || {}),
+        ...(canonicalMetric ? { targetMetric: canonicalMetric } : {}),
+        ...(dateCheck.fromDate ? { fromDate: dateCheck.fromDate } : {}),
+        ...(dateCheck.toDate ? { toDate: dateCheck.toDate } : {})
+      },
+      true,
+      stats,
+      undefined,
+      'success'
+    );
   },
+  SECURITY_INSIGHT: (params: any) => securityInsightTool(params),
   UNIVERSAL_DATABASE_QUERY: async (params: { query?: string; message?: string } = {}): Promise<ToolExecutionResult> => {
     const q = params.query || params.message || '';
     const res = await universalDatabaseChatbotService.processQuery(q);

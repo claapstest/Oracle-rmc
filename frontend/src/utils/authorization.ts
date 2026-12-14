@@ -23,7 +23,8 @@ const PAGE_PRIVILEGES: Record<string, string[]> = {
   'risk-certificates': ['REPORTS', 'REPORTS_READ', 'AUDIT_TRAIL'],
   reports: ['REPORTS', 'REPORTS_READ'],
   settings: ['ORACLE_INTEGRATION'],
-  'command-center': ['ORACLE_API_CONSOLE']
+  'command-center': ['ORACLE_API_CONSOLE'],
+  'pii-protection': ['PII_ADMIN']
 };
 
 export function normalizePrivileges(permissions?: string[]): string[] {
@@ -62,8 +63,14 @@ export function canAccessPage(pageId: string, auth: AuthContext | null): boolean
       pageId === 'dashboard' ||
       pageId === 'user-management' ||
       pageId === 'settings' ||
-      pageId === 'command-center'
+      pageId === 'command-center' ||
+      pageId === 'pii-protection'
     );
+  }
+
+  // Backend parity (requireAskVeyra): Audit Supervisor never accesses Ask VEYRA
+  if (normalizedRole === 'AUDIT_SUPERVISOR' && pageId === 'assistant') {
+    return false;
   }
 
   // Backend parity (requirePrivilege): ALL grants every known page for non-admin accounts

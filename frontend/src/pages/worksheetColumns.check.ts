@@ -3,9 +3,11 @@ import { WORKSHEET_COLUMNS, wsVal } from './AccessCertificates.js';
 // Canonical columns now follow the live BIP Certifier Worksheet output
 // (Title Case + camelCase + UPPER_SNAKE tolerant mapping).
 const expected = [
-  'CERTIFICATION NAME', 'JOB ROLE NAME', 'ROLE CODE', 'USER NAME', 'COMMENT',
-  'ACTION', 'USER BUSINESS UNIT', 'USER POSITION NAME', 'USER MANAGER NAME',
-  'USER JOB NAME', 'USER LOCATION'
+  'CERTIFIER ID', 'CERTIFICATION NAME', 'ROLE NAME', 'ROLE CODE', 'USER NAME',
+  'DIRECT MANAGER', 'ACTION', 'CREATION DATE', 'CREATED BY', 'BUSINESS UNIT',
+  'JOB NAME', 'USER LOCATION', 'POSITION NAME', 'LAST UPDATED BY',
+  'LAST UPDATED DATE', 'SELF CERTIFIED', 'PENDING SUBMISSION', 'COMMENT',
+  'COMMENT BY', 'LAST DECISION BY', 'LAST DECISION DATE'
 ];
 
 const actual = WORKSHEET_COLUMNS.map((c) => c.header);

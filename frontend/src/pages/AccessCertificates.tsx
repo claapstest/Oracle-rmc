@@ -13,11 +13,14 @@ import {
   Calendar,
   CheckCircle2,
   Clock,
-  FileSpreadsheet
+  FileSpreadsheet,
+  ChevronLeft,
+  ChevronRight
 } from 'lucide-react';
 import { api } from '../services/api.js';
 import { exportToExcel } from '../utils/excelExport';
 import { TableLoadingState } from '../components/TableLoadingState';
+import { EnterpriseExportControl } from '../components/EnterpriseExportControl';
 
 interface AccessCertificatesProps {
   environmentMode?: 'DEMO' | 'ORACLE_FUSION';
@@ -33,20 +36,48 @@ interface WorksheetColumn {
   icon?: 'role';
 }
 
-// Certifier worksheet columns (11). Matches the exact Oracle BI Publisher report layout
-// created for Claaps Access_certifier_worksheet.
+const WORKSHEET_HEADER_OVERRIDES: Record<string, string> = {
+  'job role name': 'Role Name',
+  'user manager name': 'Direct Manager',
+  'user business unit': 'Business Unit',
+  'user job name': 'Job Name',
+  'user position name': 'Position Name',
+  'certifier self-certified': 'Self Certified',
+  'certifier self certified': 'Self Certified',
+  'certfier self certified': 'Self Certified',
+  'certifier last updated by': 'Last Decision By',
+  'certifier last updated date': 'Last Decision Date',
+  'self certified': 'Self Certified',
+};
+
+function mapWorksheetHeader(rawHeader: string): string {
+  const key = rawHeader.trim().toLowerCase().replace(/\s+/g, ' ');
+  return WORKSHEET_HEADER_OVERRIDES[key] ?? rawHeader;
+}
+
+// Fallback certifier worksheet columns when source report headers are not attached.
 export const WORKSHEET_COLUMNS: WorksheetColumn[] = [
-  { header: 'CERTIFICATION NAME', keys: ['certificationName', 'Certification Name', 'name', 'CERTIFICATION_NAME'] },
-  { header: 'JOB ROLE NAME', keys: ['jobRoleName', 'Job Role Name', 'roleName', 'Role Name', 'JOB_ROLE_NAME', 'ROLE_NAME'], icon: 'role' },
-  { header: 'ROLE CODE', keys: ['roleCode', 'Role Code', 'ROLE_CODE'] },
-  { header: 'USER NAME', keys: ['userName', 'User Name', 'ownerName', 'Owner Name', 'USER_NAME'] },
-  { header: 'COMMENT', keys: ['comment', 'Comment', 'comments', 'Comments', 'COMMENTS', 'COMMENT'] },
-  { header: 'ACTION', keys: ['action', 'Action', 'certificationAction', 'ACTION'] },
-  { header: 'USER BUSINESS UNIT', keys: ['userBusinessUnit', 'User Business Unit', 'USER_BUSINESS_UNIT', 'userRoleBusinessUnit', 'User-Role Business Unit', 'businessUnit', 'Business Unit', 'USER_ROLE_BUSINESS_UNIT', 'BUSINESS_UNIT'] },
-  { header: 'USER POSITION NAME', keys: ['userPositionName', 'User Position Name', 'positionName', 'Position Name', 'USER_POSITION_NAME', 'POSITION_NAME'] },
-  { header: 'USER MANAGER NAME', keys: ['userManagerName', 'User Manager Name', 'managerName', 'Manager Name', 'certifiedManager', 'Certified Manager', 'directManager', 'Direct Manager', 'USER_MANAGER_NAME', 'MANAGER_NAME'] },
-  { header: 'USER JOB NAME', keys: ['userJobName', 'User Job Name', 'jobName', 'Job Name', 'USER_JOB_NAME', 'JOB_NAME'] },
-  { header: 'USER LOCATION', keys: ['userLocation', 'User Location', 'location', 'Location', 'USER_LOCATION', 'LOCATION'] }
+  { header: 'CERTIFIER ID', keys: ['Certifier ID', 'CERTIFIER_ID', 'certifierId'] },
+  { header: 'CERTIFICATION NAME', keys: ['Certification Name', 'CERTIFICATION_NAME', 'certificationName', 'name'] },
+  { header: 'ROLE NAME', keys: ['Job Role Name', 'JOB_ROLE_NAME', 'jobRoleName', 'Role Name', 'ROLE_NAME', 'roleName'], icon: 'role' },
+  { header: 'ROLE CODE', keys: ['Role Code', 'ROLE_CODE', 'roleCode'] },
+  { header: 'USER NAME', keys: ['User Name', 'USER_NAME', 'userName', 'Owner Name', 'ownerName'] },
+  { header: 'DIRECT MANAGER', keys: ['User Manager Name', 'USER_MANAGER_NAME', 'userManagerName', 'Manager Name', 'MANAGER_NAME', 'managerName', 'Certified Manager', 'certifiedManager', 'Direct Manager', 'directManager'] },
+  { header: 'ACTION', keys: ['Action', 'ACTION', 'action', 'certificationAction'] },
+  { header: 'CREATION DATE', keys: ['Creation Date', 'CREATION_DATE', 'creationDate'] },
+  { header: 'CREATED BY', keys: ['Created By', 'CREATED_BY', 'createdBy'] },
+  { header: 'BUSINESS UNIT', keys: ['User Business Unit', 'USER_BUSINESS_UNIT', 'userBusinessUnit', 'User-Role Business Unit', 'USER_ROLE_BUSINESS_UNIT', 'userRoleBusinessUnit', 'Business Unit', 'BUSINESS_UNIT', 'businessUnit'] },
+  { header: 'JOB NAME', keys: ['User Job Name', 'USER_JOB_NAME', 'userJobName', 'Job Name', 'JOB_NAME', 'jobName'] },
+  { header: 'USER LOCATION', keys: ['User Location', 'USER_LOCATION', 'userLocation', 'Location', 'LOCATION', 'location'] },
+  { header: 'POSITION NAME', keys: ['User Position Name', 'USER_POSITION_NAME', 'userPositionName', 'Position Name', 'POSITION_NAME', 'positionName'] },
+  { header: 'LAST UPDATED BY', keys: ['Last Updated By', 'LAST_UPDATED_BY', 'lastUpdatedBy'] },
+  { header: 'LAST UPDATED DATE', keys: ['Last Updated Date', 'LAST_UPDATED_DATE', 'lastUpdatedDate'] },
+  { header: 'SELF CERTIFIED', keys: ['Certifier Self-Certified', 'CERTIFIER_SELF_CERTIFIED', 'certifierSelfCertified', 'Self Certified', 'SELF_CERTIFIED', 'selfCertified'] },
+  { header: 'PENDING SUBMISSION', keys: ['Pending Submission', 'PENDING_SUBMISSION', 'pendingSubmission'] },
+  { header: 'COMMENT', keys: ['Comment', 'COMMENT', 'comment', 'Comments', 'COMMENTS', 'comments'] },
+  { header: 'COMMENT BY', keys: ['Comment By', 'COMMENT_BY', 'commentBy'] },
+  { header: 'LAST DECISION BY', keys: ['Certifier Last Updated By', 'CERTIFIER_LAST_UPDATED_BY', 'certifierLastUpdatedBy', 'Last Decision By', 'LAST_DECISION_BY', 'lastDecisionBy'] },
+  { header: 'LAST DECISION DATE', keys: ['Certifier Last Updated Date', 'CERTIFIER_LAST_UPDATED_DATE', 'certifierLastUpdatedDate', 'Last Decision Date', 'LAST_DECISION_DATE', 'lastDecisionDate'] },
 ];
 
 export function wsVal(row: any, keys: string[]): string {
@@ -104,7 +135,7 @@ export default function AccessCertificates({
         onRegisterBack({
           canGoBack: true,
           onBack: backToList,
-          label: 'Access Certificates'
+          label: 'Access Certification'
         });
       } else if (isActive) {
         onRegisterBack(null);
@@ -238,14 +269,54 @@ export default function AccessCertificates({
     }
   }, [initialCertificationId, certifications]);
 
-  // Filtered worksheet rows based on search term (matches across all 23 columns)
+  // Derive columns directly from the BI report source headers when present
+  const activeWorksheetColumns = useMemo<WorksheetColumn[]>(() => {
+    const firstRow = worksheetRows[0];
+    const sourceCols: string[] | undefined =
+      Array.isArray(firstRow?._sourceColumns) && firstRow._sourceColumns.length > 0
+        ? firstRow._sourceColumns
+        : undefined;
+
+    if (sourceCols) {
+      const cols: WorksheetColumn[] = sourceCols
+        .filter((colName) => !/^certification\s*id$/i.test(colName.trim()))
+        .map((colName) => {
+          const header = mapWorksheetHeader(colName);
+          return {
+            header,
+            keys: [colName],
+            icon: /role\s*name/i.test(header) ? 'role' : undefined,
+          };
+        });
+
+      // Ensure Role Code column is always present (inject after Role Name if missing)
+      const hasRoleCode = sourceCols.some(c => /role\s*code/i.test(c));
+      if (!hasRoleCode) {
+        const roleNameIdx = cols.findIndex(c => /role\s*name/i.test(c.header));
+        const roleCodeCol: WorksheetColumn = {
+          header: 'ROLE CODE',
+          keys: ['Role Code', 'ROLE_CODE', 'roleCode'],
+        };
+        if (roleNameIdx >= 0) {
+          cols.splice(roleNameIdx + 1, 0, roleCodeCol);
+        } else {
+          cols.push(roleCodeCol);
+        }
+      }
+
+      return cols;
+    }
+    return WORKSHEET_COLUMNS;
+  }, [worksheetRows]);
+
+  // Filtered worksheet rows based on search term (matches across all active columns)
   const filteredWorksheetRows = useMemo(() => {
     if (!worksheetSearchTerm.trim()) return worksheetRows;
     const term = worksheetSearchTerm.toLowerCase().trim();
     return worksheetRows.filter((r) => {
-      return WORKSHEET_COLUMNS.some((c) => wsVal(r, c.keys).toLowerCase().includes(term));
+      return activeWorksheetColumns.some((c) => wsVal(r, c.keys).toLowerCase().includes(term));
     });
-  }, [worksheetRows, worksheetSearchTerm]);
+  }, [worksheetRows, worksheetSearchTerm, activeWorksheetColumns]);
 
   // Pagination for worksheet rows
   const totalWorksheetRecords = filteredWorksheetRows.length;
@@ -329,7 +400,7 @@ export default function AccessCertificates({
           label: '#',
           getValue: (_r: any, idx?: number) => (idx !== undefined ? idx + 1 : '')
         },
-        ...WORKSHEET_COLUMNS.map((c) => ({
+        ...activeWorksheetColumns.map((c) => ({
           key: c.keys[0],
           label: c.header,
           getValue: (r: any) => wsVal(r, c.keys)
@@ -429,23 +500,6 @@ export default function AccessCertificates({
               <FileSpreadsheet size={30} style={{ color: '#ffffff' }} />
             </div>
             <div>
-              <div
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '0.4rem',
-                  fontSize: '0.78rem',
-                  fontWeight: 700,
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.06em',
-                  color: 'rgba(255, 255, 255, 0.85)',
-                  marginBottom: '0.25rem'
-                }}
-              >
-                <span>Access Certification Drill-Down</span>
-                <span>•</span>
-                <span>ID: {drillDownCertId}</span>
-              </div>
               <h1
                 style={{
                   fontSize: '1.75rem',
@@ -458,9 +512,6 @@ export default function AccessCertificates({
               >
                 {certName}
               </h1>
-              <p style={{ color: 'rgba(255, 255, 255, 0.9)', fontSize: '0.92rem', margin: '0.35rem 0 0 0' }}>
-                Oracle Fusion BI Publisher Certifier Worksheet &amp; User Access Details
-              </p>
             </div>
           </div>
 
@@ -601,14 +652,6 @@ export default function AccessCertificates({
               </div>
             </div>
 
-            <div style={{ backgroundColor: '#F8FAFC', padding: '1rem', borderRadius: '10px', border: '1px solid #F1F5F9' }}>
-              <span style={{ fontSize: '0.76rem', textTransform: 'uppercase', color: '#64748B', fontWeight: 700 }}>
-                Certification ID
-              </span>
-              <div style={{ fontSize: '1.02rem', fontWeight: 700, color: '#2563EB', marginTop: '0.35rem' }}>
-                {drillDownCertId}
-              </div>
-            </div>
 
             <div style={{ backgroundColor: '#F8FAFC', padding: '1rem', borderRadius: '10px', border: '1px solid #F1F5F9' }}>
               <span style={{ fontSize: '0.76rem', textTransform: 'uppercase', color: '#64748B', fontWeight: 700 }}>
@@ -710,9 +753,6 @@ export default function AccessCertificates({
                   Certifier Worksheet / User Access Details
                 </h3>
               </div>
-              <p style={{ color: '#64748B', fontSize: '0.84rem', margin: '0.25rem 0 0 0' }}>
-                User access privileges and direct manager assignments belonging to this certification.
-              </p>
             </div>
 
             {/* Right Search and Actions */}
@@ -781,33 +821,36 @@ export default function AccessCertificates({
               </div>
 
               {/* Export Button */}
-              <button
-                type="button"
-                onClick={exportWorksheetToExcel}
-                disabled={filteredWorksheetRows.length === 0}
-                title="Export Certifier Worksheet table to Excel (.xlsx)"
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '0.4rem',
-                  padding: '0.48rem 0.95rem',
-                  fontSize: '0.84rem',
-                  fontWeight: 600,
-                  border: '1px solid #CBD5E1',
-                  borderRadius: '8px',
-                  backgroundColor: '#FFFFFF',
-                  color: '#1E293B',
-                  cursor: filteredWorksheetRows.length === 0 ? 'not-allowed' : 'pointer',
-                  opacity: filteredWorksheetRows.length === 0 ? 0.6 : 1
+              <EnterpriseExportControl
+                filename={`Certifier_Worksheet_${drillDownCertId || 'export'}`}
+                sheetName="Certifier Worksheet"
+                reportTitle={`Oracle Access Certification Worksheet - ${drillDownSummary?.name || drillDownSummary?.certificationName || `Certification #${drillDownCertId || ''}`}`}
+                dataSource={environmentMode === 'ORACLE_FUSION' ? 'Live Oracle Fusion API' : 'Sample Data'}
+                entityName="Records"
+                buttonText="Export Excel"
+                currentPageData={paginatedWorksheetRows}
+                filteredCount={filteredWorksheetRows.length}
+                totalCount={worksheetRows.length}
+                appliedFilters={[
+                  ...(drillDownCertId ? [{ label: 'Certification ID', value: String(drillDownCertId) }] : []),
+                  ...(worksheetSearchTerm.trim() ? [{ label: 'Filter', value: worksheetSearchTerm }] : [])
+                ]}
+                availableColumns={activeWorksheetColumns.map((c) => ({
+                  key: c.keys[0],
+                  label: c.header,
+                  defaultSelected: true,
+                  getValue: (r: any) => wsVal(r, c.keys) || '—'
+                }))}
+                onFetchScopeData={async (scope) => {
+                  if (scope === 'PAGE') return paginatedWorksheetRows;
+                  if (scope === 'FILTERED') return filteredWorksheetRows;
+                  return worksheetRows;
                 }}
-              >
-                <FileSpreadsheet size={14} style={{ color: '#10B981' }} />
-                <span>Export Excel</span>
-              </button>
+              />
             </div>
           </div>
 
-          {/* Counts */}
+          {/* Top Pagination Controls */}
           <div
             style={{
               display: 'flex',
@@ -815,25 +858,102 @@ export default function AccessCertificates({
               alignItems: 'center',
               fontSize: '0.84rem',
               color: '#64748B',
-              marginBottom: '0.85rem'
+              marginBottom: '0.85rem',
+              flexWrap: 'wrap',
+              gap: '0.75rem'
             }}
           >
             <div>
-              <strong style={{ color: '#0F172A' }}>{totalWorksheetRecords}</strong> worksheet records returned
+              Showing <strong style={{ color: '#0F172A' }}>{totalWorksheetRecords > 0 ? (worksheetCurrentPage - 1) * worksheetPageSize + 1 : 0}–{Math.min(worksheetCurrentPage * worksheetPageSize, totalWorksheetRecords)}</strong> of <strong style={{ color: '#0F172A' }}>{totalWorksheetRecords}</strong> records
             </div>
-            <div>
-              Showing {totalWorksheetRecords > 0 ? (worksheetCurrentPage - 1) * worksheetPageSize + 1 : 0}-
-              {Math.min(worksheetCurrentPage * worksheetPageSize, totalWorksheetRecords)} of {totalWorksheetRecords}
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.8rem' }}>
+                <span>Rows per page:</span>
+                <select
+                  className="form-select"
+                  value={worksheetPageSize}
+                  onChange={(e) => {
+                    setWorksheetPageSize(Number(e.target.value));
+                    setWorksheetCurrentPage(1);
+                  }}
+                  style={{
+                    width: '78px',
+                    minWidth: '78px',
+                    height: '28px',
+                    padding: '0.15rem 1.6rem 0.15rem 0.6rem',
+                    fontSize: '0.78rem',
+                    lineHeight: 1.2,
+                    backgroundPosition: 'right 0.45rem center',
+                    backgroundSize: '0.75rem',
+                    borderRadius: '6px',
+                    cursor: 'pointer'
+                  }}
+                >
+                  <option value={10}>10</option>
+                  <option value={25}>25</option>
+                  <option value={50}>50</option>
+                  <option value={100}>100</option>
+                </select>
+              </div>
+
+              {totalWorksheetPages > 1 && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                  <button
+                    type="button"
+                    onClick={() => setWorksheetCurrentPage((p) => Math.max(p - 1, 1))}
+                    disabled={worksheetCurrentPage === 1}
+                    style={{
+                      padding: '0.25rem 0.55rem',
+                      height: '28px',
+                      fontSize: '0.8rem',
+                      border: '1px solid #CBD5E1',
+                      borderRadius: '6px',
+                      backgroundColor: '#FFFFFF',
+                      cursor: worksheetCurrentPage === 1 ? 'not-allowed' : 'pointer',
+                      opacity: worksheetCurrentPage === 1 ? 0.5 : 1,
+                      display: 'flex',
+                      alignItems: 'center'
+                    }}
+                  >
+                    <ChevronLeft size={14} />
+                  </button>
+
+                  <span style={{ fontSize: '0.78rem', color: '#0F172A', padding: '0 0.35rem' }}>
+                    Page {worksheetCurrentPage} of {totalWorksheetPages}
+                  </span>
+
+                  <button
+                    type="button"
+                    onClick={() => setWorksheetCurrentPage((p) => Math.min(p + 1, totalWorksheetPages))}
+                    disabled={worksheetCurrentPage === totalWorksheetPages}
+                    style={{
+                      padding: '0.25rem 0.55rem',
+                      height: '28px',
+                      fontSize: '0.8rem',
+                      border: '1px solid #CBD5E1',
+                      borderRadius: '6px',
+                      backgroundColor: '#FFFFFF',
+                      cursor: worksheetCurrentPage === totalWorksheetPages ? 'not-allowed' : 'pointer',
+                      opacity: worksheetCurrentPage === totalWorksheetPages ? 0.5 : 1,
+                      display: 'flex',
+                      alignItems: 'center'
+                    }}
+                  >
+                    <ChevronRight size={14} />
+                  </button>
+                </div>
+              )}
             </div>
           </div>
 
-          {/* REQUIRED CERTIFIER WORKSHEET TABLE (23 COLUMNS) */}
+          {/* CERTIFIER WORKSHEET TABLE (ALL SOURCE BI REPORT COLUMNS) */}
           <div style={{ overflowX: 'auto', border: '1px solid #E2E8F0', borderRadius: '8px' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.86rem' }}>
               <thead>
                 <tr style={{ backgroundColor: '#F8FAFC', borderBottom: '1px solid #E2E8F0', color: '#475569' }}>
                   <th style={{ padding: '0.85rem 1rem', width: '45px', fontWeight: 700 }}>#</th>
-                  {WORKSHEET_COLUMNS.map((c) => (
+                  {activeWorksheetColumns.map((c) => (
                     <th key={c.header} style={{ padding: '0.85rem 1rem', fontWeight: 700, whiteSpace: 'nowrap' }}>{c.header}</th>
                   ))}
                 </tr>
@@ -843,12 +963,12 @@ export default function AccessCertificates({
                   <TableLoadingState
                     title="Loading Certifier Worksheet from Oracle Fusion..."
                     subtitle="Retrieving user access details and assignment actions"
-                    colSpan={WORKSHEET_COLUMNS.length + 1}
+                    colSpan={activeWorksheetColumns.length + 1}
                     skeletonRows={4}
                   />
                 ) : paginatedWorksheetRows.length === 0 ? (
                   <tr>
-                    <td colSpan={WORKSHEET_COLUMNS.length + 1} style={{ padding: '3rem 1rem', textAlign: 'center', color: '#64748B' }}>
+                    <td colSpan={activeWorksheetColumns.length + 1} style={{ padding: '3rem 1rem', textAlign: 'center', color: '#64748B' }}>
                       <Users size={32} style={{ color: '#94A3B8', margin: '0 auto 0.75rem auto' }} />
                       <div style={{ fontWeight: 600, fontSize: '0.95rem', color: '#334155' }}>
                         No user access records found for this certification.
@@ -874,7 +994,7 @@ export default function AccessCertificates({
                         onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
                       >
                         <td style={{ padding: '0.9rem 1rem', fontWeight: 700, color: '#64748B' }}>{rowNum}</td>
-                        {WORKSHEET_COLUMNS.map((c) => {
+                        {activeWorksheetColumns.map((c) => {
                           const v = wsVal(row, c.keys) || '—';
                           return (
                             <td key={c.header} style={{ padding: '0.9rem 1rem', color: '#334155', whiteSpace: 'nowrap' }}>
@@ -1003,42 +1123,11 @@ export default function AccessCertificates({
                 color: '#ffffff'
               }}
             >
-              Access Certificates
+              Access Certification
             </h1>
-            <p style={{ color: 'rgba(255, 255, 255, 0.88)', fontSize: '0.94rem', margin: '0.35rem 0 0 0' }}>
-              Oracle Fusion BI Publisher report execution for live Access Certification records.
-            </p>
           </div>
         </div>
 
-        {/* Right Badges in Banner */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem', position: 'relative', zIndex: 2 }}>
-          <div
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '0.45rem',
-              padding: '0.45rem 1rem',
-              fontSize: '0.82rem',
-              fontWeight: 600,
-              borderRadius: '9999px',
-              backgroundColor: 'rgba(255, 255, 255, 0.16)',
-              border: '1px solid rgba(255, 255, 255, 0.28)',
-              color: '#ffffff'
-            }}
-          >
-            <span
-              style={{
-                width: '8px',
-                height: '8px',
-                borderRadius: '50%',
-                backgroundColor: '#10B981',
-                boxShadow: '0 0 8px #10B981'
-              }}
-            />
-            <span>Live Oracle Fusion BIP</span>
-          </div>
-        </div>
       </div>
 
 

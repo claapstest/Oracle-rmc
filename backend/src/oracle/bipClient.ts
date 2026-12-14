@@ -3,6 +3,7 @@ import crypto from 'crypto';
 import * as xml2js from 'xml2js';
 import * as xlsx from 'xlsx';
 import { config } from '../config.js';
+import { oracleCredentialProvider } from './credentialProvider.js';
 
 export interface AccessCertificationResult {
   success: boolean;
@@ -122,16 +123,55 @@ export interface UserRoleAutoProvisionRow {
   autoProvisioned: 'Yes' | 'No' | null;
 }
 
+export interface BipRoleRow {
+  module: string;
+  roleName: string;
+  roleCode: string;
+  description: string;
+  category: string;
+}
+
+export interface BipRolesReportResult {
+  success: boolean;
+  data: BipRoleRow[];
+  count: number;
+  reportPath?: string;
+  message?: string;
+  error?: string;
+}
+
+export interface UserDetailsBipRow {
+  userId?: string | number | null;
+  username: string;
+  userCategory: string | null;
+  active: boolean;
+  personNumber: string | null;
+  firstName: string | null;
+  lastName: string | null;
+  fullName: string | null;
+  email: string | null;
+  department: string | null;
+  job: string | null;
+  businessUnit: string | null;
+  location: string | null;
+  manager: string | null;
+  roleCount?: number;
+}
+
 export class BipClient {
   private axiosInstance: AxiosInstance;
-  public reportPath = '/Custom/Claaps Access Certification Review Report.xdo';
-  public reviewReportPath = '/Custom/Claaps Access_certifier_worksheet.xdo';
+  public reportPath = '/shared/Custom/Access certification summary report.xdo';
+  public reviewReportPath = '/shared/Custom/Access certification worksheet.xdo';
   /**
    * Priority candidates for the main Access Certification Campaign List report.
    */
   public readonly accessCertReportPaths = [
     process.env.BIP_REPORT_PATH,
     process.env.BIP_CERTIFICATION_REPORT_PATH,
+    '/shared/Custom/Access certification summary report.xdo',
+    '/shared/Custom/Access certification summary report',
+    '/Custom/Access certification summary report.xdo',
+    '/Custom/Access certification summary report',
     '/Custom/Claaps Access Certification Review Report.xdo',
     '/Custom/Claaps Access Certification Review.xdo',
     '/Custom/Claaps Access Certification review.xdo',
@@ -146,6 +186,14 @@ export class BipClient {
    */
   public readonly certifierWorksheetReportPaths = [
     process.env.BIP_WORKSHEET_REPORT_PATH,
+    '/Custom/CLPS Access Certification Report.xdo',
+    '/Custom/CLPS Access Certification Report',
+    '/shared/Custom/CLPS Access Certification Report.xdo',
+    '/shared/Custom/CLPS Access Certification Report',
+    '/shared/Custom/Access certification worksheet.xdo',
+    '/shared/Custom/Access certification worksheet',
+    '/Custom/Access certification worksheet.xdo',
+    '/Custom/Access certification worksheet',
     '/Custom/Claaps Access_certifier_worksheet.xdo',
     '/Custom/Claaps Access_certifier_worksheet',
     '/Custom/Claaps Access_Certifier_Worksheet.xdo',
@@ -171,7 +219,50 @@ export class BipClient {
   private autoProvResolvedPath: string | null = null;
   private autoProvResolvedAt = 0;
   private autoProvGuidanceLogged = false;
+
+  /**
+   * Priority candidates for the authoritative all-module roles report.
+   */
+  public readonly allModuleRolesReportPaths = [
+    process.env.BIP_ROLES_REPORT_PATH,
+    '/Custom/Claaps_All_Module_Roles.xdo',
+    '/shared/Custom/Claaps_All_Module_Roles.xdo',
+    '/Custom/Claaps_All_Module_Roles',
+    '/shared/Custom/Claaps_All_Module_Roles'
+  ].filter(Boolean) as string[];
+  private allModuleRolesResolvedPath: string | null = null;
+  private allModuleRolesResolvedAt = 0;
+
+  /**
+   * Priority candidates for the User Details report.
+   */
+  public readonly userDetailsReportPaths = [
+    process.env.BIP_USER_DETAILS_REPORT_PATH,
+    // Current authoritative report: derives STATUS from PER_USERS.SUSPENDED (not ACTIVE_FLAG)
+    // and resolves USER_CATEGORY from PER_LDAP_USERS. Supersedes "userdetails report.xdo",
+    // whose ACTIVE_FLAG column reported every account as active.
+    '/shared/Custom/User Status Report.xdo',
+    '/Custom/User Status Report.xdo',
+    '/shared/Custom/User Status Report',
+    '/Custom/User Status Report',
+    // Legacy fallbacks (ACTIVE_FLAG-based).
+    '/Custom/userdetails report.xdo',
+    '/shared/Custom/userdetails report.xdo',
+    '/Custom/userdetails report',
+    '/shared/Custom/userdetails report',
+    '/Custom/User Details Report.xdo',
+    '/shared/Custom/User Details Report.xdo'
+  ].filter(Boolean) as string[];
+  private userDetailsResolvedPath: string | null = null;
+  private userDetailsResolvedAt = 0;
   private readonly defaultTimeoutMs = 60000; // 60 seconds for BI Publisher report generation
+  /**
+   * The User Details extract is a full-directory report (thousands of rows, joined
+   * across effective-dated HCM tables), so it needs considerably longer than the
+   * default. A timeout here is not harmless: the caller falls back to SCIM, which
+   * omits APPID service accounts entirely.
+   */
+  private readonly userDetailsTimeoutMs = Number(process.env.BIP_USER_DETAILS_TIMEOUT_MS) || 300000;
 
   constructor() {
     this.axiosInstance = axios.create({
@@ -182,12 +273,37 @@ export class BipClient {
     });
   }
 
+  private dynamicCredentials: { baseUrl: string; username: string; password: string } | null = null;
+
+  public setCredentials(creds: { baseUrl: string; username: string; password: string }): void {
+    this.dynamicCredentials = creds;
+  }
+
+  /**
+   * Refreshes credentials from the secure OracleCredentialProvider (VYR-042).
+   */
+  public async refreshCredentialsFromProvider(): Promise<void> {
+    try {
+      const creds = await oracleCredentialProvider.getCredentials();
+      this.dynamicCredentials = {
+        baseUrl: creds.baseUrl ? creds.baseUrl.replace(/\/+$/, '') : '',
+        username: creds.username || '',
+        password: creds.password || '',
+      };
+    } catch (err: any) {
+      console.warn('[BIP Client] Could not refresh credentials from provider:', err.message);
+    }
+  }
+
   /**
    * Retrieves Oracle Fusion credentials from backend configuration.
-   * Checks FUSION_* environment variables first, then existing config.oracle.
+   * Checks runtime provider credentials first, then FUSION_* environment variables, then config.oracle.
    * Never exposes credentials outside backend.
    */
   public getCredentials(): { baseUrl: string; username: string; password: string } {
+    if (this.dynamicCredentials && this.dynamicCredentials.baseUrl && this.dynamicCredentials.username) {
+      return this.dynamicCredentials;
+    }
     const baseUrl = (process.env.FUSION_HOST || config.oracle.baseUrl || '').replace(/\/+$/, '');
     const username = process.env.FUSION_USERNAME || config.oracle.username || '';
     const password = process.env.FUSION_PASSWORD || config.oracle.password || '';
@@ -376,7 +492,7 @@ export class BipClient {
     for (const item of items) {
       const type = String(item?.type || '');
       const absPath = String(item?.absolutePath || '');
-      if (/report/i.test(type) && /\.xdo$/i.test(absPath) && /(access.*cert.*review|claaps.*review|cert.*review|access.*cert.*report)/i.test(absPath)) {
+      if (/report/i.test(type) && /\.xdo$/i.test(absPath) && /(access.*cert.*summary|cert.*summary|access.*cert.*review|claaps.*review|cert.*review|access.*cert.*report)/i.test(absPath)) {
         if (await this.isReportExist(absPath)) return absPath;
       }
     }
@@ -398,7 +514,7 @@ export class BipClient {
     for (const item of items) {
       const type = String(item?.type || '');
       const absPath = String(item?.absolutePath || '');
-      if (/report/i.test(type) && /\.xdo$/i.test(absPath) && /(access_certifier_worksheet|certifier_worksheet|claaps.*worksheet)/i.test(absPath)) {
+      if (/report/i.test(type) && /\.xdo$/i.test(absPath) && /(CLPS.*Access.*Certification.*Report|access.?certification.?worksheet|access_certifier_worksheet|certifier_worksheet|claaps.*worksheet)/i.test(absPath)) {
         if (await this.isReportExist(absPath)) return absPath;
       }
     }
@@ -579,12 +695,16 @@ export class BipClient {
       // Robust Header Detection: Find the row containing the expected business headers
       let headerRowIndex = -1;
       const expectedKeywords = [
+        'certification id',
+        'cert id',
+        'campaign id',
         'creation date',
         'status',
         'type',
         'certification percent',
         'percent complete',
         'certification name',
+        'campaign name',
         'due date'
       ];
 
@@ -670,7 +790,8 @@ export class BipClient {
         const rawDue = String(record.dueDate || '').trim();
         const rawStatus = String(record.status || '').trim();
 
-        let canonicalId: number | string = rawId ? Number(rawId) || rawId : '';
+        // Directly prioritize real rawId primary key from the report if present
+        let canonicalId: number | string = rawId ? (isNaN(Number(rawId)) ? rawId : Number(rawId)) : '';
         let canonicalName = rawName;
 
         const nameToCanonicalId: Record<string, number> = {
@@ -678,9 +799,14 @@ export class BipClient {
           'CLPS_Access_Certification2': 36006,
           'FY26_QTR3_Claaps Access certification': 36007,
           'CLPS_Access_Certification3': 35007,
+          'FY26_QTR3_ Claaps Advanced Access control Certification': 35006,
+          'FY26_QTR3_CLAAPS IT Security Manager Certification': 36006,
+          'FY26_QTR3_CLAAPS Accounts Payable Manager Certification': 35007,
+          'FY26_QTR3_ CLAAPS Accounts Receivables Manager': 36007,
         };
 
-        if ((!canonicalId || [1, 2, 3, 4].includes(Number(canonicalId))) && nameToCanonicalId[rawName]) {
+        // Fallback to name map ONLY if report did not provide a primary key ID
+        if (!canonicalId && nameToCanonicalId[rawName]) {
           canonicalId = nameToCanonicalId[rawName];
         }
 
@@ -833,8 +959,8 @@ export class BipClient {
 
       return await this.parseCertifierWorksheetSoapResponse(response.data, cleanCertId);
     } catch (axiosErr: any) {
-      this.accessCertResolvedPath = null;
-      this.accessCertResolvedAt = 0;
+      this.worksheetResolvedPath = null;
+      this.worksheetResolvedAt = 0;
       if (axiosErr.response && axiosErr.response.data) {
         console.error(`[BIP Client] Oracle responded with HTTP ${axiosErr.response.status}`);
         try {
@@ -896,6 +1022,368 @@ export class BipClient {
       // Invalidate cached path so next call re-discovers (report may have been moved/deleted)
       this.autoProvResolvedPath = null;
       this.autoProvResolvedAt = 0;
+      return [];
+    }
+  }
+
+  /**
+   * Resolves and executes the User Details BIP report (/Custom/userdetails report.xdo).
+   * Returns deduplicated UserDetailsBipRow[] rows.
+   */
+  public async runUserDetailsReport(): Promise<UserDetailsBipRow[]> {
+    if (!this.isConfigured()) {
+      console.warn('[BIP Client] User Details report skipped: Oracle instance link not configured.');
+      return [];
+    }
+
+    // Walk every candidate until one actually yields rows. Resolving a single path
+    // and giving up when it fails is not good enough here: the caller's only
+    // fallback is SCIM, whose population excludes APPID service accounts, so one
+    // slow or broken report would silently shrink the directory.
+    const now = Date.now();
+    const cached = this.userDetailsResolvedPath && now - this.userDetailsResolvedAt < 60 * 60 * 1000
+      ? this.userDetailsResolvedPath
+      : null;
+    const ordered = Array.from(new Set(
+      cached ? [cached, ...this.userDetailsReportPaths] : this.userDetailsReportPaths
+    ));
+
+    const attempts: string[] = [];
+    for (const candidate of ordered) {
+      let exists = false;
+      try {
+        exists = await this.isReportExist(candidate);
+      } catch (err: any) {
+        attempts.push(`${candidate}: existence check failed (${err.message})`);
+        continue;
+      }
+      if (!exists) continue;
+
+      try {
+        const rows = await this.executeUserDetailsReport(candidate);
+        if (rows.length > 0) {
+          this.userDetailsResolvedPath = candidate;
+          this.userDetailsResolvedAt = Date.now();
+          console.log(`[BIP Client] User Details report "${candidate}" returned ${rows.length} unique users.`);
+          return rows;
+        }
+        attempts.push(`${candidate}: returned 0 data rows`);
+      } catch (err: any) {
+        attempts.push(`${candidate}: ${err.message}`);
+      }
+    }
+
+    this.userDetailsResolvedPath = null;
+    this.userDetailsResolvedAt = 0;
+    console.warn(
+      '[BIP Client] No User Details report produced rows. Attempts: ' +
+      (attempts.length > 0 ? attempts.join(' | ') : 'no candidate path exists') +
+      '. Falling back to SCIM, which omits APPID service accounts, so the directory will be incomplete.'
+    );
+    return [];
+  }
+
+  /**
+   * Runs one User Details report and parses it. Throws on transport/SOAP failure so
+   * the caller can record the reason and try the next candidate.
+   */
+  private async executeUserDetailsReport(reportPath: string): Promise<UserDetailsBipRow[]> {
+    const { baseUrl } = this.getCredentials();
+    const endpoint = `${baseUrl}/xmlpserver/services/ExternalReportWSSService`;
+    console.log(`[BIP Client] Executing User Details BIP report: "${reportPath}"`);
+    const soapEnvelope = this.generateRunReportEnvelope(reportPath, 'xlsx', -1);
+    const response = await this.axiosInstance.post(endpoint, soapEnvelope, {
+      headers: { 'Content-Type': 'application/soap+xml; charset=UTF-8', Action: 'runReport' },
+      responseType: 'text',
+      timeout: this.userDetailsTimeoutMs,
+    });
+    return this.parseUserDetailsSoapResponse(response.data);
+  }
+
+  public async findUserDetailsReportPath(): Promise<string | null> {
+    const now = Date.now();
+    if (this.userDetailsResolvedPath && now - this.userDetailsResolvedAt < 60 * 60 * 1000) {
+      return this.userDetailsResolvedPath;
+    }
+    for (const candidate of this.userDetailsReportPaths) {
+      try {
+        if (await this.isReportExist(candidate)) {
+          this.userDetailsResolvedPath = candidate;
+          this.userDetailsResolvedAt = now;
+          console.log(`[BIP Client] Resolved User Details report: "${candidate}"`);
+          return candidate;
+        }
+      } catch { /* try next */ }
+    }
+    return null;
+  }
+
+  /**
+   * Runs the "Privilege Count check Report" for a single role code.
+   */
+  public async runCompletePrivilegeCountReport(roleCode: string): Promise<{
+    success: boolean;
+    roleCode: string;
+    roleName: string;
+    directCount: number;
+    indirectCount: number;
+    totalCount: number;
+    details: Array<{
+      type: string;
+      privilegeCode: string;
+      privilegeName: string;
+      sourceRoles: string;
+    }>;
+    message?: string;
+    error?: string;
+  }> {
+    const cleanCode = String(roleCode || '').trim();
+    if (!cleanCode) {
+      return { success: false, roleCode: '', roleName: '', directCount: 0, indirectCount: 0, totalCount: 0, details: [], error: 'Role code is required.' };
+    }
+    if (!this.isConfigured()) {
+      return { success: false, roleCode: cleanCode, roleName: '', directCount: 0, indirectCount: 0, totalCount: 0, details: [], error: 'Oracle Fusion not configured.' };
+    }
+    const reportPath = '/Custom/privilege Count check Report.xdo';
+    const endpoint = `${this.getCredentials().baseUrl}/xmlpserver/services/ExternalReportWSSService`;
+    const soapEnvelope = this.generateRunReportEnvelope(reportPath, 'xlsx', -1, { role_code: cleanCode });
+    try {
+      const response = await this.axiosInstance.post(endpoint, soapEnvelope, {
+        headers: { 'Content-Type': 'application/soap+xml; charset=UTF-8', Action: 'runReport' },
+        responseType: 'text',
+        timeout: 120000,
+      });
+      const parsed = await (this as any).parseCompletePrivilegeCountSoapResponse(response.data, cleanCode);
+      return parsed;
+    } catch (err: any) {
+      return { success: false, roleCode: cleanCode, roleName: '', directCount: 0, indirectCount: 0, totalCount: 0, details: [], error: err.message };
+    }
+  }
+
+  public async parseCompletePrivilegeCountSoapResponse(xmlContent: string, roleCode: string): Promise<any> {
+    if (!xmlContent || typeof xmlContent !== 'string') {
+      return { success: false, roleCode, roleName: '', directCount: 0, indirectCount: 0, totalCount: 0, details: [], error: 'Empty response.' };
+    }
+    let parsedXml: any;
+    try {
+      parsedXml = await xml2js.parseStringPromise(xmlContent, { explicitArray: false, ignoreAttrs: true, tagNameProcessors: [xml2js.processors.stripPrefix] });
+    } catch {
+      return { success: false, roleCode, roleName: '', directCount: 0, indirectCount: 0, totalCount: 0, details: [], error: 'XML parse error.' };
+    }
+    const fault = (this as any).extractSoapFaultFromParsed?.(parsedXml);
+    if (fault) return { success: false, roleCode, roleName: '', directCount: 0, indirectCount: 0, totalCount: 0, details: [], error: String(fault) };
+    const rawReportBytes = (this as any).findFieldRecursively?.(parsedXml, 'reportBytes');
+    if (!rawReportBytes || typeof rawReportBytes !== 'string') {
+      return { success: false, roleCode, roleName: '', directCount: 0, indirectCount: 0, totalCount: 0, details: [], error: 'No reportBytes.' };
+    }
+    return this.parseCompletePrivilegeCountXlsxBase64(rawReportBytes, roleCode);
+  }
+
+  public parseCompletePrivilegeCountXlsxBase64(base64Data: string, roleCode: string): any {
+    try {
+      const buffer = Buffer.from(base64Data.replace(/\s+/g, ''), 'base64');
+      const workbook = xlsx.read(buffer, { type: 'buffer' });
+      const sheet = workbook.Sheets[workbook.SheetNames[0]];
+      const raw = xlsx.utils.sheet_to_json<any[]>(sheet, { header: 1, defval: null, blankrows: false });
+      // header row is index 1 (row 0 is title)
+      const header = raw[1] || raw[0];
+      const data = raw.slice(2).filter(r => r && r.some(c => c !== null && String(c).trim() !== ''));
+      if (data.length === 0) {
+        return { success: true, roleCode, roleName: '', directCount: 0, indirectCount: 0, totalCount: 0, details: [] };
+      }
+      const idx = (name: string) => header.indexOf(name);
+      const iRoleCode = idx('ROLE_CODE');
+      const iRoleCode2 = idx('ROLE_CODE2');
+      const iRoleName = idx('ROLE_NAME');
+      const iDirect = idx('DIRECT_PRIVILEGE_COUNT');
+      const iIndirect = idx('INDIRECT_PRIVILEGE_COUNT');
+      const iTotal = idx('TOTAL_PRIVILEGE_COUNT');
+      const iType = idx('PRIVILEGE_TYPE');
+      const iPrivCode = idx('PRIVILEGE_CODE');
+      const iPrivName = idx('PRIVILEGE_NAME');
+      const iSource = idx('SOURCE_ROLES');
+      const r0 = data[0];
+      const details = data
+        .filter(r => r[iPrivName] !== null && String(r[iPrivName]).trim() !== '')
+        .map(r => ({
+          type: String(r[iType] || '').trim(),
+          privilegeCode: String(r[iPrivCode] || '').trim(),
+          privilegeName: String(r[iPrivName] || '').trim(),
+          sourceRoles: String(r[iSource] || '').trim(),
+        }));
+      const rawCode = iRoleCode >= 0 ? String(r0[iRoleCode] || '').trim() : '';
+      const fallbackCode2 = iRoleCode2 >= 0 ? String(r0[iRoleCode2] || '').trim() : '';
+      return {
+        success: true,
+        roleCode: rawCode || fallbackCode2 || roleCode,
+        roleName: String(r0[iRoleName] || '').trim(),
+        directCount: Number(r0[iDirect]) || 0,
+        indirectCount: Number(r0[iIndirect]) || 0,
+        totalCount: Number(r0[iTotal]) || 0,
+        details,
+      };
+    } catch (err: any) {
+      return { success: false, roleCode, roleName: '', directCount: 0, indirectCount: 0, totalCount: 0, details: [], error: err.message };
+    }
+  }
+
+  public async parseUserDetailsSoapResponse(xmlContent: string): Promise<UserDetailsBipRow[]> {
+    if (!xmlContent || typeof xmlContent !== 'string') return [];
+    let parsedXml: any;
+    try {
+      parsedXml = await xml2js.parseStringPromise(xmlContent, {
+        explicitArray: false, ignoreAttrs: true, tagNameProcessors: [xml2js.processors.stripPrefix],
+      });
+    } catch {
+      return [];
+    }
+    const fault = this.extractSoapFaultFromParsed(parsedXml);
+    if (fault) {
+      console.warn('[BIP Client] User Details SOAP Fault:', fault);
+      return [];
+    }
+    const rawReportBytes = this.findFieldRecursively(parsedXml, 'reportBytes');
+    if (!rawReportBytes || typeof rawReportBytes !== 'string') return [];
+    return this.parseUserDetailsXlsxBase64(rawReportBytes);
+  }
+
+  public parseUserDetailsXlsxBase64(base64Data: string): UserDetailsBipRow[] {
+    try {
+      const buffer = Buffer.from(base64Data.replace(/[\s\r\n]+/g, ''), 'base64');
+      if (buffer.length === 0) return [];
+      const workbook = xlsx.read(buffer, { type: 'buffer' });
+      const sheet = workbook.Sheets[workbook.SheetNames[0]];
+      if (!sheet) return [];
+      const rawRows = xlsx.utils.sheet_to_json<any[]>(sheet, { header: 1, defval: null, blankrows: false });
+      if (!rawRows || rawRows.length < 2) return [];
+
+      // Find header row containing USERNAME / USER_ID
+      let headerIdx = -1;
+      for (let r = 0; r < Math.min(10, rawRows.length); r++) {
+        const row = (rawRows[r] as any[]).map(c => String(c || '').trim().toUpperCase());
+        if (row.includes('USERNAME') || (row.includes('USER_ID') && row.includes('ACTIVE_FLAG'))) {
+          headerIdx = r;
+          break;
+        }
+      }
+      if (headerIdx === -1) {
+        console.warn('[BIP Client] User Details header row not found.');
+        return [];
+      }
+
+      const headers = (rawRows[headerIdx] as any[]).map(h => String(h || '').trim().toUpperCase());
+      // Accept both the current "User Status Report" column names and the legacy
+      // "userdetails report" ones, so either report can back this page.
+      const col = (...aliases: string[]): number => {
+        for (const a of aliases) {
+          const i = headers.indexOf(a);
+          if (i >= 0) return i;
+        }
+        return -1;
+      };
+      const idxUserId = col('USER_ID');
+      const idxUsername = col('USERNAME');
+      const idxStatus = col('STATUS', 'USER_STATUS', 'USER_ACCOUNT_STATUS', 'ACCOUNT_STATUS');
+      const idxActive = col('ACTIVE_FLAG');
+      const idxCategory = col('USER_CATEGORY');
+      const idxPersonNum = col('PERSON_NUMBER');
+      const idxFirstName = col('FIRST_NAME');
+      const idxLastName = col('LAST_NAME');
+      const idxFullName = col('FULL_NAME');
+      const idxEmail = col('EMAIL_ADDRESS');
+      const idxDept = col('DEPARTMENT', 'DEPARTMENT_NAME');
+      const idxJob = col('JOB', 'JOB_NAME');
+      const idxBu = col('BUSINESS_UNIT', 'BUSINESS_UNIT_NAME');
+      const idxLocation = col('LOCATION', 'LOCATION_NAME');
+      const idxManager = col('MANAGER', 'MANAGER_NAME');
+      const idxRoleCount = col('NUMBER_OF_ROLES');
+
+      if (idxStatus === -1 && idxActive === -1) {
+        console.warn('[BIP Client] User Details report exposes neither STATUS nor ACTIVE_FLAG; all users will be treated as active.');
+      }
+
+      const userMap = new Map<string, UserDetailsBipRow>();
+
+      for (let r = headerIdx + 1; r < rawRows.length; r++) {
+        const row = rawRows[r] as any[];
+        if (!row || row.length === 0) continue;
+        const username = idxUsername >= 0 ? String(row[idxUsername] || '').trim() : '';
+        if (!username) continue;
+
+        // Trims a cell and collapses Oracle's placeholder values ("null", "IS_NULL",
+        // "N/A") to a real null so the UI renders an em-dash rather than the literal.
+        const cell = (idx: number): string | null => {
+          if (idx < 0) return null;
+          const raw = row[idx];
+          if (raw === null || raw === undefined) return null;
+          const val = String(raw).trim();
+          if (!val) return null;
+          const upper = val.toUpperCase();
+          if (upper === 'NULL' || upper === 'IS_NULL' || upper === 'N/A') return null;
+          return val;
+        };
+
+        // Account status: the current report exposes a derived STATUS column
+        // (Active/Inactive, sourced from PER_USERS.SUSPENDED). Only fall back to the
+        // legacy ACTIVE_FLAG when STATUS is absent — ACTIVE_FLAG is 'Y' for virtually
+        // every row and does not reflect the status shown in the Security Console.
+        let isActive: boolean;
+        if (idxStatus >= 0) {
+          isActive = (cell(idxStatus) || '').toUpperCase() === 'ACTIVE';
+        } else if (idxActive >= 0) {
+          const activeStr = (cell(idxActive) || '').toUpperCase();
+          isActive = activeStr === 'Y' || activeStr === 'TRUE';
+        } else {
+          isActive = true;
+        }
+
+        const userCategory = cell(idxCategory);
+        const personNumber = cell(idxPersonNum);
+        const firstName = cell(idxFirstName);
+        const lastName = cell(idxLastName);
+        const fullName = cell(idxFullName);
+        const email = cell(idxEmail);
+        const department = cell(idxDept);
+        const job = cell(idxJob);
+        const businessUnit = cell(idxBu);
+        const location = cell(idxLocation);
+        const manager = cell(idxManager);
+        const rawRoleCount = idxRoleCount >= 0 && row[idxRoleCount] !== null ? parseInt(String(row[idxRoleCount]), 10) : 0;
+        const roleCount = isNaN(rawRoleCount) ? 0 : rawRoleCount;
+
+        const record: UserDetailsBipRow = {
+          userId: idxUserId >= 0 ? row[idxUserId] : null,
+          username,
+          userCategory: userCategory || 'DEFAULT',
+          active: isActive,
+          personNumber,
+          firstName,
+          lastName,
+          fullName: fullName || `${firstName || ''} ${lastName || ''}`.trim() || username,
+          email,
+          department,
+          job,
+          businessUnit,
+          location,
+          manager,
+          roleCount
+        };
+
+        const key = username.toUpperCase();
+        const existing = userMap.get(key);
+        // Deduplication rule: prefer active record and more populated worker details
+        if (!existing) {
+          userMap.set(key, record);
+        } else if (!existing.active && record.active) {
+          userMap.set(key, record);
+        } else if (existing.active === record.active && (!existing.department || !existing.job) && (record.department || record.job)) {
+          userMap.set(key, record);
+        }
+      }
+
+      return Array.from(userMap.values());
+    } catch (err: any) {
+      console.warn('[BIP Client] Failed to parse User Details Excel:', err.message);
       return [];
     }
   }
@@ -1189,7 +1677,11 @@ export class BipClient {
         'manager name',
         'due date',
         'status',
-        'user name'
+        'user name',
+        'job role name',
+        'certifier',
+        'self certified',
+        'access certification details'
       ];
 
       for (let r = 0; r < Math.min(15, rawRows.length); r++) {
@@ -1217,7 +1709,13 @@ export class BipClient {
       for (let c = 0; c < headerRow.length; c++) {
         const rawCol = headerRow[c];
         if (rawCol && typeof rawCol === 'string' && rawCol.trim() !== '') {
-          headers.push(rawCol.trim());
+          // Strip OTBI-style subject area prefix (e.g. "Access Certification Details".) and quotes
+          const cleanedHeader = rawCol
+            .trim()
+            .replace(/^"?[^".]+"?\.\s*/i, '')
+            .replace(/^"(.*)"$/, '$1')
+            .trim();
+          headers.push(cleanedHeader || `col_${c + 1}`);
         } else {
           headers.push(`col_${c + 1}`);
         }
@@ -1252,8 +1750,8 @@ export class BipClient {
         parsedRows.push(record);
       }
 
-      // Map raw BIP columns to application fields
-      const normalizedRows = parsedRows.map((r) => this.normalizeCertifierRow(r, cleanCertId));
+      // Map raw BIP columns to application fields while preserving all source columns & order
+      const normalizedRows = parsedRows.map((r) => this.normalizeCertifierRow(r, cleanCertId, headers));
 
       // Keep ALL rows belonging to the selected Certification ID
       const matchingRows = cleanCertId
@@ -1329,7 +1827,7 @@ export class BipClient {
    *  - User Business Unit: row['User Business Unit'] || row['Business Unit']
    *  - User Manager: row['Manager Name'] || row['User Manager']
    */
-  public normalizeCertifierRow(row: Record<string, any>, certIdDefault = ''): CertifierWorksheetRow {
+  public normalizeCertifierRow(row: Record<string, any>, certIdDefault = '', sourceColumns?: string[]): CertifierWorksheetRow {
     // Live-only: certification name comes strictly from the worksheet row.
     let certName = String(
       row['Certification Name'] ??
@@ -1362,6 +1860,9 @@ export class BipClient {
       row['Manager Name'] ??
       row['managerName'] ??
       row['MANAGER_NAME'] ??
+      row['User Manager Name'] ??
+      row['userManagerName'] ??
+      row['USER_MANAGER_NAME'] ??
       row['Certified Manager'] ??
       row['certifiedManager'] ??
       row['CERTIFIED_MANAGER'] ??
@@ -1421,6 +1922,8 @@ export class BipClient {
     const commentVal = String(row['Comment'] ?? row['comment'] ?? row['Comments'] ?? row['comments'] ?? '').trim();
 
     return {
+      ...row,
+      ...(Array.isArray(sourceColumns) && sourceColumns.length > 0 ? { _sourceColumns: sourceColumns } : {}),
       id: numericCertId,
       certificationId: numericCertId,
       name: certName,
@@ -1455,9 +1958,17 @@ export class BipClient {
       action: row['Action'] || row['action'] || '',
       comment: commentVal,
       comments: commentVal,
+      commentBy: String(row['Comment By'] ?? row['commentBy'] ?? row['COMMENT_BY'] ?? '').trim(),
       followUpStatus: row['Follow-Up'] || row['followUpStatus'] || '',
-      lastDecisionBy: row['Last Decision By'] || row['lastDecisionBy'] || '',
-      lastDecisionDate: row['Last Decision Date'] || row['lastDecisionDate'] || ''
+      lastUpdatedBy: String(row['Last Updated By'] ?? row['lastUpdatedBy'] ?? row['LAST_UPDATED_BY'] ?? '').trim(),
+      lastUpdatedDate: String(row['Last Updated Date'] ?? row['lastUpdatedDate'] ?? row['LAST_UPDATED_DATE'] ?? '').trim(),
+      certifierSelfCertified: String(row['Certfier Self certified'] ?? row['Certifier Self-Certified'] ?? row['certifierSelfCertified'] ?? row['Self Certified'] ?? row['selfCertified'] ?? row['Self certified'] ?? row['CERTIFIER_SELF_CERTIFIED'] ?? '').trim(),
+      selfCertified: String(row['Certfier Self certified'] ?? row['Certifier Self-Certified'] ?? row['certifierSelfCertified'] ?? row['Self Certified'] ?? row['selfCertified'] ?? row['Self certified'] ?? row['CERTIFIER_SELF_CERTIFIED'] ?? '').trim(),
+      pendingSubmission: String(row['Pending Submission'] ?? row['pendingSubmission'] ?? row['PENDING_SUBMISSION'] ?? '').trim(),
+      certifierLastUpdatedBy: String(row['Certifier Last Updated By'] ?? row['certifier last updated by'] ?? row['certifierLastUpdatedBy'] ?? row['CERTIFIER_LAST_UPDATED_BY'] ?? '').trim(),
+      lastDecisionBy: String(row['Certifier Last Updated By'] ?? row['certifier last updated by'] ?? row['certifierLastUpdatedBy'] ?? row['Last Decision By'] ?? row['lastDecisionBy'] ?? row['CERTIFIER_LAST_UPDATED_BY'] ?? '').trim(),
+      certifierLastUpdatedDate: String(row['Certifier Last Updated Date'] ?? row['certifier last updated date'] ?? row['certifierLastUpdatedDate'] ?? row['CERTIFIER_LAST_UPDATED_DATE'] ?? '').trim(),
+      lastDecisionDate: String(row['Certifier Last Updated Date'] ?? row['certifier last updated date'] ?? row['certifierLastUpdatedDate'] ?? row['Last Decision Date'] ?? row['lastDecisionDate'] ?? row['CERTIFIER_LAST_UPDATED_DATE'] ?? '').trim()
     };
   }
 
@@ -1467,15 +1978,18 @@ export class BipClient {
   public normalizeHeader(rawHeader: string): string {
     const cleaned = rawHeader.trim().toLowerCase().replace(/[^a-z0-9]/g, '');
 
-    if (cleaned.includes('certificationid') || cleaned.includes('certid') || cleaned === 'id') return 'certificationId';
+    if (cleaned.includes('certificationid') || cleaned.includes('certid') || cleaned.includes('campaignid') || cleaned === 'id') return 'certificationId';
     if (cleaned.includes('creationdate')) return 'creationDate';
     if (cleaned === 'status') return 'status';
     if (cleaned === 'type') return 'type';
     if (cleaned.includes('percentcomplete') || cleaned.includes('percent') || cleaned.includes('pctcomplete')) {
       return 'certificationPercentComplete';
     }
-    if (cleaned.includes('certificationname') || cleaned.includes('certname')) return 'certificationName';
+    if (cleaned.includes('certificationname') || cleaned.includes('certname') || cleaned.includes('campaignname')) return 'certificationName';
     if (cleaned.includes('duedate')) return 'dueDate';
+    if (cleaned.includes('ownername') || cleaned === 'owner') return 'ownerName';
+    if (cleaned.includes('managername') || cleaned === 'manager') return 'managerName';
+    if (cleaned.includes('certifiername') || cleaned === 'certifier') return 'certifierName';
 
     // Fallback camelCase
     return rawHeader.trim().replace(/(?:^\w|[A-Z]|\b\w)/g, (letter, index) =>
@@ -1499,6 +2013,181 @@ export class BipClient {
       return `${year}-${month}-${day} ${hours}:${minutes}`;
     } catch (_) {
       return date.toISOString();
+    }
+  }
+
+  /**
+   * Resolves the runnable All Module Roles report path.
+   */
+  public async findAllModuleRolesReportPath(): Promise<string | null> {
+    const now = Date.now();
+    if (this.allModuleRolesResolvedPath && now - this.allModuleRolesResolvedAt < 60 * 60 * 1000) {
+      return this.allModuleRolesResolvedPath;
+    }
+
+    for (const candidate of this.allModuleRolesReportPaths) {
+      try {
+        if (await this.isReportExist(candidate)) {
+          this.allModuleRolesResolvedPath = candidate;
+          this.allModuleRolesResolvedAt = now;
+          console.log(`[BIP Client] Resolved All Module Roles report path: "${candidate}"`);
+          return candidate;
+        }
+      } catch (_) {}
+    }
+
+    // Default fallback to expected standard path
+    return '/Custom/Claaps_All_Module_Roles.xdo';
+  }
+
+  /**
+   * Runs the authoritative All Module Roles report on Oracle Fusion BI Publisher via SOAP 1.2
+   * and returns parsed rows with MODULE, ROLE_NAME, ROLE_CODE, ROLE_DESCRIPTION, and ROLE_CATEGORY.
+   */
+  public async runAllModuleRolesReport(reportPathOverride?: string): Promise<BipRolesReportResult> {
+    if (!this.isConfigured()) {
+      return {
+        success: false,
+        data: [],
+        count: 0,
+        message: 'Oracle Fusion instance link not configured.'
+      };
+    }
+
+    const reportPath = reportPathOverride || (await this.findAllModuleRolesReportPath()) || '/Custom/Claaps_All_Module_Roles.xdo';
+    const { baseUrl } = this.getCredentials();
+    const endpoint = `${baseUrl}/xmlpserver/services/ExternalReportWSSService`;
+
+    console.log(`[BIP Client] Executing on-demand All Module Roles BIP report: "${reportPath}" via ${endpoint}`);
+
+    try {
+      const soapEnvelope = this.generateRunReportEnvelope(reportPath, 'xlsx', -1);
+      const response = await this.axiosInstance.post(endpoint, soapEnvelope, {
+        headers: {
+          'Content-Type': 'application/soap+xml; charset=UTF-8',
+          Action: 'runReport'
+        },
+        responseType: 'text',
+        timeout: 60000
+      });
+
+      const parsedXml: any = await xml2js.parseStringPromise(response.data, {
+        explicitArray: false,
+        ignoreAttrs: true,
+        tagNameProcessors: [xml2js.processors.stripPrefix]
+      });
+
+      const soapFault = this.extractSoapFaultFromParsed(parsedXml);
+      if (soapFault) {
+        console.error('[BIP Client] All Module Roles SOAP fault:', soapFault);
+        return {
+          success: false,
+          data: [],
+          count: 0,
+          reportPath,
+          error: soapFault
+        };
+      }
+
+      const rawReportBytes = this.findFieldRecursively(parsedXml, 'reportBytes');
+      if (!rawReportBytes || typeof rawReportBytes !== 'string') {
+        console.error('[BIP Client] Missing reportBytes in runReport response for All Module Roles.');
+        return {
+          success: false,
+          data: [],
+          count: 0,
+          reportPath,
+          message: 'BIP response did not contain reportBytes.'
+        };
+      }
+
+      const rows = this.parseAllModuleRolesXlsxBase64(rawReportBytes);
+      console.log(`[BIP Client] All Module Roles report "${reportPath}" returned ${rows.length} rows.`);
+
+      return {
+        success: true,
+        data: rows,
+        count: rows.length,
+        reportPath
+      };
+    } catch (err: any) {
+      console.error(`[BIP Client] All Module Roles report "${reportPath}" execution failed:`, err.message);
+      return {
+        success: false,
+        data: [],
+        count: 0,
+        reportPath,
+        error: err.message
+      };
+    }
+  }
+
+  /**
+   * Parses the base64-encoded XLSX bytes from the All Module Roles report.
+   */
+  public parseAllModuleRolesXlsxBase64(base64Data: string): BipRoleRow[] {
+    try {
+      const buffer = Buffer.from(base64Data.replace(/\s+/g, ''), 'base64');
+      if (buffer.length === 0) return [];
+
+      const workbook = xlsx.read(buffer, { type: 'buffer' });
+      if (!workbook.SheetNames || workbook.SheetNames.length === 0) return [];
+
+      const sheet = workbook.Sheets[workbook.SheetNames[0]];
+      if (!sheet) return [];
+
+      const rawRows = xlsx.utils.sheet_to_json<any[]>(sheet, { header: 1, defval: '', blankrows: false });
+      if (!rawRows || rawRows.length === 0) return [];
+
+      // Detect header row containing ROLE_CODE, ROLE_NAME, MODULE
+      let headerIdx = 0;
+      for (let r = 0; r < Math.min(15, rawRows.length); r++) {
+        const row = (rawRows[r] as any[]).map(c => String(c || '').trim().toUpperCase());
+        if (row.includes('ROLE_CODE') || (row.includes('ROLE_NAME') && row.includes('MODULE'))) {
+          headerIdx = r;
+          break;
+        }
+      }
+
+      const headers = (rawRows[headerIdx] as any[]).map(h => String(h || '').trim().toUpperCase());
+      const idxModule = headers.findIndex(h => h === 'MODULE' || h.includes('MODULE'));
+      const idxRoleName = headers.findIndex(h => h === 'ROLE_NAME' || (h.includes('ROLE') && h.includes('NAME')));
+      const idxRoleCode = headers.findIndex(h => h === 'ROLE_CODE' || (h.includes('ROLE') && h.includes('CODE')));
+      const idxDesc = headers.findIndex(h => h === 'ROLE_DESCRIPTION' || h.includes('DESC'));
+      const idxCategory = headers.findIndex(h => h === 'ROLE_CATEGORY' || h.includes('CATEGORY'));
+
+      const out: BipRoleRow[] = [];
+      const seenCodes = new Set<string>();
+
+      for (let r = headerIdx + 1; r < rawRows.length; r++) {
+        const row = rawRows[r] as any[];
+        if (!row || row.every(c => c === null || c === undefined || String(c).trim() === '')) continue;
+
+        const roleCode = idxRoleCode >= 0 ? String(row[idxRoleCode] || '').trim() : '';
+        if (!roleCode) continue;
+
+        if (seenCodes.has(roleCode)) continue;
+        seenCodes.add(roleCode);
+
+        const moduleVal = idxModule >= 0 ? String(row[idxModule] || '').trim() : 'Common';
+        if (moduleVal.toLowerCase() === 'other') continue;
+        const roleName = idxRoleName >= 0 ? String(row[idxRoleName] || '').trim() : roleCode;
+        const description = idxDesc >= 0 ? String(row[idxDesc] || '').trim() : '';
+        const categoryVal = idxCategory >= 0 ? String(row[idxCategory] || '').trim() : '';
+
+        out.push({
+          module: moduleVal || 'Common',
+          roleName: roleName || roleCode,
+          roleCode,
+          description,
+          category: categoryVal
+        });
+      }
+
+      return out;
+    } catch (err: any) {
+      console.error('[BIP Client] Error parsing All Module Roles XLSX:', err.message);
+      return [];
     }
   }
 

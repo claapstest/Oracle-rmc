@@ -1,7 +1,10 @@
-import axios from 'axios';
-import { config } from '../config.js';
+import { config, DEFAULT_LLM_MODEL } from '../config.js';
 import { VerifiedResultAnalysis } from './resultVerificationService.js';
 import { ExecutedQueryResult } from './sourceRoutingService.js';
+import {
+  invokeApprovedLlmCompletion,
+  getLlmEgressPolicy
+} from '../security/llmEgressGateway.js';
 
 export interface GroundedAnswerResult {
   message: string;
@@ -72,14 +75,13 @@ export class GroundedAnswerService {
       return this.buildGroupCountAnswer(userQuery, rows, queryResult, sqlUsed);
     }
 
-    // 5. Complex or Analytical Query -> Together AI LLM Synthesis with Grounded Evidence
-    const apiKey = config.togetherApiKey || config.groqApiKey;
-    if (apiKey) {
+    // 5. Complex or Analytical Query -> Approved Central LLM Egress Gateway with Grounded Evidence
+    if (getLlmEgressPolicy().enabled) {
       try {
         const aiSummary = await this.callTogetherGroundedSynthesis(userQuery, rows, queryResult, sqlUsed, verification);
         return aiSummary;
       } catch (err: any) {
-        console.warn('[GroundedAnswer] Together AI synthesis fallback:', err.message);
+        console.warn('[GroundedAnswer] LLM synthesis fallback:', err.message);
       }
     }
 
@@ -219,17 +221,14 @@ export class GroundedAnswerService {
       label: k.replace(/_/g, ' ').toUpperCase()
     }));
 
-    const summary = `Found **${rows.length.toLocaleString()} record${rows.length === 1 ? '' : 's'}** matching your criteria in ${queryResult.databaseSource}.`;
+    const summary = `I found **${rows.length.toLocaleString()} matching record${rows.length === 1 ? '' : 's'}**. They're in the table below.`;
 
     return {
       message: summary,
       structuredData: {
         title: 'Database Query Results',
         summary,
-        keyFindings: [
-          `Retrieved ${rows.length} rows (${queryResult.executionTimeMs}ms execution time).`,
-          `Authoritative Source: ${queryResult.sourceOfTruth}`
-        ],
+        keyFindings: [],
         riskHighlights: verification.dataQualityIssues,
         table: {
           columns,
@@ -253,18 +252,15 @@ export class GroundedAnswerService {
     verification: VerifiedResultAnalysis
   ): Promise<GroundedAnswerResult> {
     const promptRows = rows.slice(0, 15); // Truncate safely for prompt context efficiency
-    const apiKey = config.togetherApiKey || config.groqApiKey;
-    const endpoint = config.llmEndpoint || 'https://api.together.xyz/v1/chat/completions';
-    const model = config.groqModel || config.togetherModel || 'openai/gpt-oss-120b';
+    const model = config.groqModel || config.togetherModel || DEFAULT_LLM_MODEL;
 
-    const response = await axios.post(
-      endpoint,
-      {
-        model,
-        messages: [
-          {
-            role: 'system',
-            content: `You are the Enterprise Database Risk & Compliance Analyst.
+    const response = await invokeApprovedLlmCompletion({
+      purpose: 'GROUNDED_SYNTHESIS',
+      model,
+      messages: [
+        {
+          role: 'system',
+          content: `You are the Enterprise Database Risk & Compliance Analyst.
 The user is asking: "${userQuery}".
 Analyze the retrieved database evidence strictly.
 Output a strict JSON object:
@@ -278,27 +274,31 @@ ANTI-HALLUCINATION RULES:
 1. Base all statements strictly on the provided rows. Never invent numbers, IDs, names, or relationships.
 2. If a value is NULL or empty in the evidence, state that it is unconfigured/NULL.
 3. Never output raw markdown tables, HTML, or code snippets in the JSON summary.`
-          },
-          {
-            role: 'user',
-            content: `Query: "${userQuery}"\nDatabase Evidence (${rows.length} total rows):\n${JSON.stringify(promptRows, null, 2)}`
-          }
-        ],
-        response_format: { type: 'json_object' },
-        temperature: 0.1,
-        max_tokens: 1000
-      },
-      {
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${apiKey}`
         },
-        timeout: 25000
-      }
-    );
+        {
+          role: 'user',
+          content: `Query: "${userQuery}"\nDatabase Evidence (${rows.length} total rows):\n${JSON.stringify(promptRows, null, 2)}`
+        }
+      ],
+      response_format: { type: 'json_object' },
+      temperature: 0.1,
+      // Reasoning models spend part of the budget thinking first; 1000 tokens left the JSON truncated.
+      max_tokens: 3000,
+      timeoutMs: 25000
+    });
 
-    const parsed = JSON.parse(response.data.choices[0]?.message?.content || '{}');
-    const summary = parsed.summary || `Analysis completed across ${rows.length} records.`;
+    // Tolerate code fences or text around the JSON object.
+    const rawContent = String(response.data.choices[0]?.message?.content || '');
+    let parsed: any = {};
+    try {
+      parsed = JSON.parse(rawContent);
+    } catch {
+      const m = rawContent.match(/\{[\s\S]*\}/);
+      try { parsed = m ? JSON.parse(m[0]) : {}; } catch { parsed = {}; }
+    }
+    const summary = (typeof parsed.summary === 'string' && parsed.summary.trim())
+      ? parsed.summary.trim()
+      : `I found ${rows.length.toLocaleString()} matching record${rows.length === 1 ? '' : 's'}. They're in the table below.`;
     const columns = Object.keys(rows[0]).map(k => ({ key: k, label: k.replace(/_/g, ' ').toUpperCase() }));
 
     return {

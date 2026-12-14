@@ -43,7 +43,15 @@ export class MetadataCatalogService {
       targetTable: 'oracle_control_incidents',
       targetColumn: 'control_id',
       relationshipType: 'ONE_TO_MANY',
-      description: 'Advanced Access / Transaction Control links to identified policy violation incidents'
+      description: 'Advanced Access / Transaction Control links to per-control incident summary counts'
+    },
+    {
+      sourceTable: 'oracle_raw_controls',
+      sourceColumn: 'control_id',
+      targetTable: 'oracle_incident_rows',
+      targetColumn: 'control_id',
+      relationshipType: 'ONE_TO_MANY',
+      description: 'Advanced Access / Transaction Control links to individual incident rows in the Incidents Detailed report'
     },
     {
       sourceTable: 'oracle_raw_roles',
@@ -148,9 +156,26 @@ export class MetadataCatalogService {
     incidents: {
       entityName: 'incidents',
       primaryTable: 'oracle_control_incidents',
-      synonyms: ['incident', 'incidents', 'violation', 'violations', 'sod conflict', 'conflicts', 'policy breach'],
-      description: 'Violations and policy breach incidents flagged by Advanced Controls.',
-      defaultColumns: ['incident_id', 'control_id', 'status', 'assigned_to', 'created_at'],
+      synonyms: ['incident summary', 'incident count', 'incident counts', 'violations summary'],
+      description: 'Per-control incident totals and lifecycle status counts (assigned, accepted, remediate, resolved).',
+      defaultColumns: ['control_id', 'control_name', 'total_incidents', 'assigned_incidents', 'accepted_incidents', 'remediate_incidents', 'resolved_incidents'],
+      authoritativeSource: 'POSTGRESQL_DB'
+    },
+    incident_details: {
+      entityName: 'incident_details',
+      primaryTable: 'oracle_incident_rows',
+      synonyms: [
+        'incident', 'incidents', 'violation', 'violations', 'sod conflict', 'conflicts', 'policy breach',
+        'incident detail', 'incidents detailed', 'incident details', 'incident detail report', 'incidents detailed report',
+        'result id', 'investigator', 'incident information', 'access point', 'access entitlement',
+        'group name', 'grouping value', 'lifecycle', 'conflicting roles'
+      ],
+      description: 'Individual operational incident rows powering the Incidents Detailed report (result_id, control, user, role, access point, entitlement, group, investigator, status, state, priority).',
+      defaultColumns: [
+        'result_id', 'control_id', 'control_name', 'status', 'lifecycle', 'state', 'priority',
+        'global_user', 'role_name', 'access_entitlement', 'access_point_name', 'access_point_type',
+        'group_name', 'grouping_value', 'incident_information', 'investigator', 'created_by'
+      ],
       authoritativeSource: 'POSTGRESQL_DB'
     },
     audits: {

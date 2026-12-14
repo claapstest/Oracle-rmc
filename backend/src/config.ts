@@ -3,29 +3,90 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import fs from 'fs';
 import crypto from 'crypto';
+import { validateStartupConfig } from './security/configValidator.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-// Load environment variables from the parent directories if needed
-dotenv.config({ path: path.join(__dirname, '../.env') });
-dotenv.config(); // fallback to current working directory .env
+// Load environment variables from backend, database, or workspace root
+dotenv.config({ path: path.resolve(__dirname, '../.env') });
+dotenv.config({ path: path.resolve(__dirname, '../../.env') });
+dotenv.config({ path: path.resolve(__dirname, '../../database/.env') });
+dotenv.config({ path: path.resolve(process.cwd(), '.env') });
+dotenv.config({ path: path.resolve(process.cwd(), '../.env') });
+dotenv.config();
+
+function parseRoleMapping(raw?: string): Record<string, string> {
+  if (!raw || !raw.trim()) return {};
+  const trimmed = raw.trim();
+  if (trimmed.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(trimmed);
+      const result: Record<string, string> = {};
+      for (const [k, v] of Object.entries(parsed)) {
+        if (typeof v === 'string') {
+          result[k.trim()] = v.trim().toUpperCase();
+        }
+      }
+      return result;
+    } catch {
+      console.warn('[Config] Failed to parse ENTRA_ROLE_MAPPING as JSON, falling back to empty mapping.');
+      return {};
+    }
+  }
+  const result: Record<string, string> = {};
+  for (const pair of trimmed.split(',')) {
+    const [claim, role] = pair.split(':').map(s => s?.trim());
+    if (claim && role) {
+      result[claim] = role.toUpperCase();
+    }
+  }
+  return result;
+}
+
+// Default LLM for Ask VEYRA. Must be a Together *serverless* model: the account cannot call
+// openai/gpt-oss-120b (or gpt-oss-20b / Llama 3.3) without a dedicated endpoint.
+export const DEFAULT_LLM_MODEL = 'deepseek-ai/DeepSeek-V4.1-Flash';
+// Older saved selections that are not callable pay-per-call on this account.
+const LEGACY_LLM_MODELS = new Set(['llama-3.3-70b-versatile', 'gpt-oss-20b', 'openai/gpt-oss-20b', 'gpt-oss-120b']);
 
 export const config = {
   port: process.env.PORT ? parseInt(process.env.PORT, 10) : 5000,
   nodeEnv: process.env.NODE_ENV || 'development',
   environmentMode: (process.env.ENVIRONMENT_MODE || 'ORACLE_FUSION').toUpperCase() as 'DEMO' | 'ORACLE_FUSION',
   togetherApiKey: process.env.TOGETHER_API_KEY || '',
-  togetherModel: process.env.TOGETHER_MODEL || 'openai/gpt-oss-120b',
+  togetherModel: process.env.TOGETHER_MODEL || DEFAULT_LLM_MODEL,
   llmEndpoint: process.env.LLM_ENDPOINT || 'https://api.together.xyz/v1/chat/completions',
   groqApiKey: process.env.TOGETHER_API_KEY || process.env.GROQ_API_KEY || '',
-  groqModel: process.env.TOGETHER_MODEL || process.env.GROQ_MODEL || 'openai/gpt-oss-120b',
+  groqModel: process.env.TOGETHER_MODEL || process.env.GROQ_MODEL || DEFAULT_LLM_MODEL,
+  authProvider: (process.env.AUTH_PROVIDER || 'LOCAL').trim().toUpperCase() as 'LOCAL' | 'ENTRA',
+  entra: {
+    tenantId: process.env.ENTRA_TENANT_ID || process.env.AZURE_TENANT_ID || '',
+    clientId: process.env.ENTRA_CLIENT_ID || process.env.AZURE_CLIENT_ID || '',
+    clientSecret: process.env.ENTRA_CLIENT_SECRET || process.env.AZURE_CLIENT_SECRET || '',
+    redirectUri: process.env.ENTRA_REDIRECT_URI || '',
+    jitProvisioning: process.env.ENTRA_JIT_PROVISIONING === 'true',
+    defaultRole: (process.env.ENTRA_DEFAULT_ROLE || 'AUDIT_USER').trim().toUpperCase(),
+    roleMapping: parseRoleMapping(process.env.ENTRA_ROLE_MAPPING),
+    requireRoleMapping: process.env.ENTRA_REQUIRE_ROLE_MAPPING === 'true',
+  },
   oracle: {
-    baseUrl: process.env.ORACLE_FUSION_BASE_URL || '',
+    baseUrl: process.env.ORACLE_FUSION_BASE_URL || process.env.FUSION_HOST || 'https://eiiv-dev14.fa.us6.oraclecloud.com',
     authType: (process.env.ORACLE_AUTH_TYPE || 'BASIC').toUpperCase() as 'BASIC' | 'BEARER',
     username: process.env.ORACLE_USERNAME || '',
     password: process.env.ORACLE_PASSWORD || '',
     token: process.env.ORACLE_TOKEN || '',
+  },
+  jwt: {
+    issuer: process.env.JWT_ISSUER || 'veyra',
+    audience: process.env.JWT_AUDIENCE || 'veyra-api',
+    keyId: process.env.JWT_KEY_ID || 'veyra-key-1',
+    privateKey: process.env.JWT_PRIVATE_KEY || '',
+    publicKey: process.env.JWT_PUBLIC_KEY || '',
+    privateKeyPath: process.env.JWT_PRIVATE_KEY_PATH || '',
+    publicKeyPath: process.env.JWT_PUBLIC_KEY_PATH || '',
+    previousPublicKey: process.env.JWT_PREVIOUS_PUBLIC_KEY || '',
+    previousKeyId: process.env.JWT_PREVIOUS_KEY_ID || '',
   }
 };
 
@@ -70,13 +131,13 @@ export function loadPersistedConfig() {
     if (fs.existsSync(CONFIG_FILE_PATH)) {
       const fileData = fs.readFileSync(CONFIG_FILE_PATH, 'utf8');
       const persisted = JSON.parse(fileData);
-      
+
       if (persisted.environmentMode !== undefined) {
         config.environmentMode = persisted.environmentMode;
       }
       if (persisted.groqModel !== undefined) {
-        config.groqModel = (persisted.groqModel === 'llama-3.3-70b-versatile' || persisted.groqModel === 'gpt-oss-20b' || persisted.groqModel === 'openai/gpt-oss-20b')
-          ? 'openai/gpt-oss-120b'
+        config.groqModel = LEGACY_LLM_MODELS.has(persisted.groqModel)
+          ? DEFAULT_LLM_MODEL
           : persisted.groqModel;
         config.togetherModel = config.groqModel;
       }
@@ -115,12 +176,12 @@ export function savePersistedConfig() {
         token: encrypt(config.oracle.token),
       }
     };
-    
+
     // Write configuration atomically to prevent file corruption
     const tempFilePath = CONFIG_FILE_PATH + '.tmp';
     fs.writeFileSync(tempFilePath, JSON.stringify(dataToSave, null, 2), { encoding: 'utf8', mode: 0o600 });
     fs.renameSync(tempFilePath, CONFIG_FILE_PATH);
-    
+
     console.log(`[Config] Persisted configuration saved to ${CONFIG_FILE_PATH}`);
   } catch (err) {
     console.error(`[Config Error] Failed to save persisted configuration:`, err);
@@ -129,6 +190,37 @@ export function savePersistedConfig() {
 }
 
 export function validateConfig() {
+  // Delegate comprehensive environment & secrets audit to configValidator (VYR-055)
+  validateStartupConfig({
+    environment: config.nodeEnv,
+  });
+
+  // 1. Validate AUTH_PROVIDER deployment configuration (fails closed if invalid or missing required keys)
+  const providerType = config.authProvider;
+  if (providerType !== 'LOCAL' && providerType !== 'ENTRA') {
+    throw new Error(`[Config Error] Invalid AUTH_PROVIDER "${providerType}". Supported providers are LOCAL and ENTRA.`);
+  }
+
+  if (providerType === 'ENTRA') {
+    const missing: string[] = [];
+    if (!config.entra.tenantId || config.entra.tenantId.trim() === '') missing.push('ENTRA_TENANT_ID');
+    if (!config.entra.clientId || config.entra.clientId.trim() === '') missing.push('ENTRA_CLIENT_ID');
+    if (!config.entra.redirectUri || config.entra.redirectUri.trim() === '') missing.push('ENTRA_REDIRECT_URI');
+    if (missing.length > 0) {
+      throw new Error(`[Config Error] AUTH_PROVIDER is set to ENTRA, but required configuration is missing: ${missing.join(', ')}.`);
+    }
+  }
+
+  if (providerType === 'LOCAL') {
+    // In LOCAL mode, Entra credentials are NOT validated or required.
+    // Ensure database connection parameters are available.
+    const hasDb = Boolean(process.env.DATABASE_URL || process.env.DATABASE_URI || process.env.POSTGRES_HOST);
+    if (!hasDb) {
+      console.warn('[Config Warning] AUTH_PROVIDER is set to LOCAL, but no PostgreSQL configuration (DATABASE_URL / DATABASE_URI / POSTGRES_HOST) was detected.');
+    }
+  }
+
+  // 2. Validate Oracle configuration if active
   if (config.environmentMode === 'ORACLE_FUSION') {
     if (!config.oracle.baseUrl) {
       console.warn('[Config Warning] ENVIRONMENT_MODE is set to ORACLE_FUSION, but ORACLE_FUSION_BASE_URL is missing.');

@@ -2,7 +2,6 @@ import React, { useState, useEffect, useRef } from 'react';
 import {
   ShieldCheck,
   LayoutDashboard,
-  MessageSquareCode,
   Users,
   UserCheck,
   Award,
@@ -17,15 +16,19 @@ import {
   FileText,
   Scale,
   ChevronDown,
+  ChevronUp,
   ChevronRight,
   ArrowLeft,
-  X
+  X,
+  Sparkles
 } from 'lucide-react';
 
 // Pages
+import { AnimatePresence, motion } from 'framer-motion';
+import { Sidebar, DesktopSidebar } from './components/ui/sidebar';
+import AccountSettingsModal from './components/AccountSettingsModal';
 import Login from './pages/Login';
 import Dashboard from './pages/Dashboard';
-import Assistant from './pages/Assistant';
 import UsersPage from './pages/Users';
 import UserManagementPage from './pages/UserManagement';
 import RolesPage from './pages/Roles';
@@ -37,6 +40,9 @@ import SettingsPage from './pages/Settings';
 import CommandCenter from './pages/CommandCenter';
 import InvestigationWorkspace from './pages/InvestigationWorkspace';
 import FullInvestigationView from './pages/FullInvestigationView';
+import PiiDataProtection from './pages/PiiDataProtection';
+import Assistant from './pages/Assistant';
+import AskVeyraWidget from './components/AskVeyraWidget';
 
 import { api, getActiveAuthToken, getActiveUserEmail, getActiveUserRole, getActiveUserPermissions, setActiveAuthSession, clearActiveAuthSession, clearClientApiCache } from './services/api';
 import { canAccessPage, type AuthContext } from './utils/authorization';
@@ -54,7 +60,7 @@ interface RiskChildNavItem {
 
 const RISK_CHILDREN: RiskChildNavItem[] = [
   { id: 'risk-controls', label: 'Advanced Controls', icon: Scale },
-  { id: 'risk-certificates', label: 'Access Certificates', icon: Award }
+  { id: 'risk-certificates', label: 'Access Certification', icon: Award }
 ];
 
 const RISK_CHILD_IDS = new Set(RISK_CHILDREN.map(c => c.id));
@@ -68,7 +74,8 @@ const TOP_LEVEL_PAGE_IDS = new Set([
   'audit',
   'reports',
   'settings',
-  'command-center'
+  'command-center',
+  'pii-protection'
 ]);
 
 const PAGE_TITLE_MAP: Record<string, string> = {
@@ -79,17 +86,23 @@ const PAGE_TITLE_MAP: Record<string, string> = {
   roles: 'Roles Catalog',
   audit: 'Audit Trail',
   'risk-controls': 'Advanced Controls',
-  'risk-certificates': 'Access Certificates',
+  'risk-certificates': 'Access Certification',
   reports: 'Reports',
   settings: 'Oracle Integration',
-  'command-center': 'Oracle API Console'
+  'command-center': 'Oracle API Console',
+  'pii-protection': 'PII Data Protection'
 };
 
 function resolveStoredPage(): string {
   try {
     const params = new URLSearchParams(window.location.search);
-    const urlPage = params.get('page');
-    if (urlPage && (TOP_LEVEL_PAGE_IDS.has(urlPage) || RISK_CHILD_IDS.has(urlPage))) {
+    const rawUrlPage = params.get('page');
+    const urlPage = rawUrlPage === 'risk' || rawUrlPage === 'risk-access-requests'
+      ? 'risk-controls'
+      : rawUrlPage === 'overview'
+        ? 'dashboard'
+        : rawUrlPage;
+    if (urlPage && urlPage !== 'assistant' && (TOP_LEVEL_PAGE_IDS.has(urlPage) || RISK_CHILD_IDS.has(urlPage))) {
       return urlPage;
     }
     const stored = sessionStorage.getItem('activePage') || 'dashboard';
@@ -97,6 +110,8 @@ function resolveStoredPage(): string {
     if (stored === 'risk' || stored === 'risk-access-requests') return 'risk-controls';
     // Migrate the retired Overview route to Dashboard
     if (stored === 'overview') return 'dashboard';
+    // Ask VEYRA is now a floating chat widget, not a page
+    if (stored === 'assistant') return 'dashboard';
     if (TOP_LEVEL_PAGE_IDS.has(stored) || RISK_CHILD_IDS.has(stored)) return stored;
   } catch (_) {
     /* fall through to default */
@@ -113,33 +128,41 @@ export default function App() {
   });
   const [visitedPages, setVisitedPages] = useState<Set<string>>(() => {
     const initial = resolveStoredPage();
-    const pages = new Set([initial]);
-    // AC4 — never pre-mount Ask Veyra for sessions that may not access it.
-    // Re-verified against live backend session on mount; navigation re-adds it when allowed.
-    const storedRole = getActiveUserRole();
-    const storedPerms = getActiveUserPermissions();
-    if (canAccessPage('assistant', { isAdmin: false, role: storedRole, permissions: storedPerms })) {
-      pages.add('assistant');
-    }
-    return pages;
+    return new Set([initial]);
   });
   const [environmentMode, setEnvironmentMode] = useState<'DEMO' | 'ORACLE_FUSION'>(() => {
     return (localStorage.getItem('environmentMode') as 'DEMO' | 'ORACLE_FUSION') || 'ORACLE_FUSION';
   });
   const [isAdmin, setIsAdmin] = useState(false);
+  const [sessionTimeoutMinutes, setSessionTimeoutMinutes] = useState<number>(() => {
+    const envVal = (import.meta as any).env?.VITE_SESSION_TIMEOUT_MINUTES;
+    const parsed = envVal ? parseInt(envVal, 10) : 0;
+    return parsed > 0 ? parsed : 15;
+  });
   const [userRole, setUserRole] = useState(() => getActiveUserRole());
   const [userPermissions, setUserPermissions] = useState<string[]>(() => getActiveUserPermissions());
   const [isSidebarOpen, setIsSidebarOpen] = useState(() => {
     if (typeof window !== 'undefined' && window.innerWidth < 1024) {
       return false;
     }
-    return sessionStorage.getItem('activePage') !== 'assistant';
+    return true;
   });
+
+  // Desktop: the sidebar is always a slim icon rail that expands on hover (no toggle button);
+  // phones/tablets keep the toggle + slide-in drawer
+  const [isDesktopViewport, setIsDesktopViewport] = useState(() => typeof window === 'undefined' || window.innerWidth >= 1024);
+  const [isRailHoverOpen, setIsRailHoverOpen] = useState(false);
+  useEffect(() => {
+    const onResize = () => setIsDesktopViewport(window.innerWidth >= 1024);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+  const isSidebarRail = isDesktopViewport;
 
   // Automatically close sidebar drawer when resizing down to tablet/mobile viewports
   useEffect(() => {
     const handleResize = () => {
-      if (window.innerWidth < 1024 && isSidebarOpen && sessionStorage.getItem('activePage') === 'assistant') {
+      if (window.innerWidth < 1024 && isSidebarOpen) {
         setIsSidebarOpen(false);
       }
     };
@@ -154,7 +177,25 @@ export default function App() {
 
   // Topbar user account dropdown menu state
   const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [accountSettingsOpen, setAccountSettingsOpen] = useState(false);
   const userMenuRef = useRef<HTMLDivElement>(null);
+  // The account menu lives in the hover rail: close it when the rail slides shut
+  useEffect(() => {
+    if (isSidebarRail && !isRailHoverOpen) setUserMenuOpen(false);
+  }, [isSidebarRail, isRailHoverOpen]);
+  // The hover rail must never stay stuck open (its mouseleave can be missed after
+  // login, browser popups or a page change under a still cursor): reset it on
+  // login / page change and when the window loses focus.
+  useEffect(() => { setIsRailHoverOpen(false); }, [isLoggedIn, currentPage]);
+  useEffect(() => {
+    const close = () => setIsRailHoverOpen(false);
+    window.addEventListener('blur', close);
+    document.documentElement.addEventListener('mouseleave', close);
+    return () => {
+      window.removeEventListener('blur', close);
+      document.documentElement.removeEventListener('mouseleave', close);
+    };
+  }, []);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -201,6 +242,9 @@ export default function App() {
             setEnvironmentMode(res.environmentMode);
             localStorage.setItem('environmentMode', res.environmentMode);
           }
+          if (res.sessionTimeoutMinutes && typeof res.sessionTimeoutMinutes === 'number' && res.sessionTimeoutMinutes > 0) {
+            setSessionTimeoutMinutes(res.sessionTimeoutMinutes);
+          }
         } else {
           clearActiveAuthSession();
           setIsLoggedIn(false);
@@ -225,18 +269,24 @@ export default function App() {
     verifyAuth();
   }, []);
 
-  // Listen for session expiration events dispatched across the app
+  // Listen for session expiration and account deactivation events dispatched across the app
   useEffect(() => {
     const handleAuthExpired = () => {
       console.warn('Authentication session expired. Prompting for credentials.');
       handleLogout('EXPIRED');
     };
+    const handleAuthDisabled = (event: Event) => {
+      const customEvent = event as CustomEvent<{ message?: string }>;
+      console.warn('Account disabled or inactive. Terminating session.');
+      handleLogout('DISABLED', customEvent.detail?.message);
+    };
     window.addEventListener('auth:expired', handleAuthExpired);
-    return () => window.removeEventListener('auth:expired', handleAuthExpired);
+    window.addEventListener('auth:disabled', handleAuthDisabled);
+    return () => {
+      window.removeEventListener('auth:expired', handleAuthExpired);
+      window.removeEventListener('auth:disabled', handleAuthDisabled);
+    };
   }, [currentUser]);
-
-  // Bridge state for FAQ clicking
-  const [faqQuestion, setFaqQuestion] = useState('');
 
   // States to pass down filters when navigating from cards
   const [initialRolesCategory, setInitialRolesCategory] = useState('ALL');
@@ -248,7 +298,11 @@ export default function App() {
   const [initialAuditFromDate, setInitialAuditFromDate] = useState<string | undefined>(undefined);
   const [initialAuditToDate, setInitialAuditToDate] = useState<string | undefined>(undefined);
   const [auditNavKey, setAuditNavKey] = useState(0);
+  const [riskControlsNavKey, setRiskControlsNavKey] = useState(0);
+  const [reportsNavKey, setReportsNavKey] = useState(0);
   const [initialCertId, setInitialCertId] = useState<string | null>(null);
+  const [faqQuestion, setFaqQuestion] = useState('');
+  const [isChatOpen, setIsChatOpen] = useState(false);
 
   // Stack navigation history item definition (for deep entity investigations)
   interface InvestigationHistoryItem {
@@ -290,10 +344,8 @@ export default function App() {
   const backTargetTitle = internalPageBack?.canGoBack && internalPageBack?.label
     ? internalPageBack.label
     : (activeInvestigation
-        ? (PAGE_TITLE_MAP[activeInvestigation.sourcePage || currentPage] || 'Previous Page')
-        : (activeQueryInvestigation
-            ? 'Ask VEYRA'
-            : 'Dashboard'));
+      ? (PAGE_TITLE_MAP[activeInvestigation.sourcePage || currentPage] || 'Previous Page')
+      : (activeQueryInvestigation ? 'Ask VEYRA' : 'Dashboard'));
 
   // Back Button Handler: strictly page-scoped
   const handleNavigateBack = () => {
@@ -303,9 +355,14 @@ export default function App() {
       return;
     }
 
-    // 2. If single active investigation / query, close back to the host page
+    // 2. If single active investigation / query, close back to the host page (or Ask VEYRA chat)
     if (activeInvestigation || activeQueryInvestigation) {
-      handleClose();
+      const returnToAssistant = Boolean(
+        activeQueryInvestigation ||
+        activeInvestigation?.sourcePage === 'assistant' ||
+        investigationHistory[0]?.kind === 'query'
+      );
+      handleClose(returnToAssistant);
       return;
     }
 
@@ -329,11 +386,7 @@ export default function App() {
         newUrl = `/?investigationId=${encodeURIComponent(item.id)}`;
       } else {
         const source = item.sourcePage || currentPage;
-        if (source === 'assistant') {
-          newUrl = `/ask-veyra/investigation/${item.type || 'user'}/${encodeURIComponent(item.id)}`;
-        } else {
-          newUrl = `/?page=${encodeURIComponent(source)}&investigate=${item.type || 'user'}&id=${encodeURIComponent(item.id)}`;
-        }
+        newUrl = `/?page=${encodeURIComponent(source)}&investigate=${item.type || 'user'}&id=${encodeURIComponent(item.id)}`;
       }
       window.history.pushState({ page: currentPage, investigation: item }, '', newUrl);
     } catch (_) { }
@@ -347,7 +400,7 @@ export default function App() {
 
   const handleOpenQueryInvestigation = (invId: string, _payload?: any) => {
     const item: InvestigationHistoryItem = { kind: 'query', id: invId };
-    setInvestigationHistory(prev => [...prev, item]);
+    setInvestigationHistory([item]);
     setActiveQueryInvestigation(invId);
     setActiveInvestigation(null);
     setIsSidebarOpen(false);
@@ -355,7 +408,7 @@ export default function App() {
   };
 
   const handleInvestigate = (type: 'role' | 'user', id: string, name: string, initialTab?: string, sourcePage?: string) => {
-    const resolvedSource = sourcePage || currentPage || 'assistant';
+    const resolvedSource = sourcePage || currentPage || 'dashboard';
     const entity = { type, id, name, initialTab, sourcePage: resolvedSource };
     const item: InvestigationHistoryItem = { kind: 'entity', type, id, name, initialTab, sourcePage: resolvedSource };
     setInvestigationHistory([item]);
@@ -366,7 +419,7 @@ export default function App() {
   };
 
   const handleNavigate = (type: 'role' | 'user', id: string, name: string, initialTab?: string) => {
-    const resolvedSource = activeInvestigation?.sourcePage || currentPage || 'assistant';
+    const resolvedSource = activeInvestigation?.sourcePage || currentPage || 'dashboard';
     const entity = { type, id, name, initialTab, sourcePage: resolvedSource };
     const item: InvestigationHistoryItem = { kind: 'entity', type, id, name, initialTab, sourcePage: resolvedSource };
     const nextInv = [...investigationHistory, item];
@@ -376,7 +429,7 @@ export default function App() {
   };
 
   const handleInvestigateFromQuery = (type: 'role' | 'user', id: string, name: string) => {
-    const resolvedSource = 'assistant';
+    const resolvedSource = 'dashboard';
     const entity = { type, id, name, sourcePage: resolvedSource };
     const item: InvestigationHistoryItem = { kind: 'entity', type, id, name, sourcePage: resolvedSource };
     const base = investigationHistory.length > 0 ? investigationHistory : (activeQueryInvestigation ? [{ kind: 'query', id: activeQueryInvestigation } as InvestigationHistoryItem] : []);
@@ -415,11 +468,14 @@ export default function App() {
     });
   };
 
-  const handleClose = () => {
+  const handleClose = (reopenAssistant = false) => {
     setInvestigationHistory([]);
     setActiveInvestigation(null);
     setActiveQueryInvestigation(null);
     resetUrlToCurrentPage();
+    if (reopenAssistant) {
+      setIsChatOpen(true);
+    }
   };
 
   // Browser back & forward navigation listener (popstate)
@@ -453,7 +509,7 @@ export default function App() {
       } else {
         const params = new URLSearchParams(window.location.search);
         const urlPage = params.get('page');
-        if (urlPage && (TOP_LEVEL_PAGE_IDS.has(urlPage) || RISK_CHILD_IDS.has(urlPage))) {
+        if (urlPage && urlPage !== 'assistant' && (TOP_LEVEL_PAGE_IDS.has(urlPage) || RISK_CHILD_IDS.has(urlPage))) {
           setCurrentPage(urlPage);
           sessionStorage.setItem('activePage', urlPage);
         }
@@ -466,6 +522,22 @@ export default function App() {
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
+
+  // Keep the URL ?page= and sessionStorage in step with the page actually shown, whatever
+  // changed it (sidebar, logout reset, etc.). A refresh then always reopens the same page
+  // instead of a stale one left in the address bar. replaceState: no extra history entries.
+  useEffect(() => {
+    try {
+      sessionStorage.setItem('activePage', currentPage);
+      const url = new URL(window.location.href);
+      if (url.searchParams.get('page') !== currentPage) {
+        url.searchParams.set('page', currentPage);
+        window.history.replaceState(window.history.state, '', url.toString());
+      }
+    } catch (_) {
+      /* URL sync is best-effort */
+    }
+  }, [currentPage]);
 
   // Support Alt + ArrowLeft and Alt + ArrowRight keyboard shortcuts
   useEffect(() => {
@@ -500,17 +572,30 @@ export default function App() {
     } else if (path.includes('/investigation/user/')) {
       const username = decodeURIComponent(path.split('/investigation/user/')[1] || '').trim();
       if (username) {
-        handleInvestigate('user', username, username, undefined, 'assistant');
+        handleInvestigate('user', username, username, undefined, 'dashboard');
       }
     } else if (path.includes('/investigation/role/')) {
       const roleCode = decodeURIComponent(path.split('/investigation/role/')[1] || '').trim();
       if (roleCode) {
-        handleInvestigate('role', roleCode, roleCode, undefined, 'assistant');
+        handleInvestigate('role', roleCode, roleCode, undefined, 'dashboard');
       }
     }
   }, []);
 
   const handlePageSelect = (pageId: string, filter?: any) => {
+    if (pageId === 'risk' || pageId === 'risk-access-requests') {
+      pageId = 'risk-controls';
+    } else if (pageId === 'overview') {
+      pageId = 'dashboard';
+    }
+    // Ask VEYRA lives in the floating chat widget: open it instead of navigating.
+    if (pageId === 'assistant') {
+      if (typeof filter === 'string' && filter.trim()) setFaqQuestion(filter);
+      setIsChatOpen(true);
+      return;
+    }
+    // Any other navigation closes the Ask VEYRA overlay.
+    setIsChatOpen(false);
     const rolesCat = pageId === 'roles' ? (typeof filter === 'string' ? filter : 'ALL') : 'ALL';
     const usersFilt = pageId === 'users' ? (typeof filter === 'string' ? filter : 'ALL') : 'ALL';
     const certId = pageId === 'risk-certificates' ? (typeof filter === 'string' ? filter : null) : null;
@@ -535,10 +620,7 @@ export default function App() {
       currentPage === pageId &&
       !activeInvestigation &&
       !activeQueryInvestigation &&
-      (pageId !== 'roles' || initialRolesCategory === rolesCat) &&
-      (pageId !== 'users' || initialUsersFilter === usersFilt) &&
-      (pageId !== 'audit' || (initialAuditProduct === auditProd && initialAuditBO === auditBO && initialAuditFromDate === auditFrom && initialAuditToDate === auditTo)) &&
-      (pageId !== 'risk-certificates' || initialCertId === certId)
+      currentPage === 'dashboard'
     ) {
       return;
     }
@@ -581,11 +663,15 @@ export default function App() {
       setInitialAuditToDate(auditTo);
       setAuditNavKey(prev => prev + 1);
     }
+    if (pageId === 'risk-controls') {
+      setRiskControlsNavKey(prev => prev + 1);
+    }
+    if (pageId === 'reports') {
+      setReportsNavKey(prev => prev + 1);
+    }
     setInitialCertId(certId);
 
-    if (pageId === 'assistant') {
-      setIsSidebarOpen(false); // Ask VEYRA defaults to full width
-    } else if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+    if (typeof window !== 'undefined' && window.innerWidth < 1024) {
       setIsSidebarOpen(false); // Mobile drawer closes on selection
     } else {
       setIsSidebarOpen(true); // Normal pages default to visible sidebar
@@ -636,7 +722,7 @@ export default function App() {
     username: string,
     token: string,
     envMode?: 'DEMO' | 'ORACLE_FUSION',
-    auth?: { role?: string; permissions?: string[]; isAdmin?: boolean }
+    auth?: { role?: string; permissions?: string[]; isAdmin?: boolean; sessionTimeoutMinutes?: number }
   ) => {
     const role = auth?.role || '';
     const permissions = Array.isArray(auth?.permissions) ? auth!.permissions! : [];
@@ -646,6 +732,9 @@ export default function App() {
     setUserRole(role);
     setUserPermissions(permissions);
     setSessionExpiredNotice('');
+    if (auth?.sessionTimeoutMinutes && typeof auth.sessionTimeoutMinutes === 'number' && auth.sessionTimeoutMinutes > 0) {
+      setSessionTimeoutMinutes(auth.sessionTimeoutMinutes);
+    }
     setIsLoggedIn(true);
     setAuthChecked(true);
     if (envMode) {
@@ -654,7 +743,7 @@ export default function App() {
     }
   };
 
-  const handleLogout = async (reason: 'MANUAL' | 'EXPIRED' = 'MANUAL') => {
+  const handleLogout = async (reason: 'MANUAL' | 'EXPIRED' | 'DISABLED' = 'MANUAL', customNotice?: string) => {
     try {
       await api.logout();
     } catch (err) {
@@ -672,10 +761,11 @@ export default function App() {
     setIsSidebarOpen(true);
     handleClose();
     setVisitedPages(new Set(['dashboard']));
-    setFaqQuestion('');
     setInternalPageBack(null);
 
-    if (reason === 'EXPIRED') {
+    if (reason === 'DISABLED') {
+      setSessionExpiredNotice(customNotice || 'Your account is disabled or inactive. Please contact your system administrator.');
+    } else if (reason === 'EXPIRED') {
       setSessionExpiredNotice('Your session has expired due to inactivity. Please log in again.');
     } else {
       setSessionExpiredNotice('');
@@ -691,14 +781,9 @@ export default function App() {
   } = useSessionTimeout({
     isLoggedIn,
     onLogout: (reason) => handleLogout(reason),
-    timeoutSeconds: 15 * 60, // 15 minutes inactivity
+    timeoutSeconds: sessionTimeoutMinutes * 60,
     warningSeconds: 60       // 60 seconds warning modal
   });
-
-  const handleFAQSelect = (question: string) => {
-    setFaqQuestion(question);
-    handlePageSelect('assistant');
-  };
 
   const urlParams = new URLSearchParams(window.location.search);
   const investigationId = urlParams.get('investigationId');
@@ -773,7 +858,7 @@ export default function App() {
   // see only modules permitted by their assigned privileges.
   const allNavItems: NavItem[] = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-    { id: 'assistant', label: 'Ask VEYRA', icon: MessageSquareCode },
+    { id: 'assistant', label: 'Ask VEYRA', icon: Sparkles },
     { id: 'users', label: 'Users List', icon: UserCheck },
     { id: 'user-management', label: 'User Management', icon: Users },
     { id: 'roles', label: 'Roles Catalog', icon: Award },
@@ -781,7 +866,8 @@ export default function App() {
     { id: 'risk', label: 'Risk Management', icon: ShieldAlert, isGroup: true },
     { id: 'reports', label: 'Reports', icon: FileSpreadsheet },
     { id: 'settings', label: 'Oracle Integration', icon: SettingsIcon },
-    { id: 'command-center', label: 'Oracle API Console', icon: Terminal }
+    { id: 'command-center', label: 'Oracle API Console', icon: Terminal },
+    { id: 'pii-protection', label: 'PII Data Protection', icon: Lock }
   ];
 
   // Risk Management is a parent group: expanded while a child page is active,
@@ -801,23 +887,13 @@ export default function App() {
   // AC6 — denied manual/URL navigation renders access-denied, never protected data.
   const isDeniedPage = isLoggedIn && authChecked && !canAccessPage(currentPage, authCtx);
 
-  return (
-    <div className="app-container">
-
-      {/* Mobile Drawer Backdrop */}
-      {isSidebarOpen && (
-        <div
-          className="sidebar-mobile-backdrop"
-          onClick={() => setIsSidebarOpen(false)}
-          aria-label="Close navigation sidebar"
-        />
-      )}
-
-      {/* Crisp White Enterprise Navigation Sidebar */}
-      <aside className={`sidebar ${!isSidebarOpen ? 'collapsed' : ''}`}>
+  // Sidebar body, shared by the full sidebar and the collapsed hover-expand rail (desktop)
+  const sidebarContent = (
+    <>
 
         {/* Brand Header */}
         <div className="logo-container" style={{ cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <span className="ui-sb-logo-mark" onClick={() => handlePageSelect('dashboard')} aria-hidden="true"><img className="sb-logo-body" src="/logo-body.png" alt="" draggable={false} /><img className="sb-logo-dot" src="/logo-dot.png" alt="" draggable={false} /></span>
           <span className="logo-text" onClick={() => handlePageSelect('dashboard')} style={{ letterSpacing: '-0.01em', fontSize: '1.24rem', fontWeight: 800 }}>
             CLAAPS VEYRA
           </span>
@@ -839,6 +915,7 @@ export default function App() {
         <nav className="nav-links" aria-label="Primary">
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
             {allNavItems
+              .filter(item => item.id !== 'assistant') // Ask VEYRA opens from the floating icon
               .filter(item => item.isGroup ? riskVisible : canAccessPage(item.id, authCtx))
               .map(item => {
                 // Risk Management parent group: expands/collapses, never navigates
@@ -865,7 +942,7 @@ export default function App() {
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.15rem', marginTop: '0.15rem', marginLeft: '1.35rem', paddingLeft: '0.6rem', borderLeft: '1px solid rgba(255, 255, 255, 0.12)' }} role="group" aria-label="Risk Management pages">
                           {RISK_CHILDREN.filter(child => canAccessPage(child.id, authCtx)).map(child => {
                             const ChildIcon = child.icon;
-                            const isChildActive = currentPage === child.id && !activeInvestigation;
+                            const isChildActive = currentPage === child.id && !activeInvestigation && !isChatOpen;
                             return (
                               <a
                                 key={child.id}
@@ -889,7 +966,7 @@ export default function App() {
                   );
                 }
                 const Icon = item.icon;
-                const isActive = currentPage === item.id && !activeInvestigation;
+                const isActive = item.id === 'assistant' ? isChatOpen : (currentPage === item.id && !activeInvestigation && !isChatOpen);
                 return (
                   <a
                     key={item.id}
@@ -912,22 +989,134 @@ export default function App() {
           </div>
         </nav>
 
+        {/* Account menu: avatar card at the bottom of the sidebar; the menu flows up from it */}
+        <div ref={userMenuRef} className="sb-profile">
+          <AnimatePresence>
+            {userMenuOpen && (
+              <motion.div
+                key="sb-profile-menu"
+                className="sb-profile-menu"
+                role="menu"
+                initial={{ opacity: 0, y: 24, scale: 0.96 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: 16, scale: 0.97 }}
+                transition={{ type: 'spring', stiffness: 380, damping: 28, mass: 0.8 }}
+              >
+                <motion.div
+                  initial="hidden"
+                  animate="show"
+                  variants={{ show: { transition: { staggerChildren: 0.05, delayChildren: 0.04 } } }}
+                >
+                  <motion.div variants={{ hidden: { opacity: 0, y: 10 }, show: { opacity: 1, y: 0 } }} className="sb-profile-menu-head">
+                    <div className="sb-profile-menu-name">{getUserDisplayName(currentUser)}</div>
+                    <div className="sb-profile-menu-email">{currentUser || 'admin@admin.com'}</div>
+                    <span className={`sb-profile-menu-role ${isAdmin ? 'is-admin' : ''}`}>{getRoleLabel(userRole, true)}</span>
+                  </motion.div>
+                  <motion.button
+                    variants={{ hidden: { opacity: 0, y: 10 }, show: { opacity: 1, y: 0 } }}
+                    type="button"
+                    role="menuitem"
+                    className="veyra-menu-btn"
+                    onClick={() => {
+                      setUserMenuOpen(false);
+                      setAccountSettingsOpen(true);
+                    }}
+                  >
+                    <SettingsIcon size={15} style={{ color: '#64748B' }} />
+                    <span>Account Settings</span>
+                  </motion.button>
+                  <div className="sb-profile-menu-sep" />
+                  <motion.button
+                    variants={{ hidden: { opacity: 0, y: 10 }, show: { opacity: 1, y: 0 } }}
+                    type="button"
+                    role="menuitem"
+                    className="veyra-menu-btn veyra-menu-logout"
+                    onClick={() => {
+                      setUserMenuOpen(false);
+                      handleLogout('MANUAL');
+                    }}
+                  >
+                    <LogOut size={15} />
+                    <span style={{ fontWeight: 600 }}>Sign Out / Logout</span>
+                  </motion.button>
+                </motion.div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          <button
+            type="button"
+            className={`sb-profile-btn ${userMenuOpen ? 'is-open' : ''}`}
+            onClick={() => setUserMenuOpen(prev => !prev)}
+            title="User Account Options & Sign Out"
+            aria-haspopup="menu"
+            aria-expanded={userMenuOpen}
+          >
+            <div className="sb-profile-avatar">{getUserInitials(currentUser)}</div>
+            <div className="sb-profile-text">
+              <span className="sb-profile-name">{getUserDisplayName(currentUser)}</span>
+              <span className="sb-profile-role">{getRoleLabel(userRole)}</span>
+            </div>
+            <ChevronUp size={15} className="sb-profile-chevron" />
+          </button>
+        </div>
+
         {/* Sidebar Footer */}
         <div className="sidebar-footer">
           <div className="sidebar-brand-motto">A SAFER TOMORROW</div>
           <div className="sidebar-copyright">© 2026 CLAAPS VEYRA. All rights reserved.</div>
         </div>
-      </aside>
+    </>
+  );
+
+  return (
+    <div className="app-container">
+
+      {/* Mobile Drawer Backdrop */}
+      {isSidebarOpen && (
+        <div
+          className="sidebar-mobile-backdrop"
+          onClick={() => setIsSidebarOpen(false)}
+          aria-label="Close navigation sidebar"
+        />
+      )}
+
+      {/* Crisp White Enterprise Navigation Sidebar */}
+      {/* Desktop: blur the page behind the hover sidebar while it is expanded */}
+      {isSidebarRail && (
+        <div
+          className={`sidebar-rail-backdrop${isRailHoverOpen ? ' is-open' : ''}`}
+          aria-hidden="true"
+          // Anywhere outside the rail is this backdrop: touching it closes the rail.
+          onMouseEnter={() => setIsRailHoverOpen(false)}
+          onMouseMove={() => setIsRailHoverOpen(false)}
+          onMouseDown={() => setIsRailHoverOpen(false)}
+        />
+      )}
+
+      {isSidebarRail ? (
+        <div className="ui-sb-rail-slot">
+          <Sidebar open={isRailHoverOpen} setOpen={setIsRailHoverOpen}>
+            <DesktopSidebar className="sidebar ui-sb-rail" openWidth={255} closedWidth={68}>
+              {sidebarContent}
+            </DesktopSidebar>
+          </Sidebar>
+        </div>
+      ) : (
+        <aside className={`sidebar ${!isSidebarOpen ? 'collapsed' : ''}`}>
+          {sidebarContent}
+        </aside>
+      )}
 
       {/* Main Panel Viewport */}
       <main className="main-content">
 
         {/* Topbar matching Blue Gradient Theme */}
-        <header className="topbar">
+        <header className={`topbar${isChatOpen ? ' topbar--veyra-glass' : ''}`}>
           <div className="topbar-left-section">
             <button
               onClick={() => setIsSidebarOpen(prev => !prev)}
-              className="topbar-menu-btn"
+              className="topbar-menu-btn topbar-sidebar-toggle"
               title={isSidebarOpen ? 'Collapse Navigation Sidebar' : 'Expand Navigation Sidebar'}
             >
               <PanelLeft size={16} />
@@ -949,13 +1138,25 @@ export default function App() {
                 </button>
 
                 {/* Subtle separator */}
-                <div style={{ width: '1px', height: '18px', backgroundColor: 'rgba(255, 255, 255, 0.22)', margin: '0 0.15rem' }} />
+                <div className="topbar-divider" />
               </>
             )}
 
             {/* Breadcrumb Context Indicator with Clickable Navigation */}
             <div className="topbar-breadcrumbs">
-              {activeInvestigation ? (
+              {isChatOpen ? (
+                <>
+                  <span
+                    className="breadcrumb-ancestor"
+                    onClick={() => handlePageSelect('dashboard')}
+                    title="Back to Dashboard"
+                  >
+                    Dashboard
+                  </span>
+                  <span className="breadcrumb-separator">/</span>
+                  <span className="breadcrumb-current">Ask VEYRA</span>
+                </>
+              ) : activeInvestigation ? (
                 <>
                   <span
                     className="breadcrumb-ancestor"
@@ -969,10 +1170,10 @@ export default function App() {
                     <>
                       <span
                         className="breadcrumb-ancestor"
-                        onClick={handleClose}
-                        title={`Back to ${PAGE_TITLE_MAP[activeInvestigation.sourcePage] || (activeInvestigation.sourcePage === 'assistant' ? 'Ask VEYRA' : 'Previous Page')}`}
+                        onClick={() => handleClose(activeInvestigation.sourcePage === 'assistant')}
+                        title={`Back to ${PAGE_TITLE_MAP[activeInvestigation.sourcePage] || 'Previous Page'}`}
                       >
-                        {PAGE_TITLE_MAP[activeInvestigation.sourcePage] || (activeInvestigation.sourcePage === 'assistant' ? 'Ask VEYRA' : 'Previous Page')}
+                        {PAGE_TITLE_MAP[activeInvestigation.sourcePage] || 'Previous Page'}
                       </span>
                       <span className="breadcrumb-separator">/</span>
                     </>
@@ -991,7 +1192,7 @@ export default function App() {
                   <span className="breadcrumb-separator">/</span>
                   <span
                     className="breadcrumb-ancestor"
-                    onClick={handleClose}
+                    onClick={() => handleClose(true)}
                     title="Back to Ask VEYRA"
                   >
                     Ask VEYRA
@@ -1001,18 +1202,6 @@ export default function App() {
                 </>
               ) : currentPage === 'dashboard' ? (
                 <span className="breadcrumb-current">Dashboard</span>
-              ) : currentPage === 'assistant' ? (
-                <>
-                  <span
-                    className="breadcrumb-ancestor"
-                    onClick={() => handlePageSelect('dashboard')}
-                    title="Back to Dashboard"
-                  >
-                    Dashboard
-                  </span>
-                  <span className="breadcrumb-separator">/</span>
-                  <span className="breadcrumb-current">Ask VEYRA</span>
-                </>
               ) : RISK_CHILD_IDS.has(currentPage) ? (
                 <>
                   <span
@@ -1044,362 +1233,248 @@ export default function App() {
           </div>
 
           <div className="topbar-right-section">
-          {/* Topbar User Profile Dropdown Menu - Clean Unpill Layout */}
-          <div ref={userMenuRef} style={{ position: 'relative' }}>
-            <button
-              type="button"
-              onClick={() => setUserMenuOpen(prev => !prev)}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '0.55rem',
-                backgroundColor: 'transparent',
-                border: 'none',
-                padding: '0.2rem 0.3rem',
-                color: '#ffffff',
-                cursor: 'pointer',
-                transition: 'opacity 0.18s ease',
-                outline: 'none'
-              }}
-              title="User Account Options & Sign Out"
-              aria-expanded={userMenuOpen}
-            >
-              {/* Vibrant Blue Avatar Circle */}
-              <div style={{
-                width: '32px',
-                height: '32px',
-                borderRadius: '50%',
-                backgroundColor: '#2563EB',
-                color: '#ffffff',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                fontSize: '0.78rem',
-                fontWeight: 800,
-                boxShadow: '0 2px 6px rgba(37, 99, 235, 0.3)',
-                flexShrink: 0
-              }}>
-                {getUserInitials(currentUser)}
-              </div>
+          </div>
+        </header>
 
-              {/* User Name & Role Text Stack */}
-              <div className="topbar-user-info">
-                <span style={{ fontSize: '0.86rem', fontWeight: 700, letterSpacing: '0.01em', color: '#ffffff' }}>
-                  {getUserDisplayName(currentUser)}
-                </span>
-                <span style={{ fontSize: '0.7rem', color: 'rgba(255, 255, 255, 0.75)', fontWeight: 500, fontStyle: 'italic' }}>
-                  {getRoleLabel(userRole)}
-                </span>
-              </div>
+        {/* View Switcher wrapper with display toggling to preserve component states */}
+        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', position: 'relative' }}>
 
-              <ChevronDown size={14} style={{ color: 'rgba(255, 255, 255, 0.8)', transform: userMenuOpen ? 'rotate(180deg)' : 'rotate(0deg)', transition: 'transform 0.18s ease', marginLeft: '0.15rem', flexShrink: 0 }} />
-            </button>
-
-            {/* Dropdown Menu Popup */}
-            {userMenuOpen && (
-              <div
-                style={{
-                  position: 'absolute',
-                  top: 'calc(100% + 8px)',
-                  right: 0,
-                  width: '240px',
-                  backgroundColor: '#FFFFFF',
-                  border: '1px solid #E2E8F0',
-                  borderRadius: '12px',
-                  boxShadow: '0 10px 25px -5px rgba(15, 23, 42, 0.18), 0 8px 10px -6px rgba(15, 23, 42, 0.1)',
-                  padding: '0.5rem',
-                  zIndex: 1000,
-                  animation: 'veyraMenuPop 0.15s ease-out'
-                }}
-              >
-                <style>{`
-                  @keyframes veyraMenuPop {
-                    0% { opacity: 0; transform: translateY(-6px); }
-                    100% { opacity: 1; transform: translateY(0); }
-                  }
-                  .veyra-menu-btn {
-                    display: flex;
-                    align-items: center;
-                    gap: 0.65rem;
-                    width: 100%;
-                    padding: 0.6rem 0.85rem;
-                    border-radius: 8px;
-                    border: none;
-                    background: transparent;
-                    color: #0F172A;
-                    font-size: 0.85rem;
-                    font-weight: 500;
-                    cursor: pointer;
-                    text-align: left;
-                    transition: background 0.15s ease;
-                  }
-                  .veyra-menu-btn:hover {
-                    background-color: #F1F5F9;
-                  }
-                  .veyra-menu-logout {
-                    color: #DC2626 !important;
-                  }
-                  .veyra-menu-logout:hover {
-                    background-color: #FEF2F2 !important;
-                  }
-                `}</style>
-
-                {/* Account Details Header */}
-                <div style={{ padding: '0.65rem 0.85rem 0.55rem 0.85rem', borderBottom: '1px solid #F1F5F9', marginBottom: '0.35rem' }}>
-                  <div style={{ fontSize: '0.88rem', fontWeight: 700, color: '#0F172A' }}>
-                    {getUserDisplayName(currentUser)}
+          {/* Main page content wrapper */}
+          <div style={{
+            flex: 1,
+            display: (activeInvestigation || activeQueryInvestigation) ? 'none' : 'block',
+            height: '100%',
+            overflowY: 'auto'
+          }}>
+            {isDeniedPage ? (
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', padding: '2rem' }}>
+                <div className="glass-panel" role="alert" style={{ maxWidth: '460px', width: '100%', padding: '2.5rem', textAlign: 'center' }}>
+                  <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '56px', height: '56px', borderRadius: '50%', backgroundColor: 'rgba(239, 68, 68, 0.1)', marginBottom: '1.25rem' }}>
+                    <Lock size={26} style={{ color: 'var(--accent-red)' }} />
                   </div>
-                  <div style={{ fontSize: '0.75rem', color: '#64748B', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', marginTop: '0.15rem' }}>
-                    {currentUser || 'admin@admin.com'}
-                  </div>
-                  <div style={{ marginTop: '0.4rem' }}>
-                    <span style={{
-                      fontSize: '0.68rem',
-                      fontWeight: 700,
-                      backgroundColor: isAdmin ? '#EFF6FF' : '#F1F5F9',
-                      color: isAdmin ? '#1D4ED8' : '#475569',
-                      border: isAdmin ? '1px solid #BFDBFE' : '1px solid #E2E8F0',
-                      padding: '0.15rem 0.5rem',
-                      borderRadius: '9999px',
-                      display: 'inline-block'
-                    }}>
-                      {getRoleLabel(userRole, true)}
-                    </span>
-                  </div>
+                  <h2 style={{ fontSize: '1.25rem', fontWeight: 800, margin: '0 0 0.5rem 0' }}>Access Denied</h2>
+                  <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', margin: '0 0 1.5rem 0' }}>
+                    You don&apos;t have permission to view {pageLabelMap.get(currentPage) || 'this page'}. Contact your administrator if you need access.
+                  </p>
+                  <button type="button" className="btn btn-primary" style={{ padding: '0.65rem 1.5rem' }} onClick={() => handlePageSelect('dashboard')}>
+                    Back to Dashboard
+                  </button>
                 </div>
-
-                {/* Settings Item */}
-                <button
-                  type="button"
-                  className="veyra-menu-btn"
-                  onClick={() => {
-                    setUserMenuOpen(false);
-                  }}
-                >
-                  <SettingsIcon size={15} style={{ color: '#64748B' }} />
-                  <span>Account Settings</span>
-                </button>
-
-                <div style={{ height: '1px', backgroundColor: '#F1F5F9', margin: '0.35rem 0' }} />
-
-                {/* Explicit Logout Option */}
-                <button
-                  type="button"
-                  className="veyra-menu-btn veyra-menu-logout"
-                  onClick={() => {
-                    setUserMenuOpen(false);
-                    handleLogout('MANUAL');
-                  }}
-                >
-                  <LogOut size={15} />
-                  <span style={{ fontWeight: 600 }}>Sign Out / Logout</span>
-                </button>
               </div>
+            ) : (
+              <>
+                {visitedPages.has('dashboard') && (
+                  <div style={{ display: currentPage === 'dashboard' ? 'block' : 'none', height: '100%' }}>
+                    <Dashboard
+                      currentUser={currentUser}
+                      userRole={userRole}
+                      environmentMode={environmentMode}
+                      onInvestigate={(type, id, name) => handleInvestigate(type, id, name, undefined, 'dashboard')}
+                      hasAccess={(pageId) => canAccessPage(pageId, authCtx)}
+                      onNavigatePage={(pageId, filter) => {
+                        handlePageSelect(pageId, filter);
+                      }}
+                    />
+                  </div>
+                )}
+                {currentPage === 'users' && (
+                  <div style={{ height: '100%' }}>
+                    <UsersPage
+                      key={`users-${usersNavKey}-${initialUsersFilter}`}
+                      initialFilter={initialUsersFilter}
+                      isActive={currentPage === 'users'}
+                      onInvestigateUser={(userId, displayName) => handleInvestigate('user', userId, displayName, undefined, 'users')}
+                      onInspectRole={(roleCode, displayName) => handleInvestigate('role', roleCode, displayName, undefined, 'users')}
+                      hasAccess={(pageId) => canAccessPage(pageId, authCtx)}
+                      onBack={handleNavigateBack}
+                      onRegisterBack={setInternalPageBack}
+                    />
+                  </div>
+                )}
+                {currentPage === 'user-management' && (
+                  <div style={{ height: '100%' }}>
+                    <UserManagementPage
+                      hasAccess={(pageId) => canAccessPage(pageId, authCtx)}
+                      onInvestigateUser={(userId, displayName) => handleInvestigate('user', userId, displayName, undefined, 'user-management')}
+                    />
+                  </div>
+                )}
+                {currentPage === 'roles' && (
+                  <div style={{ height: '100%' }}>
+                    <RolesPage
+                      key={`roles-${rolesNavKey}-${initialRolesCategory}`}
+                      initialCategory={initialRolesCategory}
+                      isActive={currentPage === 'roles'}
+                      onInvestigateRole={(roleCode, displayName) => handleInvestigate('role', roleCode, displayName, undefined, 'roles')}
+                      onBack={handleNavigateBack}
+                      onRegisterBack={setInternalPageBack}
+                    />
+                  </div>
+                )}
+                {currentPage === 'audit' && (
+                  <div style={{ height: '100%' }}>
+                    <AuditPage
+                      key={`audit-${auditNavKey}-${initialAuditProduct || ''}-${initialAuditBO || ''}-${initialAuditFromDate || ''}-${initialAuditToDate || ''}`}
+                      initialProductId={initialAuditProduct}
+                      initialBOId={initialAuditBO}
+                      initialFromDate={initialAuditFromDate}
+                      initialToDate={initialAuditToDate}
+                      onBack={handleNavigateBack}
+                      onRegisterBack={setInternalPageBack}
+                    />
+                  </div>
+                )}
+                {currentPage === 'risk-controls' && (
+                  <div style={{ height: '100%' }}>
+                    <AdvancedControlsPage
+                      key={`risk-controls-${riskControlsNavKey}`}
+                      environmentMode={environmentMode}
+                      useDonutChart
+                      isActive={currentPage === 'risk-controls'}
+                      onBack={handleNavigateBack}
+                      onRegisterBack={setInternalPageBack}
+                      isSidebarOpen={isSidebarOpen}
+                      onSetSidebarOpen={setIsSidebarOpen}
+                    />
+                  </div>
+                )}
+                {currentPage === 'risk-certificates' && (
+                  <div style={{ height: '100%' }}>
+                    <AccessCertificatesPage
+                      environmentMode={environmentMode}
+                      initialCertificationId={initialCertId}
+                      isActive={currentPage === 'risk-certificates'}
+                      onBack={handleNavigateBack}
+                      onRegisterBack={setInternalPageBack}
+                    />
+                  </div>
+                )}
+                {currentPage === 'reports' && (
+                  <div style={{ height: '100%' }}>
+                    <ReportsPage
+                      key={`reports-${reportsNavKey}`}
+                      environmentMode={environmentMode}
+                      canGenerate={isAdmin || userPermissions.map((p) => String(p).toUpperCase()).includes('ALL')}
+                      isActive={currentPage === 'reports'}
+                      onInvestigateUser={(userId, displayName) => handleInvestigate('user', userId, displayName, undefined, 'reports')}
+                      onInspectRole={(roleCode, displayName) => handleInvestigate('role', roleCode, displayName, undefined, 'reports')}
+                      onBack={handleNavigateBack}
+                      onRegisterBack={setInternalPageBack}
+                    />
+                  </div>
+                )}
+                {currentPage === 'settings' && (
+                  <div style={{ height: '100%' }}>
+                    <SettingsPage
+                      environmentMode={environmentMode}
+                      setEnvironmentMode={setEnvironmentMode}
+                      currentUser={currentUser}
+                    />
+                  </div>
+                )}
+                {currentPage === 'command-center' && (
+                  <div style={{ height: '100%' }}>
+                    <CommandCenter onNavigatePage={handlePageSelect} />
+                  </div>
+                )}
+                {currentPage === 'pii-protection' && (
+                  <div style={{ height: '100%' }}>
+                    <PiiDataProtection isActive={currentPage === 'pii-protection'} />
+                  </div>
+                )}
+              </>
             )}
           </div>
-        </div>
-      </header>
 
-      {/* View Switcher wrapper with display toggling to preserve component states */}
-      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', position: 'relative' }}>
-
-        {/* Main page content wrapper */}
-        <div style={{
-          flex: 1,
-          display: (activeInvestigation || activeQueryInvestigation) ? 'none' : 'block',
-          height: '100%',
-          overflowY: 'auto'
-        }}>
-          {isDeniedPage ? (
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', padding: '2rem' }}>
-              <div className="glass-panel" role="alert" style={{ maxWidth: '460px', width: '100%', padding: '2.5rem', textAlign: 'center' }}>
-                <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '56px', height: '56px', borderRadius: '50%', backgroundColor: 'rgba(239, 68, 68, 0.1)', marginBottom: '1.25rem' }}>
-                  <Lock size={26} style={{ color: 'var(--accent-red)' }} />
-                </div>
-                <h2 style={{ fontSize: '1.25rem', fontWeight: 800, margin: '0 0 0.5rem 0' }}>Access Denied</h2>
-                <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', margin: '0 0 1.5rem 0' }}>
-                  You don&apos;t have permission to view {pageLabelMap.get(currentPage) || 'this page'}. Contact your administrator if you need access.
-                </p>
-                <button type="button" className="btn btn-primary" style={{ padding: '0.65rem 1.5rem' }} onClick={() => handlePageSelect('dashboard')}>
-                  Back to Dashboard
-                </button>
-              </div>
-            </div>
-          ) : (
-          <>
-          {visitedPages.has('dashboard') && (
-            <div style={{ display: currentPage === 'dashboard' ? 'block' : 'none', height: '100%' }}>
-              <Dashboard
-                currentUser={currentUser}
-                userRole={userRole}
-                onFAQSelect={handleFAQSelect}
+          {/* Query Investigation View Panel (Same Tab) */}
+          {activeQueryInvestigation && !activeInvestigation && (
+            <div style={{ flex: 1, height: '100%', overflowY: 'auto' }}>
+              <FullInvestigationView
+                investigationId={activeQueryInvestigation}
                 environmentMode={environmentMode}
-                onInvestigate={(type, id, name) => handleInvestigate(type, id, name, undefined, 'dashboard')}
-                hasAccess={(pageId) => canAccessPage(pageId, authCtx)}
+                onInvestigate={handleInvestigateFromQuery}
                 onNavigatePage={(pageId, filter) => {
                   handlePageSelect(pageId, filter);
+                  handleClose();
+                }}
+                onBack={handleNavigateBack}
+              />
+            </div>
+          )}
+
+          {/* Entity Investigation Workspace Panel */}
+          {activeInvestigation && (
+            <div style={{ flex: 1, height: '100%', overflowY: 'auto' }}>
+              <InvestigationWorkspace
+                entity={activeInvestigation}
+                onClose={() => handleClose(activeInvestigation.sourcePage === 'assistant')}
+                onNavigate={handleNavigate}
+                onBack={handleNavigateBack}
+                historyCount={investigationHistory.length}
+                onNavigateToPage={(pageId) => {
+                  handlePageSelect(pageId);
+                }}
+                environmentMode={environmentMode}
+              />
+            </div>
+          )}
+          {/* Ask VEYRA: launcher icon on every page; opens the full Ask VEYRA page over the content area */}
+          {isLoggedIn && authChecked && canAccessPage('assistant', authCtx) && (
+            <AskVeyraWidget
+              open={isChatOpen}
+              onOpenChange={setIsChatOpen}
+              onQuickPrompt={(question) => handlePageSelect('assistant', question)}
+            >
+              <Assistant
+                currentUser={currentUser}
+                initialQuestion={faqQuestion}
+                clearInitialQuestion={() => setFaqQuestion('')}
+                environmentMode={environmentMode}
+                onNavigatePage={(pageId, filter) => {
+                  setIsChatOpen(false);
+                  handlePageSelect(pageId, filter);
+                }}
+                onInvestigate={(type, id, name, initialTab) => {
+                  setIsChatOpen(false);
+                  handleInvestigate(type, id, name, initialTab, 'assistant');
+                }}
+                onOpenFullInvestigation={(investigationId, payload) => {
+                  setIsChatOpen(false);
+                  handleOpenQueryInvestigation(investigationId, payload);
                 }}
               />
-            </div>
-          )}
-          <div style={{
-            display: currentPage === 'assistant' ? 'flex' : 'none',
-            height: '100%',
-            flexDirection: 'column'
-          }}>
-            <Assistant
-              currentUser={currentUser}
-              initialQuestion={faqQuestion}
-              clearInitialQuestion={() => setFaqQuestion('')}
-              environmentMode={environmentMode}
-              onNavigatePage={(pageId, filter) => {
-                handlePageSelect(pageId, filter);
-              }}
-              onInvestigate={(type, id, name, initialTab) => handleInvestigate(type, id, name, initialTab, 'assistant')}
-              onOpenFullInvestigation={handleOpenQueryInvestigation}
-            />
-          </div>
-          {currentPage === 'users' && (
-            <div style={{ height: '100%' }}>
-              <UsersPage
-                key={`users-${usersNavKey}-${initialUsersFilter}`}
-                initialFilter={initialUsersFilter}
-                isActive={currentPage === 'users'}
-                onInvestigateUser={(userId, displayName) => handleInvestigate('user', userId, displayName, undefined, 'users')}
-                onInspectRole={(roleCode, displayName) => handleInvestigate('role', roleCode, displayName, undefined, 'users')}
-                hasAccess={(pageId) => canAccessPage(pageId, authCtx)}
-                onBack={handleNavigateBack}
-                onRegisterBack={setInternalPageBack}
-              />
-            </div>
-          )}
-          {visitedPages.has('user-management') && (
-            <div style={{ display: currentPage === 'user-management' ? 'block' : 'none', height: '100%' }}>
-              <UserManagementPage
-                hasAccess={(pageId) => canAccessPage(pageId, authCtx)}
-                onInvestigateUser={(userId, displayName) => handleInvestigate('user', userId, displayName, undefined, 'user-management')}
-              />
-            </div>
-          )}
-          {currentPage === 'roles' && (
-            <div style={{ height: '100%' }}>
-              <RolesPage
-                key={`roles-${rolesNavKey}-${initialRolesCategory}`}
-                initialCategory={initialRolesCategory}
-                isActive={currentPage === 'roles'}
-                onInvestigateRole={(roleCode, displayName) => handleInvestigate('role', roleCode, displayName, undefined, 'roles')}
-                onBack={handleNavigateBack}
-                onRegisterBack={setInternalPageBack}
-              />
-            </div>
-          )}
-          {currentPage === 'audit' && (
-            <div style={{ height: '100%' }}>
-              <AuditPage
-                key={`audit-${auditNavKey}-${initialAuditProduct || ''}-${initialAuditBO || ''}-${initialAuditFromDate || ''}-${initialAuditToDate || ''}`}
-                initialProductId={initialAuditProduct}
-                initialBOId={initialAuditBO}
-                initialFromDate={initialAuditFromDate}
-                initialToDate={initialAuditToDate}
-                onBack={handleNavigateBack}
-                onRegisterBack={setInternalPageBack}
-              />
-            </div>
-          )}
-          {visitedPages.has('risk-controls') && (
-            <div style={{ display: currentPage === 'risk-controls' ? 'block' : 'none', height: '100%' }}>
-              <AdvancedControlsPage
-                environmentMode={environmentMode}
-                isActive={currentPage === 'risk-controls'}
-                onBack={handleNavigateBack}
-                onRegisterBack={setInternalPageBack}
-              />
-            </div>
-          )}
-          {visitedPages.has('risk-certificates') && (
-            <div style={{ display: currentPage === 'risk-certificates' ? 'block' : 'none', height: '100%' }}>
-              <AccessCertificatesPage
-                environmentMode={environmentMode}
-                initialCertificationId={initialCertId}
-                isActive={currentPage === 'risk-certificates'}
-                onBack={handleNavigateBack}
-                onRegisterBack={setInternalPageBack}
-              />
-            </div>
-          )}
-          {visitedPages.has('reports') && (
-            <div style={{ display: currentPage === 'reports' ? 'block' : 'none', height: '100%' }}>
-              <ReportsPage
-                environmentMode={environmentMode}
-                canGenerate={isAdmin || userPermissions.map((p) => String(p).toUpperCase()).includes('ALL')}
-                isActive={currentPage === 'reports'}
-                onInvestigateUser={(userId, displayName) => handleInvestigate('user', userId, displayName, undefined, 'reports')}
-                onInspectRole={(roleCode, displayName) => handleInvestigate('role', roleCode, displayName, undefined, 'reports')}
-                onBack={handleNavigateBack}
-                onRegisterBack={setInternalPageBack}
-              />
-            </div>
-          )}
-          {visitedPages.has('settings') && (
-            <div style={{ display: currentPage === 'settings' ? 'block' : 'none', height: '100%' }}>
-              <SettingsPage
-                environmentMode={environmentMode}
-                setEnvironmentMode={setEnvironmentMode}
-                currentUser={currentUser}
-              />
-            </div>
-          )}
-          {visitedPages.has('command-center') && (
-            <div style={{ display: currentPage === 'command-center' ? 'block' : 'none', height: '100%' }}>
-              <CommandCenter onNavigatePage={handlePageSelect} />
-            </div>
-          )}
-          </>
+            </AskVeyraWidget>
           )}
         </div>
 
-        {/* Query Investigation View Panel (Same Tab) */}
-        {activeQueryInvestigation && !activeInvestigation && (
-          <div style={{ flex: 1, height: '100%', overflowY: 'auto' }}>
-            <FullInvestigationView
-              investigationId={activeQueryInvestigation}
-              environmentMode={environmentMode}
-              onInvestigate={handleInvestigateFromQuery}
-              onNavigatePage={(pageId, filter) => {
-                handlePageSelect(pageId, filter);
-                handleClose();
-              }}
-              onBack={handleNavigateBack}
-            />
-          </div>
-        )}
+      </main>
 
-        {/* Entity Investigation Workspace Panel */}
-        {activeInvestigation && (
-          <div style={{ flex: 1, height: '100%', overflowY: 'auto' }}>
-            <InvestigationWorkspace
-              entity={activeInvestigation}
-              onClose={handleClose}
-              onNavigate={handleNavigate}
-              onBack={handleNavigateBack}
-              historyCount={investigationHistory.length}
-              onNavigateToPage={(pageId) => {
-                handlePageSelect(pageId);
-              }}
-              environmentMode={environmentMode}
-            />
-          </div>
-        )}
-      </div>
-    </main>
+      {/* Session Inactivity Timeout Warning Modal matching Mock Screen 3 */}
+      <SessionTimeoutModal
+        isOpen={isWarningOpen}
+        secondsRemaining={secondsRemaining}
+        onStayLoggedIn={handleStayLoggedIn}
+        onLogoutNow={handleLogoutNow}
+      />
 
-      {/* Session Inactivity Timeout Warning Modal matching Mock Screen 3 */ }
-  <SessionTimeoutModal
-    isOpen={isWarningOpen}
-    secondsRemaining={secondsRemaining}
-    onStayLoggedIn={handleStayLoggedIn}
-    onLogoutNow={handleLogoutNow}
-  />
+      {/* Account Settings panel (opened from the sidebar account menu) */}
+      <AccountSettingsModal
+        open={accountSettingsOpen}
+        onClose={() => setAccountSettingsOpen(false)}
+        email={currentUser || ''}
+        displayName={getUserDisplayName(currentUser)}
+        initials={getUserInitials(currentUser)}
+        roleLabel={getRoleLabel(userRole)}
+        isAdmin={isAdmin}
+        modules={[
+          ...allNavItems.filter(item => !item.isGroup && canAccessPage(item.id, authCtx)).map(item => item.label),
+          ...RISK_CHILDREN.filter(child => canAccessPage(child.id, authCtx)).map(child => child.label),
+        ]}
+        onSignOut={() => {
+          setAccountSettingsOpen(false);
+          handleLogout('MANUAL');
+        }}
+      />
     </div >
   );
 }

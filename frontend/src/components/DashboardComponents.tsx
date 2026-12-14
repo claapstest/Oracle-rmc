@@ -9,7 +9,6 @@ import {
   FileText, 
   AlertTriangle,
   ArrowRight,
-  Lock,
   Layers,
   Calendar,
   Filter,
@@ -19,7 +18,8 @@ import {
   ChevronDown,
   ChevronRight,
   CheckCircle2,
-  UserX
+  UserX,
+  UserMinus
 } from 'lucide-react';
 
 /* ==========================================================
@@ -41,11 +41,10 @@ interface RoleLandscapeProps {
 
 export function RoleLandscape({ stats, onNavigatePage }: RoleLandscapeProps) {
   const roleCategories: Array<{ id: string; label: string; count: number; desc: string; icon: any; color: string; bg: string; isHighlight?: boolean }> = [
-    { id: 'JOB', label: 'Job Roles', count: stats.jobRolesCount || 513, desc: 'Business responsibilities', icon: Award, color: '#2563EB', bg: '#EFF6FF' },
-    { id: 'DUTY', label: 'Duty Roles', count: stats.dutyRolesCount || 4004, desc: 'Tasks & granular permissions', icon: Key, color: '#EC4899', bg: '#FDF2F8' },
-    { id: 'DATA', label: 'Data Roles', count: stats.dataRolesCount || 48, desc: 'Data security & visibility', icon: FileText, color: '#F59E0B', bg: '#FFFBEB' },
-    { id: 'ABSTRACT', label: 'Abstract Roles', count: stats.abstractRolesCount || 109, desc: 'Standard employee identities', icon: Layers, color: '#8B5CF6', bg: '#F5F3FF' },
-    { id: 'GRC', label: 'GRC Roles', count: stats.grcRolesCount || 12, desc: 'Governance & SoD definitions', icon: Lock, color: '#10B981', bg: '#ECFDF5' },
+    { id: 'JOB', label: 'Job Roles', count: stats.jobRolesCount ?? 0, desc: 'Business responsibilities', icon: Award, color: '#2563EB', bg: '#EFF6FF' },
+    { id: 'DUTY', label: 'Duty Roles', count: stats.dutyRolesCount ?? 0, desc: 'Tasks & granular permissions', icon: Key, color: '#EC4899', bg: '#FDF2F8' },
+    { id: 'DATA', label: 'Data Roles', count: stats.dataRolesCount ?? 0, desc: 'Data security & visibility', icon: FileText, color: '#F59E0B', bg: '#FFFBEB' },
+    { id: 'ABSTRACT', label: 'Abstract Roles', count: stats.abstractRolesCount ?? 0, desc: 'Standard employee identities', icon: Layers, color: '#8B5CF6', bg: '#F5F3FF' }
   ];
 
   return (
@@ -60,8 +59,8 @@ export function RoleLandscape({ stats, onNavigatePage }: RoleLandscapeProps) {
         </p>
       </div>
 
-      {/* Clean 3x2 Grid */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.85rem' }}>
+      {/* Clean Grid */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '0.85rem' }}>
         {roleCategories.map(item => {
           const Icon = item.icon;
           return (
@@ -139,6 +138,7 @@ interface UserAccountHealthProps {
     activeUsersWithoutRolesCount?: number;
     securityAdminsCount?: number;
     highRiskRolesCount?: number;
+    rolesWithoutPrivilegesCount?: number;
     highRiskUsersCount?: number;
     grcRolesCount?: number;
     rolesWithoutUsersCount?: number;
@@ -152,23 +152,18 @@ export function UserAccountHealth({ stats, onNavigatePage }: UserAccountHealthPr
   const [activeFilter, setActiveFilter] = React.useState<string | null>(null);
   const [mousePos, setMousePos] = React.useState<{ x: number; y: number } | null>(null);
 
-  const total = stats.totalUsers || 2993;
-  const inactive = stats.inactiveUsers !== undefined 
-    ? stats.inactiveUsers 
-    : (stats.userAccountHealth?.inactiveUsers !== undefined ? stats.userAccountHealth.inactiveUsers : 2035);
-  const usersNoRoles = stats.usersWithoutRolesCount !== undefined ? stats.usersWithoutRolesCount : 2018;
-  const activeUsersWithoutRoles = stats.activeUsersWithoutRolesCount !== undefined 
-    ? stats.activeUsersWithoutRolesCount 
-    : (stats.userAccountHealth?.activeUsersWithoutRoles !== undefined ? stats.userAccountHealth.activeUsersWithoutRoles : 3);
-  const multipleRoles = stats.multipleRoleUsersCount !== undefined 
-    ? stats.multipleRoleUsersCount 
-    : (stats.userAccountHealth?.multipleRoleUsers !== undefined ? stats.userAccountHealth.multipleRoleUsers : 881);
-  const singleRole = stats.singleRoleUsersCount !== undefined 
-    ? stats.singleRoleUsersCount 
-    : (stats.userAccountHealth?.singleRoleUsers !== undefined ? stats.userAccountHealth.singleRoleUsers : 94);
-  const securityAdmins = stats.securityAdminsCount !== undefined ? stats.securityAdminsCount : 446;
-  const highRiskRoles = stats.highRiskRolesCount || stats.grcRolesCount || 12;
-  const rolesWithoutUsers = stats.rolesWithoutUsersCount !== undefined ? stats.rolesWithoutUsersCount : 249;
+  // Every figure below is live or zero. No placeholder values: a fabricated count
+  // on a governance dashboard is worse than an empty one, because the person
+  // reading it cannot tell it apart from real data.
+  const total = stats.totalUsers ?? 0;
+  const inactive = stats.inactiveUsers ?? stats.userAccountHealth?.inactiveUsers ?? 0;
+  const usersNoRoles = stats.usersWithoutRolesCount ?? stats.userAccountHealth?.usersWithoutRoles ?? 0;
+  const activeUsersWithoutRoles =
+    stats.activeUsersWithoutRolesCount ?? stats.userAccountHealth?.activeUsersWithoutRoles ?? 0;
+  const multipleRoles = stats.multipleRoleUsersCount ?? stats.userAccountHealth?.multipleRoleUsers ?? 0;
+  const singleRole = stats.singleRoleUsersCount ?? stats.userAccountHealth?.singleRoleUsers ?? 0;
+  const securityAdmins = stats.securityAdminsCount ?? stats.userAccountHealth?.securityAdmins ?? 0;
+  const rolesWithoutUsers = stats.rolesWithoutUsersCount ?? 0;
 
   // Mutually-exclusive user access breakdown for donut (Single + Multiple + Without Roles = Total)
   const accessSegments = [
@@ -198,6 +193,16 @@ export function UserAccountHealth({ stats, onNavigatePage }: UserAccountHealthPr
 
   const accessInsights = [
     {
+      label: 'Users Without Roles',
+      count: usersNoRoles,
+      desc: 'Identities holding no assigned security roles',
+      filter: 'NO_ROLES',
+      page: 'users',
+      color: '#DC2626',
+      bg: '#FEF2F2',
+      icon: UserMinus
+    },
+    {
       label: 'Multiple Role Users',
       count: multipleRoles,
       desc: 'Accounts holding >1 active security role',
@@ -226,26 +231,6 @@ export function UserAccountHealth({ stats, onNavigatePage }: UserAccountHealthPr
       color: '#10B981',
       bg: '#ECFDF5',
       icon: ShieldAlert
-    },
-    {
-      label: 'High Risk Roles',
-      count: highRiskRoles,
-      desc: 'Sensitive governance & SoD roles in catalog',
-      filter: 'GRC',
-      page: 'roles',
-      color: '#F59E0B',
-      bg: '#FFFBEB',
-      icon: Lock
-    },
-    {
-      label: 'Roles Without Users',
-      count: rolesWithoutUsers,
-      desc: 'Not assigned to any user',
-      filter: 'UNASSIGNED',
-      page: 'roles',
-      color: '#7C3AED',
-      bg: '#F5F3FF',
-      icon: Users
     }
   ];
 
@@ -554,6 +539,7 @@ interface RoleDistributionProps {
     dataRolesCount: number;
     abstractRolesCount: number;
     grcRolesCount: number;
+    otherRolesCount?: number;
   };
   onNavigatePage?: (pageId: string, filter?: string) => void;
 }
@@ -564,15 +550,14 @@ export function RoleDistributionDonut({ stats, onNavigatePage }: RoleDistributio
   const [mousePos, setMousePos] = React.useState<{ x: number; y: number } | null>(null);
 
   const segments = [
-    { label: 'Job Roles', count: stats.jobRolesCount || 513, color: '#2563EB', category: 'JOB' },
-    { label: 'Duty Roles', count: stats.dutyRolesCount || 4004, color: '#EC4899', category: 'DUTY' },
-    { label: 'Data Roles', count: stats.dataRolesCount || 48, color: '#F59E0B', category: 'DATA' },
-    { label: 'Abstract Roles', count: stats.abstractRolesCount || 109, color: '#8B5CF6', category: 'ABSTRACT' },
-    { label: 'GRC Roles', count: stats.grcRolesCount || 12, color: '#10B981', category: 'GRC' }
+    { label: 'Job Roles', count: stats.jobRolesCount ?? 0, color: '#2563EB', category: 'JOB' },
+    { label: 'Duty Roles', count: stats.dutyRolesCount ?? 0, color: '#EC4899', category: 'DUTY' },
+    { label: 'Data Roles', count: stats.dataRolesCount ?? 0, color: '#F59E0B', category: 'DATA' },
+    { label: 'Abstract Roles', count: stats.abstractRolesCount ?? 0, color: '#8B5CF6', category: 'ABSTRACT' }
   ];
 
   const segmentSum = segments.reduce((acc, s) => acc + (s.count || 0), 0);
-  const total = segmentSum > 0 ? (stats.totalRoles && stats.totalRoles >= segmentSum ? stats.totalRoles : segmentSum) : (stats.totalRoles || 4713);
+  const total = stats.totalRoles || segmentSum;
 
   // Calculate SVG donut stroke arcs on a large prominent radius
   const radius = 76;
@@ -756,7 +741,7 @@ export function RoleDistributionDonut({ stats, onNavigatePage }: RoleDistributio
         </div>
 
         {/* Dynamic Legend */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem', flex: 1, minWidth: 0 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem', flex: 1, minWidth: 0 }}>
           {renderedArcs.map((seg, idx) => {
             const isHovered = hoveredIdx === idx;
             const isZero = seg.count === 0;
@@ -773,7 +758,7 @@ export function RoleDistributionDonut({ stats, onNavigatePage }: RoleDistributio
                   justifyContent: 'space-between', 
                   fontSize: '0.84rem', 
                   cursor: 'pointer', 
-                  padding: '0.35rem 0.65rem',
+                  padding: '0.3rem 0.65rem',
                   borderRadius: '7px',
                   backgroundColor: isHovered ? '#F1F5F9' : (isFiltered ? '#EFF6FF' : 'transparent'),
                   opacity: isZero ? 0.45 : (hoveredIdx !== null ? (isHovered ? 1 : 0.6) : 1),
@@ -1583,171 +1568,188 @@ interface ProductActivityMonitorProps {
 }
 
 export function ProductActivityMonitor({ onNavigatePage }: ProductActivityMonitorProps) {
-  const [timeframe, setTimeframe] = React.useState<string>('today');
+  const getLocalIsoDate = (offsetDays = 0) => {
+    const d = new Date();
+    d.setDate(d.getDate() + offsetDays);
+    const yyyy = d.getFullYear();
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    return `${yyyy}-${mm}-${dd}`;
+  };
+
+  const todayDateStr = getLocalIsoDate(0);
+  const yesterdayDateStr = getLocalIsoDate(-1);
+
   const [loading, setLoading] = React.useState<boolean>(false);
-  const [syncingProduct, setSyncingProduct] = React.useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = React.useState<string>('');
+  const [selectedProduct, setSelectedProduct] = React.useState<string>('ALL');
+  const [onlyNonZero, setOnlyNonZero] = React.useState<boolean>(false);
+  const [page, setPage] = React.useState<number>(1);
+  const PAGE_SIZE = 24;
+
   const [syncFeedback, setSyncFeedback] = React.useState<string | null>(null);
-  const [expandedProducts, setExpandedProducts] = React.useState<Set<string>>(new Set());
-
-  const todayDateStr = new Date().toISOString().split('T')[0];
-  const yesterdayDateStr = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString().split('T')[0];
-
   const [data, setData] = React.useState<{
-    timeframe: string;
-    effectiveDateLabel: string;
     targetDate: string;
-    products: Array<{
-      product: string;
-      totalRecords: number;
-      inserts: number;
-      updates: number;
-      deletes: number;
-      latestEventTime: string | null;
-      lastSyncedAt?: string | null;
-      businessObjects?: Array<{
-        businessObject: string;
-        totalRecords: number;
-        inserts: number;
-        updates: number;
-        deletes: number;
-        latestEventTime: string | null;
-      }>;
+    items: Array<{
+      productId: string;
+      productName: string;
+      businessObjectId: string;
+      businessObjectName: string;
+      recordCount: number;
+      syncedAt: string;
     }>;
-    totalActiveProducts: number;
-    totalRecordsAcrossProducts: number;
+    totalBusinessObjects: number;
+    totalRecords: number;
+    lastSyncedAt: string | null;
+    syncStatus: {
+      isSyncing: boolean;
+      targetDate: string;
+      completedProducts: number;
+      totalProducts: number;
+      completedBusinessObjects: number;
+      totalBusinessObjects: number;
+      currentProduct: string | null;
+      lastSyncCompletedAt: string | null;
+      error: string | null;
+    };
   }>({
-    timeframe: 'today',
-    effectiveDateLabel: `Today (${todayDateStr})`,
-    targetDate: todayDateStr,
-    products: [],
-    totalActiveProducts: 0,
-    totalRecordsAcrossProducts: 0
+    targetDate: yesterdayDateStr,
+    items: [],
+    totalBusinessObjects: 0,
+    totalRecords: 0,
+    lastSyncedAt: null,
+    syncStatus: {
+      isSyncing: false,
+      targetDate: yesterdayDateStr,
+      completedProducts: 0,
+      totalProducts: 0,
+      completedBusinessObjects: 0,
+      totalBusinessObjects: 0,
+      currentProduct: null,
+      lastSyncCompletedAt: null,
+      error: null
+    }
   });
 
-  const loadData = React.useCallback(async (tf: string) => {
+  const loadData = React.useCallback(async () => {
     setLoading(true);
     try {
-      const res = await api.getProductActivity({ timeframe: tf });
+      const res = await api.getProductActivity();
       if (res?.success && res?.data) {
         setData(res.data);
       }
     } catch (err) {
-      console.error('[ProductActivityMonitor] Failed to load product activity:', err);
+      console.error('[ProductActivityMonitor] Failed to load yesterday counts:', err);
     } finally {
       setLoading(false);
     }
   }, []);
 
   React.useEffect(() => {
-    loadData(timeframe);
-    const onFocus = () => loadData(timeframe);
+    loadData();
+    const onFocus = () => loadData();
     window.addEventListener('focus', onFocus);
     return () => window.removeEventListener('focus', onFocus);
-  }, [timeframe, loadData]);
+  }, [loadData]);
 
-  const handleInspect = (productName: string, businessObject?: string) => {
-    const today = new Date().toISOString().split('T')[0];
-    let fromDate = today;
-    let toDate = today;
+  // Poll sync progress while background product-by-product sync is running
+  React.useEffect(() => {
+    if (!data.syncStatus?.isSyncing) return;
+    const timer = window.setInterval(async () => {
+      try {
+        const statusRes = await api.getProductActivitySyncStatus();
+        if (statusRes?.syncStatus) {
+          setData((prev) => ({ ...prev, syncStatus: statusRes.syncStatus }));
+          if (!statusRes.syncStatus.isSyncing) {
+            await loadData();
+            setSyncFeedback('Yesterday audit count sync completed.');
+            window.setTimeout(() => setSyncFeedback(null), 5000);
+          } else {
+            await loadData();
+          }
+        }
+      } catch (_) {}
+    }, 2500);
+    return () => window.clearInterval(timer);
+  }, [data.syncStatus?.isSyncing, loadData]);
 
-    if (timeframe === 'today') {
-      fromDate = today;
-      toDate = today;
-    } else if (timeframe === '24h') {
-      const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString().split('T')[0];
-      fromDate = yesterday;
-      toDate = today;
-    } else if (timeframe === 'yesterday') {
-      const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString().split('T')[0];
-      fromDate = yesterday;
-      toDate = yesterday;
-    } else if (timeframe === 'previous_active') {
-      fromDate = data.targetDate || today;
-      toDate = data.targetDate || today;
-    } else if (timeframe === '7d') {
-      fromDate = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
-      toDate = today;
-    } else if (timeframe === '30d') {
-      fromDate = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
-      toDate = today;
-    }
-
-    onNavigatePage?.('audit', {
-      product: productName,
-      businessObject,
-      fromDate,
-      toDate
-    });
-  };
-
-  const handleSyncProduct = async (productName: string, e?: React.MouseEvent) => {
+  const handleOpenAudit = (
+    productId: string,
+    businessObjectId: string,
+    mode: 'yesterday' | 'today',
+    e?: React.MouseEvent
+  ) => {
     if (e) e.stopPropagation();
-    setSyncingProduct(productName);
-    setSyncFeedback(null);
-    try {
-      const res = await api.syncProductActivity(productName);
-      if (res?.success) {
-        setSyncFeedback(`Successfully synchronized ${productName} (${res.savedCount || 0} new records persisted).`);
-        await loadData(timeframe);
-      } else {
-        setSyncFeedback(`Sync note: ${res?.message || 'Completed'}`);
-      }
-    } catch (err: any) {
-      console.error('Failed to sync product:', err);
-      setSyncFeedback(`Failed to sync ${productName}: ${err.message || 'Error'}`);
-    } finally {
-      setSyncingProduct(null);
-      setTimeout(() => setSyncFeedback(null), 5000);
-    }
-  };
-
-  const handleSyncAll = async () => {
-    setSyncingProduct('__ALL__');
-    setSyncFeedback(null);
-    try {
-      const res = await api.syncAuditTrail();
-      if (res?.success) {
-        setSyncFeedback(`Audit upgrade sync complete: ${res.syncedCount || 0} records fetched (${res.savedCount || 0} newly saved).`);
-        await loadData(timeframe);
-      }
-    } catch (err: any) {
-      setSyncFeedback(`Sync failed: ${err.message}`);
-    } finally {
-      setSyncingProduct(null);
-      setTimeout(() => setSyncFeedback(null), 5000);
-    }
-  };
-
-  const toggleExpand = (prodName: string) => {
-    setExpandedProducts(prev => {
-      const next = new Set(prev);
-      if (next.has(prodName)) next.delete(prodName);
-      else next.add(prodName);
-      return next;
+    const targetDate = mode === 'today' ? todayDateStr : (data.targetDate || yesterdayDateStr);
+    onNavigatePage?.('audit', {
+      product: productId,
+      businessObject: businessObjectId === '__ALL_EVENTS__' ? undefined : businessObjectId,
+      fromDate: targetDate,
+      toDate: targetDate
     });
   };
 
-  const totalInserts = data.products.reduce((acc, p) => acc + p.inserts, 0);
-  const totalUpdates = data.products.reduce((acc, p) => acc + p.updates, 0);
-  const totalDeletes = data.products.reduce((acc, p) => acc + p.deletes, 0);
-
-  const getProductCategory = (prodName: string) => {
-    const p = prodName.toLowerCase();
-    if (p.includes('risk') || p.includes('racm') || p.includes('rmc')) return { category: 'RMC', color: '#059669', bg: '#ECFDF5' };
-    if (p.includes('human') || p.includes('hcm') || p.includes('profile')) return { category: 'HCM', color: '#10B981', bg: '#ECFDF5' };
-    if (p.includes('ledger') || p.includes('payables') || p.includes('receivables') || p.includes('financial')) return { category: 'FIN', color: '#2563EB', bg: '#EFF6FF' };
-    if (p.includes('crm') || p.includes('service') || p.includes('sales')) return { category: 'CRM', color: '#8B5CF6', bg: '#F5F3FF' };
-    if (p.includes('security') || p.includes('platform')) return { category: 'SEC', color: '#EF4444', bg: '#FEF2F2' };
-    if (p.includes('inventory') || p.includes('procurement')) return { category: 'SCM', color: '#F59E0B', bg: '#FFFBEB' };
-    return { category: 'COMMON', color: '#64748B', bg: '#F8FAFC' };
+  const handleTriggerSync = async () => {
+    setSyncFeedback(null);
+    try {
+      const prodFilter = selectedProduct !== 'ALL' ? selectedProduct : undefined;
+      const res = await api.syncProductActivityCounts(prodFilter);
+      if (res?.syncStatus) {
+        setData((prev) => ({ ...prev, syncStatus: res.syncStatus }));
+      }
+      setSyncFeedback(
+        prodFilter
+          ? `Started Yesterday count sync for selected product...`
+          : `Started product-by-product Yesterday count sync across all products...`
+      );
+      window.setTimeout(() => setSyncFeedback(null), 4500);
+    } catch (err: any) {
+      setSyncFeedback(`Sync failed: ${err?.message || 'Error'}`);
+    }
   };
+
+  const distinctProducts = React.useMemo(() => {
+    const map = new Map<string, string>();
+    for (const item of data.items) {
+      if (!map.has(item.productId)) {
+        map.set(item.productId, item.productName);
+      }
+    }
+    return Array.from(map.entries())
+      .map(([id, name]) => ({ id, name }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [data.items]);
+
+  const filteredItems = React.useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return data.items.filter((item) => {
+      if (selectedProduct !== 'ALL' && item.productId !== selectedProduct) return false;
+      if (onlyNonZero && item.recordCount <= 0) return false;
+      if (q) {
+        return (
+          item.businessObjectName.toLowerCase().includes(q) ||
+          item.productName.toLowerCase().includes(q)
+        );
+      }
+      return true;
+    });
+  }, [data.items, selectedProduct, onlyNonZero, searchQuery]);
+
+  React.useEffect(() => {
+    setPage(1);
+  }, [searchQuery, selectedProduct, onlyNonZero]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredItems.length / PAGE_SIZE));
+  const paginatedItems = filteredItems.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const nonZeroCount = data.items.filter((i) => i.recordCount > 0).length;
+  const isSyncing = Boolean(data.syncStatus?.isSyncing);
 
   return (
-    <div className="glass-panel" style={{ padding: '1.4rem 1.6rem', display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+    <div className="glass-panel" style={{ padding: '1.4rem 1.6rem', display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
       {/* Header */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '0.8rem' }}>
         <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', flexWrap: 'wrap' }}>
             <h3 style={{ fontSize: '1.1rem', fontWeight: 700, fontFamily: 'var(--font-header)', margin: 0, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
               <Layers style={{ width: 19, height: 19, color: '#2563EB' }} />
               Active Products Audit Activity
@@ -1761,51 +1763,20 @@ export function ProductActivityMonitor({ onNavigatePage }: ProductActivityMonito
               padding: '0.15rem 0.6rem',
               borderRadius: '9999px'
             }}>
-              {data.effectiveDateLabel}
+              Yesterday ({data.targetDate || yesterdayDateStr})
             </span>
             {loading && <RefreshCw style={{ width: 14, height: 14, color: '#64748B', animation: 'spin 1s linear infinite' }} />}
           </div>
           <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)', margin: '0.2rem 0 0 0' }}>
-            Oracle Fusion applications with recorded transactions, security changes, and synchronized event volume
+            Yesterday&apos;s synced audit record counts by business object and product. Click any tab for Yesterday&apos;s records or use &ldquo;View Today&apos;s Records&rdquo;.
           </p>
         </div>
 
-        {/* Right Controls: Timeframe Selector, Sync All, Export & Audit Trail Link */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flexWrap: 'wrap' }}>
-          {/* Timeframe Dropdown */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-            <span style={{ fontSize: '0.75rem', fontWeight: 700, color: '#475569', textTransform: 'uppercase' }}>
-              Timeframe:
-            </span>
-            <select
-              value={timeframe}
-              onChange={(e) => setTimeframe(e.target.value)}
-              style={{
-                fontSize: '0.78rem',
-                fontWeight: 600,
-                color: '#1E293B',
-                backgroundColor: '#FFFFFF',
-                border: '1px solid #CBD5E1',
-                borderRadius: '6px',
-                padding: '0.28rem 0.65rem',
-                cursor: 'pointer',
-                outline: 'none'
-              }}
-            >
-              <option value="today">Today ({todayDateStr})</option>
-              <option value="24h">Last 24 Hours (Rolling)</option>
-              <option value="yesterday">Yesterday ({yesterdayDateStr})</option>
-              <option value="previous_active">Previous Active Day</option>
-              <option value="7d">Last 7 Days</option>
-              <option value="30d">Last 30 Days</option>
-            </select>
-          </div>
-
-          {/* Sync All Button */}
           <button
-            onClick={handleSyncAll}
-            disabled={syncingProduct === '__ALL__'}
-            title="Synchronize audit trail for all active products from Oracle Fusion"
+            onClick={handleTriggerSync}
+            disabled={isSyncing}
+            title="Sync Yesterday's business object counts product-by-product"
             style={{
               fontSize: '0.76rem',
               fontWeight: 600,
@@ -1813,37 +1784,35 @@ export function ProductActivityMonitor({ onNavigatePage }: ProductActivityMonito
               color: '#1E40AF',
               border: '1px solid #BFDBFE',
               borderRadius: '6px',
-              padding: '0.28rem 0.65rem',
+              padding: '0.32rem 0.75rem',
               display: 'flex',
               alignItems: 'center',
               gap: '0.35rem',
-              cursor: syncingProduct === '__ALL__' ? 'not-allowed' : 'pointer',
-              transition: 'all 0.15s ease'
+              cursor: isSyncing ? 'not-allowed' : 'pointer'
             }}
           >
-            <RefreshCw style={{ width: 13, height: 13, animation: syncingProduct === '__ALL__' ? 'spin 1s linear infinite' : 'none', color: '#2563EB' }} />
-            {syncingProduct === '__ALL__' ? 'Syncing...' : 'Sync All'}
+            <RefreshCw style={{ width: 13, height: 13, animation: isSyncing ? 'spin 1s linear infinite' : 'none', color: '#2563EB' }} />
+            {isSyncing
+              ? `Syncing (${data.syncStatus.completedProducts}/${data.syncStatus.totalProducts} products)...`
+              : selectedProduct !== 'ALL' ? 'Sync Product' : 'Sync All'}
           </button>
 
-          {data.products.length > 0 && (
+          {data.items.length > 0 && (
             <TableExportControl
-              filename={`product_audit_activity_${timeframe}`}
-              data={data.products}
-              totalCount={data.products.length}
+              filename={`yesterday_audit_counts_${data.targetDate || yesterdayDateStr}`}
+              data={filteredItems}
+              totalCount={filteredItems.length}
               columns={[
-                { key: 'product', label: 'Oracle Product', getValue: (p: any) => (p.product || '').replace(/\s*\([^)]*\)$/, '').trim() },
-                { key: 'totalRecords', label: 'Total Records' },
-                { key: 'inserts', label: 'Inserts / Additions' },
-                { key: 'updates', label: 'Updates' },
-                { key: 'deletes', label: 'Deletions' },
-                { key: 'latestEventTime', label: 'Latest Event', getValue: (p: any) => p.latestEventTime ? new Date(p.latestEventTime).toLocaleString() : '' },
-                { key: 'lastSyncedAt', label: 'Last Synced', getValue: (p: any) => p.lastSyncedAt ? new Date(p.lastSyncedAt).toLocaleString() : 'N/A' }
+                { key: 'businessObjectName', label: 'Business Object' },
+                { key: 'productName', label: 'Product' },
+                { key: 'recordCount', label: 'Yesterday Count' },
+                { key: 'syncedAt', label: 'Synced At', getValue: (r: any) => r.syncedAt ? new Date(r.syncedAt).toLocaleString() : '' }
               ]}
             />
           )}
 
           <span
-            onClick={() => handleInspect('')}
+            onClick={() => onNavigatePage?.('audit')}
             style={{ fontSize: '0.8rem', color: 'var(--accent-blue)', cursor: 'pointer', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '0.25rem' }}
           >
             Full Audit Trail &rarr;
@@ -1851,435 +1820,243 @@ export function ProductActivityMonitor({ onNavigatePage }: ProductActivityMonito
         </div>
       </div>
 
-      {/* Sync Feedback Toast */}
-      {syncFeedback && (
+      {/* Sync Progress / Feedback */}
+      {(isSyncing || syncFeedback) && (
         <div style={{
           fontSize: '0.78rem',
-          backgroundColor: '#F0FDF4',
-          border: '1px solid #BBF7D0',
-          color: '#166534',
-          padding: '0.35rem 0.8rem',
+          backgroundColor: isSyncing ? '#EFF6FF' : '#F0FDF4',
+          border: `1px solid ${isSyncing ? '#BFDBFE' : '#BBF7D0'}`,
+          color: isSyncing ? '#1E40AF' : '#166534',
+          padding: '0.45rem 0.85rem',
           borderRadius: '6px',
           display: 'flex',
           alignItems: 'center',
-          gap: '0.45rem'
+          justifyContent: 'space-between',
+          gap: '0.5rem',
+          flexWrap: 'wrap'
         }}>
-          <CheckCircle2 style={{ width: 15, height: 15, color: '#16A34A' }} />
-          <span>{syncFeedback}</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+            {isSyncing
+              ? <RefreshCw style={{ width: 14, height: 14, animation: 'spin 1s linear infinite', color: '#2563EB' }} />
+              : <CheckCircle2 style={{ width: 15, height: 15, color: '#16A34A' }} />}
+            <span>
+              {isSyncing
+                ? `Syncing ${data.syncStatus.currentProduct || 'products'}... (${data.syncStatus.completedProducts}/${data.syncStatus.totalProducts} products, ${data.syncStatus.completedBusinessObjects}/${data.syncStatus.totalBusinessObjects} business objects)`
+                : syncFeedback}
+            </span>
+          </div>
         </div>
       )}
 
-      {/* Summary KPI Chips */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
-        <div style={{
-          fontSize: '0.75rem',
-          backgroundColor: '#F8FAFC',
-          border: '1px solid #E2E8F0',
-          borderRadius: '6px',
-          padding: '0.22rem 0.65rem',
-          display: 'flex',
-          alignItems: 'center',
-          gap: '0.4rem'
-        }}>
-          <span style={{ color: '#64748B' }}>Active Products:</span>
-          <strong style={{ color: '#0F172A' }}>{data.totalActiveProducts}</strong>
-        </div>
-
-        <div style={{
-          fontSize: '0.75rem',
-          backgroundColor: '#F1F5F9',
-          border: '1px solid #CBD5E1',
-          borderRadius: '6px',
-          padding: '0.22rem 0.65rem',
-          display: 'flex',
-          alignItems: 'center',
-          gap: '0.4rem'
-        }}>
-          <span style={{ color: '#475569' }}>Total Records Logged:</span>
-          <strong style={{ color: '#0F172A' }}>{data.totalRecordsAcrossProducts.toLocaleString()}</strong>
-        </div>
-
-        {/* Inserts in Red */}
-        <div style={{
-          fontSize: '0.75rem',
-          backgroundColor: '#FEF2F2',
-          border: '1px solid #FECACA',
-          borderRadius: '6px',
-          padding: '0.22rem 0.65rem',
-          display: 'flex',
-          alignItems: 'center',
-          gap: '0.4rem'
-        }}>
-          <span style={{ width: 8, height: 8, borderRadius: '50%', backgroundColor: '#EF4444' }} />
-          <span style={{ color: '#991B1B', fontWeight: 600 }}>Inserts / Additions:</span>
-          <strong style={{ color: '#DC2626' }}>{totalInserts.toLocaleString()}</strong>
-        </div>
-
-        {/* Updates in Blue */}
-        <div style={{
-          fontSize: '0.75rem',
-          backgroundColor: '#EFF6FF',
-          border: '1px solid #BFDBFE',
-          borderRadius: '6px',
-          padding: '0.22rem 0.65rem',
-          display: 'flex',
-          alignItems: 'center',
-          gap: '0.4rem'
-        }}>
-          <span style={{ width: 8, height: 8, borderRadius: '50%', backgroundColor: '#3B82F6' }} />
-          <span style={{ color: '#1E40AF', fontWeight: 600 }}>Updates:</span>
-          <strong style={{ color: '#2563EB' }}>{totalUpdates.toLocaleString()}</strong>
-        </div>
-
-        {/* Deletes in Purple */}
-        {totalDeletes > 0 && (
-          <div style={{
-            fontSize: '0.75rem',
-            backgroundColor: '#F5F3FF',
-            border: '1px solid #DDD6FE',
-            borderRadius: '6px',
-            padding: '0.22rem 0.65rem',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '0.4rem'
-          }}>
-            <span style={{ width: 8, height: 8, borderRadius: '50%', backgroundColor: '#8B5CF6' }} />
-            <span style={{ color: '#5B21B6', fontWeight: 600 }}>Deletions:</span>
-            <strong style={{ color: '#7C3AED' }}>{totalDeletes.toLocaleString()}</strong>
+      {/* KPI Chips + Filter Bar */}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.75rem' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
+          <div style={{ fontSize: '0.75rem', backgroundColor: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: '6px', padding: '0.22rem 0.65rem' }}>
+            <span style={{ color: '#64748B' }}>Business Objects: </span>
+            <strong style={{ color: '#0F172A' }}>{data.totalBusinessObjects.toLocaleString()}</strong>
           </div>
-        )}
+          <div style={{ fontSize: '0.75rem', backgroundColor: '#EFF6FF', border: '1px solid #BFDBFE', borderRadius: '6px', padding: '0.22rem 0.65rem' }}>
+            <span style={{ color: '#1E40AF' }}>With Activity (&gt;0): </span>
+            <strong style={{ color: '#2563EB' }}>{nonZeroCount.toLocaleString()}</strong>
+          </div>
+          <div style={{ fontSize: '0.75rem', backgroundColor: '#F1F5F9', border: '1px solid #CBD5E1', borderRadius: '6px', padding: '0.22rem 0.65rem' }}>
+            <span style={{ color: '#475569' }}>Total Yesterday Records: </span>
+            <strong style={{ color: '#0F172A' }}>{data.totalRecords.toLocaleString()}</strong>
+          </div>
+          {data.lastSyncedAt && (
+            <div style={{ fontSize: '0.74rem', color: '#64748B' }}>
+              Last synced: <strong style={{ color: '#334155' }}>{new Date(data.lastSyncedAt).toLocaleString()}</strong>
+            </div>
+          )}
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+          <input
+            type="text"
+            placeholder="Search business object or product..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="form-input"
+            style={{ fontSize: '0.78rem', padding: '0.32rem 0.65rem', width: '220px' }}
+          />
+          <select
+            value={selectedProduct}
+            onChange={(e) => setSelectedProduct(e.target.value)}
+            className="form-select"
+            style={{ fontSize: '0.78rem', padding: '0.32rem 0.65rem', maxWidth: '210px' }}
+          >
+            <option value="ALL">All Products ({distinctProducts.length})</option>
+            {distinctProducts.map((p) => (
+              <option key={p.id} value={p.id}>{p.name}</option>
+            ))}
+          </select>
+          <button
+            type="button"
+            onClick={() => setOnlyNonZero((v) => !v)}
+            style={{
+              fontSize: '0.75rem',
+              fontWeight: 600,
+              padding: '0.32rem 0.7rem',
+              borderRadius: '6px',
+              cursor: 'pointer',
+              border: `1px solid ${onlyNonZero ? '#2563EB' : '#CBD5E1'}`,
+              backgroundColor: onlyNonZero ? '#2563EB' : '#FFFFFF',
+              color: onlyNonZero ? '#FFFFFF' : '#334155'
+            }}
+          >
+            With Records (&gt;0)
+          </button>
+        </div>
       </div>
 
-      {/* Table */}
-      <div className="table-container" style={{ margin: 0, flex: 1, minHeight: '160px' }}>
-        <table className="enterprise-table">
-          <thead>
-            <tr>
-              <th>Oracle Product</th>
-              <th style={{ textAlign: 'center' }}>Total Records</th>
-              <th>Event Types Breakdown</th>
-              <th>Latest Event &amp; Sync Status</th>
-              <th style={{ textAlign: 'right' }}>Activity Level</th>
-              <th style={{ textAlign: 'right' }}>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data.products.length === 0 ? (
-              <tr>
-                <td colSpan={6} style={{ textAlign: 'center', padding: '2.5rem', color: 'var(--text-muted)' }}>
-                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.5rem' }}>
-                    <span style={{ fontSize: '0.9rem', fontWeight: 600, color: '#475569' }}>
-                      No audit records logged for this timeframe ({data.effectiveDateLabel}).
-                    </span>
-                    <span style={{ fontSize: '0.78rem', color: '#64748B' }}>
-                      Try selecting the Daily Sync Interval or Yesterday, or trigger an on-demand sync above.
-                    </span>
-                    <div style={{ display: 'flex', gap: '0.6rem', marginTop: '0.5rem' }}>
-                      <button
-                        onClick={() => setTimeframe('24h')}
-                        style={{
-                          fontSize: '0.75rem',
-                          fontWeight: 600,
-                          backgroundColor: '#2563EB',
-                          color: '#FFFFFF',
-                          border: 'none',
-                          padding: '0.3rem 0.75rem',
-                          borderRadius: '6px',
-                          cursor: 'pointer'
-                        }}
-                      >
-                        View Daily Sync Interval (Last 24h)
-                      </button>
-                      <button
-                        onClick={() => setTimeframe('yesterday')}
-                        style={{
-                          fontSize: '0.75rem',
-                          fontWeight: 600,
-                          backgroundColor: '#F1F5F9',
-                          color: '#334155',
-                          border: '1px solid #CBD5E1',
-                          padding: '0.3rem 0.75rem',
-                          borderRadius: '6px',
-                          cursor: 'pointer'
-                        }}
-                      >
-                        View Yesterday ({yesterdayDateStr})
-                      </button>
+      {/* Business Object Cards / Tabs Grid */}
+      {filteredItems.length === 0 ? (
+        <div style={{ padding: '2.25rem 1rem', textAlign: 'center', border: '1px dashed #CBD5E1', borderRadius: '10px', color: 'var(--text-muted)' }}>
+          <div style={{ fontWeight: 600, fontSize: '0.9rem', color: 'var(--text-primary)', marginBottom: '0.3rem' }}>
+            {data.items.length === 0
+              ? `No synced Yesterday counts yet for ${data.targetDate || yesterdayDateStr}.`
+              : 'No business objects match your filter.'}
+          </div>
+          <div style={{ fontSize: '0.78rem', marginBottom: '0.85rem' }}>
+            {data.items.length === 0
+              ? 'Click "Sync All" above to fetch Yesterday\'s business object counts product-by-product.'
+              : 'Try clearing the search box or toggling "With Records (>0)".'}
+          </div>
+        </div>
+      ) : (
+        <>
+          <div style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(265px, 1fr))',
+            gap: '0.75rem'
+          }}>
+            {paginatedItems.map((item) => {
+              const hasRecords = item.recordCount > 0;
+              return (
+                <div
+                  key={`${item.productId}::${item.businessObjectId}`}
+                  onClick={() => handleOpenAudit(item.productId, item.businessObjectId, 'yesterday')}
+                  title={`Open Audit Trail for ${item.businessObjectName} (${data.targetDate || yesterdayDateStr})`}
+                  style={{
+                    cursor: 'pointer',
+                    backgroundColor: '#EFF6FF',
+                    borderTop: '3.5px solid #2563EB',
+                    borderLeft: '1px solid #DCE8FA',
+                    borderRight: '1px solid #DCE8FA',
+                    borderBottom: '1px solid #DCE8FA',
+                    borderRadius: '10px',
+                    padding: '0.85rem 1rem',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    justifyContent: 'space-between',
+                    gap: '0.65rem',
+                    transition: 'all 0.2s ease',
+                    boxShadow: '0 2px 8px rgba(37, 99, 235, 0.07)'
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.boxShadow = '0 6px 16px rgba(37, 99, 235, 0.13)';
+                    e.currentTarget.style.transform = 'translateY(-2px)';
+                    e.currentTarget.style.borderTopWidth = '4px';
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.boxShadow = '0 2px 8px rgba(37, 99, 235, 0.07)';
+                    e.currentTarget.style.transform = 'translateY(0)';
+                    e.currentTarget.style.borderTopWidth = '3.5px';
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.6rem' }}>
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontSize: '0.84rem', fontWeight: 700, color: '#172554', lineHeight: 1.3, wordBreak: 'break-word' }}>
+                        {item.businessObjectName}
+                      </div>
+                      <div style={{ fontSize: '0.73rem', fontWeight: 500, color: '#64748B', marginTop: '0.2rem' }}>
+                        {item.productName}
+                      </div>
                     </div>
+
+                    <span style={{
+                      flexShrink: 0,
+                      fontSize: '0.82rem',
+                      fontWeight: 800,
+                      padding: '0.2rem 0.55rem',
+                      borderRadius: '9999px',
+                      backgroundColor: hasRecords ? '#DBEAFE' : '#F1F5F9',
+                      color: hasRecords ? '#1E40AF' : '#64748B',
+                      border: `1px solid ${hasRecords ? '#BFDBFE' : '#E2E8F0'}`
+                    }}>
+                      {item.recordCount.toLocaleString()}
+                    </span>
                   </div>
-                </td>
-              </tr>
-            ) : (
-              data.products.map((p, idx) => {
-                const cat = getProductCategory(p.product);
-                const isHigh = p.totalRecords > 30;
-                const isMed = p.totalRecords > 5;
-                const isExpanded = expandedProducts.has(p.product);
-                const hasBOs = Array.isArray(p.businessObjects) && p.businessObjects.length > 0;
-                const isSyncingThis = syncingProduct === p.product;
 
-                return (
-                  <React.Fragment key={idx}>
-                    <tr>
-                      <td>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
-                          {hasBOs ? (
-                            <button
-                              onClick={() => toggleExpand(p.product)}
-                              title={isExpanded ? 'Collapse business objects' : 'Expand business objects'}
-                              style={{
-                                background: 'transparent',
-                                border: 'none',
-                                cursor: 'pointer',
-                                padding: 0,
-                                display: 'flex',
-                                alignItems: 'center',
-                                color: '#64748B'
-                              }}
-                            >
-                              {isExpanded ? (
-                                <ChevronDown style={{ width: 16, height: 16 }} />
-                              ) : (
-                                <ChevronRight style={{ width: 16, height: 16 }} />
-                              )}
-                            </button>
-                          ) : (
-                            <span style={{ width: 16 }} />
-                          )}
-                          <span style={{
-                            fontSize: '0.68rem',
-                            fontWeight: 700,
-                            backgroundColor: cat.bg,
-                            color: cat.color,
-                            padding: '0.12rem 0.45rem',
-                            borderRadius: '4px',
-                            border: `1px solid ${cat.color}30`
-                          }}>
-                            {cat.category}
-                          </span>
-                          <span style={{ fontWeight: 600, color: 'var(--text-primary)', fontSize: '0.85rem' }}>
-                            {(p.product || '').replace(/\s*\([^)]*\)$/, '').trim()}
-                          </span>
-                        </div>
-                      </td>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', paddingTop: '0.4rem', borderTop: '1px solid #EFF6FF' }}>
+                    <span style={{ fontSize: '0.69rem', color: '#64748B' }}>
+                      {item.syncedAt ? `Synced ${new Date(item.syncedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : 'Not synced'}
+                    </span>
 
-                      <td style={{ textAlign: 'center' }}>
-                        <span style={{ 
-                          display: 'inline-block',
-                          padding: '0.2rem 0.6rem',
-                          borderRadius: '6px',
-                          backgroundColor: '#F8FAFC',
-                          border: '1px solid #E2E8F0',
-                          fontWeight: 700,
-                          color: '#0F172A',
-                          fontSize: '0.85rem'
-                        }}>
-                          {p.totalRecords.toLocaleString()}
-                        </span>
-                      </td>
+                    <button
+                      type="button"
+                      onClick={(e) => handleOpenAudit(item.productId, item.businessObjectId, 'today', e)}
+                      style={{
+                        fontSize: '0.7rem',
+                        fontWeight: 600,
+                        padding: '0.2rem 0.55rem',
+                        borderRadius: '5px',
+                        border: '1px solid #BFDBFE',
+                        backgroundColor: '#F8FAFC',
+                        color: '#1E40AF',
+                        cursor: 'pointer',
+                        transition: 'all 0.15s ease'
+                      }}
+                      onMouseEnter={(e) => {
+                        e.currentTarget.style.backgroundColor = '#EFF6FF';
+                        e.currentTarget.style.borderColor = '#2563EB';
+                      }}
+                      onMouseLeave={(e) => {
+                        e.currentTarget.style.backgroundColor = '#F8FAFC';
+                        e.currentTarget.style.borderColor = '#BFDBFE';
+                      }}
+                      title={`View Today's (${todayDateStr}) live records for ${item.businessObjectName}`}
+                    >
+                      View Today&apos;s Records
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
 
-                      {/* Event Types Breakdown: Clean badges */}
-                      <td>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
-                          {p.inserts > 0 && (
-                            <span style={{
-                              fontSize: '0.72rem',
-                              fontWeight: 600,
-                              color: '#DC2626',
-                              backgroundColor: '#FEF2F2',
-                              border: '1px solid #FECACA',
-                              padding: '0.12rem 0.45rem',
-                              borderRadius: '5px'
-                            }}>
-                              🔴 {p.inserts} Inserts
-                            </span>
-                          )}
-                          {p.updates > 0 && (
-                            <span style={{
-                              fontSize: '0.72rem',
-                              fontWeight: 600,
-                              color: '#2563EB',
-                              backgroundColor: '#EFF6FF',
-                              border: '1px solid #BFDBFE',
-                              padding: '0.12rem 0.45rem',
-                              borderRadius: '5px'
-                            }}>
-                              🔵 {p.updates} Updates
-                            </span>
-                          )}
-                          {p.deletes > 0 && (
-                            <span style={{
-                              fontSize: '0.72rem',
-                              fontWeight: 600,
-                              color: '#7C3AED',
-                              backgroundColor: '#F5F3FF',
-                              border: '1px solid #DDD6FE',
-                              padding: '0.12rem 0.45rem',
-                              borderRadius: '5px'
-                            }}>
-                              🟣 {p.deletes} Deletes
-                            </span>
-                          )}
-                          {p.inserts === 0 && p.updates === 0 && p.deletes === 0 && (
-                            <span style={{ fontSize: '0.72rem', color: '#64748B' }}>Standard Logs</span>
-                          )}
-                        </div>
-                      </td>
-
-                      <td style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
-                        <div>
-                          <strong>{p.latestEventTime ? new Date(p.latestEventTime).toLocaleString() : 'N/A'}</strong>
-                        </div>
-                        {p.lastSyncedAt && (
-                          <div style={{ fontSize: '0.7rem', color: '#64748B', marginTop: '0.15rem' }}>
-                            Synced: {new Date(p.lastSyncedAt).toLocaleString()}
-                          </div>
-                        )}
-                      </td>
-
-                      <td style={{ textAlign: 'right' }}>
-                        <span className={
-                          isHigh
-                            ? 'badge badge-level-high'
-                            : isMed
-                            ? 'badge badge-level-med'
-                            : 'badge badge-level-low'
-                        }>
-                          {isHigh ? 'High Activity' : isMed ? 'Moderate' : 'Low Activity'}
-                        </span>
-                      </td>
-
-                      {/* Actions: Sync Button + Inspect */}
-                      <td style={{ textAlign: 'right' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '0.65rem' }}>
-                          <button
-                            onClick={(e) => handleSyncProduct(p.product, e)}
-                            disabled={isSyncingThis}
-                            title={`Sync audit records for ${p.product} on-demand`}
-                            style={{
-                              fontSize: '0.73rem',
-                              fontWeight: 600,
-                              color: '#2563EB',
-                              backgroundColor: '#EFF6FF',
-                              border: '1px solid #BFDBFE',
-                              borderRadius: '5px',
-                              padding: '0.18rem 0.5rem',
-                              cursor: isSyncingThis ? 'not-allowed' : 'pointer',
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: '0.3rem'
-                            }}
-                          >
-                            <RefreshCw style={{ width: 11, height: 11, animation: isSyncingThis ? 'spin 1s linear infinite' : 'none' }} />
-                            {isSyncingThis ? 'Syncing...' : 'Sync'}
-                          </button>
-
-                          <span
-                            onClick={() => {
-                              const activeBO = p.businessObjects?.find(b => b.totalRecords > 0)?.businessObject 
-                                || p.businessObjects?.[0]?.businessObject;
-                              handleInspect(p.product, activeBO);
-                            }}
-                            style={{
-                              fontSize: '0.78rem',
-                              color: 'var(--accent-blue)',
-                              cursor: 'pointer',
-                              fontWeight: 600,
-                              textDecoration: 'none'
-                            }}
-                          >
-                            Inspect &rarr;
-                          </span>
-                        </div>
-                      </td>
-                    </tr>
-
-                    {/* Expandable Business Object Breakdown Sub-Row */}
-                    {isExpanded && hasBOs && (
-                      <tr style={{ backgroundColor: '#F8FAFC' }}>
-                        <td colSpan={6} style={{ padding: '0.75rem 1.2rem 0.75rem 2.8rem' }}>
-                          <div style={{
-                            borderLeft: '3px solid #2563EB',
-                            paddingLeft: '0.85rem',
-                            display: 'flex',
-                            flexDirection: 'column',
-                            gap: '0.45rem'
-                          }}>
-                            <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#334155', textTransform: 'uppercase' }}>
-                              Business Objects Activity Breakdown for {p.product}:
-                            </div>
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-                              {p.businessObjects!.map((bo, boIdx) => (
-                                <div
-                                  key={boIdx}
-                                  style={{
-                                    display: 'flex',
-                                    justifyContent: 'space-between',
-                                    alignItems: 'center',
-                                    backgroundColor: '#FFFFFF',
-                                    border: '1px solid #E2E8F0',
-                                    borderRadius: '6px',
-                                    padding: '0.35rem 0.75rem',
-                                    fontSize: '0.78rem'
-                                  }}
-                                >
-                                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                                    <span style={{ fontWeight: 600, color: '#0F172A' }}>
-                                      {bo.businessObject}
-                                    </span>
-                                    <span style={{
-                                      fontSize: '0.7rem',
-                                      backgroundColor: '#F1F5F9',
-                                      color: '#475569',
-                                      padding: '0.1rem 0.4rem',
-                                      borderRadius: '4px',
-                                      fontWeight: 600
-                                    }}>
-                                      {bo.totalRecords} records
-                                    </span>
-                                  </div>
-
-                                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                                    {bo.inserts > 0 && <span style={{ color: '#DC2626', fontSize: '0.72rem', fontWeight: 600 }}>{bo.inserts} Inserts</span>}
-                                    {bo.updates > 0 && <span style={{ color: '#2563EB', fontSize: '0.72rem', fontWeight: 600 }}>{bo.updates} Updates</span>}
-                                    {bo.deletes > 0 && <span style={{ color: '#7C3AED', fontSize: '0.72rem', fontWeight: 600 }}>{bo.deletes} Deletes</span>}
-                                    {bo.latestEventTime && (
-                                      <span style={{ color: '#64748B', fontSize: '0.7rem', marginLeft: '0.3rem' }}>
-                                        Latest: {new Date(bo.latestEventTime).toLocaleTimeString()}
-                                      </span>
-                                    )}
-                                    <span
-                                      onClick={() => handleInspect(p.product, bo.businessObject)}
-                                      style={{
-                                        fontSize: '0.72rem',
-                                        color: '#2563EB',
-                                        backgroundColor: '#EFF6FF',
-                                        border: '1px solid #BFDBFE',
-                                        borderRadius: '4px',
-                                        padding: '0.12rem 0.45rem',
-                                        fontWeight: 600,
-                                        cursor: 'pointer',
-                                        marginLeft: '0.4rem'
-                                      }}
-                                      title={`Inspect ${bo.businessObject} in Audit Trail`}
-                                    >
-                                      Inspect BO &rarr;
-                                    </span>
-                                  </div>
-                                </div>
-                              ))}
-                            </div>
-                          </div>
-                        </td>
-                      </tr>
-                    )}
-                  </React.Fragment>
-                );
-              })
-            )}
-          </tbody>
-        </table>
-      </div>
+          {totalPages > 1 && (
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.78rem', color: 'var(--text-secondary)', paddingTop: '0.25rem' }}>
+              <span>
+                Showing {(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, filteredItems.length)} of {filteredItems.length.toLocaleString()} business objects
+              </span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  disabled={page === 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  style={{ padding: '0.22rem 0.6rem', fontSize: '0.75rem' }}
+                >
+                  &lt;
+                </button>
+                <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>
+                  Page {page} of {totalPages}
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  disabled={page === totalPages}
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  style={{ padding: '0.22rem 0.6rem', fontSize: '0.75rem' }}
+                >
+                  &gt;
+                </button>
+              </div>
+            </div>
+          )}
+        </>
+      )}
     </div>
   );
 }
