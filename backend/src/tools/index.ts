@@ -2091,7 +2091,8 @@ export async function getControlDetailsTool(params: { controlId?: string; contro
 
 export async function listIncidentsTool(params: {
   controlId?: string; controlName?: string; controlType?: 'ACCESS' | 'TRANSACTION'; username?: string; role?: string;
-  accessPoint?: string; status?: string; state?: string; priority?: string;
+  accessPoint?: string; accessPointType?: string; group?: string; investigator?: string; incidentInformation?: string;
+  status?: string; state?: string; priority?: string;
   page?: number; limit?: number;
 } = {}): Promise<ToolExecutionResult> {
   try {
@@ -2149,6 +2150,10 @@ export async function listIncidentsTool(params: {
       offset: (page - 1) * limit,
       limit,
       searchTerms: terms,
+      group: params.group,
+      investigator: params.investigator,
+      accessPointType: params.accessPointType,
+      incidentInformation: params.incidentInformation,
       status: params.status,
       state: params.state,
       priority: params.priority
@@ -2255,6 +2260,7 @@ export async function getIncidentDetailsTool(params: { incidentId?: string } = {
         updated: n.lastUpdateDate || null, updatedBy: n.lastUpdatedBy || null,
         closed: n.closedDate || null, closedBy: n.closedBy || null,
         investigator: n.resultInvestigator || n.investigator || null,
+        group: n.resultGroup || n.group || null,
         grouping: n.groupingValue || n.group || null, dataSource: n.dataSource || 'Oracle Cloud'
       }
     });
@@ -2592,7 +2598,7 @@ export async function getApplicationKnowledgeTool(params: { topic?: string; quer
         ]
       };
       payload.actions = [
-        { label: 'Open Advanced Controls', actionType: 'NAVIGATE', params: { page: 'risk' } }
+        { label: 'Open Advanced Controls', actionType: 'NAVIGATE', params: { page: 'risk-controls' } }
       ];
       break;
     }
@@ -2737,10 +2743,10 @@ export async function getApplicationKnowledgeTool(params: { topic?: string; quer
         type: 'platform_modules',
         columns: ['Module Name', 'Primary Function', 'Key Data & Capabilities', 'Direct Action'],
         rows: [
-          { id: 'overview', module: 'Dashboard', purpose: 'Executive Risk Overview', capabilities: 'Role distribution donut chart, identity health, recent audit events', route: 'overview' },
+          { id: 'overview', module: 'Dashboard', purpose: 'Executive Risk Overview', capabilities: 'Role distribution donut chart, identity health, recent audit events', route: 'dashboard' },
           { id: 'roles', module: 'Roles Catalog', purpose: 'Access Governance & RBAC', capabilities: 'Search security roles, inspect Duty/Job/Data roles, privilege mappings', route: 'roles' },
           { id: 'users', module: 'Users Catalog', purpose: 'Identity Demographics', capabilities: 'Search identity users, view assigned roles, reverse privilege lookup', route: 'users' },
-          { id: 'risk', module: 'Advanced Controls', purpose: 'Segregation of Duties (SoD)', capabilities: 'Automated controls, incident resolution lifecycle, toxic combos', route: 'risk' },
+          { id: 'risk', module: 'Advanced Controls', purpose: 'Segregation of Duties (SoD)', capabilities: 'Automated controls, incident resolution lifecycle, toxic combos', route: 'risk-controls' },
           { id: 'risk-certificates', module: 'Access Certifications', purpose: 'Periodic Access Reviews', capabilities: 'Manager certifier worksheets, approval/revocation tracking, SOX audit', route: 'risk-certificates' },
           { id: 'audit', module: 'Audit Vault', purpose: 'Continuous Compliance', capabilities: 'Real-time event stream, insert/update/delete trend graphs', route: 'audit' }
         ]
@@ -2748,7 +2754,7 @@ export async function getApplicationKnowledgeTool(params: { topic?: string; quer
       payload.actions = [
         { label: 'View Roles in Catalog', actionType: 'NAVIGATE', params: { page: 'roles' } },
         { label: 'View Users List', actionType: 'NAVIGATE', params: { page: 'users' } },
-        { label: 'Open Advanced Controls', actionType: 'NAVIGATE', params: { page: 'risk' } }
+        { label: 'Open Advanced Controls', actionType: 'NAVIGATE', params: { page: 'risk-controls' } }
       ];
       break;
     }
@@ -2838,7 +2844,7 @@ export async function getApplicationKnowledgeTool(params: { topic?: string; quer
       payload.actions = [
         { label: 'View Roles in Catalog', actionType: 'NAVIGATE', params: { page: 'roles' } },
         { label: 'View Users List', actionType: 'NAVIGATE', params: { page: 'users' } },
-        { label: 'Open Advanced Controls', actionType: 'NAVIGATE', params: { page: 'risk' } }
+        { label: 'Open Advanced Controls', actionType: 'NAVIGATE', params: { page: 'risk-controls' } }
       ];
       break;
     }

@@ -56,8 +56,10 @@ export interface InsightParams {
   roleCode?: string;
   fromDate?: string;
   toDate?: string;
-  /** SOD_CONFLICTS: one user's conflicts. */
+  /** SOD_CONFLICTS: one user's or one control's conflicts. */
   username?: string;
+  controlId?: string;
+  controlName?: string;
 }
 
 const FALLBACK_HOST = 'eiiv-dev14.fa.us6.oraclecloud.com';
@@ -750,6 +752,124 @@ async function highRiskRoles() {
   };
 }
 
+/** One control's conflicting roles: every role raising incidents for that control, plus access points & counts. */
+async function controlConflicts(p: InsightParams) {
+  const rawRef = String(p.controlId || p.controlName || '').trim().replace(/\s+controls?$/i, '').trim();
+  const leadCodeM = rawRef.match(/^(\d{3,6})\s*:\s*(.+)$/);
+  const leadCode = leadCodeM?.[1] || (/^\d{3,6}$/.test(rawRef) ? rawRef : '');
+  const searchName = (leadCodeM?.[2] || rawRef).trim();
+
+  let ctrlRes = await query(
+    `SELECT control_id, name, status
+       FROM oracle_raw_controls
+      WHERE ${HOST_CLAUSE}
+        AND (
+          ($2 <> '' AND control_id = $2)
+          OR LOWER(name) = LOWER($3)
+          OR ($4 <> '' AND name ILIKE $4 || ':%')
+          OR name ILIKE '%' || $3 || '%'
+        )
+      ORDER BY
+        CASE
+          WHEN $2 <> '' AND control_id = $2 THEN 0
+          WHEN LOWER(name) = LOWER($3) THEN 1
+          WHEN $4 <> '' AND name ILIKE $4 || ':%' THEN 2
+          ELSE 3
+        END,
+        LENGTH(name) ASC
+      LIMIT 1`,
+    [host(), /^\d{3,6}$/.test(rawRef) ? rawRef : '', searchName, leadCode]
+  );
+
+  let controlId = ctrlRes.rows[0]?.control_id ? String(ctrlRes.rows[0].control_id) : '';
+  let controlName = ctrlRes.rows[0]?.name ? String(ctrlRes.rows[0].name) : '';
+  const controlStatus = ctrlRes.rows[0]?.status ? String(ctrlRes.rows[0].status) : undefined;
+
+  if (!controlId) {
+    const incCtrlRes = await query(
+      `SELECT DISTINCT control_id, control_name
+         FROM oracle_incident_rows
+        WHERE ${HOST_CLAUSE}
+          AND (($2 <> '' AND control_id = $2) OR control_name ILIKE '%' || $3 || '%')
+        LIMIT 1`,
+      [host(), /^\d{3,6}$/.test(rawRef) ? rawRef : '', searchName]
+    );
+    if (incCtrlRes.rows[0]) {
+      controlId = String(incCtrlRes.rows[0].control_id);
+      controlName = String(incCtrlRes.rows[0].control_name || rawRef);
+    }
+  }
+
+  if (!controlId) {
+    return {
+      title: `Conflicting Roles: ${rawRef || 'Control'}`,
+      controlNotFound: true,
+      controlId: '',
+      controlName: rawRef,
+      total: 0,
+      conflictingRoles: [],
+      incidents: 0,
+      openIncidents: 0,
+      users: 0,
+    };
+  }
+
+  const [sumRes, roleRes] = await Promise.all([
+    query(
+      `SELECT COUNT(*)::int AS incidents,
+              COUNT(*) FILTER (WHERE UPPER(status) IN ('ASSIGNED','REMEDIATION'))::int AS open_incidents,
+              COUNT(DISTINCT NULLIF(TRIM(global_user),''))::int AS users
+         FROM oracle_incident_rows
+        WHERE ${HOST_CLAUSE} AND control_id = $2`,
+      [host(), controlId]
+    ),
+    query(
+      `SELECT NULLIF(TRIM(role_name),'') AS role_name,
+              COUNT(*)::int AS incidents,
+              COUNT(*) FILTER (WHERE UPPER(status) IN ('ASSIGNED','REMEDIATION'))::int AS open_incidents,
+              COUNT(DISTINCT NULLIF(TRIM(global_user),''))::int AS users,
+              array_agg(DISTINCT NULLIF(TRIM(access_point_name),'')) FILTER (WHERE NULLIF(TRIM(access_point_name),'') IS NOT NULL) AS access_points,
+              array_agg(DISTINCT NULLIF(TRIM(raw->>'ConflictingRoles'),'')) FILTER (WHERE NULLIF(TRIM(raw->>'ConflictingRoles'),'') IS NOT NULL) AS conflicting_role_pairs
+         FROM oracle_incident_rows
+        WHERE ${HOST_CLAUSE} AND control_id = $2 AND NULLIF(TRIM(role_name),'') IS NOT NULL
+        GROUP BY 1
+        ORDER BY 2 DESC, 1 ASC`,
+      [host(), controlId]
+    ),
+  ]);
+
+  const s = sumRes.rows[0] || {};
+  const roleRows = roleRes.rows || [];
+  const roles = roleRows.map((x: any) => String(x.role_name));
+  const conflictingRolePairs = [...new Set(roleRows.flatMap((x: any) => x.conflicting_role_pairs || []))];
+
+  return {
+    title: `Conflicting Roles: ${controlName} (${controlId})`,
+    controlId,
+    controlName,
+    controlStatus,
+    total: roles.length,
+    conflictingRoles: roles,
+    conflictingRolePairs,
+    incidents: n(s.incidents),
+    openIncidents: n(s.open_incidents),
+    users: n(s.users),
+    table: roleRows.length > 0 ? {
+      type: 'conflicting_roles',
+      columns: ['Role Name', 'Access Points', 'Conflicting Role Pairs', 'Affected Users', 'Open Incidents', 'Total Incidents'],
+      rows: roleRows.map((x: any) => ({
+        id: x.role_name,
+        roleName: x.role_name,
+        accessPoints: (x.access_points || []).slice(0, 6).join(', ') + ((x.access_points || []).length > 6 ? ` +${(x.access_points || []).length - 6} more` : ''),
+        conflictingRolePairs: (x.conflicting_role_pairs || []).join(', ') || '—',
+        affectedUsers: n(x.users),
+        openIncidents: n(x.open_incidents),
+        totalIncidents: n(x.incidents),
+      })),
+    } : undefined,
+  };
+}
+
 /** One user's segregation-of-duties conflicts: each control they violate, and the roles involved. */
 async function userConflicts(p: InsightParams) {
   const u = String(p.username || '').trim();
@@ -847,7 +967,13 @@ export async function securityInsightTool(params: InsightParams): Promise<ToolEx
       case 'CERT_COMPLETION': data = await certCompletion(p); break;
       case 'USERS_BY_MODULE': data = await usersByModule(p); break;
       case 'SECURITY_CHANGES': data = await securityChanges(p); break;
-      case 'SOD_CONFLICTS': data = p.username ? await userConflicts(p) : await sodConflicts(p); break;
+      case 'SOD_CONFLICTS':
+        data = (p.controlId || p.controlName)
+          ? await controlConflicts(p)
+          : p.username
+            ? await userConflicts(p)
+            : await sodConflicts(p);
+        break;
       case 'HIGH_RISK_ROLES': data = await highRiskRoles(); break;
       default: return result(p, false, null, `Unsupported insight "${(p as any).insight}".`);
     }

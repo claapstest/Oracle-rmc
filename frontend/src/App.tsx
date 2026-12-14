@@ -96,7 +96,12 @@ const PAGE_TITLE_MAP: Record<string, string> = {
 function resolveStoredPage(): string {
   try {
     const params = new URLSearchParams(window.location.search);
-    const urlPage = params.get('page');
+    const rawUrlPage = params.get('page');
+    const urlPage = rawUrlPage === 'risk' || rawUrlPage === 'risk-access-requests'
+      ? 'risk-controls'
+      : rawUrlPage === 'overview'
+        ? 'dashboard'
+        : rawUrlPage;
     if (urlPage && urlPage !== 'assistant' && (TOP_LEVEL_PAGE_IDS.has(urlPage) || RISK_CHILD_IDS.has(urlPage))) {
       return urlPage;
     }
@@ -578,6 +583,11 @@ export default function App() {
   }, []);
 
   const handlePageSelect = (pageId: string, filter?: any) => {
+    if (pageId === 'risk' || pageId === 'risk-access-requests') {
+      pageId = 'risk-controls';
+    } else if (pageId === 'overview') {
+      pageId = 'dashboard';
+    }
     // Ask VEYRA lives in the floating chat widget: open it instead of navigating.
     if (pageId === 'assistant') {
       if (typeof filter === 'string' && filter.trim()) setFaqQuestion(filter);

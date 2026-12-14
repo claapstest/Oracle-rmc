@@ -286,6 +286,21 @@ function insightNarrative(d: any): string | null {
     }
 
     case 'SOD_CONFLICTS': {
+      if (d.controlId !== undefined && d.conflictingRoles) {
+        if (d.controlNotFound) {
+          return `I couldn't find a control matching ${b(d.controlName || 'that name')} in your synced Advanced Controls catalog.`;
+        }
+        const roles: string[] = d.conflictingRoles;
+        if (roles.length === 0) {
+          const st = d.controlStatus ? ` (${String(d.controlStatus).toLowerCase()})` : '';
+          return `Control ${b(d.controlName)} (\`${d.controlId}\`)${st} has no recorded conflicting role incidents in the synced incident data.`;
+        }
+        const pairs: string[] = Array.isArray(d.conflictingRolePairs) ? d.conflictingRolePairs : [];
+        const pairBit = pairs.length > 0 ? ` Reported conflict pairs: ${pairs.slice(0, 3).map(p => b(p)).join(', ')}.` : '';
+        return `Control ${b(d.controlName)} (\`${d.controlId}\`) has ${b(plural(roles.length, 'conflicting role'))} across ${b(plural(num(d.incidents), 'incident'))} (${fmt(d.openIncidents)} open) affecting ${b(plural(num(d.users), 'user'))}: ` +
+          `${roles.slice(0, 6).map(r => b(r)).join(', ')}${roles.length > 6 ? ` and ${fmt(roles.length - 6)} more` : ''}.${pairBit} ` +
+          `The table shows each conflicting role along with the access points and affected users.`;
+      }
       if (d.username !== undefined && d.conflictingRoles) {
         if (!num(d.controls)) return `${b(d.username)} has no segregation-of-duties incidents in the latest sync.`;
         const roles: string[] = d.conflictingRoles;

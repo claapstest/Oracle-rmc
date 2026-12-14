@@ -97,8 +97,18 @@ export class SchemaLinkingService {
 
     if (matchedTableNames.has('oracle_raw_controls') && cleanQuery.includes('incident')) {
       matchedTableNames.add('oracle_control_incidents');
-      const rel = await metadataCatalogService.findRelationship('oracle_raw_controls', 'oracle_control_incidents');
-      if (rel && !relevantRelationships.includes(rel)) relevantRelationships.push(rel);
+      matchedTableNames.add('oracle_incident_rows');
+      const relSummary = await metadataCatalogService.findRelationship('oracle_raw_controls', 'oracle_control_incidents');
+      if (relSummary && !relevantRelationships.includes(relSummary)) relevantRelationships.push(relSummary);
+      const relRows = await metadataCatalogService.findRelationship('oracle_raw_controls', 'oracle_incident_rows');
+      if (relRows && !relevantRelationships.includes(relRows)) relevantRelationships.push(relRows);
+    }
+
+    if (
+      cleanQuery.includes('incident') &&
+      /(detail|result|user|role|investigator|group|access|entitlement|priority|state|lifecycle|conflict)/i.test(cleanQuery)
+    ) {
+      matchedTableNames.add('oracle_incident_rows');
     }
 
     // 5. Construct selected table details & compact formatted prompt schema

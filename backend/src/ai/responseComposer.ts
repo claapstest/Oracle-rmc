@@ -202,7 +202,7 @@ export function buildStructuredResponse(
       totalCount = 6;
       matchingCount = 6;
       actions = [
-        { label: 'Open Controls Catalog', actionType: 'NAVIGATE', params: { page: 'risk' } }
+        { label: 'Open Controls Catalog', actionType: 'NAVIGATE', params: { page: 'risk-controls' } }
       ];
       break;
     }
@@ -233,7 +233,7 @@ export function buildStructuredResponse(
         };
       }
       actions = [
-        { label: 'Open Advanced Controls', actionType: 'NAVIGATE', params: { page: 'risk' } }
+        { label: 'Open Advanced Controls', actionType: 'NAVIGATE', params: { page: 'risk-controls' } }
       ];
       break;
     }
@@ -250,8 +250,8 @@ export function buildStructuredResponse(
         totalCount = Number(data.incidentCount || 0);
         matchingCount = 1;
         actions = [
-          { label: 'View Incidents for Control', actionType: 'NAVIGATE', params: { page: 'risk' } },
-          { label: 'Open Controls Catalog', actionType: 'NAVIGATE', params: { page: 'risk' } }
+          { label: 'View Incidents for Control', actionType: 'NAVIGATE', params: { page: 'risk-controls' } },
+          { label: 'Open Controls Catalog', actionType: 'NAVIGATE', params: { page: 'risk-controls' } }
         ];
         riskHighlights = [];
         break;
@@ -275,7 +275,7 @@ export function buildStructuredResponse(
       totalCount = attrRows.length;
       matchingCount = attrRows.length;
       actions = [
-        { label: 'Open Controls Catalog', actionType: 'NAVIGATE', params: { page: 'risk' } }
+        { label: 'Open Controls Catalog', actionType: 'NAVIGATE', params: { page: 'risk-controls' } }
       ];
       break;
     }
@@ -372,7 +372,8 @@ export function buildStructuredResponse(
         ['First Name', i.userFirst || '—'], ['Last Name', i.userLast || '—'],
         ['Role', i.role || '—'], ['Conflicting Roles', i.conflictingRoles || '—'],
         ['Access Point', i.accessPoint || '—'], ['Access Point Type', i.accessPointType || '—'],
-        ['Entitlement', i.entitlement || '—'], ['Incident Information', i.info || '—'],
+        ['Entitlement', i.entitlement || '—'], ['Group', i.group || i.grouping || '—'],
+        ['Incident Information', i.info || '—'],
         ['Status', i.status || '—'], ['State', i.state || '—'],
         ['Created Date', i.created || '—'], ['Created By', i.createdBy || '—'],
         ['Last Updated', i.updated || '—'], ['Last Updated By', i.updatedBy || '—'],
@@ -825,7 +826,7 @@ export function buildStructuredResponse(
         totalCount = incVal;
         matchingCount = 1;
         actions = [
-          { label: 'Open Advanced Controls', actionType: 'NAVIGATE', params: { page: 'risk' } }
+          { label: 'Open Advanced Controls', actionType: 'NAVIGATE', params: { page: 'risk-controls' } }
         ];
         riskHighlights = [];
         break;
@@ -847,7 +848,7 @@ export function buildStructuredResponse(
         totalCount = ctrlVal;
         matchingCount = 1;
         actions = [
-          { label: 'Open Advanced Controls', actionType: 'NAVIGATE', params: { page: 'risk' } }
+          { label: 'Open Advanced Controls', actionType: 'NAVIGATE', params: { page: 'risk-controls' } }
         ];
         riskHighlights = [];
         break;
@@ -1026,7 +1027,7 @@ export function buildStructuredResponse(
           totalCount = count;
           matchingCount = cList.length || 1;
           actions = [
-            { label: 'Open Advanced Controls', actionType: 'NAVIGATE', params: { page: 'risk' } }
+            { label: 'Open Advanced Controls', actionType: 'NAVIGATE', params: { page: 'risk-controls' } }
           ];
           riskHighlights = [];
         } else if (targetMetric === 'ROLES_WITHOUT_PRIVILEGES') {
@@ -1147,7 +1148,7 @@ export function buildStructuredResponse(
     case 'RISK_INFORMATION': {
       title = 'GRC Risk Management Overview';
       actions = [
-        { label: 'Open GRC Risk Page', actionType: 'NAVIGATE', params: { page: 'risk' } }
+        { label: 'Open GRC Risk Page', actionType: 'NAVIGATE', params: { page: 'risk-controls' } }
       ];
       break;
     }
@@ -1174,7 +1175,7 @@ export function buildStructuredResponse(
           };
         }
         actions = [
-          { label: 'Open Controls Catalog', actionType: 'NAVIGATE', params: { page: 'risk' } }
+          { label: 'Open Controls Catalog', actionType: 'NAVIGATE', params: { page: 'risk-controls' } }
         ];
       } else {
         title = 'Oracle Advanced Controls Catalog';
@@ -1192,7 +1193,7 @@ export function buildStructuredResponse(
           }))
         };
         actions = [
-          { label: 'Open Controls Catalog', actionType: 'NAVIGATE', params: { page: 'risk' } }
+          { label: 'Open Controls Catalog', actionType: 'NAVIGATE', params: { page: 'risk-controls' } }
         ];
       }
       break;
@@ -1215,7 +1216,7 @@ export function buildStructuredResponse(
       totalCount = overRows.length;
       matchingCount = overRows.length;
       actions = [
-        { label: 'Open Access Certificates', actionType: 'NAVIGATE', params: { page: 'risk' } }
+        { label: 'Open Access Certificates', actionType: 'NAVIGATE', params: { page: 'risk-certificates' } }
       ];
       break;
     }

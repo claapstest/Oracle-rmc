@@ -1126,7 +1126,7 @@ function getTableColumns(
               {row.governanceStatus || 'Active'}
             </span>
             <button
-              onClick={() => onNavigatePage ? onNavigatePage('risk') : null}
+              onClick={() => onNavigatePage ? onNavigatePage('risk-controls') : null}
               className="btn btn-secondary"
               style={{
                 padding: '0.15rem 0.4rem',

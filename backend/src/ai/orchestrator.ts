@@ -840,12 +840,32 @@ export function fallbackNLU(message: string, context?: any): IntentExtraction {
           explanation: 'Detected request to rank controls by incident count.'
         };
       }
+      const extractGroup = (): string => {
+        const m = clean.match(/\bgroup\s+(?:name\s+)?["']?([a-z0-9][a-z0-9 _()\-]{2,80}?)["']?(?:\s+(?:with|and|for|in|of|status|state|control|incident|\?)|$)/i);
+        if (m && m[1]) {
+          const v = stripTrailingFilters(m[1]);
+          if (v && !/^(?:by|all|any|name|names)$/i.test(v)) return v;
+        }
+        return '';
+      };
+
+      const extractInvestigator = (): string => {
+        const m = clean.match(/\binvestigator\s+(?:is\s+|=\s*)?["']?([a-z0-9][a-z0-9 ._@\-]{2,60}?)["']?(?:\s+(?:with|and|for|in|of|status|state|control|incident|\?)|$)/i);
+        if (m && m[1]) {
+          const v = stripTrailingFilters(m[1]);
+          if (v && !/^(?:is|all|any|name|names)$/i.test(v)) return v;
+        }
+        return '';
+      };
+
       const userF = extractUsername();
       const roleF = extractRole();
       const apF = extractAccessPoint();
       const statusF = extractLifecycleStatus();
       const stateF = extractState();
       const prioF = extractPriority();
+      const groupF = extractGroup();
+      const investigatorF = extractInvestigator();
 
       const detectLifecycleStatusParam = (txt: string): 'ASSIGNED' | 'ACCEPTED' | 'REMEDIATE' | 'RESOLVED' | undefined => {
         if (/\bremediate\b|\bremediation\b|\bin remediation\b/.test(txt)) return 'REMEDIATE';
@@ -885,7 +905,8 @@ export function fallbackNLU(message: string, context?: any): IntentExtraction {
 
       const wantsIncidents = !isRoleSubjectQuestion && hasIncidentWord && (
         controlNumMatch || quotedMatch || /control\b/.test(clean) ||
-        userF || roleF || apF || statusF || stateF || prioF ||
+        /\bincidents?\s+detail(?:ed)?\b|\bincident\s+detail\s+report\b/.test(clean) ||
+        userF || roleF || apF || statusF || stateF || prioF || groupF || investigatorF ||
         clean.includes('how many') || clean.includes('count') || clean.includes('number of') ||
         clean.includes('show') || clean.includes('list') || clean.includes('find') || clean.includes('which')
       );
@@ -897,7 +918,7 @@ export function fallbackNLU(message: string, context?: any): IntentExtraction {
           params.controlType = 'TRANSACTION';
         }
         const cName = extractControlName();
-        const isGenericDomainName = !cName || /^(all|any|total|all controls|controls|access|access controls?|transaction|tx|transaction controls?|tx controls?|accepted|assigned|remediate|resolved|incidents?|incidets?)$/i.test(cName);
+        const isGenericDomainName = !cName || /^(all|any|total|all controls|controls|access|access controls?|transaction|tx|transaction controls?|tx controls?|accepted|assigned|remediate|resolved|incidents?|incidets?|detailed|detail|detail report|detailed report)$/i.test(cName);
         if (controlNumMatch && controlNumMatch[1]) {
           // Numeric control ID is authoritative; ignore name fragments.
           params.controlId = controlNumMatch[1];
@@ -907,6 +928,8 @@ export function fallbackNLU(message: string, context?: any): IntentExtraction {
         if (userF) params.username = userF;
         if (roleF) params.role = roleF;
         if (apF) params.accessPoint = apF;
+        if (groupF) params.group = groupF;
+        if (investigatorF) params.investigator = investigatorF;
         if (statusF) params.status = statusF;
         if (stateF) params.state = stateF;
         if (prioF) params.priority = prioF;
@@ -1017,7 +1040,8 @@ export function fallbackNLU(message: string, context?: any): IntentExtraction {
   // report-artifact phrasing, never on questions that want the underlying security data.
   {
     const hasReportWord = /\breports?\b/.test(clean);
-    const isReportArtifactQuery = hasReportWord && (
+    const isOperationalReportQuery = /\b(?:incidents?\s+detail(?:ed)?(?:\s+report)?|control\s+summary\s+report)\b/i.test(clean);
+    const isReportArtifactQuery = hasReportWord && !isOperationalReportQuery && (
       /\b(?:generated|generation|regenerated|exported|downloaded)\b/.test(clean) ||
       /\breports?\s+(?:were|was|are|is|have|has|exist)\b/.test(clean) ||
       /\b(?:which|what|list|show|how\s+many|number\s+of|count\s+of|all)\s+(?:\w+\s+){0,3}reports?\b/.test(clean) ||
@@ -3374,6 +3398,50 @@ function findAuditProduct(t: string): AuditProductRef | null {
 }
 type AuditProductRef = { displayName: string; businessObjects: string[] };
 
+function extractSodConflictScope(orig: string): { username?: string; controlId?: string; controlName?: string } | null {
+  const s = (orig || '').replace(/\s+/g, ' ').trim();
+  if (!s || /\b\d+:\d+\b/.test(s)) return null;
+
+  const hadControlWord = /\bcontrols?\b/i.test(s);
+  const hadUserWord = /\busers?\b/i.test(s);
+
+  const ctrlM = s.match(
+    /\b(?:conflicting\s+roles?|sod\s+(?:conflicts?|violations?|incidents?|roles?)|conflicts?|violations?|toxic\s+combinations?)\b.*?\b(?:for|of|in|on)\s+(?:this\s+|the\s+)?(?:control\s+)?(.+?)\s*[?.!]*$/i
+  );
+  if (ctrlM?.[1]) {
+    const target = ctrlM[1]
+      .replace(/\s+controls?$/i, '')
+      .replace(/^["'“”‘’]+|["'“”‘’]+$/g, '')
+      .trim();
+    const isGeneric = /^(?:users?|roles?|controls?|all|each|every|them|us|our\s+environment|oracle|this|that|everything)$/i.test(target);
+    const isControlId = /^\d{3,6}$/.test(target);
+    const isNumberedControl = /^\d{3,6}\s*:/.test(target);
+    if (target.length >= 3 && !isGeneric && (hadControlWord || (!hadUserWord && (isControlId || isNumberedControl)))) {
+      return isControlId ? { controlId: target, controlName: target } : { controlName: target };
+    }
+  }
+
+  const userM = s.match(
+    /\b(?:conflicting\s+roles?|conflicts?|sod\s+(?:conflicts?|violations?|incidents?)|violations?|toxic\s+combinations?)\b.*?\b(?:for|of|by)\s+(?:this\s+|the\s+)?(?:user\s+)?([A-Za-z0-9._@'-]+)(?:\s+user)?\s*[?.!]*$/i
+  );
+  const u = userM?.[1]?.replace(/['’]s$/, '');
+  if (u && !hadControlWord && !/^\d{3,6}$/.test(u) && looksLikeUserRef(u, true) && !/^(?:users?|roles?|controls?|all|each|every|them)$/i.test(u)) {
+    return { username: u };
+  }
+
+  if (ctrlM?.[1]) {
+    const target = ctrlM[1]
+      .replace(/\s+controls?$/i, '')
+      .replace(/^["'“”‘’]+|["'“”‘’]+$/g, '')
+      .trim();
+    const isGeneric = /^(?:users?|roles?|controls?|all|each|every|them|us|our\s+environment|oracle|this|that|everything)$/i.test(target);
+    if (target.length >= 3 && !isGeneric && /\s/.test(target) && !hadUserWord) {
+      return { controlName: target };
+    }
+  }
+  return null;
+}
+
 /**
  * Questions from the support question bank that a general reading sends to the wrong tool.
  * Each rule is narrow and names the exact phrasing it covers.
@@ -3452,12 +3520,17 @@ function applyQuestionBankRules(message: string, intentData: IntentExtraction): 
     return to('CONTROLS_LIST', { withCreators: true }, 'Every control with who created it and when.');
   }
 
-  // "conflicting roles for Test1.claaps", "SoD conflicts of jdoe"
+  // "conflicting roles for Test1.claaps", "conflicting roles for Return Goods and Services... control"
   {
-    const m = orig.match(/\b(?:conflicting\s+roles?|conflicts?|sod\s+(?:conflicts?|violations?|incidents?)|violations?|toxic\s+combinations?)\b.*?\b(?:for|of|by)\s+(?:the\s+)?(?:user\s+)?([A-Za-z0-9._@'-]+)(?:\s+user)?\s*[?.!]*$/i);
-    const u = m?.[1]?.replace(/['’]s$/, '');
-    if (u && looksLikeUserRef(u, true) && !/^(?:users?|roles?|controls?|all|each|every|them)$/i.test(u)) {
-      return to('SECURITY_INSIGHT', { insight: 'SOD_CONFLICTS', username: u }, 'The segregation-of-duties conflicts for one user.');
+    const scope = extractSodConflictScope(orig);
+    if (scope) {
+      return to(
+        'SECURITY_INSIGHT',
+        { insight: 'SOD_CONFLICTS', ...scope },
+        scope.username
+          ? 'The segregation-of-duties conflicts for one user.'
+          : 'The conflicting roles for one control.'
+      );
     }
   }
 
@@ -3928,8 +4001,9 @@ function applyAccuracyRules(message: string, intentData: IntentExtraction): Inte
   }
 
   // SoD conflicts / toxic combinations (real incident data), but not "what is SoD"
-  if (!isDefinition && /\b(?:sod|segregation\s+of\s+duties|toxic\s+combinations?|conflicts?|conflicting\s+access|violations?)\b/.test(t) && !/\bcontrols?\s+(?:list|catalog)\b/.test(t)) {
-    return insight('SOD_CONFLICTS', topN ? { limit: topN } : {}, 'Users with open SoD conflicts from incident data.');
+  if (!isDefinition && /\b(?:sod|segregation\s+of\s+duties|toxic\s+combinations?|conflicts?|conflicting\s+(?:access|roles?)|violations?)\b/.test(t) && !/\bcontrols?\s+(?:list|catalog)\b/.test(t)) {
+    const scope = extractSodConflictScope(message);
+    return insight('SOD_CONFLICTS', { ...(topN ? { limit: topN } : {}), ...(scope || {}) }, 'SoD conflicts from incident data.');
   }
 
   // Open / closed incidents. A named lifecycle status (assigned, accepted, remediate, resolved)
@@ -4296,7 +4370,7 @@ Analyze the user query and output a strict JSON object mapping to:
 {
   "intent": "CONVERSATIONAL" | "APPLICATION_KNOWLEDGE" | "LIST_USERS" | "GET_USER" | "LIST_ROLES" | "GET_ROLE" | "USERS_BY_ROLE" | "ROLES_BY_USER" | "ROLE_SEARCH" | "ROLE_DETAILS" | "ROLE_HIERARCHY" | "ROLE_PRIVILEGES" | "ROLES_BY_PRIVILEGE" | "USERS_BY_PRIVILEGE" | "PRIVILEGES_BY_USER" | "USER_ACCESS" | "AUDIT_HISTORY" | "SECURITY_STATISTICS" | "RISK_INFORMATION" | "ACCESS_REQUESTS" | "ADVANCED_CONTROLS" | "CONTROLS_OVERVIEW" | "CONTROLS_LIST" | "CONTROL_DETAILS" | "INCIDENTS_LIST" | "INCIDENT_DETAILS" | "CERTIFICATIONS_OVERVIEW" | "CERTIFICATIONS_LIST" | "CERTIFICATION_DETAILS" | "CERTIFIER_WORKSHEET" | "REPORTS_LIST" | "SECURITY_INSIGHT" | "UNKNOWN",
   "parameters": {
-    "insight": "For SECURITY_INSIGHT only: 'PRIVILEGE_COUNT' | 'CUSTOM_ROLES' | 'INCIDENT_STATUS' | 'INACTIVE_USERS_WITH_ROLES' | 'ACTIVE_USERS_WITHOUT_ROLES' | 'TOP_USERS_BY_ROLES' | 'TOP_ROLES_BY_USERS' | 'BUSINESS_UNIT_USERS' | 'USERS_BY_ATTRIBUTE' | 'PRIORITY_CONTROLS' | 'CERT_COMPLETION' | 'USERS_BY_MODULE' | 'SECURITY_CHANGES' | 'SOD_CONFLICTS' | 'HIGH_RISK_ROLES' (string, optional; SOD_CONFLICTS takes an optional \"username\" for one user's conflicts)",
+    "insight": "For SECURITY_INSIGHT only: 'PRIVILEGE_COUNT' | 'CUSTOM_ROLES' | 'INCIDENT_STATUS' | 'INACTIVE_USERS_WITH_ROLES' | 'ACTIVE_USERS_WITHOUT_ROLES' | 'TOP_USERS_BY_ROLES' | 'TOP_ROLES_BY_USERS' | 'BUSINESS_UNIT_USERS' | 'USERS_BY_ATTRIBUTE' | 'PRIORITY_CONTROLS' | 'CERT_COMPLETION' | 'USERS_BY_MODULE' | 'SECURITY_CHANGES' | 'SOD_CONFLICTS' | 'HIGH_RISK_ROLES' (string, optional; SOD_CONFLICTS takes optional \"username\" for one user's conflicts or \"controlName\"/\"controlId\" for one control's conflicting roles)",
     "module": "Oracle module for module role questions: GRC, SCM, HCM, CRM, Financials, Procurement, Projects, Public Sector Cloud, Higher Education, BI (string, optional)",
     "days": "Look-back window in days for SECURITY_CHANGES, 1-30 (number, optional)",
     "eventFilter": "For SECURITY_CHANGES: 'ROLE_ADD' | 'ROLE_REMOVE' | 'ALL' (string, optional)",
@@ -4339,6 +4413,9 @@ Analyze the user query and output a strict JSON object mapping to:
     "incidentId": "Incident ID like '11067:1' (string, optional)",
     "role": "Role name for incident filtering (string, optional)",
     "accessPoint": "Access point name for incident filtering (string, optional)",
+    "group": "Incident group / result group name for incident filtering (string, optional)",
+    "investigator": "Incident investigator name for incident filtering (string, optional)",
+    "accessPointType": "Access point type such as Privilege or Duty Role (string, optional)",
     "status": "Lifecycle filter: ASSIGNED, ACCEPTED, REMEDIATE, RESOLVED, ACTIVE, or INACTIVE (string, optional)",
     "state": "Incident state like IN_INVESTIGATION (string, optional)",
     "priority": "HIGH, MEDIUM, LOW, or numeric (string, optional)",
@@ -4387,7 +4464,7 @@ Intent definitions:
 - CONTROLS_OVERVIEW: Control population counts (e.g. "How many access controls and transaction controls are available?").
 - CONTROLS_LIST: Filtered control listings — active/inactive, access/transaction, most incidents, search (e.g. "Show all active controls", "Which controls have the most incidents?").
 - CONTROL_DETAILS: Full record of one control by id or name — description, enforcement, last run/update, created/updated by (e.g. "Find control 11065", "When was control 11065 last run?").
-- INCIDENTS_LIST: Filtered incident listings showing specific incident violation records for a specific control, user, role, access point, or status (e.g. "Show incidents for control 11065", "Show incidents for user X", "Show incidents with status ASSIGNED", "Show high priority incidents"). Do NOT use this for aggregate total incident counts across all controls — use SECURITY_STATISTICS instead.
+- INCIDENTS_LIST: Filtered incident listings (and the Incidents Detailed report) showing specific incident violation records for a specific control, user, role, access point, group, investigator, or status (e.g. "Show incidents for control 11065", "Show incidents in Incidents Detailed for 11045", "Show incidents for user X", "Show incidents with status ASSIGNED", "Show high priority incidents"). Do NOT use this for aggregate total incident counts across all controls — use SECURITY_STATISTICS instead, and do NOT use REPORTS_LIST for "Incidents Detailed" / "incident detail report" questions.
 - INCIDENT_DETAILS: Full record of one incident by id like "11067:1" (e.g. "Show details of incident 11067:1", "Explain the conflicting roles in incident 11067:1").
 - CERTIFICATIONS_OVERVIEW: Access certification population counts and statuses (e.g. "How many access certifications are currently active?").
 - CERTIFICATIONS_LIST: Filtered certification listings — status, due month, search (e.g. "List all access certifications and their due dates", "Which certifications have a due date in October 2026?").
@@ -4427,6 +4504,7 @@ Worked examples (question -> JSON). Users type loosely and misspell; map the mea
 - "business object type of user name FIN BOOTCAMP" -> {"intent":"AUDIT_HISTORY","parameters":{"businessObjectsForUser":true,"username":"FIN BOOTCAMP"}}
 - "what are the high risk roles" -> {"intent":"SECURITY_INSIGHT","parameters":{"insight":"HIGH_RISK_ROLES"}}
 - "conflicting roles for Test1.claaps" -> {"intent":"SECURITY_INSIGHT","parameters":{"insight":"SOD_CONFLICTS","username":"Test1.claaps"}}
+- "What are the conflicting roles for Return Goods and Services and Receive Goods and Services control?" -> {"intent":"SECURITY_INSIGHT","parameters":{"insight":"SOD_CONFLICTS","controlName":"Return Goods and Services and Receive Goods and Services"}}
 - "users who have IT Security Manager and Application Implementation Consultant" -> {"intent":"USERS_BY_ROLE","parameters":{"roles":["IT Security Manager","Application Implementation Consultant"],"matchMode":"AND"}}
 - "who created the controls" -> {"intent":"CONTROLS_LIST","parameters":{"creatorsOnly":true}}
 - "types of status in controls" -> {"intent":"CONTROLS_LIST","parameters":{"statusTypesOnly":true}}
