@@ -1821,6 +1821,14 @@ details div.glass-panel div {
   }
 }
 
+@media (max-height: 740px) and (min-width: 1024px) {
+  .auth-page-intro { top: 5.75rem; bottom: 1.5rem; }
+  .veyra-intro-badge { margin-bottom: 1rem; }
+  .veyra-intro-title { font-size: clamp(2rem, 4.1vw, 3.2rem); margin-bottom: 0.75rem; }
+  .veyra-intro-sub { margin-bottom: 1.35rem; font-size: 0.96rem; line-height: 1.52; }
+  .veyra-intro-points { gap: 0.55rem; margin-bottom: 1.5rem; }
+  .veyra-intro-hint { margin-top: 0.75rem; }
+}
 @media (max-width: 560px) {
   .veyra-stat-grid {
     grid-template-columns: 1fr;
@@ -3005,6 +3013,14 @@ details div.glass-panel div {
 }
 
 /* phones */
+@media (max-height: 740px) and (min-width: 1024px) {
+  .auth-page-intro { top: 5.75rem; bottom: 1.5rem; }
+  .veyra-intro-badge { margin-bottom: 1rem; }
+  .veyra-intro-title { font-size: clamp(2rem, 4.1vw, 3.2rem); margin-bottom: 0.75rem; }
+  .veyra-intro-sub { margin-bottom: 1.35rem; font-size: 0.96rem; line-height: 1.52; }
+  .veyra-intro-points { gap: 0.55rem; margin-bottom: 1.5rem; }
+  .veyra-intro-hint { margin-top: 0.75rem; }
+}
 @media (max-width: 560px) {
   .fy-seg { flex-direction: column; }
   .fy-seg .fy-seg-btn { width: 100%; }
@@ -4606,15 +4622,17 @@ details div.glass-panel div {
      the hidden intro never occupies vertical space or pushes brandContent off-screen.
      Width stays derived from the viewport so the copy never re-wraps mid-slide. */
   position: absolute;
-  top: 5.5rem;
-  bottom: 2.5rem;
+  top: 6rem;
+  bottom: 2.25rem;
   left: 2.5rem;
   z-index: 10;
   width: min(34rem, calc(100vw - 5rem));
   display: flex;
   flex-direction: column;
-  justify-content: center;
+  justify-content: flex-start;
   align-items: flex-start;
+  overflow-y: auto;
+  scrollbar-width: none;
   opacity: 1;
   visibility: visible;
   transform: translate3d(0, 0, 0);
@@ -4622,6 +4640,7 @@ details div.glass-panel div {
   backface-visibility: hidden;
   transition: opacity 0.26s ease-out, transform var(--curtain-duration, 0.78s) var(--curtain-ease, ease-out), visibility 0s linear 0s;
 }
+.auth-page-intro::-webkit-scrollbar { display: none; }
 /* Once open: hidden outright, which also removes the CTA from the tab order.
    It leaves on the same curve as the sheet, so the copy travels with the panel
    instead of snapping away ahead of it. */
@@ -4633,7 +4652,8 @@ details div.glass-panel div {
   transition: opacity 0.26s ease-out, transform var(--curtain-duration, 0.78s) var(--curtain-ease, ease-out), visibility 0s linear 0.3s;
 }
 
-.veyra-intro { display: flex; flex-direction: column; align-items: flex-start; }
+/* Center vertically when space permits, but clamp top to 0 so short viewports never push into the logo. */
+.veyra-intro { display: flex; flex-direction: column; align-items: flex-start; margin: auto 0; }
 .veyra-intro-badge {
   display: inline-flex; align-items: center; gap: 0.5rem;
   padding: 0.4rem 0.9rem; margin-bottom: 1.5rem;
@@ -4705,10 +4725,18 @@ details div.glass-panel div {
   /* Single column: the panel already spans the viewport, so there is nothing to stretch. */
   .auth-page--curtain .auth-page-brand-sheet,
   .auth-page--curtain.is-intro .auth-page-brand-sheet { transform: none; }
-  .auth-page-intro { position: relative; top: auto; bottom: auto; left: auto; margin: auto 0; width: calc(100vw - 3.5rem); max-width: 100%; }
+  .auth-page-intro { position: relative; top: auto; bottom: auto; left: auto; margin: auto 0; padding-top: 1.5rem; width: calc(100vw - 3.5rem); max-width: 100%; }
   /* The curtain scrolls on small screens, and the sheet is only one viewport tall:
      paint the gradient on the panel as well so the colour never runs out below. */
   .auth-page--curtain .auth-page-brand { background: linear-gradient(160deg, #0a2540 0%, #123a6d 55%, #1d4ed8 100%); }
+}
+@media (max-height: 740px) and (min-width: 1024px) {
+  .auth-page-intro { top: 5.75rem; bottom: 1.5rem; }
+  .veyra-intro-badge { margin-bottom: 1rem; }
+  .veyra-intro-title { font-size: clamp(2rem, 4.1vw, 3.2rem); margin-bottom: 0.75rem; }
+  .veyra-intro-sub { margin-bottom: 1.35rem; font-size: 0.96rem; line-height: 1.52; }
+  .veyra-intro-points { gap: 0.55rem; margin-bottom: 1.5rem; }
+  .veyra-intro-hint { margin-top: 0.75rem; }
 }
 @media (max-width: 560px) {
   .veyra-intro-sub { font-size: 0.95rem; margin-bottom: 1.7rem; }
