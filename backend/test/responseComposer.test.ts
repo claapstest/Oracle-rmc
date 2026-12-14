@@ -127,3 +127,36 @@ test('unknown intent falls back to the generic Security Details envelope', () =>
   assert.equal(out.metadata.totalCount, 1);
   assert.equal(out.metadata.matchingCount, 1);
 });
+
+test('USERS_BY_ROLE preserves the user table on count queries ("How many users have role X?")', () => {
+  const data = {
+    roleName: 'Application Implementation Consultant',
+    totalMatching: 733,
+    users: [
+      {
+        userName: 'jdoe',
+        displayName: 'Jane Doe',
+        active: true,
+        businessUnit: 'US BU',
+        department: 'Finance',
+        job: 'Consultant',
+        location: 'Austin',
+        manager: 'John Smith',
+        roleCount: 2,
+        riskLevel: 'Low'
+      }
+    ]
+  };
+
+  const out = buildStructuredResponse(
+    'USERS_BY_ROLE',
+    { roleName: 'Application Implementation Consultant', countOnly: true },
+    result({ data }),
+    { summary: 'I found **733 users** with the **Application Implementation Consultant** role. The table below shows the first 500 of the 733 users.' }
+  );
+
+  assert.equal(out.title, 'Assigned Members: Application Implementation Consultant');
+  assert.equal(out.table?.type, 'users');
+  assert.equal(out.table?.rows?.length, 1);
+  assert.equal(out.metadata.totalCount, 733);
+});
