@@ -74,6 +74,186 @@ function parseRelativeAuditDates(clean: string): { fromDate?: string; toDate?: s
   return {};
 }
 
+// Everyday phrasing rules: the blocks below were written for one way of asking. Users ask the
+// same thing many ways ("disabled accounts", "roles nobody has", "can jsmith create invoices").
+// These narrow rules run first so loose wording still reaches the right tool. Each rule needs
+// an explicit phrase, so it never steals a question from a more specific block.
+function applyEverydayPhrasingRules(clean: string): IntentExtraction | null {
+  const out = (intent: string, parameters: Record<string, any>, explanation: string): IntentExtraction =>
+    ({ intent, parameters, explanation });
+
+  const countAsk = /\b(?:how\s+many|count|number\s+of|total|how\s+much)\b/.test(clean);
+  const usersWord = /\b(?:users?|accounts?|people|persons?|logins?|headcount)\b/.test(clean);
+  const rolesWord = /\broles?\b/.test(clean);
+  const inactiveWord = /(?:inactive|disabled|deactivated|de-activate[ds]?|suspended|locked|revoked accounts?|no longer active)/.test(clean);
+  const title = (s: string) => s.trim().replace(/\s+/g, ' ').replace(/\b[a-z]/g, c => c.toUpperCase());
+  const cleanTail = (s: string) => s
+    .replace(/\b(?:in\s+the\s+name|in\s+their\s+name|in\s+the\s+role\s+name|in\s+its\s+name|please)\b/g, '')
+    .replace(/[?!.,]+$/, '').trim();
+
+  // 1. Inactive accounts that still hold roles (before the plain inactive count).
+  if (usersWord && inactiveWord && /(?:with|having|still\s+have|still\s+holding|have|holding)\s+(?:active\s+)?(?:roles?|access)\b/.test(clean)) {
+    return out('SECURITY_INSIGHT', { insight: 'INACTIVE_USERS_WITH_ROLES' }, 'Inactive user accounts that still hold roles.');
+  }
+
+  // 2. Inactive / disabled account counts, however "inactive" is worded.
+  if (usersWord && inactiveWord && countAsk && !clean.includes('privilege')) {
+    return out('SECURITY_STATISTICS', { targetMetric: 'INACTIVE_USERS' }, 'Counting inactive user accounts.');
+  }
+
+  // 3. Active / enabled account counts.
+  if (usersWord && countAsk && /\b(?:active|enabled)\b/.test(clean) && !inactiveWord && !rolesWord) {
+    return out('SECURITY_STATISTICS', { targetMetric: 'ACTIVE_USERS' }, 'Counting active user accounts.');
+  }
+
+  // 4. Roles that nobody holds: "unused roles", "roles nobody has", "roles with no users".
+  if (
+    rolesWord && !usersWord &&
+    /(?:unused|unassigned|not\s+assigned|not\s+used|no\s+users?|without\s+users?|nobody\s+(?:has|holds|uses|is\s+using)|no\s+one\s+(?:has|holds|uses|is\s+using)|nobody\s+assigned)/.test(clean)
+  ) {
+    return out('SECURITY_STATISTICS', { targetMetric: 'ROLES_WITHOUT_USERS' }, 'Roles that no user holds.');
+  }
+
+  // 5. Total role count in short form: "total roles", "all roles count".
+  if (!usersWord && /^(?:total|overall|all)\s+(?:the\s+)?(?:number\s+of\s+)?roles?\b/.test(clean)) {
+    return out('SECURITY_STATISTICS', { targetMetric: 'TOTAL_ROLES' }, 'Counting every role in the environment.');
+  }
+
+  // 6. Privilege population: "how many privileges exist", "total privileges".
+  if (countAsk && /\bprivileges?\b/.test(clean) && !/privileges?\s+(?:of|for|in|assigned|held|granted|on)\b/.test(clean) && !/\b(?:role|user)\s+privileges/.test(clean)) {
+    return out('SECURITY_INSIGHT', { insight: 'PRIVILEGE_COUNT' }, 'Counting distinct privileges in the catalog.');
+  }
+
+  // 7. People grouped by an HR attribute, and direct manager questions.
+  const attrM = clean.match(/\bby\s+(department|business\s+unit|bu|location|job|designation|manager|org(?:anization)?)\b/);
+  if (attrM && (usersWord || /\bheadcount\b/.test(clean)) && !rolesWord) {
+    const a = attrM[1].replace(/\s+/g, ' ');
+    const attribute = /department/.test(a) ? 'DEPARTMENT'
+      : /business\s+unit|^bu$/.test(a) ? 'BUSINESS_UNIT'
+      : /location/.test(a) ? 'LOCATION'
+      : /manager/.test(a) ? 'MANAGER'
+      : /org/.test(a) ? 'DEPARTMENT' : 'JOB';
+    return out('SECURITY_INSIGHT', { insight: 'USERS_BY_ATTRIBUTE', attribute }, `User headcount grouped by ${attribute}.`);
+  }
+  const reportsM = clean.match(/reports?\s+(?:to|under)\s+([a-z0-9_.@'\- ]+)/) || clean.match(/members?\s+of\s+(?:the\s+)?team\s+of\s+([a-z0-9_.@'\- ]+)/);
+  if (reportsM && !rolesWord) {
+    const value = cleanTail(reportsM[1]);
+    if (value) return out('SECURITY_INSIGHT', { insight: 'USERS_BY_ATTRIBUTE', attribute: 'MANAGER', value }, `Users who report to ${value}.`);
+  }
+
+  // 8. Rankings.
+  if (/\b(?:most|top|highest)\s+(?:number\s+of\s+)?roles\b/.test(clean) && !/\broles?\s+(?:with|by)\b/.test(clean)) {
+    return out('SECURITY_INSIGHT', { insight: 'TOP_USERS_BY_ROLES' }, 'Users who hold the most roles.');
+  }
+  if (/\b(?:most\s+(?:popular|common|used|assigned)|top)\s+roles?\b/.test(clean) || /roles?\s+(?:with|by)\s+(?:the\s+)?(?:most|highest)\s+users/.test(clean)) {
+    return out('SECURITY_INSIGHT', { insight: 'TOP_ROLES_BY_USERS' }, 'Roles held by the most users.');
+  }
+
+  // 9. Risk and conflict wording.
+  if (/\b(?:high[\-\s]?risk|risky)\s+roles?\b/.test(clean)) {
+    return out('SECURITY_INSIGHT', { insight: 'HIGH_RISK_ROLES' }, 'Listing roles flagged as high risk.');
+  }
+  if (/\b(?:sod\s+(?:conflicts?|violations?)|segregation\s+of\s+duties\s+(?:conflicts?|violations?)|toxic\s+combinations?|conflicting\s+roles?)\b/.test(clean)) {
+    const holderM = clean.match(/(?:conflicts?|violations?|combinations?)\s+(?:for|of)\s+([a-z0-9_.@\-]+)/) || clean.match(/([a-z0-9_.@\-]+)(?:'s)\s+(?:sod|conflicting)/);
+    const username = holderM ? cleanTail(holderM[1]) : undefined;
+    return out('SECURITY_INSIGHT', { insight: 'SOD_CONFLICTS', ...(username ? { username } : {}) }, 'Segregation of Duties conflicts.');
+  }
+
+  // 10. Open / closed incident counts.
+  const incidentWord = /\b(?:incidents?|violations?)\b/.test(clean);
+  if (countAsk && incidentWord && !/\b(?:control|controls)\s+\d+/.test(clean) && !/\bfor\s+(?:the\s+)?control\b/.test(clean)) {
+    if (/\b(?:open|unresolved|pending|active)\b/.test(clean)) {
+      return out('SECURITY_INSIGHT', { insight: 'INCIDENT_STATUS', status: 'OPEN' }, 'Counting incidents that are still open.');
+    }
+    if (/\b(?:closed|resolved|completed|fixed)\b/.test(clean)) {
+      return out('SECURITY_INSIGHT', { insight: 'INCIDENT_STATUS', status: 'CLOSED' }, 'Counting incidents that are closed.');
+    }
+  }
+
+  // 11. One role's details: "details of buyer role", "tell me about the AP manager role".
+  const roleDetailM = !/\brole\s+(?:hierarchy|architecture|structure|inheritance|category|type|types|categories)\b/.test(clean)
+    ? clean.match(/(?:details?\s+(?:of|for|about)|tell\s+me\s+about|describe|explain|overview\s+of|what\s+(?:is|does))\s+(?:the\s+)?([a-z0-9_.@\- ]{2,60}?)\s+role\b/)
+    : null;
+  if (roleDetailM) {
+    const subject = cleanTail(roleDetailM[1]).replace(/^(?:a|an|the)\s+/i, '');
+    if (subject && !/^(?:the|this|that|duty|job|data|abstract|grc|sod|all|any|each|new|same|different)$/.test(subject)) {
+      return out('ROLE_DETAILS', { roleName: title(subject) }, `Details of the ${title(subject)} role.`);
+    }
+  }
+
+  // 12. Role name search: "roles containing manager", "find roles with manager in the name".
+  const roleSearchM = clean.match(/(?:roles?\s+(?:containing|with|having|that\s+(?:have|contain|include)|matching)|find\s+(?:the\s+)?roles?)\s+(?:the\s+)?(?:word\s+|name\s+)?([a-z0-9_\- ]+)/);
+  if (roleSearchM) {
+    const keyword = cleanTail(roleSearchM[1]).replace(/^(?:with|having|containing|including)\s+/i, '').trim();
+    if (keyword && !/^(?:no|without|most|the\s+most|multiple|more|all|any)$/.test(keyword)) {
+      return out('ROLE_SEARCH', { keyword, category: '', countOnly: false }, `Searching roles that contain "${keyword}".`);
+    }
+  }
+
+  // 13. What a role can do: "what can buyer do", "what does the buyer role share".
+  const roleCanM = clean.match(/^(?:what\s+(?:access\s+|privileges?\s+|permissions?\s+)?)?(?:can|does)\s+(?:the\s+)?([a-z0-9_\- ]{2,50}?)\s+(?:role\s+)?(?:do|share|give|provide|allow|grant)\b/);
+  if (roleCanM) {
+    const subject = cleanTail(roleCanM[1]);
+    if (subject && !subject.includes('.') && !subject.includes('@') && !/^(?:it|this|that|they|we|i|you)$/.test(subject)) {
+      return out('ROLE_PRIVILEGES', { roleName: title(subject), privilegeScope: 'BOTH' }, `Privileges of the ${title(subject)} role.`);
+    }
+  }
+
+  // 14. Privileges of a role stated loosely: "privileges of buyer", "access of the buyer role".
+  const rolePrivM = clean.match(/(?:privileges|access)\s+(?:of|for)\s+(?:the\s+)?([a-z0-9_\- ]{2,50}?)(?:\s+role)?\s*[?.!]*$/);
+  if (rolePrivM && !/\bprivileges?\s+of\s+(?:a|an)\s+(?:user|role)\b/.test(clean)) {
+    const subject = cleanTail(rolePrivM[1]);
+    if (subject && !subject.includes('.') && !subject.includes('@') && !/^(?:users?|people|them|it|this|that|me|you)$/.test(subject)) {
+      return out('ROLE_PRIVILEGES', { roleName: title(subject), privilegeScope: 'BOTH' }, `Privileges of the ${title(subject)} role.`);
+    }
+  }
+
+  // 15. One named user asked for an action: "can jsmith create invoices".
+  const userCanM = clean.match(/^(?:can|does|is)\s+([a-z0-9_.@\-]+)\s+(create|approve|manage|edit|delete|view|access|run|submit|post|pay)\b\s*(.*)$/);
+  const notAUserName = /^(?:a|an|the|this|that|any|all|it|i|we|they|risk|buyer|employee|manager|admin|administrator|user|users|role|roles)$/;
+  if (userCanM && !notAUserName.test(userCanM[1]) && !/\brole\b/.test(clean)) {
+    const object = cleanTail(`${userCanM[2]} ${userCanM[3] || ''}`.trim());
+    return out('USER_ACCESS', {
+      username: userCanM[1],
+      ...(object ? { privilegeOrAccess: object } : {})
+    }, `Checking the access of user "${userCanM[1]}".`);
+  }
+
+  // 16. Roles or access of one user, in any word order.
+  const userRolesM =
+    clean.match(/^roles?\s+(?:for|of)\s+(?:the\s+)?(?:user\s+)?([a-z0-9_.@\-]+)\s*[?.!]*$/) ||
+    clean.match(/^(?:what|which)\s+(?:roles?|access|privileges)\s+(?:does|do|has|is)\s+([a-z0-9_.@\-]+)/) ||
+    clean.match(/^roles?\s+(?:does|do|has|of)\s+([a-z0-9_.@\-]+)\s*(?:have|has|hold)?\s*[?.!]*$/) ||
+    clean.match(/^show\s+(?:me\s+)?([a-z0-9_.@\-]+)\s+(?:access|roles|privileges)\b/) ||
+    clean.match(/^show\s+(?:me\s+)?(?:the\s+)?(?:roles?|access|privileges)\s+(?:of|for)\s+([a-z0-9_.@\-]+)/) ||
+    clean.match(/^([a-z0-9_.@\-]+)(?:'s)?\s+(?:roles|access|privileges)\b/);
+  if (userRolesM && userRolesM[1] && !/^(?:role|roles|user|users|me|i|we|they|them|it|what|which|show|list|give|tell|details?|about|the|all|any|each)$/.test(userRolesM[1])) {
+    return out('ROLES_BY_USER', { userId: userRolesM[1] }, `Roles assigned to user "${userRolesM[1]}".`);
+  }
+
+  // 17. Audit records of one person who is named as a user, not a product audit request:
+  // "show audit record for hub integration user".
+  const actorUserM = clean.match(/(?:audit\s+(?:records?|trail|history)|security\s+changes?|changes?\s+made\s+by)\s+(?:for|of|by|from)\s+(?:the\s+)?([a-z0-9_.@'\- ]{2,60}?)\s+user\b/);
+  if (actorUserM && !/\bproduct\b/.test(clean)) {
+    const actor = cleanTail(actorUserM[1]);
+    if (actor && !/^(?:a|an|the|this|that|every|any|each|all)$/.test(actor)) {
+      return out('SECURITY_INSIGHT', { insight: 'SECURITY_CHANGES', days: 30, eventFilter: 'ALL', actor }, `Recent changes made by ${actor}.`);
+    }
+  }
+
+  // 18. Certifications due in a month: "certifications due in october".
+  const dueM = clean.match(/(?:due|certif\w*\s+due|complete\s+by|ending)\s+(?:in|on|by|for)?\s*(january|february|march|april|may|june|july|august|september|october|november|december)\s*\d{0,4}/);
+  if (dueM && /certif/.test(clean)) {
+    const months = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+    const mi = months.indexOf(dueM[1]) + 1;
+    const yearM = clean.match(/\b(20\d{2})\b/);
+    const year = yearM ? yearM[1] : String(new Date().getFullYear());
+    return out('CERTIFICATIONS_LIST', { dueMonth: `${year}-${String(mi).padStart(2, '0')}` }, `Access certifications due in ${dueM[1]} ${year}.`);
+  }
+
+  return null;
+}
+
 export function fallbackNLU(message: string, context?: any): IntentExtraction {
   let clean = message.toLowerCase().trim()
     // everyday wording -> the terms the rules below look for
@@ -122,6 +302,10 @@ export function fallbackNLU(message: string, context?: any): IntentExtraction {
       explanation: 'Enterprise zero-trust guardrail: credential and password inquiries are redacted.'
     };
   }
+
+  // -2b. Everyday phrasing rules, so loose wording still reaches the right tool.
+  const everyday = applyEverydayPhrasingRules(clean);
+  if (everyday) return everyday;
 
   // -1.5. Platform Knowledge, RBAC Architecture, SoD Concepts & Navigation
   // A. Platform & Product questions
@@ -3323,6 +3507,26 @@ function applyQuestionBankRules(message: string, intentData: IntentExtraction): 
 }
 
 /** AUDIT_HISTORY: real dates for relative phrases, and the business object the question names. */
+/**
+ * "Show audit record for hub integration user": the person is the subject, so the live change
+ * list filtered by actor answers it. Without this rule the word "audit" sends the question to
+ * the product audit trail, which needs a product name and then answers with nothing.
+ */
+function applyActorAuditRules(message: string, intentData: IntentExtraction): IntentExtraction {
+  const t = (message || '').toLowerCase().replace(/\s+/g, ' ').trim();
+  // A named product or module means a product audit trail, not one person's activity.
+  if (/\b(?:product|prodcut|business\s+object|module)\b/.test(t)) return intentData;
+  const m = t.match(/(?:audit\s+(?:records?|trail|history)|security\s+changes?)\s+(?:for|of|by|from)\s+(?:the\s+)?([a-z0-9_.@'\-]+(?:\s+[a-z0-9_.@'\-]+){0,3}?)\s+user\b/);
+  if (!m || !m[1]) return intentData;
+  const actor = m[1].trim();
+  if (!actor || /^(?:a|an|the|this|that|every|any|each|all|business)$/.test(actor)) return intentData;
+  return {
+    intent: 'SECURITY_INSIGHT',
+    parameters: { insight: 'SECURITY_CHANGES', days: 30, eventFilter: 'ALL', actor },
+    explanation: `Recent changes made by ${actor}.`
+  };
+}
+
 function applyAuditHistoryRules(message: string, intentData: IntentExtraction): IntentExtraction {
   if (intentData.intent !== 'AUDIT_HISTORY') return intentData;
   // "accounting calander setup": common misspellings of catalog words.
@@ -4197,6 +4401,8 @@ Worked examples (question -> JSON). Users type loosely and misspell; map the mea
 - "which cert is furthest behind" -> {"intent":"SECURITY_INSIGHT","parameters":{"insight":"CERT_COMPLETION","order":"ASC"}}
 - "what does the IT Security Manager role do" -> {"intent":"ROLE_DETAILS","parameters":{"roleName":"IT Security Manager"}}
 - "roles for ankedia" -> {"intent":"ROLES_BY_USER","parameters":{"username":"ankedia"}}
+- "show audit record for hub integration user" -> {"intent":"SECURITY_INSIGHT","parameters":{"insight":"SECURITY_CHANGES","days":30,"eventFilter":"ALL","actor":"hub integration"}}
+- "what did jdoe change recently" -> {"intent":"SECURITY_INSIGHT","parameters":{"insight":"SECURITY_CHANGES","days":30,"eventFilter":"ALL","actor":"jdoe"}}
 
 ${contextPrompt}
 
@@ -4273,6 +4479,19 @@ Only output valid JSON matching the schema. Do not include markdown formatting o
       },
       explanation: 'Routed audit/event query to AUDIT_HISTORY.'
     };
+  }
+  // A question that names one person as "<name> user" is about that person, not a product trail.
+  // This runs after the block above, which sends every question with the word "audit" to it.
+  intentData = applyActorAuditRules(message, intentData);
+  // The model sometimes returns two metrics in one field ("ACTIVE_USERS,INACTIVE_USERS").
+  // The tool accepts one, so keep the last one: that is the part the question asks for next.
+  if (
+    intentData.intent === 'SECURITY_STATISTICS' &&
+    typeof intentData.parameters?.targetMetric === 'string' &&
+    intentData.parameters.targetMetric.includes(',')
+  ) {
+    const parts = intentData.parameters.targetMetric.split(',').map((s: string) => s.trim()).filter(Boolean);
+    if (parts.length > 0) intentData.parameters.targetMetric = parts[parts.length - 1];
   }
   if (intentData.intent === 'SECURITY_INSIGHT' && intentData.parameters?.insight === 'SECURITY_CHANGES' && !intentData.parameters?.actor) {
     const t = (message || '').toLowerCase().replace(/\s+/g, ' ').trim();

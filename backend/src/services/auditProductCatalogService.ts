@@ -336,8 +336,18 @@ export class AuditProductCatalogService {
     preferredProductQuery?: string | null
   ): { product: AuditProduct; businessObject: AuditBusinessObject } | null {
     if (!message) return null;
-    const clean = message.toLowerCase();
+    // Known user typo, handled elsewhere in the assistant: the message must still reach the
+    // real "Accounting Calendar Setup" object.
+    const clean = message.toLowerCase().replace(/\bcalander\b/g, 'calendar');
     const preferred = preferredProductQuery ? this.resolveProduct(preferredProductQuery) : null;
+
+    // Plain English words that happen to be catalog object names. "business object" and
+    // "product" are what the question is about, not the object that was audited.
+    const GENERIC_OBJECT_NAMES = new Set([
+      'product', 'products', 'business', 'business object', 'business objects',
+      'object', 'objects', 'entity', 'entities', 'record', 'records', 'data',
+      'change', 'changes', 'audit', 'history', 'type', 'types', 'setup',
+    ]);
 
     const candidates: Array<{ product: AuditProduct; bo: AuditBusinessObject; score: number }> = [];
     for (const p of this.products) {
@@ -345,6 +355,7 @@ export class AuditProductCatalogService {
       for (const bo of p.businessObjects || []) {
         if (bo.isSupported === false || bo.status === 'UNSUPPORTED') continue;
         const boLower = bo.displayName.toLowerCase();
+        if (GENERIC_OBJECT_NAMES.has(boLower)) continue;
         const escapedBo = boLower.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         const matchedName = boLower.length >= 4 && new RegExp(`\\b${escapedBo}\\b`).test(clean);
         const matchedAlias = (bo.aliases || []).some((a) => {
@@ -366,8 +377,12 @@ export class AuditProductCatalogService {
     }
 
     if (candidates.length === 0) return null;
-    candidates.sort((a, b) => b.score - a.score);
-    return { product: candidates[0].product, businessObject: candidates[0].bo };
+    // A named product decides: when its own object is mentioned, an object of the same
+    // name in another product must not replace it ("payables product" must stay Payables).
+    const preferredMatches = preferred ? candidates.filter(c => c.product.id === preferred.id) : [];
+    const pool = preferredMatches.length > 0 ? preferredMatches : candidates;
+    pool.sort((a, b) => b.score - a.score);
+    return { product: pool[0].product, businessObject: pool[0].bo };
   }
 
   public resolveAuditRequest(productQuery?: string, boQuery?: string): ProductResolutionResult {
