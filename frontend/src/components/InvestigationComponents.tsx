@@ -128,6 +128,13 @@ function getTableColumns(
         )
       },
       {
+        key: 'riskLevel',
+        header: 'RISK LEVEL',
+        width: '12%',
+        align: 'center',
+        render: (row) => <RiskBadge level={row.riskLevel} />
+      },
+      {
         key: 'userName',
         header: 'USERNAME',
         width: '20%',
@@ -182,13 +189,6 @@ function getTableColumns(
             {row.roleCount !== undefined ? row.roleCount : (Array.isArray(row.roles) ? row.roles.length : (row.assignedRoles ? row.assignedRoles.length : 0))}
           </span>
         )
-      },
-      {
-        key: 'riskLevel',
-        header: 'RISK LEVEL',
-        width: '12%',
-        align: 'center',
-        render: (row) => <RiskBadge level={row.riskLevel} />
       },
       {
         key: 'actions',
