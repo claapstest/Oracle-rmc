@@ -905,7 +905,7 @@ export function fallbackNLU(message: string, context?: any): IntentExtraction {
         if (stateF) params.state = stateF;
         if (prioF) params.priority = prioF;
         const lim = extractLimit();
-        params.limit = lim || ((clean.includes('how many') || clean.includes('count')) ? 5 : 25);
+        params.limit = lim || ((clean.includes('how many') || clean.includes('count')) ? 5 : 5000);
         return {
           intent: 'INCIDENTS_LIST',
           parameters: params,

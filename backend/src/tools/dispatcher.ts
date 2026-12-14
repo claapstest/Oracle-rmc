@@ -384,7 +384,7 @@ export const TOOL_DESCRIPTORS: Record<string, ToolDescriptor> = {
   CONTROLS_OVERVIEW: makeDescriptor('CONTROLS_OVERVIEW', 'CONTROLS', 'Summarize Advanced Controls catalog'),
   CONTROLS_LIST: makeDescriptor('CONTROLS_LIST', 'CONTROLS', 'List or filter Advanced Controls'),
   CONTROL_DETAILS: makeDescriptor('CONTROL_DETAILS', 'CONTROLS', 'Fetch details and incident count for a control'),
-  INCIDENTS_LIST: makeDescriptor('INCIDENTS_LIST', 'CONTROLS', 'List incidents filtered by control/status/user/role'),
+  INCIDENTS_LIST: makeDescriptor('INCIDENTS_LIST', 'CONTROLS', 'List incidents filtered by control/status/user/role', { maxArrayItems: 5000, maxResultBytes: 4 * 1024 * 1024 }),
   INCIDENT_DETAILS: makeDescriptor('INCIDENT_DETAILS', 'CONTROLS', 'Fetch details for a single risk incident'),
   ACCESS_CERTIFICATIONS: makeDescriptor('ACCESS_CERTIFICATIONS', 'CERTIFICATIONS', 'List Access Certification campaigns (legacy alias)'),
   REPORTS_LIST: makeDescriptor('REPORTS_LIST', 'REPORTS', 'List generated reports with category/type/status/format/date filters and execution rollups'),

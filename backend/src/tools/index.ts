@@ -2035,7 +2035,7 @@ export async function listIncidentsTool(params: {
     }
 
     const terms = [params.username, params.role, params.accessPoint].filter(Boolean) as string[];
-    const limit = clampChatLimit(params.limit, 25);
+    const limit = clampChatLimit(params.limit, 5000, 5000);
     const page = Math.max(1, typeof params.page === 'number' ? params.page : parseInt(String(params.page || '1'), 10) || 1);
     const pg = await controlRawDbService.getAllRawIncidentsAcrossControls({
       controlIds: scopeIds,
