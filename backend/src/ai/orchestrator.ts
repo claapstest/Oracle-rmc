@@ -1419,15 +1419,21 @@ export function fallbackNLU(message: string, context?: any): IntentExtraction {
   }
 
   // 5b. Role -> Privileges & Access
-  if (clean.includes('privilege') || clean.includes('policies') || clean.includes('can access security console')) {
-    const mentionsDirect = /\bdirect\b/.test(clean);
-    const mentionsIndirect = /\bindirect\b|\binherited\b/.test(clean);
+  if (
+    clean.includes('privilege') ||
+    clean.includes('permission') ||
+    clean.includes('policies') ||
+    /\binherit(?:ed|s)?\b/.test(clean) ||
+    clean.includes('can access security console')
+  ) {
+    const mentionsDirect = /\bdirect(?:ly)?\b/.test(clean);
+    const mentionsIndirect = /\bindirect(?:ly)?\b|\binherit(?:ed|s)?\b/.test(clean);
     const privilegeScope: 'DIRECT' | 'INDIRECT' | 'BOTH' =
       mentionsDirect && !mentionsIndirect ? 'DIRECT' : mentionsIndirect && !mentionsDirect ? 'INDIRECT' : 'BOTH';
 
     let roleName = '';
-    const matchRoleAfter = clean.match(/(?:does|do)\s+(?:the\s+)?([a-zA-Z0-9_\.@\-\s]+?)\s+(?:role\s+)?(?:have|has|possess|grant)/i);
-    const matchRoleOf = clean.match(/(?:privileges?(?:\s+count)?\s+(?:of|for|in)|privileges?\s+assigned\s+to)\s+(?:the\s+)?([a-zA-Z0-9_\.@\-\s]+?)(?:\s+have|\s+has|\?|$)/i);
+    const matchRoleAfter = clean.match(/(?:does|do)\s+(?:the\s+)?([a-zA-Z0-9_\.@\-\s]+?)\s+(?:role\s+)?(?:have|has|possess|grant|inherit)/i);
+    const matchRoleOf = clean.match(/(?:(?:privileges?|permissions?)(?:\s+count)?\s+(?:of|for|in)|(?:privileges?|permissions?)\s+assigned\s+to|inherited\s+(?:by|from)\s+(?:the\s+)?)\s*([a-zA-Z0-9_\.@\-\s]+?)(?:\s+have|\s+has|\?|$)/i);
 
     if (matchRoleAfter && matchRoleAfter[1]) {
       roleName = matchRoleAfter[1].trim();
@@ -3400,6 +3406,8 @@ function applyAuditHistoryRules(message: string, intentData: IntentExtraction): 
 function parseDayWindow(t: string): number {
   const m = t.match(/\b(?:last|past|previous)\s+(\d{1,2})\s+days?\b/);
   if (m) return Math.min(30, Math.max(1, parseInt(m[1], 10)));
+  const hrM = t.match(/\b(?:last|past|previous)\s+(\d{1,3})\s+hours?\b/);
+  if (hrM) return Math.min(30, Math.max(1, Math.ceil(parseInt(hrM[1], 10) / 24)));
   if (/\btoday\b/.test(t)) return 1;
   if (/\byesterday\b/.test(t)) return 2;
   if (/\b(?:last|past|this)\s+(?:30\s+days|month)\b/.test(t)) return 30;
@@ -3453,11 +3461,11 @@ function detectProfileQuestion(t: string, original: string): IntentExtraction | 
     return { intent: 'SECURITY_INSIGHT', parameters: { insight: 'USERS_BY_ATTRIBUTE', attribute: 'MANAGER', value: originalCase(original, strip(mgr[1])) }, explanation: 'Users reporting to a manager.' };
   }
 
-  // A single user's field: "what is X's department", "business unit of X", "which BU is X in", "who is X's manager"
+  // A single user's field: "what is X's department", "business unit of X", "which BU is X in", "which BU does X belong to", "X business unit"
   const fieldRe = '(?:business[\\s-]*unit|bu|department|dept|job(?:\\s*title)?|position|location|office|manager|line\\s+manager|supervisor)';
   const ofUser = t.match(new RegExp(`\\b(?:what|which|who)(?:'s|\\s+is|\\s+are)?\\s+(?:the\\s+)?${fieldRe}\\s+(?:of|for)\\s+(?:user\\s+)?(.+?)\\s*\\??$`))
     || t.match(new RegExp(`\\b(?:what|which|who)(?:'s|\\s+is)?\\s+(?:user\\s+)?([\\w.@-]+(?:\\s+[\\w.@-]+)?)'s\\s+${fieldRe}\\b`))
-    || t.match(new RegExp(`\\b(?:which|what)\\s+${fieldRe}\\s+(?:is|does|do)\\s+(?:user\\s+)?(.+?)\\s+(?:in|belong(?:\\s+to)?|work\\s+(?:in|at|for)|based\\s+in|report\\s+to)\\b`));
+    || t.match(new RegExp(`\\b(?:which|what)\\s+${fieldRe}\\s+(?:is|does|do)\\s+(?:user\\s+)?(.+?)\\s+(?:in|assigned\\s+to|belong(?:s)?\\s+to|work(?:s)?\\s+(?:in|at|for)|based\\s+in|report(?:s)?\\s+to)\\b`));
   if (ofUser) {
     const rawTarget = ofUser[1].replace(/[?'"]+$/g, '').replace(/^(?:the\s+)?user\s+/i, '').replace(/\s+user$/i, '').trim();
     if (rawTarget && !/\b(?:users?|people|employees|everyone|all)\b/i.test(rawTarget)) {
@@ -3489,8 +3497,8 @@ function detectProfileQuestion(t: string, original: string): IntentExtraction | 
   // A named value: "in the X business unit", "in business unit X", "in X department", "located in X", "with job X"
   // Keep "Business Unit" / "BU" when it is part of the named value (e.g. "US1 Business Unit" vs "US1 BU").
   const valuePats: RegExp[] = [
-    /\b(?:in|from|of|at|under|within|for|about|having|with)\s+(?:the\s+)?(.+?\s+(?:business[\s-]*unit|bu))\b/,
-    /\b(?:in|from|of|at|under|within|for|about|having|with)\s+(?:the\s+)?(.+?)\s+(?:department|dept|location|office|site)\b/,
+    /\b(?:in|from|of|at|under|within|for|about|having|with|to)\s+(?:the\s+)?(.+?\s+(?:business[\s-]*unit|bu))\b/,
+    /\b(?:in|from|of|at|under|within|for|about|having|with|to)\s+(?:the\s+)?(.+?)\s+(?:department|dept|location|office|site)\b/,
     /\b(?:business[\s-]*unit|bu|department|dept|location|office|site|job(?:\s*title)?|position)\s+(?:is\s+|of\s+|named\s+|called\s+|=\s*)?["']?(.+?)["']?\s*\??$/,
     /\b(?:located|based|working|work)\s+(?:in|at)\s+(?:the\s+)?(.+?)\s*\??$/,
     /\b(?:with|having)\s+(?:the\s+)?job\s+(?:title\s+)?(?:of\s+)?(.+?)\s*\??$/,
@@ -3536,13 +3544,30 @@ function applyAccuracyRules(message: string, intentData: IntentExtraction): Inte
   }
   // A named incident lifecycle status gets its exact count (SECURITY_STATISTICS lifecycleStatus),
   // not the open/closed summary.
-  if (/\bincidents?\b/.test(t) && (intentData.intent === 'SECURITY_INSIGHT' || intentData.intent === 'SECURITY_STATISTICS' || intentData.intent === 'UNKNOWN')
-      && /\b(?:how\s+many|count|number|total)\b/.test(t)) {
+  if (
+    (/\bincidents?\b/.test(t) || /\b(?:access|transaction|tx)\s+controls?\b/.test(t)) &&
+    (intentData.intent === 'SECURITY_INSIGHT' || intentData.intent === 'SECURITY_STATISTICS' || intentData.intent === 'INCIDENTS_LIST' || intentData.intent === 'UNKNOWN') &&
+    /\b(?:how\s+many|count|number|total)\b/.test(t)
+  ) {
     const lc = /\bremediat/.test(t) ? 'REMEDIATE' : /\baccepted\b/.test(t) ? 'ACCEPTED' : /\bresolved\b/.test(t) ? 'RESOLVED' : /\bassigned\b/.test(t) ? 'ASSIGNED' : '';
     if (lc) {
-      const targetMetric = /\baccess\b/.test(t) ? 'ACCESS_INCIDENTS' : /\btransaction\b/.test(t) ? 'TRANSACTION_INCIDENTS' : 'TOTAL_INCIDENTS';
+      const targetMetric = /\baccess\b/.test(t) ? 'ACCESS_INCIDENTS' : (/\btransaction\b|\btx\b/.test(t) ? 'TRANSACTION_INCIDENTS' : 'TOTAL_INCIDENTS');
       return { intent: 'SECURITY_STATISTICS', parameters: { targetMetric, lifecycleStatus: lc }, explanation: `Exact count of ${lc.toLowerCase()} incidents.` };
     }
+  }
+
+  // Active / Inactive control count queries (any phrasing: "how many access controls are active?", "count of inactive controls in transaction")
+  if (
+    /\bcontrols?\b/.test(t) &&
+    !/\bincid[ae]n?ts?\b/.test(t) &&
+    /\b(?:how\s+many|count|number|total)\b/.test(t) &&
+    /\b(?:active|enabled|inactive|disabled)\b/.test(t) &&
+    !/\b\d{4,6}\b/.test(t) &&
+    (intentData.intent === 'CONTROLS_LIST' || intentData.intent === 'SECURITY_STATISTICS' || intentData.intent === 'SECURITY_INSIGHT' || intentData.intent === 'UNKNOWN')
+  ) {
+    const controlStatus = /\b(?:inactive|disabled)\b/.test(t) ? 'INACTIVE' : 'ACTIVE';
+    const targetMetric = /\baccess\b/.test(t) ? 'ACCESS_CONTROLS' : (/\btransaction\b|\btx\b/.test(t) ? 'TRANSACTION_CONTROLS' : 'TOTAL_CONTROLS');
+    return { intent: 'SECURITY_STATISTICS', parameters: { targetMetric, controlStatus }, explanation: `Exact count of ${controlStatus.toLowerCase()} controls.` };
   }
   // "who has payroll access", "anyone with GL access who is inactive", "who can approve payments"
   if (!/\b(?:roles?|privileges?)\b/.test(t) && !['USERS_BY_ROLE', 'USERS_BY_PRIVILEGE', 'PRIVILEGES_BY_USER', 'ROLES_BY_USER'].includes(String(intentData.intent))) {
@@ -4009,6 +4034,10 @@ Analyze the user query and output a strict JSON object mapping to:
     "actor": "For SECURITY_CHANGES: the user who MADE the changes (email or username) (string, optional)",
     "attribute": "For USERS_BY_ATTRIBUTE: 'BUSINESS_UNIT' | 'DEPARTMENT' | 'JOB' | 'LOCATION' | 'MANAGER' (string, optional)",
     "value": "For USERS_BY_ATTRIBUTE: the business unit / department / job / location / manager name to match; omit for a breakdown of all values (string, optional)",
+    "lifecycleStatus": "For SECURITY_STATISTICS incident counts: 'ASSIGNED' | 'ACCEPTED' | 'REMEDIATE' | 'RESOLVED' (string, optional)",
+    "controlStatus": "For SECURITY_STATISTICS control counts: 'ACTIVE' | 'INACTIVE' (string, optional)",
+    "controlType": "For INCIDENTS_LIST: 'ACCESS' | 'TRANSACTION' (string, optional)",
+    "privilegeScope": "For ROLE_PRIVILEGES: 'DIRECT' | 'INDIRECT' | 'BOTH' (string, optional)",
     "scope": "For ROLE_PRIVILEGES / PRIVILEGES_BY_USER / PRIVILEGE_COUNT: 'DIRECT' (granted by the role itself), 'INDIRECT' (inherited through child roles) or omit for all (string, optional)",
     "direction": "For ROLE_HIERARCHY: 'DOWN' = roles this role inherits (default), 'UP' = roles that inherit this role (string, optional)",
     "order": "For CERT_COMPLETION: 'ASC' (least complete) or 'DESC' (most complete) (string, optional)",
