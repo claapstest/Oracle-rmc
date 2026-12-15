@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, useRef } from 'react';
 import { Search, ArrowRight, X, ChevronLeft, ChevronRight, AlignLeft } from 'lucide-react';
 import { api } from '../services/api.js';
 import { EnterpriseExportControl } from '../components/EnterpriseExportControl';
@@ -32,6 +32,9 @@ export default function Users({
   const [initialLoading, setInitialLoading] = useState(true);
   const [error, setError] = useState('');
   const [dataSource, setDataSource] = useState('');
+  const tableScrollRef = useRef<HTMLDivElement>(null);
+  const tableScrollProxyRef = useRef<HTMLDivElement>(null);
+  const [tableScrollWidth, setTableScrollWidth] = useState(0);
 
   // Pagination state
   const [currentPage, setCurrentPage] = useState(1);
@@ -117,6 +120,31 @@ export default function Users({
       clearTimeout(delayDebounceFn);
     };
   }, [searchTerm, currentPage, pageSize, activeCategoryFilter, statusFilter]);
+
+  // Keep an always-reachable scrollbar above the wide table synchronized with its native scrollbar.
+  useEffect(() => {
+    const tableScrollElement = tableScrollRef.current;
+    if (!tableScrollElement) return;
+
+    const updateScrollWidth = () => setTableScrollWidth(tableScrollElement.scrollWidth);
+    updateScrollWidth();
+
+    const resizeObserver = new ResizeObserver(updateScrollWidth);
+    resizeObserver.observe(tableScrollElement);
+    return () => resizeObserver.disconnect();
+  }, [users, wrapText, loading]);
+
+  const syncTableScroll = (source: 'table' | 'proxy') => {
+    const tableScrollElement = tableScrollRef.current;
+    const proxyScrollElement = tableScrollProxyRef.current;
+    if (!tableScrollElement || !proxyScrollElement) return;
+
+    if (source === 'table') {
+      proxyScrollElement.scrollLeft = tableScrollElement.scrollLeft;
+    } else {
+      tableScrollElement.scrollLeft = proxyScrollElement.scrollLeft;
+    }
+  };
 
   // Client-side filtering on current page items for status/insight tags if applicable
   const filteredUsers = useMemo(() => {
@@ -518,8 +546,23 @@ export default function Users({
           </div>
         </div>
 
+        {/* A sticky, synchronized scrollbar keeps wide columns reachable while browsing rows. */}
+        <div
+          ref={tableScrollProxyRef}
+          className="users-table-scrollbar"
+          onScroll={() => syncTableScroll('proxy')}
+          aria-label="Scroll user table horizontally"
+        >
+          <div style={{ width: `${tableScrollWidth}px`, height: '1px' }} />
+        </div>
+
         {/* Table Grid: live Oracle User Details Report (SCIM + HCM + BIP) */}
-        <div className="table-container" style={{ margin: 0, overflowX: 'auto' }}>
+        <div
+          ref={tableScrollRef}
+          className="table-container users-table-container"
+          onScroll={() => syncTableScroll('table')}
+          style={{ margin: 0, overflowX: 'auto' }}
+        >
           <table className="enterprise-table" style={{ minWidth: '1700px' }}>
             <thead>
               <tr>
