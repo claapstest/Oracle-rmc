@@ -26,7 +26,7 @@ import {
   Search
 } from 'lucide-react';
 import { api, prepareInvestigationTabBridge } from '../services/api';
-import { PaginatedTable, AssignedRolesList } from '../components/InvestigationComponents';
+import { PaginatedTable, AssignedRolesList, RoleHierarchyExplorerCard } from '../components/InvestigationComponents';
 import { TableExportControl } from '../components/TableExportControl';
 import { VercelV0Chat, V0ToolbarButton } from '../components/ui/v0-ai-chat';
 import { StreamingMessage, useStreamedReveal } from '../components/ui/streaming-message';
@@ -729,6 +729,14 @@ export default function Assistant({
               ))}
             </div>
           </div>
+        )}
+
+        {/* Role Hierarchy Explorer visual tree */}
+        {structured.roleHierarchyExplorer && !structured.ambiguous && (
+          <RoleHierarchyExplorerCard
+            explorer={structured.roleHierarchyExplorer}
+            onInvestigate={onInvestigate}
+          />
         )}
 
         {/* Dynamic Interactive Paginated Table */}

@@ -155,8 +155,9 @@ function applyEverydayPhrasingRules(clean: string): IntentExtraction | null {
     return out('SECURITY_INSIGHT', { insight: 'TOP_ROLES_BY_USERS' }, 'Roles held by the most users.');
   }
 
-  // 9. Risk and conflict wording.
-  if (/\b(?:high[\-\s]?risk|risky|sensitive\s+access|admin(?:istrator)?)\s+roles?\b/.test(clean)) {
+  // 9. Risk and conflict wording (avoid hijacking specific role queries like "Access Request Security Administrator role").
+  if (!/\b(?:privileges?|permissions?|hierarchy|inherit|who\s+has|users?\b|for\s+)/.test(clean) &&
+      /\b(?:high[\-\s]?risk|risky|sensitive\s+access|admin)\s+roles?\b/.test(clean)) {
     return out('SECURITY_INSIGHT', { insight: 'HIGH_RISK_ROLES' }, 'Listing roles flagged as high risk.');
   }
   if (/\b(?:sod\s+(?:conflicts?|violations?)|segregation\s+of\s+duties\s+(?:conflicts?|violations?)|toxic\s+combinations?|conflicting\s+roles?)\b/.test(clean)) {
@@ -1556,18 +1557,19 @@ export function fallbackNLU(message: string, context?: any): IntentExtraction {
     } else if (clean.includes('payroll')) {
       roleName = 'Payroll Administrator';
     } else {
-      const matchAfter = clean.match(/(?:for|of|in|hierarchy for|hierarchy of)\s+([a-zA-Z0-9_\s\-\/]+?)(?:\?|$|\.|\,)/i);
-      if (matchAfter && matchAfter[1]) roleName = matchAfter[1].replace(/[\?\.\!]$/, '').trim();
+      const matchAfter = clean.match(/(?:for|of|in|hierarchy for|hierarchy of)\s+([a-zA-Z0-9_\s\-\/]+?)(?:\s+role)?(?:\?|$|\.|\,)/i);
+      if (matchAfter && matchAfter[1]) roleName = matchAfter[1].replace(/[\?\.\!]$/, '').replace(/\s+role$/i, '').trim();
     }
     
     if (roleName && roleName.length > 2 && !roleName.includes('<')) {
       const catM = clean.match(/\b(abstract|duty|job|data)\s+roles?\s+(?:in|of|for|under|within|inherited|present)\b/i)
         || clean.match(/\b(?:inherited|child|sub[\s-]?)\s*(abstract|duty|job|data)\s+roles?\b/i);
       const roleCategory = catM ? catM[1].charAt(0).toUpperCase() + catM[1].slice(1).toLowerCase() : undefined;
+      const includePrivileges = /\b(?:privileges?|permissions?|entitlements?)\b/.test(clean);
       return {
         intent: 'ROLE_HIERARCHY',
-        parameters: { roleName, ...(isParentDir ? { direction: 'UP' } : {}), ...(roleCategory ? { roleCategory } : {}) },
-        explanation: `Detected request for Role Hierarchy and inherited roles for "${roleName}".`
+        parameters: { roleName, ...(isParentDir ? { direction: 'UP' } : {}), ...(roleCategory ? { roleCategory } : {}), ...(includePrivileges ? { includePrivileges: true } : {}) },
+        explanation: `Detected request for Role Hierarchy${includePrivileges ? ' and privileges' : ''} for "${roleName}".`
       };
     }
 
@@ -3535,7 +3537,8 @@ function applyQuestionBankRules(message: string, intentData: IntentExtraction): 
   }
 
   // High-risk roles (single approved list across Critical and High risk levels).
-  if (/\b(?:high[\s-]*risk(?:\s+level)?|risky|sensitive\s+access|admin(?:istrator)?)\s+roles?\b/.test(t) && !/\b(?:users?|who|people|accounts?|assignments?)\b/.test(t)) {
+  if (!/\b(?:privileges?|permissions?|hierarchy|inherit|who\s+has|users?\b|for\s+)/.test(t) &&
+      /\b(?:high[\s-]*risk(?:\s+level)?|risky|sensitive\s+access|admin)\s+roles?\b/.test(t) && !/\b(?:users?|who|people|accounts?|assignments?)\b/.test(t)) {
     return to('SECURITY_INSIGHT', { insight: 'HIGH_RISK_ROLES' }, 'The roles the app treats as high risk.');
   }
   if (/\b(?:high[\s-]*risk|risky|sensitive\s+access)\b/.test(t) && /\b(?:users?|who|people|accounts?|assignments?)\b/.test(t) && /\broles?\b/.test(t)) {
@@ -4110,7 +4113,8 @@ function applyInheritanceRules(message: string, intentData: IntentExtraction): I
   const upward = /\b(?:which|what)\s+(?:other\s+)?roles?\s+(?:inherit|include|contain|use)s?\b|\broles?\s+(?:that|which)\s+(?:inherit|include|contain)s?\b|\b(?:is|are)\s+(?:it\s+|this\s+role\s+)?inherited\s+by\b|\bparent\s+roles?\b|\bwhere\s+is\b.*\b(?:inherited|used)\b/.test(t);
   const hierarchyWords = /\b(?:inherit(?:s|ed|ing|ance)?|hierarchy|child\s+roles?|sub[\s-]?roles?|nested\s+roles?|parent\s+roles?)\b/.test(t);
 
-  if (!mentionsPriv && (intentData.intent === 'ROLE_HIERARCHY' || (hierarchyWords && /\broles?\b/.test(t) && !['USERS_BY_ROLE', 'ROLES_BY_USER'].includes(String(intentData.intent))))) {
+  const wantsHierarchyAndPrivs = hierarchyWords && mentionsPriv;
+  if ((wantsHierarchyAndPrivs || !mentionsPriv) && (intentData.intent === 'ROLE_HIERARCHY' || (hierarchyWords && /\broles?\b/.test(t) && !['USERS_BY_ROLE', 'ROLES_BY_USER'].includes(String(intentData.intent))))) {
     const roleName = params.roleName || params.roleCode || params.role || extractRoleRef(t);
     if (roleName) {
       const catM = t.match(/\b(abstract|duty|job|data)\s+roles?\s+(?:in|of|for|under|within|inherited|present)\b/i)
@@ -4118,8 +4122,8 @@ function applyInheritanceRules(message: string, intentData: IntentExtraction): I
       const roleCategory = params.roleCategory || params.category || (catM ? catM[1].charAt(0).toUpperCase() + catM[1].slice(1).toLowerCase() : undefined);
       return {
         intent: 'ROLE_HIERARCHY',
-        parameters: { roleName, direction: upward ? 'UP' : 'DOWN', ...(roleCategory ? { roleCategory } : {}) },
-        explanation: upward ? 'Roles that inherit this role.' : 'Roles this role inherits.',
+        parameters: { roleName, direction: upward ? 'UP' : 'DOWN', ...(roleCategory ? { roleCategory } : {}), ...(mentionsPriv ? { includePrivileges: true } : {}) },
+        explanation: upward ? 'Roles that inherit this role.' : (mentionsPriv ? 'Role hierarchy and granted privileges.' : 'Roles this role inherits.'),
       };
     }
   }
