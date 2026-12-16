@@ -26,7 +26,7 @@ import {
   Search
 } from 'lucide-react';
 import { api, prepareInvestigationTabBridge } from '../services/api';
-import { PaginatedTable, AssignedRolesList, RoleHierarchyExplorerCard } from '../components/InvestigationComponents';
+import { PaginatedTable, AssignedRolesList } from '../components/InvestigationComponents';
 import { TableExportControl } from '../components/TableExportControl';
 import { VercelV0Chat, V0ToolbarButton } from '../components/ui/v0-ai-chat';
 import { StreamingMessage, useStreamedReveal } from '../components/ui/streaming-message';
@@ -741,14 +741,6 @@ export default function Assistant({
           </div>
         )}
 
-        {/* Role Hierarchy Explorer visual tree */}
-        {structured.roleHierarchyExplorer && !structured.ambiguous && (
-          <RoleHierarchyExplorerCard
-            explorer={structured.roleHierarchyExplorer}
-            onInvestigate={onInvestigate}
-          />
-        )}
-
         {/* Dynamic Interactive Paginated Table */}
         {table && table.rows && table.rows.length > 0 && !structured.briefingRaw && !user && !structured.ambiguous && (
           <PaginatedTable
@@ -1296,15 +1288,7 @@ export default function Assistant({
       default:
         return null;
     }
-  };
-
-  const evidenceBackedAnswers = messages.filter(message =>
-    message.sender === 'assistant' && !message.loading && (message.toolResult || message.structuredData)
-  );
-  const latestEvidence = evidenceBackedAnswers[evidenceBackedAnswers.length - 1];
-  const latestQuestion = messages.filter(message => message.sender === 'user').slice(-1)[0];
-
-  return (
+  }; return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 'calc(100vh - 70px)' }}>
 
       {showCommandCenter ? (
@@ -1761,10 +1745,10 @@ export default function Assistant({
         // ====================================================
         // CONVERSATIONAL AI CHAT INTERFACE
         // ====================================================
-        <div className="chat-container investigation-console" style={{ flex: 1 }}>
+        <div className="chat-container" style={{ flex: 1 }}>
 
           {/* Chat Window Toolbar Header */}
-          <div className="assistant-console-toolbar" style={{
+          <div style={{
             display: 'flex',
             justifyContent: 'space-between',
             alignItems: 'center',
@@ -1899,8 +1883,6 @@ export default function Assistant({
             </div>
           </div>
 
-          <div className="assistant-investigation-workspace">
-            <div className="assistant-conversation-column">
           <div
             ref={chatContainerRef}
             onScroll={(e) => {
@@ -1914,14 +1896,14 @@ export default function Assistant({
                 key={index}
                 id={`chat-msg-${index}`}
                 ref={index === messages.length - 1 && msg.sender === 'assistant' ? latestAssistantMsgRef : null}
-                className={`message-row assistant-message-row ${msg.sender}`}
+                className={`message-row ${msg.sender}`}
                 style={highlightedMsgIndex === index ? {
                   boxShadow: '0 0 0 2px var(--accent-blue)',
                   borderRadius: 'var(--radius-md)',
                   transition: 'all 0.3s ease'
                 } : undefined}
               >
-                <div className="message-bubble assistant-message-bubble animate-fade-in" style={{ minWidth: msg.loading ? '300px' : 'auto' }}>
+                <div className="message-bubble animate-fade-in" style={{ minWidth: msg.loading ? '300px' : 'auto' }}>
 
                   {msg.sender === 'assistant' && !msg.loading && (
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem', width: '100%' }}>
@@ -2161,7 +2143,7 @@ export default function Assistant({
           </div>
 
           {/* AI Follow-up suggestions */}
-          <div className="assistant-follow-ups" style={{ padding: '0.5rem 1.5rem', display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+          <div style={{ padding: '0.5rem 1.5rem', display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
             {suggestedTemplates.map((tpl, i) => (
               <button
                 key={i}
@@ -2196,41 +2178,6 @@ export default function Assistant({
             placeholder="Ask a question (e.g. 'Who has the <role name> role?' or 'Which roles are assigned to <username>?')..."
           />
 
-            </div>
-
-            <aside className="assistant-evidence-panel" aria-label="Investigation evidence">
-              <div className="assistant-evidence-heading">
-                <div className="assistant-evidence-icon"><Database size={16} /></div>
-                <div>
-                  <h2>Evidence</h2>
-                  <p>Active investigation context</p>
-                </div>
-              </div>
-
-              <div className="assistant-evidence-stat">
-                <span>Data-backed answers</span>
-                <strong>{evidenceBackedAnswers.length}</strong>
-              </div>
-
-              <div className="assistant-evidence-section">
-                <span className="assistant-evidence-label">Latest question</span>
-                <p>{latestQuestion?.text || 'Ask a question to begin an investigation.'}</p>
-              </div>
-
-              <div className="assistant-evidence-section">
-                <span className="assistant-evidence-label">Current evidence</span>
-                <p>{latestEvidence?.structuredData?.title || latestEvidence?.intent || 'No response data yet.'}</p>
-                {latestEvidence?.toolResult?.dataSource && (
-                  <span className="assistant-evidence-source">{latestEvidence.toolResult.dataSource}</span>
-                )}
-              </div>
-
-              <div className="assistant-evidence-note">
-                <Shield size={14} />
-                <span>Open a data-backed answer to inspect its full evidence.</span>
-              </div>
-            </aside>
-          </div>
         </div>
       )}
 

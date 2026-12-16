@@ -87,11 +87,7 @@ function hierarchyNarrative(d: any): string {
       `${b(fmt(direct))} include it directly` + (nested ? ` and ${b(fmt(nested))} get it through another role` : '') +
       `, so anyone assigned one of these roles also receives everything ${d.roleName} grants. They're listed in the table below.`;
   }
-  const privSum = d.privilegeSummary;
-  const privBit = Array.isArray(d.privileges) && privSum
-    ? ` It also grants ${b(plural(num(privSum.totalPrivileges), 'privilege'))} (${b(fmt(privSum.directPrivileges))} Direct, ${b(fmt(privSum.indirectPrivileges))} Indirect), listed in the table below.`
-    : '';
-  if (total === 0) return `${role} doesn't inherit any ${catLabel ? `${catLabel} ` : 'other '}roles. Everything it grants comes from its own privileges.${privBit}`;
+  if (total === 0) return `${role} doesn't inherit any ${catLabel ? `${catLabel} ` : 'other '}roles. Everything it grants comes from its own privileges.`;
   // Examples: direct children, catalog roles (with a category) first, no repeated names.
   const directNames: string[] = [...new Set<string>((d.related || []).filter((r: any) => r.relationship === 'Direct')
     .sort((x: any, y: any) => Number(!x.category) - Number(!y.category))
@@ -99,7 +95,7 @@ function hierarchyNarrative(d: any): string {
   return `${role} inherits ${b(plural(total, roleNoun))}${catLabel ? '' : topCategories(d.byCategory)}. ` +
     `${b(fmt(direct))} ${direct === 1 ? 'is' : 'are'} inherited directly` + (directNames.length ? `, such as ${joinNames(directNames)}` : '') +
     (nested ? `, and the other ${b(fmt(nested))} come in through those roles` : '') +
-    (privBit ? `.${privBit}` : `. The full list is in the table below.`);
+    `. The full list is in the table below.`;
 }
 
 function rolePrivilegesNarrative(d: any): string {

@@ -155,9 +155,8 @@ function applyEverydayPhrasingRules(clean: string): IntentExtraction | null {
     return out('SECURITY_INSIGHT', { insight: 'TOP_ROLES_BY_USERS' }, 'Roles held by the most users.');
   }
 
-  // 9. Risk and conflict wording (avoid hijacking specific role queries like "Access Request Security Administrator role").
-  if (!/\b(?:privileges?|permissions?|hierarchy|inherit|who\s+has|users?\b|for\s+)/.test(clean) &&
-      /\b(?:high[\-\s]?risk|risky|sensitive\s+access|admin)\s+roles?\b/.test(clean)) {
+  // 9. Risk and conflict wording.
+  if (/\b(?:high[\-\s]?risk|risky|sensitive\s+access|admin(?:istrator)?)\s+roles?\b/.test(clean)) {
     return out('SECURITY_INSIGHT', { insight: 'HIGH_RISK_ROLES' }, 'Listing roles flagged as high risk.');
   }
   if (/\b(?:sod\s+(?:conflicts?|violations?)|segregation\s+of\s+duties\s+(?:conflicts?|violations?)|toxic\s+combinations?|conflicting\s+roles?)\b/.test(clean)) {
@@ -228,9 +227,9 @@ function applyEverydayPhrasingRules(clean: string): IntentExtraction | null {
 
   // 16. Roles or access of one user, in any word order.
   const userRolesM =
-    clean.match(/^roles?\s+(?:assigned\s+to|for|of)\s+(?:the\s+)?(?:user\s+)?([a-z0-9_.@\-]+)\s*[?.!]*$/) ||
-    clean.match(/^(?:what|which)\s+(?:roles?|access|privileges)\s+(?:does|do|has|is)\s+([a-z0-9_.@\-]+)/) ||
-    clean.match(/^roles?\s+(?:does|do|has|of)\s+([a-z0-9_.@\-]+)\s*(?:have|has|hold)?\s*[?.!]*$/) ||
+    clean.match(/^roles?\s+(?:assigned\s+to|for|of)\s+(?:the\s+)?(?:user\s+)?([a-z0-9_.@\-]+)(?:\s+users?)?\s*[?.!]*$/) ||
+    clean.match(/^(?:what|which)\s+(?:roles?|access|privileges)\s+(?:does|do|has|is)\s+(?:the\s+)?(?:user\s+)?([a-z0-9_.@\-]+)/) ||
+    clean.match(/^roles?\s+(?:does|do|has|of)\s+(?:the\s+)?(?:user\s+)?([a-z0-9_.@\-]+)\s*(?:have|has|hold)?\s*[?.!]*$/) ||
     clean.match(/^(?:show|display|list|give|get|fetch|find)\s+(?:me\s+)?(?:all\s+)?(?:the\s+)?(?:roles?|access|privileges)\s+(?:assigned\s+to|of|for)\s+(?:the\s+)?(?:user\s+)?([a-z0-9_.@\-]+)/) ||
     clean.match(/^show\s+(?:me\s+)?([a-z0-9_.@\-]+)\s+(?:access|roles|privileges)\b/) ||
     clean.match(/^([a-z0-9_.@\-]+)'s\s+(?:roles|access|privileges)\b/) ||
@@ -1584,19 +1583,18 @@ export function fallbackNLU(message: string, context?: any): IntentExtraction {
     } else if (clean.includes('payroll')) {
       roleName = 'Payroll Administrator';
     } else {
-      const matchAfter = clean.match(/(?:for|of|in|hierarchy for|hierarchy of)\s+([a-zA-Z0-9_\s\-\/]+?)(?:\s+role)?(?:\?|$|\.|\,)/i);
-      if (matchAfter && matchAfter[1]) roleName = matchAfter[1].replace(/[\?\.\!]$/, '').replace(/\s+role$/i, '').trim();
+      const matchAfter = clean.match(/(?:for|of|in|hierarchy for|hierarchy of)\s+([a-zA-Z0-9_\s\-\/]+?)(?:\?|$|\.|\,)/i);
+      if (matchAfter && matchAfter[1]) roleName = matchAfter[1].replace(/[\?\.\!]$/, '').trim();
     }
     
     if (roleName && roleName.length > 2 && !roleName.includes('<')) {
       const catM = clean.match(/\b(abstract|duty|job|data)\s+roles?\s+(?:in|of|for|under|within|inherited|present)\b/i)
         || clean.match(/\b(?:inherited|child|sub[\s-]?)\s*(abstract|duty|job|data)\s+roles?\b/i);
       const roleCategory = catM ? catM[1].charAt(0).toUpperCase() + catM[1].slice(1).toLowerCase() : undefined;
-      const includePrivileges = /\b(?:privileges?|permissions?|entitlements?)\b/.test(clean);
       return {
         intent: 'ROLE_HIERARCHY',
-        parameters: { roleName, ...(isParentDir ? { direction: 'UP' } : {}), ...(roleCategory ? { roleCategory } : {}), ...(includePrivileges ? { includePrivileges: true } : {}) },
-        explanation: `Detected request for Role Hierarchy${includePrivileges ? ' and privileges' : ''} for "${roleName}".`
+        parameters: { roleName, ...(isParentDir ? { direction: 'UP' } : {}), ...(roleCategory ? { roleCategory } : {}) },
+        explanation: `Detected request for Role Hierarchy and inherited roles for "${roleName}".`
       };
     }
 
@@ -1665,7 +1663,7 @@ export function fallbackNLU(message: string, context?: any): IntentExtraction {
     clean.match(/(?:roles?\s+with|roles?\s+having|roles?\s+containing)\s+["']?([^"']+)["']?\s+privilege/i) ||
     clean.match(/(?:show\s+me\s+roles\s+for|roles\s+for)\s+([a-zA-Z0-9_]+)/i);
 
-  if (rolesByPrivMatch && rolesByPrivMatch[1]) {
+  if (rolesByPrivMatch && rolesByPrivMatch[1] && !(/\b(?:user|username)\b/.test(clean) && !/\b(?:privilege|privileges|access\s+point|permission|permissions)\b/.test(clean))) {
     let rawPriv = rolesByPrivMatch[1].replace(/["'<>]/g, '').trim();
     rawPriv = rawPriv
       .replace(/^(?:access\s+to\s+|access\s+)/i, '')
@@ -1911,9 +1909,9 @@ export function fallbackNLU(message: string, context?: any): IntentExtraction {
   // 8a. Short forms: "roles of X", "roles for X", "X's roles", "show me the job roles of X"
   {
     const short =
-      clean.match(/^(?:(?:show|list|get|give|display|find)\s+(?:me\s+)?)?(?:all\s+)?(?:the\s+)?(duty\s+|job\s+|abstract\s+|data\s+)?roles?\s+(?:of|for)\s+(?:the\s+)?(?:user\s+)?([a-z0-9_.@\-]+(?:\s+[a-z0-9_.@\-]+)?)\s*[?.!]*$/) ||
+      clean.match(/^(?:(?:show|list|get|give|display|find)\s+(?:me\s+)?)?(?:all\s+)?(?:the\s+)?(duty\s+|job\s+|abstract\s+|data\s+)?roles?\s+(?:of|for)\s+(?:the\s+)?(?:user\s+)?([a-z0-9_.@\-]+(?:\s+(?!users?\b)[a-z0-9_.@\-]+)?)(?:\s+users?)?\s*[?.!]*$/) ||
       clean.match(/^()([a-z0-9_.@\-]+)'s\s+roles?\s*[?.!]*$/);
-    if (short && short[2] && !/^(this|that|the|a|an|all|users?|me)$/.test(short[2])) {
+    if (short && short[2] && !/^(this|that|the|a|an|all|users?|me)$/.test(short[2].trim())) {
       const cat = (short[1] || '').trim().toUpperCase();
       return {
         intent: 'ROLES_BY_USER',
@@ -1925,34 +1923,44 @@ export function fallbackNLU(message: string, context?: any): IntentExtraction {
 
   // 8. Roles assigned to User (What roles are assigned to X, Does user X have Abstract Roles, etc.)
   if ((clean.includes('roles') || clean.includes('role')) && (clean.includes('assigned') || clean.includes('for') || clean.includes('of') || clean.includes('does') || clean.includes('which') || clean.includes('what') || clean.includes('show') || clean.includes('list') || clean.includes('have') || clean.includes('has')) && (clean.includes('user') || clean.includes('have') || clean.includes('has') || clean.includes('.') || clean.includes('_') || (context && context.entityType === 'USER'))) {
-    let userId = '';
-    
-    // Attempt to extract username dynamically
-    const matchUserKeyword = clean.match(/\b(?:user|username)\s+([a-zA-Z0-9_\.@\-]+)/);
-    const matchAssignedTo = clean.match(/(?:assigned\s+to|assigned\s+for|for|of|to)\s+(?:user\s+)?([a-zA-Z0-9_\.@\-]+)/);
-    const matchDoes = clean.match(/(?:does|what\s+roles?\s+does|which\s+roles?\s+does)\s+(?:user\s+)?([a-zA-Z0-9_\.@\-\s]+?)\s+(?:have|has)/);
-    const matchWho = clean.match(/(?:who\s+is|show\s+user|details\s+for)\s+([a-zA-Z0-9_\.@\-\s]+)/);
+    const nonUsernameStopWords = new Set([
+      'a', 'an', 'the', 'this', 'that', 'these', 'those', 'any', 'all', 'each', 'every',
+      'which', 'what', 'who', 'roles', 'role', 'assigned', 'user', 'users', 'username',
+      'have', 'has', 'does', 'do', 'about', 'details', 'show', 'list', 'give', 'tell',
+      'me', 'i', 'we', 'they', 'them', 'it', 'for', 'of', 'to'
+    ]);
+    const cleanExtractedUser = (raw?: string | null): string => {
+      if (!raw) return '';
+      const trimmed = raw.trim().replace(/\s+users?$/i, '').replace(/[\?\.\!]+$/, '').trim();
+      if (!trimmed || nonUsernameStopWords.has(trimmed.toLowerCase())) return '';
+      return trimmed;
+    };
 
-    if (matchUserKeyword && matchUserKeyword[1]) {
-      userId = matchUserKeyword[1].trim();
-    } else if (matchAssignedTo && matchAssignedTo[1]) {
-      userId = matchAssignedTo[1].trim();
-    } else if (matchDoes && matchDoes[1]) {
-      userId = matchDoes[1].trim();
-    } else if (matchWho && matchWho[1]) {
-      userId = matchWho[1].trim();
-    } else if (context && context.entityType === 'USER' && context.entityId) {
+    // Attempt to extract username dynamically (skipping articles like "the" and trailing "user")
+    const matchUserKeyword = clean.match(/\b(?:user|username)\s+([a-zA-Z0-9_\.@\-]+)/);
+    const matchAssignedTo = clean.match(/(?:assigned\s+to|assigned\s+for|for|of|to)\s+(?:the\s+)?(?:user\s+|username\s+)?([a-zA-Z0-9_\.@\-]+)/);
+    const matchDoes = clean.match(/(?:does|what\s+roles?\s+does|which\s+roles?\s+does)\s+(?:the\s+)?(?:user\s+)?([a-zA-Z0-9_\.@\-\s]+?)\s+(?:have|has)/);
+    const matchWho = clean.match(/(?:who\s+is|show\s+user|details\s+for)\s+(?:the\s+)?(?:user\s+)?([a-zA-Z0-9_\.@\-\s]+)/);
+
+    let userId =
+      cleanExtractedUser(matchUserKeyword?.[1]) ||
+      cleanExtractedUser(matchAssignedTo?.[1]) ||
+      cleanExtractedUser(matchDoes?.[1]) ||
+      cleanExtractedUser(matchWho?.[1]);
+
+    if (!userId && context && context.entityType === 'USER' && context.entityId) {
       userId = context.entityId;
-    } else {
-      const stopWords = new Set(['which', 'what', 'roles', 'role', 'assigned', 'user', 'users', 'have', 'does', 'about', 'details', 'show', 'list', 'display', 'give', 'get', 'fetch', 'find', 'check', 'view']);
+    } else if (!userId) {
       const words = clean.split(/\s+/);
-      const possibleUser = words.find(w => !stopWords.has(w) && (w.includes('.') || w.includes('_') || w.length > 4));
+      const possibleUser = words
+        .map(w => w.replace(/[^a-zA-Z0-9_\.@\-]/g, ''))
+        .find(w => w && !nonUsernameStopWords.has(w.toLowerCase()) && (w.includes('.') || w.includes('_') || w.length > 4));
       if (possibleUser) {
-        userId = possibleUser.replace(/[^a-zA-Z0-9_\.@\-]/g, '');
+        userId = possibleUser;
       }
     }
 
-    if (!userId || userId.toLowerCase() === 'jsmith' || userId.includes('<')) {
+    if (!userId || nonUsernameStopWords.has(userId.toLowerCase()) || userId.toLowerCase() === 'jsmith' || userId.includes('<')) {
       if (!context || context.entityType !== 'USER' || !context.entityId) {
         return {
           intent: 'UNKNOWN',
@@ -3566,8 +3574,7 @@ function applyQuestionBankRules(message: string, intentData: IntentExtraction): 
   }
 
   // High-risk roles (single approved list across Critical and High risk levels).
-  if (!/\b(?:privileges?|permissions?|hierarchy|inherit|who\s+has|users?\b|for\s+)/.test(t) &&
-      /\b(?:high[\s-]*risk(?:\s+level)?|risky|sensitive\s+access|admin)\s+roles?\b/.test(t) && !/\b(?:users?|who|people|accounts?|assignments?)\b/.test(t)) {
+  if (/\b(?:high[\s-]*risk(?:\s+level)?|risky|sensitive\s+access|admin(?:istrator)?)\s+roles?\b/.test(t) && !/\b(?:users?|who|people|accounts?|assignments?)\b/.test(t)) {
     return to('SECURITY_INSIGHT', { insight: 'HIGH_RISK_ROLES' }, 'The roles the app treats as high risk.');
   }
   if (/\b(?:high[\s-]*risk|risky|sensitive\s+access)\b/.test(t) && /\b(?:users?|who|people|accounts?|assignments?)\b/.test(t) && /\broles?\b/.test(t)) {
@@ -4159,8 +4166,7 @@ function applyInheritanceRules(message: string, intentData: IntentExtraction): I
   const upward = /\b(?:which|what)\s+(?:other\s+)?roles?\s+(?:inherit|include|contain|use)s?\b|\broles?\s+(?:that|which)\s+(?:inherit|include|contain)s?\b|\b(?:is|are)\s+(?:it\s+|this\s+role\s+)?inherited\s+by\b|\bparent\s+roles?\b|\bwhere\s+is\b.*\b(?:inherited|used)\b/.test(t);
   const hierarchyWords = /\b(?:inherit(?:s|ed|ing|ance)?|hierarchy|child\s+roles?|sub[\s-]?roles?|nested\s+roles?|parent\s+roles?)\b/.test(t);
 
-  const wantsHierarchyAndPrivs = hierarchyWords && mentionsPriv;
-  if ((wantsHierarchyAndPrivs || !mentionsPriv) && (intentData.intent === 'ROLE_HIERARCHY' || (hierarchyWords && /\broles?\b/.test(t) && !['USERS_BY_ROLE', 'ROLES_BY_USER'].includes(String(intentData.intent))))) {
+  if (!mentionsPriv && (intentData.intent === 'ROLE_HIERARCHY' || (hierarchyWords && /\broles?\b/.test(t) && !['USERS_BY_ROLE', 'ROLES_BY_USER'].includes(String(intentData.intent))))) {
     const roleName = params.roleName || params.roleCode || params.role || extractRoleRef(t);
     if (roleName) {
       const catM = t.match(/\b(abstract|duty|job|data)\s+roles?\s+(?:in|of|for|under|within|inherited|present)\b/i)
@@ -4168,8 +4174,8 @@ function applyInheritanceRules(message: string, intentData: IntentExtraction): I
       const roleCategory = params.roleCategory || params.category || (catM ? catM[1].charAt(0).toUpperCase() + catM[1].slice(1).toLowerCase() : undefined);
       return {
         intent: 'ROLE_HIERARCHY',
-        parameters: { roleName, direction: upward ? 'UP' : 'DOWN', ...(roleCategory ? { roleCategory } : {}), ...(mentionsPriv ? { includePrivileges: true } : {}) },
-        explanation: upward ? 'Roles that inherit this role.' : (mentionsPriv ? 'Role hierarchy and granted privileges.' : 'Roles this role inherits.'),
+        parameters: { roleName, direction: upward ? 'UP' : 'DOWN', ...(roleCategory ? { roleCategory } : {}) },
+        explanation: upward ? 'Roles that inherit this role.' : 'Roles this role inherits.',
       };
     }
   }

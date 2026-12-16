@@ -18,7 +18,6 @@ export function buildStructuredResponse(
   let title = 'Security Details';
   let table: any = undefined;
   let actions: any[] = [];
-  let roleHierarchyExplorer: any = undefined;
   let totalCount = Array.isArray(data) ? data.length : 1;
   let matchingCount = totalCount;
 
@@ -538,25 +537,8 @@ export function buildStructuredResponse(
         break;
       }
       const up = data?.direction === 'UP';
-      const hasPrivs = Array.isArray(data?.privileges);
-      title = hasPrivs
-        ? `Role Hierarchy & Privileges: ${data.roleName || parameters.roleName}`
-        : (up ? `Roles that inherit ${data.roleName || parameters.roleName}` : `Roles inherited by ${data.roleName || parameters.roleName}`);
-      if (hasPrivs) {
-        totalCount = data.privilegeSummary?.totalPrivileges ?? data.privileges.length;
-        matchingCount = data.privileges.length;
-        table = {
-          type: 'privileges',
-          columns: ['Privilege Name', 'Privilege Code', 'Type', 'Inherited From'],
-          rows: data.privileges.map((pr: any) => ({
-            id: pr.code,
-            privilegeName: pr.name,
-            privilegeCode: pr.code,
-            type: pr.type || 'Direct',
-            inheritedFrom: pr.inheritedFrom || 'Direct'
-          }))
-        };
-      } else if (Array.isArray(data?.related)) {
+      title = up ? `Roles that inherit ${data.roleName || parameters.roleName}` : `Roles inherited by ${data.roleName || parameters.roleName}`;
+      if (Array.isArray(data?.related)) {
         totalCount = data.totalRelated ?? data.related.length;
         matchingCount = data.related.length;
         table = {
@@ -570,19 +552,6 @@ export function buildStructuredResponse(
             module: r.module || '—',
             relationship: r.relationship === 'Direct' ? (up ? 'Inherits it directly' : 'Directly inherited') : (up ? 'Through another role' : 'Nested (through another role)')
           }))
-        };
-      }
-      if (Array.isArray(data?.related) && data.roleCode) {
-        roleHierarchyExplorer = {
-          roleName: data.roleName,
-          roleCode: data.roleCode,
-          category: data.category || 'Role',
-          direction: data.direction || 'DOWN',
-          totalInherited: data.totalRelated ?? data.related.length,
-          directCount: data.directCount ?? 0,
-          nestedCount: data.nestedCount ?? 0,
-          privilegeSummary: data.privilegeSummary || null,
-          related: data.related
         };
       }
       actions = [
@@ -1447,7 +1416,6 @@ export function buildStructuredResponse(
     riskHighlights,
     table,
     actions,
-    roleHierarchyExplorer,
     isAiInvestigation: Boolean(synthesisJson?.isAiInvestigation),
     briefingRaw: data?.briefingRaw || null,
     role: data?.role || (data?.roleName ? { name: data.roleName, code: data.roleCode || '', category: data.category || 'Job' } : null),

@@ -129,12 +129,11 @@ export async function rolePrivilegesTool(params: { roleName?: string; roleCode?:
  * Inheritance for a role. DOWN: the roles it inherits (what it is made of). UP: the roles that
  * inherit it. Each related role is flagged direct (one level) or nested (through another role).
  */
-export async function roleHierarchyTool(params: { roleName?: string; roleCode?: string; direction?: string; roleCategory?: string; category?: string; includePrivileges?: boolean }): Promise<ToolExecutionResult> {
+export async function roleHierarchyTool(params: { roleName?: string; roleCode?: string; direction?: string; roleCategory?: string; category?: string }): Promise<ToolExecutionResult> {
   const ref = String(params?.roleName || params?.roleCode || '').trim();
   const direction: HierarchyDirection = String(params?.direction || '').toUpperCase() === 'UP' ? 'UP' : 'DOWN';
   const rawCat = String(params?.roleCategory || params?.category || '').trim();
   const filterCategory = rawCat ? rawCat.charAt(0).toUpperCase() + rawCat.slice(1).toLowerCase() : null;
-  const includePrivileges = params?.includePrivileges === true;
   if (!ref) return result('getRoleHierarchy', params, false, null, 'Parameter "roleName" is required.');
   try {
     const { role, matches } = await resolveRole(ref);
@@ -144,40 +143,14 @@ export async function roleHierarchyTool(params: { roleName?: string; roleCode?: 
     }
     const rels = await userRoleRawDbService.getInheritedRoleRelations(role.roleCode, direction);
     const names = await roleNames(rels.map(r => r.roleCode));
-
-    // Fetch privilege counts for root + related roles from oracle_role_privilege_summary
-    const allCodes = [role.roleCode, ...rels.map(r => r.roleCode)].filter(Boolean);
-    const privCountMap = new Map<string, { direct: number; indirect: number; total: number }>();
-    if (allCodes.length > 0) {
-      try {
-        const cntRes = await query<{ role_code: string; direct_count: number; indirect_count: number; total_count: number }>(
-          `SELECT role_code, direct_count, indirect_count, total_count
-             FROM oracle_role_privilege_summary
-            WHERE (environment_host = $1 OR environment_host = 'eiiv-dev14.fa.us6.oraclecloud.com')
-              AND role_code = ANY($2::text[])`,
-          [userRoleRawDbService.getHost(), allCodes]
-        );
-        for (const r of cntRes.rows) {
-          privCountMap.set(r.role_code, {
-            direct: Number(r.direct_count ?? 0),
-            indirect: Number(r.indirect_count ?? 0),
-            total: Number(r.total_count ?? 0),
-          });
-        }
-      } catch (_) { }
-    }
-
     let related = rels.map(r => {
       const n = names.get(r.roleCode);
-      const cnt = privCountMap.get(r.roleCode);
       return {
         roleCode: r.roleCode,
         roleName: n?.name || r.roleCode,
         category: n?.category || null,
         module: n?.module || null,
         relationship: r.isDirect ? 'Direct' : 'Nested',
-        privilegeCount: cnt ? cnt.total : 0,
-        directPrivilegeCount: cnt ? cnt.direct : 0,
       };
     }).sort((a, b) => (a.relationship === b.relationship ? a.roleName.localeCompare(b.roleName) : a.relationship === 'Direct' ? -1 : 1));
 
@@ -188,48 +161,12 @@ export async function roleHierarchyTool(params: { roleName?: string; roleCode?: 
     const byCategory: Record<string, number> = {};
     for (const r of related) byCategory[r.category || 'Uncategorised'] = (byCategory[r.category || 'Uncategorised'] || 0) + 1;
 
-    const rootCounts = privCountMap.get(role.roleCode);
-    let privileges: any[] | undefined;
-    let privilegeSummary = rootCounts
-      ? { directPrivileges: rootCounts.direct, indirectPrivileges: rootCounts.indirect, totalPrivileges: rootCounts.total }
-      : undefined;
-
-    if (includePrivileges) {
-      try {
-        const privRow = (await userRoleRawDbService.getRolePrivilegeDetails([role.roleCode]))[0];
-        if (privRow) {
-          const details: any[] = privRow.details || [];
-          const sourceCodes = [...new Set(details.flatMap(d => splitCodes(d.sourceRoles)))];
-          const srcNames = await roleNames(sourceCodes);
-          privileges = details.map(d => {
-            const direct = String(d.type).toUpperCase() === 'DIRECT';
-            const via = direct ? [] : splitCodes(d.sourceRoles).map(c => srcNames.get(c)?.name || c);
-            return {
-              name: d.privilegeName || d.privilegeCode,
-              code: d.privilegeCode,
-              type: direct ? 'Direct' : 'Inherited',
-              inheritedFrom: direct ? '' : via.join(', '),
-              inheritedFromCodes: direct ? [] : splitCodes(d.sourceRoles),
-            };
-          }).sort((a, b) => (a.type === b.type ? String(a.name).localeCompare(String(b.name)) : a.type === 'Direct' ? -1 : 1));
-          const directCount = privileges.filter(p => p.type === 'Direct').length;
-          privilegeSummary = {
-            directPrivileges: directCount,
-            indirectPrivileges: privileges.length - directCount,
-            totalPrivileges: privileges.length,
-          };
-        }
-      } catch (_) { }
-    }
-
     return result('getRoleHierarchy', params, true, {
       roleName: role.roleName,
       roleCode: role.roleCode,
       category: role.category,
       direction,
       ...(filterCategory ? { filterCategory } : {}),
-      ...(privilegeSummary ? { privilegeSummary } : {}),
-      ...(privileges ? { privileges } : {}),
       related,
       directCount: related.filter(r => r.relationship === 'Direct').length,
       nestedCount: related.filter(r => r.relationship === 'Nested').length,

@@ -3461,7 +3461,7 @@ export default function Reports({
 
             {/* Table 1: Control Summary */}
             {activeReportId === 'CONTROL_SUMMARY' && (
-              <div style={{ overflowX: 'auto' }}>
+              <div className="horizontal-table-scroll" style={{ overflowX: 'auto' }}>
                 <table className="enterprise-table" style={{ minWidth: '1200px' }}>
                   <thead>
                     <tr>
@@ -3669,7 +3669,7 @@ export default function Reports({
             {/* Table 2: Incidents Detailed (Unified Schema with Advanced Controls) */}
             {activeReportId === 'INCIDENTS_DETAILED' && (
               <div>
-                <div style={{ overflowX: 'auto' }}>
+                <div className="horizontal-table-scroll" style={{ overflowX: 'auto' }}>
                   <table className="enterprise-table" style={{ width: '100%', minWidth: visibleIncidentKeys.size > 10 ? '2400px' : '1100px' }}>
                     <thead>
                       <tr>
@@ -3764,7 +3764,7 @@ export default function Reports({
 
             {/* Table 3: User Role Mapping */}
             {activeReportId === 'USER_ROLE_MAPPING' && (
-              <div style={{ overflowX: 'auto' }}>
+              <div className="horizontal-table-scroll" style={{ overflowX: 'auto' }}>
                 <table className="enterprise-table">
                   <thead>
                     <tr>
@@ -4100,7 +4100,7 @@ export default function Reports({
                   </div>
 
                   {/* Detail Table */}
-                  <div style={{ overflowX: 'auto', border: '1px solid var(--border-color)', borderRadius: '8px' }}>
+                  <div className="horizontal-table-scroll" style={{ overflowX: 'auto', border: '1px solid var(--border-color)', borderRadius: '8px' }}>
                     <table className="enterprise-table" style={{ width: '100%', margin: 0 }}>
                       <thead>
                         <tr>
@@ -4209,7 +4209,7 @@ export default function Reports({
                   )}
                 </div>
               ) : (
-                <div style={{ overflowX: 'auto' }}>
+                <div className="horizontal-table-scroll" style={{ overflowX: 'auto' }}>
                   <table className="enterprise-table">
                     <thead>
                       <tr>
@@ -5023,7 +5023,7 @@ export default function Reports({
               </div>
 
               {/* Privileges Table */}
-              <div style={{ overflowX: 'auto', border: '1px solid var(--border-color)', borderRadius: '8px', backgroundColor: 'var(--bg-primary)' }}>
+              <div className="horizontal-table-scroll" style={{ overflowX: 'auto', border: '1px solid var(--border-color)', borderRadius: '8px', backgroundColor: 'var(--bg-primary)' }}>
                 <table className="enterprise-table" style={{ margin: 0 }}>
                   <thead>
                     <tr>

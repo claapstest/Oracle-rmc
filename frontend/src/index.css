@@ -999,137 +999,6 @@ h1, h2, h3, h4, h5, h6 {
   height: 24px;
 }
 
-/* Ask VEYRA investigation console: conversation stays focused while evidence remains in view. */
-.investigation-console {
-  max-width: 1500px;
-  padding: 1.25rem 1.5rem;
-  gap: 0.85rem;
-  background: #F8FAFC;
-}
-
-.assistant-console-toolbar {
-  flex: 0 0 auto;
-  background: #FFFFFF !important;
-  border: 1px solid #E2E8F0 !important;
-  border-radius: 14px !important;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
-}
-
-.assistant-investigation-workspace {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 300px;
-  gap: 1rem;
-  flex: 1;
-  min-height: 0;
-}
-
-.assistant-conversation-column {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-  overflow: hidden;
-  border: 1px solid #E2E8F0;
-  border-radius: 16px;
-  background: #FFFFFF;
-  box-shadow: 0 8px 28px -24px rgba(15, 23, 42, 0.35);
-}
-
-.assistant-conversation-column .chat-messages {
-  gap: 0.9rem;
-  padding: 1.25rem !important;
-  background: linear-gradient(180deg, #FFFFFF 0%, #F8FAFC 100%);
-}
-
-.assistant-message-row.user { justify-content: flex-end; }
-.assistant-message-row.assistant { justify-content: flex-start; }
-
-.assistant-message-row.user .assistant-message-bubble,
-.main-content .assistant-message-row.user .assistant-message-bubble {
-  max-width: min(68%, 720px);
-  background: #EAF2FF !important;
-  border: 1px solid #BFDBFE;
-  color: #1E3A8A !important;
-  border-bottom-right-radius: 4px;
-  box-shadow: none;
-}
-
-.assistant-message-row.user .assistant-message-bubble p,
-.assistant-message-row.user .assistant-message-bubble span,
-.assistant-message-row.user .assistant-message-bubble div,
-.main-content .assistant-message-row.user .assistant-message-bubble p,
-.assistant-message-row.user .assistant-message-bubble svg,
-.main-content .assistant-message-row.user .assistant-message-bubble svg {
-  color: #1E3A8A !important;
-  stroke: currentColor !important;
-}
-
-.assistant-message-row.assistant .assistant-message-bubble {
-  width: auto;
-  max-width: min(92%, 920px);
-  padding: 0.9rem 1rem;
-  border-color: #E2E8F0;
-  border-radius: 14px;
-  box-shadow: 0 4px 18px -16px rgba(15, 23, 42, 0.32);
-}
-
-.assistant-follow-ups {
-  flex: 0 0 auto;
-  border-top: 1px solid #EEF2F7;
-  background: #FFFFFF;
-}
-
-.assistant-conversation-column .assistant-v0-inline {
-  flex: 0 0 auto;
-  margin: 0.35rem 1rem 1rem;
-}
-
-.assistant-conversation-column .v0-chat-box {
-  box-shadow: none;
-  border-color: #CBD5E1;
-}
-
-.assistant-evidence-panel {
-  display: flex;
-  flex-direction: column;
-  align-self: stretch;
-  min-height: 0;
-  padding: 1rem;
-  border: 1px solid #E2E8F0;
-  border-radius: 16px;
-  background: #FFFFFF;
-  box-shadow: 0 8px 28px -24px rgba(15, 23, 42, 0.35);
-}
-
-.assistant-evidence-heading { display: flex; align-items: center; gap: 0.65rem; padding-bottom: 0.9rem; border-bottom: 1px solid #EEF2F7; }
-.assistant-evidence-icon { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 9px; background: #EFF6FF; color: #2563EB; }
-.assistant-evidence-heading h2 { margin: 0; color: #0F172A; font-size: 0.88rem; font-weight: 800; }
-.assistant-evidence-heading p { margin: 0.12rem 0 0; color: #64748B; font-size: 0.7rem; }
-.assistant-evidence-stat { display: flex; align-items: center; justify-content: space-between; margin: 1rem 0; padding: 0.75rem; border: 1px solid #DBEAFE; border-radius: 10px; background: #F8FBFF; color: #475569; font-size: 0.75rem; }
-.assistant-evidence-stat strong { color: #1D4ED8; font-size: 1.25rem; }
-.assistant-evidence-section { padding: 0.85rem 0; border-top: 1px solid #F1F5F9; }
-.assistant-evidence-label { color: #64748B; font-size: 0.67rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
-.assistant-evidence-section p { display: -webkit-box; margin: 0.35rem 0 0; overflow: hidden; color: #1E293B; font-size: 0.78rem; line-height: 1.45; -webkit-box-orient: vertical; -webkit-line-clamp: 4; }
-.assistant-evidence-source { display: inline-block; margin-top: 0.55rem; color: #2563EB; font-size: 0.68rem; font-weight: 600; }
-.assistant-evidence-note { display: flex; align-items: flex-start; gap: 0.45rem; margin-top: auto; padding-top: 1rem; color: #64748B; font-size: 0.7rem; line-height: 1.45; }
-.assistant-evidence-note svg { flex: 0 0 auto; margin-top: 0.05rem; color: #2563EB; }
-
-@media (max-width: 1050px) {
-  .assistant-investigation-workspace { grid-template-columns: minmax(0, 1fr); }
-  .assistant-evidence-panel { display: none; }
-}
-
-@media (max-width: 700px) {
-  .investigation-console { height: calc(100dvh - 56px); padding: 0.65rem; }
-  .assistant-console-toolbar { padding: 0.55rem 0.7rem !important; }
-  .assistant-console-toolbar > div:last-child { width: 100%; justify-content: space-between; }
-  .assistant-conversation-column .chat-messages { padding: 0.85rem !important; }
-  .assistant-message-row.user .assistant-message-bubble, .assistant-message-row.assistant .assistant-message-bubble { max-width: 94%; }
-  .assistant-follow-ups { padding: 0.5rem 0.85rem !important; overflow-x: auto; flex-wrap: nowrap !important; }
-  .assistant-follow-ups button { flex: 0 0 auto; }
-  .assistant-conversation-column .assistant-v0-inline { margin: 0.35rem 0.65rem 0.65rem; }
-}
-
 /* Collapsible technical details block */
 details {
   color: var(--text-secondary) !important;
@@ -1446,50 +1315,6 @@ details div.glass-panel div {
   flex: 1 1 0%;
   min-width: 0;
   max-width: 100%;
-}
-
-/* Sits above the Users List table and remains reachable while its rows scroll past. */
-.users-table-scrollbar {
-  position: sticky;
-  top: 0;
-  z-index: 12;
-  height: 18px;
-  margin: 0 0 0.35rem;
-  overflow-x: auto;
-  overflow-y: hidden;
-  scrollbar-gutter: stable;
-  border: 1px solid var(--border-color);
-  border-radius: 6px;
-  background: #E2E8F0;
-  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
-}
-
-.users-table-scrollbar::-webkit-scrollbar-track {
-  background: #CBD5E1;
-  border-radius: 6px;
-}
-
-.users-table-scrollbar::-webkit-scrollbar-thumb {
-  background: #94A3B8;
-  border-radius: 6px;
-}
-
-.users-table-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: #64748B;
-}
-
-/* The synchronized scrollbar above is the single horizontal control for this table. */
-.users-table-container {
-  scrollbar-width: none;
-}
-
-.users-table-container::-webkit-scrollbar {
-  display: none;
-}
-
-.users-table-scrollbar:focus-visible {
-  outline: 2px solid var(--accent-blue);
-  outline-offset: 2px;
 }
 
 /* Responsive Filter & Pagination Toolbars */
@@ -3664,13 +3489,6 @@ details div.glass-panel div {
 .veyra-chat-launcher.is-open .veyra-launcher-logo { opacity: 0; transform: scale(0.4) rotate(-90deg); }
 .veyra-chat-launcher.is-open .veyra-launcher-close { opacity: 1; transform: none; }
 .veyra-chat-launcher.is-open::after { animation: none; }
-.veyra-launcher-dock.is-open {
-  right: 1.5rem;
-  bottom: 1.5rem;
-  left: auto;
-  top: auto;
-}
-.veyra-launcher-dock.is-open .veyra-chat-launcher { cursor: pointer; }
 
 @media (prefers-reduced-motion: reduce) {
   .veyra-launcher-logo-dot, .veyra-chat-launcher::after, .veyra-launcher-sparkles, .veyra-chat-launcher:not(.is-open) { animation: none; }
@@ -3703,7 +3521,6 @@ details div.glass-panel div {
 
 @media (max-width: 640px) {
   .veyra-launcher-dock { right: 1rem; bottom: 1rem; }
-  .veyra-launcher-dock.is-open { right: 1rem; bottom: 1rem; }
   .veyra-chat-launcher { height: 52px; min-width: 52px; }
   .veyra-launcher-chip { width: 46px; height: 46px; }
   .veyra-launcher-logo { width: 32px; height: 32px; }
@@ -4625,15 +4442,15 @@ details div.glass-panel div {
   border-left: 1px solid rgba(147, 197, 253, 0.65);
 }
 .settings-ambient .glass-panel.settings-glass:hover {
-  border-top-color: rgba(147, 197, 253, 0.65);
-  border-right-color: rgba(147, 197, 253, 0.65);
-  border-bottom-color: rgba(147, 197, 253, 0.65);
+  border-top-color: rgba(96, 165, 250, 0.8);
+  border-right-color: rgba(96, 165, 250, 0.8);
+  border-bottom-color: rgba(96, 165, 250, 0.8);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.95),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.45),
-    0 0 0 4px rgba(59, 130, 246, 0.04),
-    0 0 30px -4px rgba(59, 130, 246, 0.16),
-    0 18px 40px -20px rgba(29, 78, 216, 0.22);
+    inset 0 0 0 1px rgba(255, 255, 255, 0.5),
+    0 0 0 4px rgba(59, 130, 246, 0.09),
+    0 0 40px -2px rgba(59, 130, 246, 0.38),
+    0 22px 46px -20px rgba(29, 78, 216, 0.42);
 }
 /* inner glow: blue bloom top-left, cyan bloom bottom-right, glass sheen along the top */
 .settings-ambient .glass-panel.settings-glass::before {
@@ -4966,7 +4783,20 @@ details div.glass-panel div {
   .veyra-intro-cta:hover { transform: none; }
 }
 
-.visible-table-scrollbar { position: fixed; z-index: 100; height: 14px; overflow-x: scroll; overflow-y: hidden; background: #e2e8f0; scrollbar-color: #64748b #e2e8f0; }
+/* Keep horizontal table scrollbars visible and easy to drag. */
+.table-container, .table-responsive, .sm-table-wrap { scrollbar-width: auto; scrollbar-color: #64748b #e2e8f0; }
+.table-container::-webkit-scrollbar, .table-responsive::-webkit-scrollbar, .sm-table-wrap::-webkit-scrollbar { width: 10px; height: 10px; }
+.table-container::-webkit-scrollbar-thumb, .table-responsive::-webkit-scrollbar-thumb, .sm-table-wrap::-webkit-scrollbar-thumb { background: #64748b; border-radius: 5px; }
+
+.visible-table-scrollbar {
+  position: fixed;
+  z-index: 100;
+  height: 14px;
+  overflow-x: scroll;
+  overflow-y: hidden;
+  background: #e2e8f0;
+  scrollbar-color: #64748b #e2e8f0;
+}
 .visible-table-scrollbar[hidden] { display: none; }
 .visible-table-scrollbar > div { height: 1px; }
 .visible-table-scrollbar::-webkit-scrollbar { height: 14px; }

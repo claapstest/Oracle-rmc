@@ -96,8 +96,6 @@ export default function AskVeyraWidget({ open, onOpenChange, onQuickPrompt, chil
   }, []);
 
   const handleLauncherPointerDown = useCallback((e: React.PointerEvent<HTMLButtonElement>) => {
-    // The close control stays fixed while Ask VEYRA is open.
-    if (open) return;
     if (e.button !== 0 && e.pointerType === 'mouse') return;
     const dock = dockRef.current;
     if (!dock) return;
@@ -145,7 +143,7 @@ export default function AskVeyraWidget({ open, onOpenChange, onQuickPrompt, chil
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
     window.addEventListener('pointercancel', onPointerUp);
-  }, [open]);
+  }, []);
 
   const handleLauncherClick = () => {
     if (didDragRef.current) {
@@ -157,7 +155,7 @@ export default function AskVeyraWidget({ open, onOpenChange, onQuickPrompt, chil
 
   const isNearTop = Boolean(position && position.y < 140);
   const isLeftSide = Boolean(position && typeof window !== 'undefined' && position.x < window.innerWidth / 2);
-  const dockStyle: React.CSSProperties | undefined = position && !open
+  const dockStyle: React.CSSProperties | undefined = position
     ? { left: `${position.x}px`, top: `${position.y}px`, right: 'auto', bottom: 'auto' }
     : undefined;
 
@@ -201,7 +199,7 @@ export default function AskVeyraWidget({ open, onOpenChange, onQuickPrompt, chil
           className={`veyra-chat-launcher${open ? ' is-open' : ''}`}
           onPointerDown={handleLauncherPointerDown}
           onClick={handleLauncherClick}
-          title={open ? 'Close Ask VEYRA' : 'Click to open Ask VEYRA, or drag to move'}
+          title={open ? 'Close Ask VEYRA (drag to move)' : 'Click to open Ask VEYRA, or drag to move'}
           aria-label={open ? 'Close Ask VEYRA' : 'Open Ask VEYRA'}
           aria-expanded={open}
         >
