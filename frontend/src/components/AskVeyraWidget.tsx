@@ -74,9 +74,9 @@ export default function AskVeyraWidget({ open, onOpenChange, onQuickPrompt, chil
     return () => window.removeEventListener('keydown', onKey);
   }, [open, onOpenChange]);
 
-  // Keep a user-dragged dock inside the viewport on resize or open/close width changes.
+  // Keep the saved launcher position in view while the launcher is closed.
   useEffect(() => {
-    if (!positionRef.current || !dockRef.current) return;
+    if (open || !positionRef.current || !dockRef.current) return;
     const rect = dockRef.current.getBoundingClientRect();
     const clamped = clampLauncherPosition(positionRef.current.x, positionRef.current.y, rect.width, rect.height);
     if (clamped.x !== positionRef.current.x || clamped.y !== positionRef.current.y) {
@@ -86,14 +86,14 @@ export default function AskVeyraWidget({ open, onOpenChange, onQuickPrompt, chil
 
   useEffect(() => {
     const onResize = () => {
-      if (!positionRef.current || !dockRef.current) return;
+      if (open || !positionRef.current || !dockRef.current) return;
       const rect = dockRef.current.getBoundingClientRect();
       const clamped = clampLauncherPosition(positionRef.current.x, positionRef.current.y, rect.width, rect.height);
       setPosition(clamped);
     };
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
-  }, []);
+  }, [open]);
 
   const handleLauncherPointerDown = useCallback((e: React.PointerEvent<HTMLButtonElement>) => {
     if (e.button !== 0 && e.pointerType === 'mouse') return;
@@ -155,7 +155,7 @@ export default function AskVeyraWidget({ open, onOpenChange, onQuickPrompt, chil
 
   const isNearTop = Boolean(position && position.y < 140);
   const isLeftSide = Boolean(position && typeof window !== 'undefined' && position.x < window.innerWidth / 2);
-  const dockStyle: React.CSSProperties | undefined = position
+  const dockStyle: React.CSSProperties | undefined = !open && position
     ? { left: `${position.x}px`, top: `${position.y}px`, right: 'auto', bottom: 'auto' }
     : undefined;
 
@@ -197,9 +197,9 @@ export default function AskVeyraWidget({ open, onOpenChange, onQuickPrompt, chil
         <button
           type="button"
           className={`veyra-chat-launcher${open ? ' is-open' : ''}`}
-          onPointerDown={handleLauncherPointerDown}
+          onPointerDown={open ? undefined : handleLauncherPointerDown}
           onClick={handleLauncherClick}
-          title={open ? 'Close Ask VEYRA (drag to move)' : 'Click to open Ask VEYRA, or drag to move'}
+          title={open ? 'Close Ask VEYRA' : 'Click to open Ask VEYRA, or drag to move'}
           aria-label={open ? 'Close Ask VEYRA' : 'Open Ask VEYRA'}
           aria-expanded={open}
         >

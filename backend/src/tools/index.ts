@@ -152,8 +152,7 @@ export async function getUsersTool(params: {
       count: limit
     });
 
-    const attrFiltered = Boolean(params.businessUnit || params.department || params.job || params.location || params.manager);
-    if (directoryResult && directoryResult.users && (directoryResult.users.length > 0 || attrFiltered)) {
+    if (directoryResult && Array.isArray(directoryResult.users)) {
       users = directoryResult.users;
       totalCount = directoryResult.totalResults;
     } else {

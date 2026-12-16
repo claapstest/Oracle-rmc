@@ -3858,10 +3858,12 @@ function detectProfileQuestion(t: string, original: string): IntentExtraction | 
   const fieldRe = '(?:business[\\s-]*unit|bu|department|dept|job(?:\\s*title)?|position|location|office|manager|line\\s+manager|supervisor)';
   const ofUser = t.match(new RegExp(`\\b(?:what|which|who)(?:'s|\\s+is|\\s+are)?\\s+(?:the\\s+)?${fieldRe}\\s+(?:of|for)\\s+(?:user\\s+)?(.+?)\\s*\\??$`))
     || t.match(new RegExp(`\\b(?:what|which|who)(?:'s|\\s+is)?\\s+(?:user\\s+)?([\\w.@-]+(?:\\s+[\\w.@-]+)?)'s\\s+${fieldRe}\\b`))
-    || t.match(new RegExp(`\\b(?:which|what)\\s+${fieldRe}\\s+(?:is|does|do)\\s+(?:user\\s+)?(.+?)\\s+(?:in|assigned\\s+to|belong(?:s)?\\s+to|work(?:s)?\\s+(?:in|at|for)|based\\s+in|report(?:s)?\\s+to)\\b`));
+    || t.match(new RegExp(`\\b(?:which|what)\\s+${fieldRe}\\s+(?:is|does|do)\\s+(?:user\\s+)?(.+?)\\s+(?:in|assigned\\s+to|belong(?:s)?\\s+to|work(?:s)?\\s+(?:in|at|for)|based\\s+in|report(?:s)?\\s+to)\\b`))
+    || t.match(new RegExp(`^(?:the\\s+)?(?:user\\s+)?([a-z0-9_.@-]+)(?:\\s+user)?\\s+(?:is|belongs?|works?)\\s+(?:from|in|at|to|under)\\s+(?:which|what)\\s+${fieldRe}\\s*[?.!]*$`))
+    || t.match(new RegExp(`^(?:which|what)\\s+${fieldRe}\\s+(?:is|does)\\s+(?:the\\s+)?user\\s+([a-z0-9_.@-]+)\\s+(?:in|from|belong(?:s)?\\s+to|work(?:s)?\\s+in)\\s*[?.!]*$`));
   if (ofUser) {
     const rawTarget = ofUser[1].replace(/[?'"]+$/g, '').replace(/^(?:the\s+)?user\s+/i, '').replace(/\s+user$/i, '').trim();
-    if (rawTarget && !/\b(?:users?|people|employees|everyone|all)\b/i.test(rawTarget)) {
+    if (rawTarget && !/\b(?:users?|people|employees|everyone|all)\b/i.test(rawTarget) && !/^(?:is|are|does|do|the|a|an|which|what|who)$/i.test(rawTarget)) {
       return { intent: 'GET_USER', parameters: { userId: originalCase(original, rawTarget), targetField: field }, explanation: `The ${field} of one user.` };
     }
   }
@@ -3890,8 +3892,8 @@ function detectProfileQuestion(t: string, original: string): IntentExtraction | 
   // A named value: "in the X business unit", "in business unit X", "in X department", "located in X", "with job X"
   // Keep "Business Unit" / "BU" when it is part of the named value (e.g. "US1 Business Unit" vs "US1 BU").
   const valuePats: RegExp[] = [
-    /\b(?:in|from|of|at|under|within|for|about|having|with|to)\s+(?:the\s+)?(.+?\s+(?:business[\s-]*unit|bu))\b/,
-    /\b(?:in|from|of|at|under|within|for|about|having|with|to)\s+(?:the\s+)?(.+?)\s+(?:department|dept|location|office|site)\b/,
+    /\b(?:in|from|of|at|under|within|for|about|having|with|to)\s+(?:the\s+)?(?!users?\b|the\s+users?\b)(.+?\s+(?:business[\s-]*unit|bu))\b/,
+    /\b(?:in|from|of|at|under|within|for|about|having|with|to)\s+(?:the\s+)?(?!users?\b|the\s+users?\b)(.+?)\s+(?:department|dept|location|office|site)\b/,
     /\b(?:business[\s-]*unit|bu|department|dept|location|office|site|job(?:\s*title)?|position)\s+(?:is\s+|of\s+|named\s+|called\s+|=\s*)?["']?(.+?)["']?\s*\??$/,
     /\b(?:located|based|working|work)\s+(?:in|at)\s+(?:the\s+)?(.+?)\s*\??$/,
     /\b(?:with|having)\s+(?:the\s+)?job\s+(?:title\s+)?(?:of\s+)?(.+?)\s*\??$/,
@@ -4226,8 +4228,30 @@ function applyRoleModuleRules(message: string, intentData: IntentExtraction): In
 // ---------------------------------------------------------------------------------------------------------
 const LAST_TURN_TTL_MS = 30 * 60 * 1000;
 const MAX_CONVERSATION_TURNS = 10;
-interface ConversationMemoryTurn { question: string; answer: string; at: number; auditContext?: boolean }
+interface ConversationMemoryTurn { question: string; answer: string; at: number; auditContext?: boolean; userId?: string; userRoleFilter?: string; listRequest?: { intent: string; parameters: any } }
 const lastTurnBySession = new Map<string, ConversationMemoryTurn[]>();
+
+function listRequestForCount(intent: string, parameters: any): { intent: string; parameters: any } | undefined {
+  const p = parameters || {};
+  if (intent === 'SECURITY_INSIGHT' && p.countOnly && ['USERS_BY_ATTRIBUTE', 'BUSINESS_UNIT_USERS'].includes(p.insight) && p.value) {
+    const { countOnly, ...filters } = p;
+    return { intent, parameters: filters };
+  }
+  if (p.countOnly && ['LIST_USERS', 'LIST_ROLES', 'CONTROLS_LIST', 'INCIDENTS_LIST', 'CERTIFICATIONS_LIST'].includes(intent)) {
+    const { countOnly, ...filters } = p;
+    return { intent, parameters: filters };
+  }
+  if (intent !== 'SECURITY_STATISTICS') return undefined;
+  const userFilters: Record<string, string> = { TOTAL_USERS: 'NONE', USERS: 'NONE', ACTIVE_USERS: 'ACTIVE', INACTIVE_USERS: 'INACTIVE', SINGLE_ROLE_USERS: 'SINGLE_ROLE', MULTIPLE_ROLE_USERS: 'MULTIPLE_ROLES', USERS_WITHOUT_ROLES: 'NO_ROLES', SECURITY_ADMINS: 'SECURITY_ADMINS' };
+  if (userFilters[p.targetMetric]) return { intent: 'LIST_USERS', parameters: { filterType: userFilters[p.targetMetric] } };
+  const roleCategories: Record<string, string> = { DUTY_ROLES: 'Duty', JOB_ROLES: 'Job', ABSTRACT_ROLES: 'Abstract', DATA_ROLES: 'Data', GRC_ROLES: 'GRC' };
+  if (p.targetMetric === 'TOTAL_ROLES' || roleCategories[p.targetMetric]) return { intent: 'LIST_ROLES', parameters: { ...(roleCategories[p.targetMetric] ? { category: roleCategories[p.targetMetric] } : p.category ? { category: p.category } : {}) } };
+  const controls: Record<string, string | undefined> = { TOTAL_CONTROLS: undefined, ACCESS_CONTROLS: 'Access', TRANSACTION_CONTROLS: 'Transaction' };
+  if (Object.prototype.hasOwnProperty.call(controls, p.targetMetric)) return { intent: 'CONTROLS_LIST', parameters: { ...(controls[p.targetMetric] ? { type: controls[p.targetMetric] } : {}), ...(p.controlStatus ? { status: p.controlStatus } : {}) } };
+  const incidents: Record<string, string | undefined> = { TOTAL_INCIDENTS: undefined, ACCESS_INCIDENTS: 'ACCESS', TRANSACTION_INCIDENTS: 'TRANSACTION' };
+  if (Object.prototype.hasOwnProperty.call(incidents, p.targetMetric)) return { intent: 'INCIDENTS_LIST', parameters: { ...(incidents[p.targetMetric] ? { controlType: incidents[p.targetMetric] } : {}), ...(p.lifecycleStatus ? { status: p.lifecycleStatus } : {}) } };
+  return undefined;
+}
 
 export function isAuditDateFollowUp(message: string): boolean {
   return /^(?:today|yesterday|last\s+\d+\s+days?|past\s+\d+\s+days?|last\s+week|this\s+week|from\s+\d{4}-\d{2}-\d{2}\s+to\s+\d{4}-\d{2}-\d{2})[?.!\s]*$/i.test(message.trim());
@@ -4312,11 +4336,25 @@ export async function processUserMessage(
   const key = sessionKeyOf(context, caller);
   let question = message;
   let rewrittenFrom: string | null = null;
+  let resolvedStatusUserId: string | undefined;
+  let listRequest: { intent: string; parameters: any } | undefined;
   let history: ConversationMemoryTurn[] = [];
   if (key) {
     history = (lastTurnBySession.get(key) || []).filter(turn => Date.now() - turn.at < LAST_TURN_TTL_MS);
     const last = history[history.length - 1];
-    if (last && Date.now() - last.at < LAST_TURN_TTL_MS && last.auditContext && isAuditDateFollowUp(message)) {
+    if (last?.listRequest && /^(?:(?:and|also|please)\s+)?(?:show|list|display|give)(?:\s+(?:me|out))?(?:\s+(?:them|those|these|those users|these users|the users|the results|the records|the list))?\s*[?.!]*$/i.test(message.trim())) {
+      listRequest = last.listRequest;
+      rewrittenFrom = message;
+      question = `Show the records for: ${last.question}`;
+    } else if (last?.userRoleFilter && /^(?:(?:and|also)\s+)?(?:show|list|display|give|show me|list out)(?:\s+me)?\s+(?:them|those|these|those users|these users|the users)\s*[?.!]*$/i.test(message.trim())) {
+      const roleScope = last.userRoleFilter === 'SINGLE_ROLE' ? 'exactly one role' : last.userRoleFilter === 'MULTIPLE_ROLES' ? 'multiple roles' : 'no roles';
+      rewrittenFrom = message;
+      question = `List users with ${roleScope}`;
+    } else if (last?.userId && /^(?:(?:and|also)\s+)?(?:is|was)\s+(?:he|she|they|this user|that user)\s+(?:still\s+)?(?:active|inactive|enabled|disabled)\s*[?.!]*$/i.test(message.trim())) {
+      resolvedStatusUserId = last.userId;
+      rewrittenFrom = message;
+      question = `Is user ${last.userId} active?`;
+    } else if (last && Date.now() - last.at < LAST_TURN_TTL_MS && last.auditContext && isAuditDateFollowUp(message)) {
       rewrittenFrom = message;
       question = replaceAuditDate(last.question, message);
     } else if (last && Date.now() - last.at < LAST_TURN_TTL_MS && !findStandaloneAuditObject(message) && !isConversationalTurn(message) && getLlmEgressPolicy().enabled) {
@@ -4327,13 +4365,33 @@ export async function processUserMessage(
       }
     }
   }
-  const res = stripSourcesFromResponse(await processUserMessageCore(question, context, caller));
+  let response: AIResponse;
+  if (resolvedStatusUserId) {
+    const params = { userId: resolvedStatusUserId, targetField: 'status' };
+    const result = await dispatchTool({ toolId: 'GET_USER', params, caller });
+    const user = result.success && result.data?.displayName ? result.data : null;
+    const status = user?.active;
+    const summary = !result.success ? (result.error || 'I could not retrieve the user’s current status.')
+      : typeof status !== 'boolean' ? 'I could not determine the user’s current account status.'
+      : `${user.displayName} (${user.userName || resolvedStatusUserId}) is ${status ? 'active' : 'inactive'}.`;
+    response = { message: summary, intent: 'GET_USER', parameters: params, toolResult: result,
+      structuredData: buildStructuredResponse('GET_USER', params, result, { summary, keyFindings: [], riskHighlights: [] }) };
+  } else {
+    response = await processUserMessageCore(question, context, caller, listRequest);
+  }
+  const res = stripSourcesFromResponse(response);
   if (key && res.intent !== 'CONVERSATIONAL') {
     history.push({
       question: String((res as any).interpretedQuestion || question).slice(0, 1000),
       answer: String(res.message || '').slice(0, 600),
       at: Date.now(),
-      auditContext: res.intent === 'AUDIT_HISTORY' && res.toolResult?.success === true
+      auditContext: res.intent === 'AUDIT_HISTORY' && res.toolResult?.success === true,
+      listRequest: res.toolResult?.success ? (listRequest || listRequestForCount(res.intent, res.parameters)) : undefined,
+      userRoleFilter: res.toolResult?.success ? ({ SINGLE_ROLE_USERS: 'SINGLE_ROLE', MULTIPLE_ROLE_USERS: 'MULTIPLE_ROLES', USERS_WITHOUT_ROLES: 'NO_ROLES' } as Record<string, string>)[res.parameters?.targetMetric] ||
+        (res.intent === 'LIST_USERS' && ['SINGLE_ROLE', 'MULTIPLE_ROLES', 'NO_ROLES'].includes(res.parameters?.filterType) ? res.parameters.filterType : undefined) : undefined,
+      userId: (res.intent === 'GET_USER' || res.intent === 'ROLES_BY_USER') && res.toolResult?.success &&
+        typeof res.toolResult.data?.userName === 'string' && res.toolResult.data?.displayName
+        ? res.toolResult.data.userName : undefined
     });
     lastTurnBySession.set(key, history.slice(-MAX_CONVERSATION_TURNS));
   }
@@ -4348,7 +4406,8 @@ export async function processUserMessage(
 async function processUserMessageCore(
   message: string,
   context?: any,
-  caller?: ToolCallerContext
+  caller?: ToolCallerContext,
+  forcedListRequest?: { intent: string; parameters: any }
 ): Promise<AIResponse> {
   let intentData: IntentExtraction = { intent: 'UNKNOWN', parameters: {}, explanation: '' };
   let errorMsg = '';
@@ -4764,7 +4823,7 @@ Only output valid JSON matching the schema. Do not include markdown formatting o
     }
   }
 
-  if (intentData.intent === 'CONVERSATIONAL') {
+  if (intentData.intent === 'CONVERSATIONAL' && !forcedListRequest) {
     return await answerConversationally(message, callGroqCompletions);
   }
 
@@ -5017,6 +5076,10 @@ Only output valid JSON matching the schema. Do not include markdown formatting o
     }
   }
 
+  if (forcedListRequest) {
+    intentData = { intent: forcedListRequest.intent as IntentExtraction['intent'], parameters: forcedListRequest.parameters, explanation: 'Listing the population from the preceding count.' };
+  }
+
   if (intentData.intent === 'UNKNOWN') {
     const metricFallback = resolveMetricFromQuery(message);
     if (metricFallback.matched) {
@@ -5047,12 +5110,27 @@ Only output valid JSON matching the schema. Do not include markdown formatting o
     }
   }
 
+  // Explicit requests to display user populations must return rows rather than
+  // being reclassified as a count by the metric resolver.
+  if (/^(?:list|show|display|give|fetch|find)\s+(?:me\s+)?(?:all\s+)?(?:the\s+)?users?\s+(?:(?:who|that)\s+(?:has|have|holds?|is assigned)\s+|with\s+)(?:(?:exactly|only)\s+)?(?:single|one|1|multiple|more than one|more than 1|no|without|zero)\s+(?:assigned\s+)?roles?\s*[?.!]*$/i.test(message.trim())) {
+    const singleRole = /\b(?:single|one|1)\s+(?:assigned\s+)?role\b/i.test(message);
+    const multipleRoles = /\b(?:multiple|more than one|more than 1)\s+(?:assigned\s+)?roles?\b/i.test(message);
+    const noRoles = /\b(?:no|without|zero)\s+(?:assigned\s+)?roles?\b/i.test(message);
+    if (singleRole || multipleRoles || noRoles) {
+      intentData = { intent: 'LIST_USERS', parameters: { filterType: singleRole ? 'SINGLE_ROLE' : multipleRoles ? 'MULTIPLE_ROLES' : 'NO_ROLES' }, explanation: 'Listing users in the requested role-count population.' };
+    }
+  }
+
   // Consistent count-only mode across all sectors when user asks for counts without listing rows
   if (
     /\b(?:count|how\s+many|number\s+of|total)\b/i.test(message) &&
     !/\b(?:list|show\s+(?:me\s+)?(?:all|the)|display|export|table)\b/i.test(message)
   ) {
     intentData.parameters = { ...(intentData.parameters || {}), countOnly: true };
+  }
+
+  if (forcedListRequest) {
+    intentData = { intent: forcedListRequest.intent as IntentExtraction['intent'], parameters: forcedListRequest.parameters, explanation: 'Listing the population from the preceding count.' };
   }
 
   // Step 2: Execute Controlled Tool Operation via Typed Allowlisted Dispatcher (VEYRA-202)

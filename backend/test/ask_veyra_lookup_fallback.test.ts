@@ -12,9 +12,20 @@ async function main() {
   const oldMode = process.env.LLM_EGRESS_MODE;
   const oldControl = TOOL_DESCRIPTORS.CONTROL_DETAILS.handler;
   const oldAudit = TOOL_DESCRIPTORS.AUDIT_HISTORY.handler;
+  const oldUser = TOOL_DESCRIPTORS.GET_USER.handler;
+  const oldListUsers = TOOL_DESCRIPTORS.LIST_USERS.handler;
+  const oldStats = TOOL_DESCRIPTORS.SECURITY_STATISTICS.handler;
+  const oldRoles = TOOL_DESCRIPTORS.LIST_ROLES.handler;
+  const oldControls = TOOL_DESCRIPTORS.CONTROLS_LIST.handler;
+  const oldInsight = TOOL_DESCRIPTORS.SECURITY_INSIGHT.handler;
   const oldUniversal = universalDatabaseChatbotService.processQuery;
   const caller = { userId: 'test', sessionId: 'audit-date-test', role: 'ADMIN', permissions: ['ASK_VEYRA'] };
   const auditCalls: any[] = [];
+  const userCalls: any[] = [];
+  const listCalls: any[] = [];
+  const roleCalls: any[] = [];
+  const controlCalls: any[] = [];
+  const insightCalls: any[] = [];
   let universalCalls = 0;
   let rewriteCalls = 0;
   const rewriteInputs: string[] = [];
@@ -33,6 +44,14 @@ async function main() {
       const isAudit = /audit history/i.test(input);
       const response = isAudit
         ? { intent: 'AUDIT_HISTORY', parameters: { product: 'Cash Management', businessObjectType: 'Bank Account Transaction Creation Rule' } }
+        : /how many users in NG Test Dep Admin/i.test(input)
+        ? { intent: 'SECURITY_INSIGHT', parameters: { insight: 'USERS_BY_ATTRIBUTE', attribute: 'DEPARTMENT', value: 'NG Test Dep Admin' } }
+        : /how many duty roles/i.test(input)
+        ? { intent: 'SECURITY_STATISTICS', parameters: { targetMetric: 'DUTY_ROLES' } }
+        : /how many access controls/i.test(input)
+        ? { intent: 'SECURITY_STATISTICS', parameters: { targetMetric: 'ACCESS_CONTROLS' } }
+        : /how many users have exactly one role/i.test(input)
+        ? { intent: 'SECURITY_STATISTICS', parameters: { targetMetric: 'SINGLE_ROLE_USERS' } }
         : { intent: 'CONTROL_DETAILS', parameters: { controlName: input } };
       return { data: { choices: [{ message: { content: JSON.stringify(response) } }] } } as any;
     }) as any;
@@ -46,6 +65,34 @@ async function main() {
         tool: 'getAuditHistory', parameters: params, dataSource: 'test', timestamp: new Date().toISOString(), success: true,
         data: params.fromDate ? { entries: [], total: 0 } : { clarificationRequired: true, missingFields: ['dateRange'], message: 'Please specify a date range.' }
       };
+    }) as any;
+    TOOL_DESCRIPTORS.GET_USER.handler = (async (params: any) => {
+      userCalls.push(params);
+      return { tool: 'getUser', parameters: params, dataSource: 'test', timestamp: new Date().toISOString(), success: true,
+        data: { userName: params.userId, displayName: 'Gopal Kumar', department: 'Finance', active: true } };
+    }) as any;
+    TOOL_DESCRIPTORS.LIST_USERS.handler = (async (params: any) => {
+      listCalls.push(params);
+      return { tool: 'getUsers', parameters: params, dataSource: 'test', timestamp: new Date().toISOString(), success: true,
+        data: { users: [{ userName: 'adfd', displayName: 'Gopal Kumar', active: true, assignedRoles: ['Employee'] }], totalMatching: 1, totalCount: 1 } };
+    }) as any;
+    TOOL_DESCRIPTORS.SECURITY_STATISTICS.handler = (async (params: any) => ({
+      tool: 'getSecurityStatistics', parameters: params, dataSource: 'test', timestamp: new Date().toISOString(), success: true,
+      data: { totalUsers: 1, singleRoleUsersCount: 1, multipleRoleUsersCount: 0, usersWithoutRolesCount: 0 }
+    })) as any;
+    TOOL_DESCRIPTORS.LIST_ROLES.handler = (async (params: any) => {
+      roleCalls.push(params);
+      return { tool: 'getRoles', parameters: params, dataSource: 'test', timestamp: new Date().toISOString(), success: true, data: { roles: [{ roleName: 'Example duty', roleCode: 'EXAMPLE', category: 'Duty' }], totalCount: 1 } };
+    }) as any;
+    TOOL_DESCRIPTORS.CONTROLS_LIST.handler = (async (params: any) => {
+      controlCalls.push(params);
+      return { tool: 'listControls', parameters: params, dataSource: 'test', timestamp: new Date().toISOString(), success: true, data: { controls: [{ control: '1', name: 'Example control', type: 'Access' }], totalMatching: 1, totalControls: 1, returned: 1 } };
+    }) as any;
+    TOOL_DESCRIPTORS.SECURITY_INSIGHT.handler = (async (params: any) => {
+      insightCalls.push(params);
+      return { tool: 'securityInsight', parameters: params, dataSource: 'test', timestamp: new Date().toISOString(), success: true,
+        data: { insight: 'USERS_BY_ATTRIBUTE', attribute: 'DEPARTMENT', label: 'Department', mode: 'LIST', value: params.value,
+          total: 1, active: 1, matchedValues: ['HR Department'], table: { type: 'insight_users', columns: ['Username'], rows: [{ userName: 'adfd', displayName: 'Gopal Kumar', department: 'HR Department' }] } } };
     }) as any;
     universalDatabaseChatbotService.processQuery = (async (_q: any, _c: any, opts: any) => {
       universalCalls++;
@@ -113,6 +160,60 @@ async function main() {
     const callsBeforeDenied = universalCalls;
     await processUserMessage('made up control', {}, { ...caller, role: 'AUDIT_SUPERVISOR', sessionId: 'denied-test' });
     assert.equal(universalCalls, callsBeforeDenied);
+    for (const question of ['adfd user is from which department', 'user ADFD is in which department?', 'which department is user adfd in?']) {
+      const result = await processUserMessage(question, { conversationId: `profile-${userCalls.length}` }, caller);
+      assert.equal(result.intent, 'GET_USER', question);
+      assert.equal(userCalls[userCalls.length - 1].userId.toLowerCase(), 'adfd', question);
+      assert.equal(userCalls[userCalls.length - 1].targetField, 'department', question);
+    }
+    const personContext = { conversationId: 'person-follow-up' };
+    await processUserMessage('adfd user is from which department', personContext, caller);
+    const statusAnswer = await processUserMessage('is he active?', personContext, caller);
+    assert.equal(statusAnswer.intent, 'GET_USER');
+    assert.equal(userCalls[userCalls.length - 1].userId.toLowerCase(), 'adfd');
+    assert.match(statusAnswer.message, /Gopal Kumar.*\bactive\b/i);
+    const listing = await processUserMessage('display users who has single role', { conversationId: 'list-test' }, caller);
+    assert.equal(listing.intent, 'LIST_USERS');
+    assert.equal(listCalls[listCalls.length - 1].filterType, 'SINGLE_ROLE');
+    assert.equal(listing.structuredData?.table?.rows[0].userName, 'adfd');
+    const counted = await processUserMessage('how many users have exactly one role', { conversationId: 'count-test' }, caller);
+    assert.equal(counted.intent, 'SECURITY_STATISTICS');
+    const followList = await processUserMessage('show them', { conversationId: 'count-test' }, caller);
+    assert.equal(followList.intent, 'LIST_USERS');
+    assert.equal(listCalls[listCalls.length - 1].filterType, 'SINGLE_ROLE');
+    assert.equal(followList.structuredData?.table?.rows[0].userName, 'adfd');
+    for (const follow of ['show', 'list out', 'show them']) {
+      const nextList = await processUserMessage(follow, { conversationId: 'count-test' }, caller);
+      assert.equal(nextList.intent, 'LIST_USERS', follow);
+      assert.equal(listCalls[listCalls.length - 1].filterType, 'SINGLE_ROLE', follow);
+      assert.equal(nextList.structuredData?.table?.rows[0].userName, 'adfd', follow);
+    }
+    await processUserMessage('how many duty roles', { conversationId: 'role-count' }, caller);
+    const roleList = await processUserMessage('show', { conversationId: 'role-count' }, caller);
+    assert.equal(roleList.intent, 'LIST_ROLES');
+    assert.equal(roleCalls[0].category, 'Duty');
+    await processUserMessage('how many access controls', { conversationId: 'control-count' }, caller);
+    const controlsList = await processUserMessage('list out', { conversationId: 'control-count' }, caller);
+    assert.equal(controlsList.intent, 'CONTROLS_LIST');
+    assert.equal(controlCalls[0].type, 'Access');
+    const hrUsers = await processUserMessage('give me the list of users from HR department', { conversationId: 'hr-department' }, caller);
+    assert.equal(hrUsers.intent, 'SECURITY_INSIGHT');
+    assert.equal(insightCalls[insightCalls.length - 1].attribute, 'DEPARTMENT');
+    assert.equal(insightCalls[insightCalls.length - 1].value.toLowerCase(), 'hr');
+    assert.equal(insightCalls[insightCalls.length - 1].valueAsked.toLowerCase(), 'hr department');
+    assert.equal(hrUsers.structuredData?.table?.rows[0].userName, 'adfd');
+    await processUserMessage('show users by department', { conversationId: 'department-breakdown' }, caller);
+    assert.equal(insightCalls[insightCalls.length - 1].value, undefined);
+    const deptCount = await processUserMessage('how many users in NG Test Dep Admin', { conversationId: 'department-count' }, caller);
+    assert.equal(deptCount.intent, 'SECURITY_INSIGHT');
+    assert.equal(deptCount.parameters.countOnly, true);
+    assert.equal(deptCount.structuredData?.table, undefined);
+    assert.doesNotMatch(deptCount.message, /table shows/i);
+    const deptList = await processUserMessage('list out them', { conversationId: 'department-count' }, caller);
+    assert.equal(deptList.intent, 'SECURITY_INSIGHT');
+    assert.equal(insightCalls[insightCalls.length - 1].value, 'NG Test Dep Admin');
+    assert.equal(insightCalls[insightCalls.length - 1].countOnly, undefined);
+    assert.equal(deptList.structuredData?.table?.rows[0].userName, 'adfd');
     console.log('Ask VEYRA lookup fallback and audit date follow-up passed.');
   } finally {
     axios.post = oldPost;
@@ -120,6 +221,12 @@ async function main() {
     if (oldMode === undefined) delete process.env.LLM_EGRESS_MODE; else process.env.LLM_EGRESS_MODE = oldMode;
     TOOL_DESCRIPTORS.CONTROL_DETAILS.handler = oldControl;
     TOOL_DESCRIPTORS.AUDIT_HISTORY.handler = oldAudit;
+    TOOL_DESCRIPTORS.GET_USER.handler = oldUser;
+    TOOL_DESCRIPTORS.LIST_USERS.handler = oldListUsers;
+    TOOL_DESCRIPTORS.SECURITY_STATISTICS.handler = oldStats;
+    TOOL_DESCRIPTORS.LIST_ROLES.handler = oldRoles;
+    TOOL_DESCRIPTORS.CONTROLS_LIST.handler = oldControls;
+    TOOL_DESCRIPTORS.SECURITY_INSIGHT.handler = oldInsight;
     universalDatabaseChatbotService.processQuery = oldUniversal;
     await pool.end();
     if (readOnlyPool && readOnlyPool !== pool) await readOnlyPool.end();

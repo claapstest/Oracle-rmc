@@ -3487,6 +3487,7 @@ details div.glass-panel div {
 
 /* Open state: logo turns into a close X */
 .veyra-chat-launcher.is-open .veyra-launcher-logo { opacity: 0; transform: scale(0.4) rotate(-90deg); }
+.veyra-chat-launcher.is-open { cursor: pointer; }
 .veyra-chat-launcher.is-open .veyra-launcher-close { opacity: 1; transform: none; }
 .veyra-chat-launcher.is-open::after { animation: none; }
 
