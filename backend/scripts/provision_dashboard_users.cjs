@@ -95,10 +95,6 @@ async function provisionUsers() {
       console.log(`✅ Provisioned: ${user.email} (${user.roleCode}) with password "${user.password}"`);
     }
 
-    // Clear any active sessions so user can immediately log in cleanly
-    await pool.query("UPDATE veyra_session SET status = 'EXPIRED' WHERE status = 'ACTIVE'");
-    console.log('✅ Cleared active sessions in veyra_session table.');
-
   } catch (err) {
     console.error('❌ Error provisioning users:', err);
     process.exit(1);
