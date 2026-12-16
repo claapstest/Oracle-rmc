@@ -142,7 +142,7 @@ function userPrivilegesNarrative(d: any): string {
     note + ' The table shows each privilege and the assigned role it comes through.';
 }
 
-function insightNarrative(d: any): string | null {
+function insightNarrative(d: any, p: any = {}): string | null {
   const rows: any[] = Array.isArray(d?.table?.rows) ? d.table.rows : [];
   switch (d?.insight) {
     case 'PRIVILEGE_COUNT':
@@ -218,13 +218,13 @@ function insightNarrative(d: any): string | null {
       const statusLine = active0 === total ? (total === 1 ? 'They are active.' : 'All of them are active.') : `${b(fmt(active0))} active and ${b(fmt(total - active0))} inactive.`;
       if (d.attribute === 'MANAGER') {
         const mgr = vals.length === 1 ? b(vals[0]) : `managers matching ${b(d.value)} (${joinNames(vals.slice(0, 5))})`;
-        return `${b(plural(total, 'user'))} ${total === 1 ? 'reports' : 'report'} to ${mgr}. ${statusLine} The table shows each one with their business unit, department, job and location.`;
+        return `${b(plural(total, 'user'))} ${total === 1 ? 'reports' : 'report'} to ${mgr}. ${statusLine}` + (p.countOnly ? '' : ' The table shows each one with their business unit, department, job and location.');
       }
       const where = vals.length === 1 ? `${lower} ${b(vals[0])}` : `${plural(vals.length, lower, plur)} matching ${b(d.value)} (${joinNames(vals.slice(0, 5))}${vals.length > 5 ? ', and more' : ''})`;
       const active = num(d.active);
       return `${b(plural(total, 'user'))} ${total === 1 ? 'is' : 'are'} in ${where}. ` +
         (active === total ? (total === 1 ? 'They are active.' : 'All of them are active.') : `${b(fmt(active))} active and ${b(fmt(total - active))} inactive.`) +
-        ' The table shows each one with their business unit, department, job, location, manager and role count.';
+        (p.countOnly ? '' : ' The table shows each one with their business unit, department, job, location, manager and role count.');
     }
 
     case 'PRIORITY_CONTROLS': {
@@ -798,7 +798,7 @@ export function composeNarrative(intent: string, parameters: any, toolResult: To
     }
 
     case 'SECURITY_INSIGHT':
-      return insightNarrative(data);
+      return insightNarrative(data, p);
 
     case 'ROLE_HIERARCHY': {
       if (data.ambiguous && Array.isArray(data.matches)) return ambiguousRoles(data);

@@ -519,7 +519,7 @@ export default function Users({
         </div>
 
         {/* Table Grid: live Oracle User Details Report (SCIM + HCM + BIP) */}
-        <div className="table-container" style={{ margin: 0, overflowX: 'auto' }}>
+        <div className="table-container" style={{ margin: 0, overflowX: 'auto', maxHeight: '65vh' }}>
           <table className="enterprise-table" style={{ minWidth: '1700px' }}>
             <thead>
               <tr>

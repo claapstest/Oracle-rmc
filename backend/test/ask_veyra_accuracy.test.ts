@@ -131,6 +131,8 @@ const cases: Case[] = [
   { q: 'What is the court of inserts and deletions of payables in audit?', checks: [intent('AUDIT_HISTORY'), param('product', 'Payables'), param('eventBreakdown', 'true')] },
   { q: 'Display the audit history of product general ledger and business object accounting Calander setup from 01-09-26 to 30-09-26?', checks: [intent('AUDIT_HISTORY'),
     param('product', 'General Ledger'), param('businessObjectType', 'Accounting Calendar Setup'), param('fromDate', '2026-09-01'), param('toDate', '2026-09-30')] },
+  { q: 'Show me the old and new values for updated records in the Account business object in Student records between 1-10-2026 and 30-10-2026 done by Laila Farouk user', checks: [intent('AUDIT_HISTORY'),
+    param('product', 'Student Records'), param('businessObjectType', 'Account'), param('action', 'UPDATE'), param('changedBy', 'Laila Farouk'), param('fromDate', '2026-10-01'), param('toDate', '2026-10-30'), param('requireValueChanges', 'true')] },
   { q: 'How many changes were made to payables product in last week?', checks: [intent('AUDIT_HISTORY'), param('product', 'Payables'), r => r.parameters?.businessObjectType ? `businessObjectType=${r.parameters.businessObjectType}, expected all of Payables` : null] },
   { q: 'Show audit record for hub integration user', checks: [intent('SECURITY_INSIGHT'), param('actor', /hub integration/i)] },
   { q: 'What is the person number of akorchmar@deloitte.com?', checks: [intent('GET_USER'),

@@ -1975,6 +1975,7 @@ export const PaginatedTable = React.memo(function PaginatedTable({
           margin: 0, 
           width: '100%', 
           overflowX: 'auto',
+          maxHeight: '55vh',
           border: '1px solid var(--border-color)',
           borderRadius: '8px',
           boxShadow: '0 1px 3px rgba(0,0,0,0.02)'

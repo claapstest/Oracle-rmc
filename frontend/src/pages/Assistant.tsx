@@ -17,7 +17,6 @@ import {
   Edit2,
   Copy,
   Check,
-  ExternalLink,
   History,
   Clock,
   Trash2,
@@ -25,7 +24,7 @@ import {
   Zap,
   Search
 } from 'lucide-react';
-import { api, prepareInvestigationTabBridge } from '../services/api';
+import { api } from '../services/api';
 import { PaginatedTable, AssignedRolesList } from '../components/InvestigationComponents';
 import { TableExportControl } from '../components/TableExportControl';
 import { VercelV0Chat, V0ToolbarButton } from '../components/ui/v0-ai-chat';
@@ -47,24 +46,6 @@ import {
   clearSecuritySession,
   type TablePaginationState
 } from '../services/securitySessionService';
-
-// Global in-memory cache of investigation snapshots for seamless same-browser child tab access
-const globalInvestigationSnapshots = new Map<string, any>();
-(window as any).__oracleInvestigationSnapshots = globalInvestigationSnapshots;
-
-if (typeof BroadcastChannel !== 'undefined') {
-  try {
-    const channel = new BroadcastChannel('oracle_investigation_channel');
-    channel.onmessage = (event) => {
-      if (event.data?.type === 'REQUEST_SNAPSHOT' && event.data?.id) {
-        const found = globalInvestigationSnapshots.get(event.data.id);
-        if (found) {
-          channel.postMessage({ type: 'SNAPSHOT_DATA', id: event.data.id, payload: found });
-        }
-      }
-    };
-  } catch (_) { }
-}
 
 function ChatLoader() {
   const [stage, setStage] = useState(0);
@@ -118,19 +99,22 @@ interface AssistantProps {
   onOpenFullInvestigation?: (investigationId: string, payload?: any) => void;
 }
 
+function newConversationId(): string {
+  return globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
 export default function Assistant({
   currentUser = '',
   initialQuestion,
   clearInitialQuestion,
-  environmentMode,
   onNavigatePage,
-  onInvestigate,
-  onOpenFullInvestigation
+  onInvestigate
 }: AssistantProps) {
   // Try restoring saved session from sessionStorage on mount
   const savedSession = React.useMemo(() => {
     return currentUser ? loadSecuritySession(currentUser) : null;
   }, [currentUser]);
+  const conversationIdRef = useRef(savedSession?.conversationId || newConversationId());
 
   const [messages, setMessages] = useState<Message[]>(() => {
     if (savedSession && savedSession.messages && savedSession.messages.length > 0) {
@@ -225,6 +209,7 @@ export default function Assistant({
   };
 
   const handleClearHistory = () => {
+    conversationIdRef.current = newConversationId();
     clearSecuritySession(currentUser);
     setMessages([
       {
@@ -244,6 +229,7 @@ export default function Assistant({
     if (!currentUser) return;
     const session = loadSecuritySession(currentUser);
     if (session && session.messages && session.messages.length > 1) {
+      conversationIdRef.current = session.conversationId || newConversationId();
       setMessages(session.messages);
       if (session.tableStates) setTableStates(session.tableStates);
       if (session.rolesListStates) setRolesListStates(session.rolesListStates);
@@ -299,6 +285,7 @@ export default function Assistant({
     }
     saveSecuritySession(currentUser, {
       messages,
+      conversationId: conversationIdRef.current,
       tableStates,
       rolesListStates,
       expandedDetails,
@@ -472,7 +459,7 @@ export default function Assistant({
     setMessages(prev => [...prev, { sender: 'assistant', text: '', loading: true }]);
 
     try {
-      const response = await api.sendMessage(text);
+      const response = await api.sendMessage(text, { conversationId: conversationIdRef.current });
 
       // Replace loading bubble with real response
       setMessages(prev => {
@@ -523,7 +510,8 @@ export default function Assistant({
     });
 
     try {
-      const response = await api.sendMessage(text);
+      conversationIdRef.current = newConversationId();
+      const response = await api.sendMessage(text, { conversationId: conversationIdRef.current });
       setMessages(prev => {
         const list = [...prev];
         list.pop(); // remove loading message
@@ -563,6 +551,7 @@ export default function Assistant({
   };
 
   const clearChat = () => {
+    conversationIdRef.current = newConversationId();
     if (currentUser) {
       clearSecuritySession(currentUser);
     }
@@ -582,7 +571,7 @@ export default function Assistant({
   const renderStructuredData = (structured: any, msg: Message, index: number) => {
     if (!structured) return null;
 
-    const { title, summary, keyFindings, riskHighlights, table, actions, metadata, user } = structured;
+    const { title, summary, keyFindings, riskHighlights, table, metadata, user } = structured;
 
     return (
       <div style={{ marginTop: '0.75rem', display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
@@ -847,33 +836,6 @@ export default function Assistant({
           </div>
         )}
 
-        {/* Action Buttons */}
-        {actions && actions.length > 0 && (
-          <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.25rem' }}>
-            {actions.map((act: any, idx: number) => (
-              <button
-                key={idx}
-                onClick={() => {
-                  if (act.actionType === 'NAVIGATE') {
-                    onNavigatePage(act.params.page, act.params.filter);
-                  } else if (act.actionType === 'INVESTIGATE') {
-                    onInvestigate(act.params.type, act.params.id, act.params.name, act.params.initialTab);
-                  }
-                }}
-                className="btn btn-secondary"
-                style={{
-                  padding: '0.35rem 0.75rem',
-                  fontSize: '0.75rem',
-                  backgroundColor: 'var(--bg-secondary)',
-                  borderColor: 'var(--border-color)'
-                }}
-              >
-                <span>{act.label}</span>
-              </button>
-            ))}
-          </div>
-        )}
-
       </div>
     );
   };
@@ -1047,13 +1009,7 @@ export default function Assistant({
                 <div style={{ fontWeight: 700, fontSize: '1rem', color: 'var(--text-primary)' }}>
                   {data.displayName}
                 </div>
-                <button
-                  onClick={() => onInvestigate('user', data.userName, data.displayName)}
-                  className="btn btn-secondary"
-                  style={{ padding: '0.25rem 0.5rem', fontSize: '0.75rem' }}
-                >
-                  Deep Investigation Workspace
-                </button>
+
               </div>
               <div style={{ color: 'var(--text-secondary)', margin: '0.5rem 0' }}>
                 Username: <code>{data.userName}</code> | Status:{' '}
@@ -1902,98 +1858,6 @@ export default function Assistant({
                         <span>Ask VEYRA</span>
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                        {/* Open Full Investigation in New Tab (only for answers backed by data) */}
-                        {msg.toolResult && (
-                        <button
-                          onClick={() => {
-                            const investigationId = `inv_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
-                            let precedingQuery = '';
-                            for (let i = index - 1; i >= 0; i--) {
-                              if (messages[i].sender === 'user') {
-                                precedingQuery = messages[i].text;
-                                break;
-                              }
-                            }
-                            const payload = {
-                              id: investigationId,
-                              userQuery: precedingQuery || msg.structuredData?.title || 'Security Investigation Query',
-                              environmentMode: environmentMode,
-                              dataSource: msg.toolResult?.dataSource || msg.structuredData?.metadata?.source || (environmentMode === 'ORACLE_FUSION' ? 'Live Oracle Fusion API' : 'Sample Oracle Fusion Data'),
-                              structuredData: msg.structuredData,
-                              text: msg.text,
-                              intent: msg.intent,
-                              parameters: msg.parameters,
-                              // Strip redundant huge raw data from toolResult to prevent storage quota exhaustion
-                              toolResult: msg.toolResult ? {
-                                tool: msg.toolResult.tool,
-                                dataSource: msg.toolResult.dataSource,
-                                timestamp: msg.toolResult.timestamp,
-                                success: msg.toolResult.success
-                              } : undefined,
-                              createdAt: new Date().toISOString()
-                            };
-
-                            // Store in instantaneous global in-memory cache for window.opener
-                            globalInvestigationSnapshots.set(investigationId, payload);
-                            (window as any).__oracleInvestigationSnapshots = globalInvestigationSnapshots;
-
-                            // Prune old snapshots to avoid browser storage quota exhaustion
-                            try {
-                              const invKeys: string[] = [];
-                              for (let i = 0; i < localStorage.length; i++) {
-                                const k = localStorage.key(i);
-                                if (k && k.startsWith('oracle_inv_')) invKeys.push(k);
-                              }
-                              if (invKeys.length >= 2) {
-                                invKeys.forEach(k => localStorage.removeItem(k));
-                              }
-                            } catch (_) { }
-
-                            // Save to local storage and session storage
-                            try {
-                              localStorage.setItem(`oracle_inv_${investigationId}`, JSON.stringify(payload));
-                            } catch (err) {
-                              console.warn('localStorage set failed, relying on bridge and backend synchronization:', err);
-                            }
-                            try {
-                              sessionStorage.setItem(`oracle_inv_${investigationId}`, JSON.stringify(payload));
-                            } catch (_) { }
-
-                            // Synchronize to authenticated backend store
-                            api.saveInvestigation(investigationId, payload).catch(err => {
-                              console.warn('Backend snapshot synchronization note:', err);
-                            });
-
-                            // Prepare short-lived secure bridge for child tab
-                            prepareInvestigationTabBridge(investigationId);
-
-                            if (onOpenFullInvestigation) {
-                              onOpenFullInvestigation(investigationId, payload);
-                            } else {
-                              window.open(`/?investigationId=${investigationId}`, '_blank');
-                            }
-                          }}
-                          style={{
-                            background: 'rgba(53, 99, 233, 0.1)',
-                            border: '1px solid rgba(53, 99, 233, 0.25)',
-                            borderRadius: 'var(--radius-sm)',
-                            padding: '0.2rem 0.55rem',
-                            color: 'var(--accent-blue)',
-                            cursor: 'pointer',
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '0.3rem',
-                            fontSize: '0.7rem',
-                            fontWeight: 600,
-                            transition: 'all 0.2s ease'
-                          }}
-                          title="Open this answer in a dedicated full-screen tab"
-                        >
-                          <ExternalLink size={12} />
-                          <span>Open Full Investigation ↗</span>
-                        </button>
-                        )}
-
                         {/* Copy Answer */}
                         <button
                           onClick={() => {
