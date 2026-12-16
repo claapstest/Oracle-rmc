@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import axios from 'axios';
 import { config } from '../src/config.js';
 import { processUserMessage, isAuditDateFollowUp, parseUserPrivilegeCheck } from '../src/ai/orchestrator.js';
+import { isTableFollowUpQuestion } from '../src/ai/tableFollowUp.js';
 import { TOOL_DESCRIPTORS } from '../src/tools/dispatcher.js';
 import { universalDatabaseChatbotService } from '../src/services/universalDatabaseChatbotService.js';
 import { pool, readOnlyPool } from '../src/db.js';
@@ -43,6 +44,23 @@ async function main() {
     config.togetherApiKey = 'test-key';
     process.env.LLM_EGRESS_MODE = 'APPROVED';
     axios.post = (async (_url: any, body: any) => {
+      if (String(body.messages?.[0]?.content || '').includes('strictly from the provided table columns and rows')) {
+        const payload = JSON.parse(String(body.messages?.[1]?.content || '{}'));
+        return {
+          data: {
+            choices: [{
+              message: {
+                content: JSON.stringify({
+                  answer: `Old and New values from ${payload.tableTitle}: Supplier Site (Old: ROANOKE, New: —), Supplier (Old: Ace Steel Inc., New: —).`,
+                  selectedColumns: ['Attribute', 'Old', 'New'],
+                  rowIndices: [0, 1],
+                  showTable: true
+                })
+              }
+            }]
+          }
+        } as any;
+      }
       if (String(body.messages?.[0]?.content || '').includes('Decide whether the current question continues')) {
         rewriteCalls++;
         const followUp = String(body.messages?.[1]?.content || '');
@@ -234,6 +252,16 @@ async function main() {
     assert.equal(deptList.structuredData?.table?.rows[0].userName, 'adfd');
     const privilegeQuestion = 'does karthika.claaps have the view risk management dashboard privilege?';
     assert.deepEqual(parseUserPrivilegeCheck(privilegeQuestion), { username: 'karthika.claaps', privilege: 'view risk management dashboard' });
+    assert.deepEqual(
+      parseUserPrivilegeCheck('does the FIN_BOOTCAMP user have the privilege view risk management dashboard'),
+      { username: 'FIN_BOOTCAMP', privilege: 'view risk management dashboard' }
+    );
+    assert.deepEqual(
+      parseUserPrivilegeCheck('does the FIN_BOOTCAMP user have the privilege "view risk management dashboard"'),
+      { username: 'FIN_BOOTCAMP', privilege: 'view risk management dashboard' }
+    );
+    assert.equal(parseUserPrivilegeCheck('does any user have the privilege view risk management dashboard?'), null);
+    assert.equal(parseUserPrivilegeCheck('does the RISK_MANAGER role have the privilege view risk management dashboard?'), null);
     assert.equal(parseUserPrivilegeCheck('what privileges does karthika.claaps have?'), null);
     privilegeData = { username: 'karthika.claaps', displayName: 'Karthika Claaps', privileges: [{ privilegeName: 'View Risk Management Dashboard', privilegeCode: 'VIEW_RISK_PRIV', type: 'Direct', grantedViaRoleName: 'Risk Manager +2 more', grantingRoles: [{ roleName: 'Risk Manager', type: 'Direct' }, { roleName: 'Role Four', type: 'Direct' }, { roleName: 'Role Five', type: 'Inherited' }] }], rolesWithoutPrivilegeData: [] };
     const hasPrivilege = await processUserMessage(privilegeQuestion, { conversationId: 'privilege-yes' }, caller);
@@ -241,6 +269,9 @@ async function main() {
     assert.match(hasPrivilege.message, /Role Four \(Direct\).*Role Five \(Inherited\)/);
     assert.doesNotMatch(hasPrivilege.message, /\+2 more/);
     assert.equal(hasPrivilege.structuredData?.table, undefined);
+    const finBootcampCheck = await processUserMessage('does the FIN_BOOTCAMP user have the privilege "view risk management dashboard"', { conversationId: 'privilege-fin-bootcamp' }, caller);
+    assert.match(finBootcampCheck.message, /^Yes\./i);
+    assert.equal(finBootcampCheck.structuredData?.table, undefined);
     for (const followUp of ['Which roles does this privilege contain', 'Display the roles which are having those privilege?']) {
       const relatedRoles = await processUserMessage(followUp, { conversationId: 'privilege-yes' }, caller);
       assert.equal(relatedRoles.intent, 'ROLES_BY_PRIVILEGE');
@@ -249,7 +280,7 @@ async function main() {
     }
     privilegeData = { ...privilegeData, privileges: [] };
     const absentPrivilege = await processUserMessage(privilegeQuestion, { conversationId: 'privilege-no' }, caller);
-    assert.match(absentPrivilege.message, /couldn't find.*synced effective privileges/i);
+    assert.match(absentPrivilege.message, /^No\..*couldn't find.*synced effective privileges/i);
     privilegeData = { ...privilegeData, rolesWithoutPrivilegeData: ['Unknown Role'] };
     const missingData = await processUserMessage(privilegeQuestion, { conversationId: 'privilege-unknown' }, caller);
     assert.match(missingData.message, /couldn't confirm.*missing/i);
@@ -277,6 +308,61 @@ async function main() {
     assert.equal(fullGrants.data.privileges[0].grantingRoles.length, 5);
     assert.equal(fullGrants.data.privileges[0].grantingRoles[4].roleName, 'Role 5');
     assert.equal(fullGrants.data.privileges[0].grantingRoles[4].type, 'Inherited');
+
+    // Table-column follow-up Q&A tests (LLM grounded synthesis + deterministic fallback)
+    const sampleAuditTable = {
+      title: 'Oracle Fusion Audit Trail: Payables (Invoice)',
+      columns: ['Date', 'User', 'UserId', 'Event', 'Object', 'Description', 'Attribute', 'Old', 'New'],
+      rows: [
+        { id: '1', date: '2026-11-25', user: 'FIN BOOTCAMP', userid: 'FIN_BOOTCAMP', event: 'DELETE', object: 'Invoice', description: 'Number:TEST-2026-002', attribute: 'Supplier Site', old: 'ROANOKE', new: '—' },
+        { id: '2', date: '2026-11-25', user: 'FIN BOOTCAMP', userid: 'FIN_BOOTCAMP', event: 'DELETE', object: 'Invoice', description: 'Number:TEST-2026-002', attribute: 'Supplier', old: 'Ace Steel Inc.', new: '—' }
+      ]
+    };
+    assert.equal(isTableFollowUpQuestion('give me values of old and new from above', sampleAuditTable), true);
+    assert.equal(isTableFollowUpQuestion('show me the old and new values for it?', sampleAuditTable), true);
+    assert.equal(isTableFollowUpQuestion('What are the attributes for it?', sampleAuditTable), true);
+    assert.equal(isTableFollowUpQuestion('what is the user id from above?', sampleAuditTable), true);
+    assert.equal(isTableFollowUpQuestion('show recent security changes.', sampleAuditTable), false);
+    assert.equal(isTableFollowUpQuestion('what about yesterday?', sampleAuditTable), false);
+
+    let auditTableCalls = 0;
+    const insightCallsBeforeTable = insightCalls.length;
+    TOOL_DESCRIPTORS.AUDIT_HISTORY.handler = (async (params: any) => {
+      auditTableCalls++;
+      return {
+        tool: 'getAuditHistory',
+        parameters: params,
+        dataSource: 'test',
+        timestamp: new Date().toISOString(),
+        success: true,
+        data: {
+          productDisplayName: 'Payables',
+          businessObjectDisplayName: 'Invoice',
+          authoritativeTotal: 1,
+          totalRecords: 2,
+          logs: sampleAuditTable.rows
+        }
+      };
+    }) as any;
+    const auditTurn1 = await processUserMessage('audit history for Payables Invoice from 2026-11-20 to 2026-11-30', { conversationId: 'table-followup-test' }, caller);
+    assert.equal(auditTurn1.structuredData?.table?.rows?.length, 2);
+    assert.equal(auditTableCalls, 1);
+
+    const auditTurn2 = await processUserMessage('give me values of old and new from above', { conversationId: 'table-followup-test' }, caller);
+    assert.equal(auditTableCalls, 1);
+    assert.equal(insightCalls.length, insightCallsBeforeTable);
+    assert.match(auditTurn2.message, /ROANOKE/);
+    assert.match(auditTurn2.message, /Ace Steel Inc\./);
+    assert.deepEqual(auditTurn2.structuredData?.table?.columns, ['Attribute', 'Old', 'New']);
+    assert.equal(auditTurn2.structuredData?.table?.rows?.length, 2);
+
+    process.env.LLM_EGRESS_MODE = 'DISABLED';
+    const auditTurn3 = await processUserMessage('What are the attributes for it?', { conversationId: 'table-followup-test' }, caller);
+    assert.equal(auditTableCalls, 1);
+    assert.match(auditTurn3.message, /Supplier Site/);
+    assert.match(auditTurn3.message, /Supplier/);
+    assert.deepEqual(auditTurn3.structuredData?.table?.columns, ['Attribute']);
+    process.env.LLM_EGRESS_MODE = 'APPROVED';
     console.log('Ask VEYRA lookup fallback and audit date follow-up passed.');
   } finally {
     axios.post = oldPost;

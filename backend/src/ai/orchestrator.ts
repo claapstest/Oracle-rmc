@@ -18,6 +18,11 @@ import {
   canInvokeLlmSynthesis,
   verifyAndGuardLlmNarrative
 } from './factGuard.js';
+import {
+  ConversationMemoryTable,
+  isTableFollowUpQuestion,
+  answerTableFollowUp
+} from './tableFollowUp.js';
 
 export interface AIResponse {
   message: string;
@@ -4228,7 +4233,7 @@ function applyRoleModuleRules(message: string, intentData: IntentExtraction): In
 // ---------------------------------------------------------------------------------------------------------
 const LAST_TURN_TTL_MS = 30 * 60 * 1000;
 const MAX_CONVERSATION_TURNS = 10;
-interface ConversationMemoryTurn { question: string; answer: string; at: number; auditContext?: boolean; userId?: string; privilegeName?: string; userRoleFilter?: string; listRequest?: { intent: string; parameters: any } }
+interface ConversationMemoryTurn { question: string; answer: string; at: number; intent?: string; auditContext?: boolean; userId?: string; privilegeName?: string; userRoleFilter?: string; listRequest?: { intent: string; parameters: any }; table?: ConversationMemoryTable }
 const lastTurnBySession = new Map<string, ConversationMemoryTurn[]>();
 
 function listRequestForCount(intent: string, parameters: any): { intent: string; parameters: any } | undefined {
@@ -4272,11 +4277,25 @@ function findStandaloneAuditObject(message: string) {
 }
 
 export function parseUserPrivilegeCheck(message: string): { username: string; privilege: string } | null {
-  const match = message.trim().match(/^(?:does|do)\s+(?:the\s+)?(?:user\s+)?([a-z0-9_.@-]+)\s+(?:have|hold|has)\s+(?:the\s+)?(?:privilege\s+)?(.+?)(?:\s+privilege)?\s*[?.!]*$/i);
-  if (!match || /\brole\b/i.test(match[1])) return null;
-  if (!/\bprivilege\b/i.test(message) && !/_PRIV\b/i.test(match[2])) return null;
-  const privilege = match[2].replace(/[?.!]+$/, '').trim();
-  return privilege ? { username: match[1], privilege } : null;
+  const match = message.trim().match(
+    /^(?:does|do)\s+(?:the\s+)?(?:(user|role)\s+)?["']?([a-z0-9_.@-]+)["']?(?:\s+(user|role))?\s+(?:have|hold|has)(?:\s+access\s+to)?\s+(?:the\s+)?(?:privilege(?:\s+(?:named|called))?[:\s]+)?(.+?)(?:\s+privilege)?\s*[?.!]*$/i
+  );
+  if (!match) return null;
+  const [, prefixKind, username, suffixKind, rawPrivilege] = match;
+  if (
+    /^role$/i.test(prefixKind || '') ||
+    /^role$/i.test(suffixKind || '') ||
+    /^(?:user|role|any|a|an|all|every|each|some|one|no|this|that|these|those|which|what)$/i.test(username)
+  ) {
+    return null;
+  }
+  if (!/\bprivilege\b/i.test(message) && !/_PRIV\b/i.test(rawPrivilege)) return null;
+  const privilege = rawPrivilege
+    .replace(/[?.!]+$/, '')
+    .trim()
+    .replace(/^["'“”‘’]+|["'“”‘’]+$/g, '')
+    .trim();
+  return privilege ? { username, privilege } : null;
 }
 
 function isGroupedYesterdayAuditQuestion(message: string): boolean {
@@ -4353,6 +4372,7 @@ export async function processUserMessage(
   let resolvedStatusUserId: string | undefined;
   let referencedPrivilege: string | undefined;
   let listRequest: { intent: string; parameters: any } | undefined;
+  let tableFollowUpSource: { table: ConversationMemoryTable; intent?: string } | undefined;
   let history: ConversationMemoryTurn[] = [];
   if (key) {
     history = (lastTurnBySession.get(key) || []).filter(turn => Date.now() - turn.at < LAST_TURN_TTL_MS);
@@ -4377,7 +4397,18 @@ export async function processUserMessage(
     } else if (last && Date.now() - last.at < LAST_TURN_TTL_MS && last.auditContext && isAuditDateFollowUp(message)) {
       rewrittenFrom = message;
       question = replaceAuditDate(last.question, message);
-    } else if (last && Date.now() - last.at < LAST_TURN_TTL_MS && !isGroupedYesterdayAuditQuestion(message) && !findStandaloneAuditObject(message) && !isConversationalTurn(message) && getLlmEgressPolicy().enabled) {
+    } else if (
+      last &&
+      Date.now() - last.at < LAST_TURN_TTL_MS &&
+      last.table &&
+      !isGroupedYesterdayAuditQuestion(message) &&
+      !parseUserPrivilegeCheck(message) &&
+      !findStandaloneAuditObject(message) &&
+      !isConversationalTurn(message) &&
+      isTableFollowUpQuestion(message, last.table)
+    ) {
+      tableFollowUpSource = { table: last.table, intent: last.intent };
+    } else if (last && Date.now() - last.at < LAST_TURN_TTL_MS && !isGroupedYesterdayAuditQuestion(message) && !parseUserPrivilegeCheck(message) && !findStandaloneAuditObject(message) && !isConversationalTurn(message) && getLlmEgressPolicy().enabled) {
       const standalone = await rewriteFollowUp(history, message);
       if (standalone) {
         rewrittenFrom = message;
@@ -4396,16 +4427,30 @@ export async function processUserMessage(
       : `${user.displayName} (${user.userName || resolvedStatusUserId}) is ${status ? 'active' : 'inactive'}.`;
     response = { message: summary, intent: 'GET_USER', parameters: params, toolResult: result,
       structuredData: buildStructuredResponse('GET_USER', params, result, { summary, keyFindings: [], riskHighlights: [] }) };
+  } else if (tableFollowUpSource) {
+    response = await answerTableFollowUp(message, tableFollowUpSource.table, tableFollowUpSource.intent);
   } else {
     response = await processUserMessageCore(question, context, caller, listRequest);
   }
   const res = stripSourcesFromResponse(response);
   if (key && res.intent !== 'CONVERSATIONAL') {
+    const previousTurn = history[history.length - 1];
+    const nextTable: ConversationMemoryTable | undefined = tableFollowUpSource
+      ? tableFollowUpSource.table
+      : (Array.isArray(res.structuredData?.table?.rows) && res.structuredData.table.rows.length > 0
+          ? {
+              title: typeof res.structuredData?.title === 'string' ? res.structuredData.title : undefined,
+              columns: Array.isArray(res.structuredData.table.columns) ? res.structuredData.table.columns.map(String) : [],
+              rows: res.structuredData.table.rows.slice(0, 2000)
+            }
+          : undefined);
+    for (const turn of history) delete turn.table;
     history.push({
-      question: String((res as any).interpretedQuestion || question).slice(0, 1000),
+      question: tableFollowUpSource && previousTurn ? previousTurn.question : String((res as any).interpretedQuestion || question).slice(0, 1000),
       answer: String(res.message || '').slice(0, 600),
       at: Date.now(),
-      auditContext: res.intent === 'AUDIT_HISTORY' && res.toolResult?.success === true,
+      intent: tableFollowUpSource ? (tableFollowUpSource.intent || res.intent) : res.intent,
+      auditContext: tableFollowUpSource ? previousTurn?.auditContext : (res.intent === 'AUDIT_HISTORY' && res.toolResult?.success === true),
       privilegeName: referencedPrivilege || (res.intent === 'PRIVILEGES_BY_USER' && res.toolResult?.success && typeof res.parameters?.privilege === 'string' ? res.parameters.privilege : undefined) ||
         (res.intent === 'ROLES_BY_PRIVILEGE' && res.toolResult?.success && typeof res.parameters?.privilegeName === 'string' ? res.parameters.privilegeName : undefined),
       listRequest: res.toolResult?.success ? (listRequest || listRequestForCount(res.intent, res.parameters)) : undefined,
@@ -4413,7 +4458,8 @@ export async function processUserMessage(
         (res.intent === 'LIST_USERS' && ['SINGLE_ROLE', 'MULTIPLE_ROLES', 'NO_ROLES'].includes(res.parameters?.filterType) ? res.parameters.filterType : undefined) : undefined,
       userId: (res.intent === 'GET_USER' || res.intent === 'ROLES_BY_USER') && res.toolResult?.success &&
         typeof res.toolResult.data?.userName === 'string' && res.toolResult.data?.displayName
-        ? res.toolResult.data.userName : undefined
+        ? res.toolResult.data.userName : undefined,
+      ...(nextTable ? { table: nextTable } : {})
     });
     lastTurnBySession.set(key, history.slice(-MAX_CONVERSATION_TURNS));
   }
@@ -5214,7 +5260,7 @@ Only output valid JSON matching the schema. Do not include markdown formatting o
       } else if (missing.length) {
         summary = `I couldn't confirm whether ${data.displayName || data.username || privilegeCheck.username} has ${privilegeCheck.privilege} because privilege data is missing for ${missing.length} assigned role(s).`;
       } else {
-        summary = `I couldn't find ${privilegeCheck.privilege} among ${data.displayName || data.username || privilegeCheck.username}'s synced effective privileges.`;
+        summary = `No. I couldn't find ${privilegeCheck.privilege} among ${data.displayName || data.username || privilegeCheck.username}'s synced effective privileges.`;
       }
       return { message: summary, intent: 'PRIVILEGES_BY_USER', parameters: { ...intentData.parameters, privilege: privilegeCheck.privilege }, toolResult,
         structuredData: { title: 'Privilege Check', summary, keyFindings: [], riskHighlights: [] } };
