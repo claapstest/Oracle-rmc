@@ -228,13 +228,14 @@ function applyEverydayPhrasingRules(clean: string): IntentExtraction | null {
 
   // 16. Roles or access of one user, in any word order.
   const userRolesM =
-    clean.match(/^roles?\s+(?:for|of)\s+(?:the\s+)?(?:user\s+)?([a-z0-9_.@\-]+)\s*[?.!]*$/) ||
+    clean.match(/^roles?\s+(?:assigned\s+to|for|of)\s+(?:the\s+)?(?:user\s+)?([a-z0-9_.@\-]+)\s*[?.!]*$/) ||
     clean.match(/^(?:what|which)\s+(?:roles?|access|privileges)\s+(?:does|do|has|is)\s+([a-z0-9_.@\-]+)/) ||
     clean.match(/^roles?\s+(?:does|do|has|of)\s+([a-z0-9_.@\-]+)\s*(?:have|has|hold)?\s*[?.!]*$/) ||
+    clean.match(/^(?:show|display|list|give|get|fetch|find)\s+(?:me\s+)?(?:all\s+)?(?:the\s+)?(?:roles?|access|privileges)\s+(?:assigned\s+to|of|for)\s+(?:the\s+)?(?:user\s+)?([a-z0-9_.@\-]+)/) ||
     clean.match(/^show\s+(?:me\s+)?([a-z0-9_.@\-]+)\s+(?:access|roles|privileges)\b/) ||
-    clean.match(/^show\s+(?:me\s+)?(?:the\s+)?(?:roles?|access|privileges)\s+(?:of|for)\s+([a-z0-9_.@\-]+)/) ||
-    clean.match(/^([a-z0-9_.@\-]+)(?:'s)?\s+(?:roles|access|privileges)\b/);
-  if (userRolesM && userRolesM[1] && !/^(?:role|roles|user|users|me|i|we|they|them|it|what|which|show|list|give|tell|details?|about|the|all|any|each)$/.test(userRolesM[1])) {
+    clean.match(/^([a-z0-9_.@\-]+)'s\s+(?:roles|access|privileges)\b/) ||
+    (!/\b(?:assigned\s+to|of|for|by|from)\b/.test(clean) ? clean.match(/^([a-z0-9_.@\-]+)\s+(?:roles|access|privileges)\s*[?.!]*$/) : null);
+  if (userRolesM && userRolesM[1] && !/^(?:role|roles|user|users|me|i|we|they|them|it|what|which|show|display|list|give|get|fetch|find|check|view|see|print|extract|return|tell|details?|about|the|all|any|each|direct|indirect|inherited|assigned|active|inactive)$/.test(userRolesM[1])) {
     return out('ROLES_BY_USER', { userId: userRolesM[1] }, `Roles assigned to user "${userRolesM[1]}".`);
   }
 
@@ -1943,7 +1944,7 @@ export function fallbackNLU(message: string, context?: any): IntentExtraction {
     } else if (context && context.entityType === 'USER' && context.entityId) {
       userId = context.entityId;
     } else {
-      const stopWords = new Set(['which', 'what', 'roles', 'role', 'assigned', 'user', 'users', 'have', 'does', 'about', 'details', 'show', 'list']);
+      const stopWords = new Set(['which', 'what', 'roles', 'role', 'assigned', 'user', 'users', 'have', 'does', 'about', 'details', 'show', 'list', 'display', 'give', 'get', 'fetch', 'find', 'check', 'view']);
       const words = clean.split(/\s+/);
       const possibleUser = words.find(w => !stopWords.has(w) && (w.includes('.') || w.includes('_') || w.length > 4));
       if (possibleUser) {
