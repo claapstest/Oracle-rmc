@@ -568,6 +568,7 @@ export async function getAuditHistoryTool(params: {
   businessObjectType?: string;
   username?: string;
   userId?: string;
+  changedBy?: string;
   action?: string;
   fromDate?: string;
   toDate?: string;
@@ -576,6 +577,7 @@ export async function getAuditHistoryTool(params: {
   attribute?: string;
   entity?: string;
   newValue?: string;
+  requireValueChanges?: boolean;
   yearCompare?: boolean;
   pageNumber?: number;
   pageSize?: number;
@@ -961,7 +963,9 @@ export async function getAuditHistoryTool(params: {
       fromDate,
       toDate,
       action: params.action || '',
-      username: params.username || params.userId || ''
+      username: params.username || params.userId || params.changedBy || '',
+      changedBy: params.changedBy || '',
+      requireValueChanges: Boolean(params.requireValueChanges)
     });
 
     const cachedLive = getCachedAuditLive(cacheKey);
@@ -979,7 +983,7 @@ export async function getAuditHistoryTool(params: {
         const liveData = await oracleService.getAuditHistory({
           product: params.product,
           businessObjectType: bo,
-          username: params.username || params.userId,
+          username: params.username || params.userId || params.changedBy,
           action: params.action,
           fromDate,
           toDate,
@@ -1013,7 +1017,7 @@ export async function getAuditHistoryTool(params: {
           businessObjectType: bo,
           fromDate,
           toDate,
-          username: params.username || params.userId,
+          username: params.username || params.userId || params.changedBy,
           action: params.action,
           pageNumber: page,
           pageSize: 500
@@ -1035,6 +1039,29 @@ export async function getAuditHistoryTool(params: {
         String(l.userInternalName || '').toLowerCase().includes(q) ||
         String(l.username || '').toLowerCase().includes(q) ||
         (l.raw && String(l.raw.userId || l.raw.userInternalName || '').toLowerCase().includes(q)));
+    }
+
+    // A human name is not always the Oracle username. Enforce the requested
+    // actor against all available display-name and internal-ID fields after the
+    // live response is mapped, so a broad result never leaks into the answer.
+    if (params.changedBy) {
+      const normalizeActor = (value: unknown) => String(value || '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, ' ')
+        .trim()
+        .replace(/\s+/g, ' ');
+      const actor = normalizeActor(params.changedBy);
+      logs = logs.filter((l: any) => {
+        const values = [
+          l.user, l.username, l.userId, l.userInternalName,
+          l.raw?.userName, l.raw?.displayName, l.raw?.userId, l.raw?.userInternalName
+        ];
+        return values.some(value => {
+          const candidate = normalizeActor(value);
+          return candidate === actor || candidate.includes(actor) || actor.includes(candidate);
+        });
+      });
+      authoritativeTotal = logs.length;
     }
 
     // Entity filter: control id/name inside description or identifier.
@@ -1110,10 +1137,13 @@ export async function getAuditHistoryTool(params: {
     }
 
     const flat = logs.flatMap(mapAuditLogToVaultRow);
-    const totalMatching = logs.length;
+    const valueChanges = params.requireValueChanges
+      ? flat.filter((row: any) => row.old !== null && row.old !== undefined && row.old !== '' && row.new !== null && row.new !== undefined && row.new !== '')
+      : flat;
+    const totalMatching = params.requireValueChanges ? valueChanges.length : logs.length;
     const finalAuthoritativeTotal = Math.max(authoritativeTotal || 0, logs.length);
     // Every change is listed (one row per changed attribute), up to 2,000 rows so the answer stays light.
-    const rows = flat.slice(0, 2000);
+    const rows = valueChanges.slice(0, 2000);
 
     const res = createResult('getAuditHistory', params, true, {
       // The table reads allLogs; the other two are short samples (the same rows three times
@@ -1138,7 +1168,9 @@ export async function getAuditHistoryTool(params: {
         attribute: params.attribute || null,
         entity: params.entity || null,
         newValue: params.newValue || null,
-        userId: params.userId || null
+        userId: params.userId || null,
+        changedBy: params.changedBy || null,
+        requireValueChanges: Boolean(params.requireValueChanges)
       }
     });
     res.dataSource = dataSource;

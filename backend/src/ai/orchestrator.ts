@@ -311,7 +311,10 @@ export function fallbackNLU(message: string, context?: any): IntentExtraction {
   }
 
   // -2b. Everyday phrasing rules, so loose wording still reaches the right tool.
-  const everyday = applyEverydayPhrasingRules(clean);
+  // Keep an actor phrase ("done by Laila Farouk") from shortcutting a fully
+  // scoped old/new-value business-object query into SECURITY_INSIGHT before the
+  // audit parser below has a chance to extract its filters.
+  const everyday = isExplicitAuditValueRequest(message) ? null : applyEverydayPhrasingRules(clean);
   if (everyday) return everyday;
 
   // -1.5. Platform Knowledge, RBAC Architecture, SoD Concepts & Navigation
@@ -1311,12 +1314,17 @@ export function fallbackNLU(message: string, context?: any): IntentExtraction {
     }
 
     // User ID (internal username/email) is strictly separate from display name.
+    // Audit questions often use a person's display name, for example
+    // "done by Laila Farouk user". Keep the entire name so the audit tool can
+    // match it against the actor display name as well as the internal user ID.
     let username = '';
     let userId = '';
     const emailM = clean.match(/\b([a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,})\b/);
     if (emailM && emailM[1]) {
       userId = emailM[1];
     } else {
+      const displayNameMatch = clean.match(/\b(?:done|performed|made|updated|changed|modified)\s+by\s+(?:the\s+)?(?:user\s+)?([a-z][a-z.'-]*(?:\s+[a-z][a-z.'-]*){0,3}?)(?:\s+user)?(?=\s*(?:between|from|on|during|within|for|in|$))/i)
+        || clean.match(/\bby\s+(?:the\s+)?(?:user\s+)?([a-z][a-z.'-]*(?:\s+[a-z][a-z.'-]*){0,3}?)(?:\s+user)?(?=\s*(?:between|from|on|during|within|for|in|$))/i);
       const commonStopWords = new Set(['ALL', 'THE', 'EACH', 'THIS', 'LAST', 'AUDIT', 'EVENTS', 'EVENT', 'LOGS', 'LOG', 'RECORDS', 'RECORD', 'GENERAL', 'LEDGER', 'PAYABLES', 'RECEIVABLES', 'EXPENSES', 'BENEFITS', 'PAYROLL', 'COMPENSATION', 'SECURITY', 'OPSS', 'FUSION', 'ORACLE', 'HCM', 'RACM', 'CONTROLS', 'INCIDENTS', 'ROLES', 'USERS', 'PRODUCT', 'PRODCUT']);
       let userMatch = clean.match(/(?:for\s+user|by\s+user|user|username)\s+['"]?([a-zA-Z0-9_\.@\-]+)/i);
       if (!userMatch) {
@@ -1325,7 +1333,9 @@ export function fallbackNLU(message: string, context?: any): IntentExtraction {
           userMatch = candidate;
         }
       }
-      if (userMatch && userMatch[1]) {
+      if (displayNameMatch && displayNameMatch[1]) {
+        username = displayNameMatch[1].trim().replace(/\s+/g, ' ');
+      } else if (userMatch && userMatch[1]) {
         username = userMatch[1].toUpperCase();
       } else if (context && context.entityType === 'USER' && context.entityId) {
         username = context.entityId.toUpperCase();
@@ -1336,7 +1346,17 @@ export function fallbackNLU(message: string, context?: any): IntentExtraction {
     let detectedProduct: string | undefined = undefined;
     let detectedBO: string | undefined = undefined;
 
-    if (clean.includes('hcm common architecture')) {
+    // Resolve the authoritative audit catalog first. This handles products such
+    // as Student Records that do not have a hard-coded keyword rule below.
+    const catalogProduct = auditProductCatalogService.resolveProduct(clean);
+    const catalogBusinessObject = catalogProduct
+      ? auditProductCatalogService.resolveBusinessObject(catalogProduct, clean)
+      : null;
+
+    if (catalogProduct) {
+      detectedProduct = catalogProduct.displayName || catalogProduct.productName;
+      if (catalogBusinessObject) detectedBO = catalogBusinessObject.displayName;
+    } else if (clean.includes('hcm common architecture')) {
       detectedProduct = 'HCM Common Architecture';
       detectedBO = 'Configure HCM Data Loader Parameters';
     } else if (clean.includes('hcm') || clean.includes('global human resources') || clean.includes('human resources') || clean.includes('person')) {
@@ -1465,11 +1485,12 @@ export function fallbackNLU(message: string, context?: any): IntentExtraction {
     if (/2025\s+vs\.?\s+2026|2026\s+vs\.?\s+2025|compare.*2025.*2026/.test(clean)) {
       yearCompare = true;
     } else {
-      const ddmmyyM = clean.match(/(\d{2})-(\d{2})-(\d{2})\s+to\s+(\d{2})-(\d{2})-(\d{2})/);
+      const explicitDateRange = clean.match(/(?:\bbetween\s+|\bfrom\s+)?(\d{1,2})[-/](\d{1,2})[-/](\d{2,4})\s*(?:to|and|until|through|-)\s*(\d{1,2})[-/](\d{1,2})[-/](\d{2,4})\b/i);
       const relDates = parseRelativeAuditDates(clean);
-      if (ddmmyyM) {
-        fromDate = `20${ddmmyyM[3]}-${ddmmyyM[2]}-${ddmmyyM[1]}`;
-        toDate = `20${ddmmyyM[6]}-${ddmmyyM[5]}-${ddmmyyM[4]}`;
+      if (explicitDateRange) {
+        const iso = (day: string, month: string, year: string) => `${year.length === 2 ? `20${year}` : year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`;
+        fromDate = iso(explicitDateRange[1], explicitDateRange[2], explicitDateRange[3]);
+        toDate = iso(explicitDateRange[4], explicitDateRange[5], explicitDateRange[6]);
       } else if (relDates.fromDate && relDates.toDate) {
         fromDate = relDates.fromDate;
         toDate = relDates.toDate;
@@ -1526,6 +1547,11 @@ export function fallbackNLU(message: string, context?: any): IntentExtraction {
         ...(username ? { username } : {}),
         ...(userId ? { userId } : {}),
         ...(detectedAction ? { action: detectedAction } : {}),
+        ...(username ? { changedBy: username } : {}),
+        ...(/\b(?:old|previous|prior)\s+(?:and\s+)?(?:new|current)\s+values?\b/.test(clean) ||
+          (/\b(?:old|previous|prior)\s+values?\b/.test(clean) && /\b(?:new|current)\s+values?\b/.test(clean))
+          ? { requireValueChanges: true }
+          : {}),
         ...(detectedAttribute ? { attribute: detectedAttribute } : {}),
         ...(detectedEntity ? { entity: detectedEntity } : {}),
         ...(detectedNewValue ? { newValue: detectedNewValue } : {}),
@@ -2746,7 +2772,7 @@ function generateFallbackExplanation(intent: string, parameters: any, toolResult
       const logs = data?.logs || (Array.isArray(data) ? data : []);
       const pName = data?.productDisplayName || parameters.product || 'Oracle Fusion';
       const boName = data?.businessObjectDisplayName || parameters.businessObjectType;
-      const whoFilter = parameters.username || parameters.userId || '';
+      const whoFilter = parameters.changedBy || parameters.username || parameters.userId || '';
       const extraFilters = [
         parameters.attribute ? `attribute "${parameters.attribute}"` : '',
         parameters.entity ? `entity "${parameters.entity}"` : '',
@@ -2769,7 +2795,9 @@ function generateFallbackExplanation(intent: string, parameters: any, toolResult
       const fanOutNote = data?.fanOut
         ? ` across ${data.fanOut.succeededCount}/${data.fanOut.totalObjects} business object(s)${data.fanOut.failedObjects?.length ? ` (${data.fanOut.failedObjects.length} failed/skipped)` : ''}`
         : '';
-      const rowNote = !parameters?.countOnly && rowCount > total ? ` (${rowCount.toLocaleString()} attribute rows)` : '';
+      const rowNote = parameters?.requireValueChanges
+        ? ' with both old and new values'
+        : (!parameters?.countOnly && rowCount > total ? ` (${rowCount.toLocaleString()} attribute rows)` : '');
       const split = ec ? `: **${ec.inserts.toLocaleString()}** inserts, **${ec.updates.toLocaleString()}** updates and **${ec.deletions.toLocaleString()}** deletions` : '';
       const who = Array.isArray(data?.topUsers) && data.topUsers.length ? ` **${data.topUsers[0].user}** made the most (${data.topUsers[0].count}).` : '';
       const objs = Array.isArray(data?.topObjects) && data.topObjects.length > 1 ? ` The busiest objects were ${data.topObjects.slice(0, 3).map((o: any) => `**${o.object}** (${o.count})`).join(', ')}.` : '';
@@ -3743,6 +3771,23 @@ function applyAuditHistoryRules(message: string, intentData: IntentExtraction): 
   return { ...intentData, parameters: params };
 }
 
+/**
+ * A request that explicitly asks for both sides of an update on a named business
+ * object is a forensic audit query, not the high-level "recent security changes"
+ * insight. Keep this deliberately narrow: the fallback parser must also have
+ * resolved it to AUDIT_HISTORY before it can override the LLM's classification.
+ */
+function isExplicitAuditValueRequest(message: string): boolean {
+  const t = (message || '').toLowerCase().replace(/\s+/g, ' ').trim();
+  const asksBothValues =
+    /\b(?:old|previous|prior)\s+(?:and\s+)?(?:new|current)\s+values?\b/.test(t) ||
+    /\b(?:new|current)\s+(?:and\s+)?(?:old|previous|prior)\s+values?\b/.test(t) ||
+    (/\b(?:old|previous|prior)\s+values?\b/.test(t) && /\b(?:new|current)\s+values?\b/.test(t));
+  return asksBothValues &&
+    /\b(?:updat|modif|chang)\w*\b/.test(t) &&
+    /\bbusiness\s+object\b/.test(t);
+}
+
 function parseDayWindow(t: string): number {
   const m = t.match(/\b(?:last|past|previous)\s+(\d{1,2})\s+days?\b/);
   if (m) return Math.min(30, Math.max(1, parseInt(m[1], 10)));
@@ -4338,6 +4383,14 @@ async function callGroqCompletions(payload: any): Promise<any> {
   // Fast-Path NLU: Instant local deterministic classification for factual/count queries
   // Bypasses remote Groq API network round-trips for <5ms instant answers
   const fastCandidate = fallbackNLU(message, context);
+  // An explicit old/new-value request on a business object has enough structure
+  // for the local audit parser to extract exact filters (product, object, actor,
+  // action and date window). Preserve that result after generic accuracy rules,
+  // which otherwise interpret "done by <person>" as a broad security insight.
+  const forcedAuditCandidate =
+    isExplicitAuditValueRequest(message) && fastCandidate.intent === 'AUDIT_HISTORY'
+      ? fastCandidate
+      : null;
   // Questions that name a user, role or privilege depend on pulling that name out of free text,
   // which the keyword rules only do for a few phrasings. When the LLM is available it does that
   // extraction; the keyword result is the fallback if the LLM fails or cannot classify.
@@ -4577,6 +4630,7 @@ Only output valid JSON matching the schema. Do not include markdown formatting o
   intentData = applyRoleModuleRules(message, intentData);
   intentData = applyInheritanceRules(message, intentData);
   intentData = applyQuestionBankRules(message, intentData);
+  if (forcedAuditCandidate) intentData = forcedAuditCandidate;
   intentData = applyAuditHistoryRules(message, intentData);
 
   // SECURITY_CHANGES: extract actor from "changes by X" when LLM missed it.
