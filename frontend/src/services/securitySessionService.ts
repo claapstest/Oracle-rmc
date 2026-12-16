@@ -8,6 +8,7 @@ export interface SecuritySessionSnapshot {
   user: string;
   lastUpdated: number;
   messages: any[];
+  conversationId?: string;
   tableStates: Record<number, TablePaginationState>;
   rolesListStates: Record<number, { currentPage: number }>;
   expandedDetails: Record<number, boolean>;

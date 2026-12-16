@@ -118,6 +118,10 @@ interface AssistantProps {
   onOpenFullInvestigation?: (investigationId: string, payload?: any) => void;
 }
 
+function newConversationId(): string {
+  return globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
 export default function Assistant({
   currentUser = '',
   initialQuestion,
@@ -131,6 +135,7 @@ export default function Assistant({
   const savedSession = React.useMemo(() => {
     return currentUser ? loadSecuritySession(currentUser) : null;
   }, [currentUser]);
+  const conversationIdRef = useRef(savedSession?.conversationId || newConversationId());
 
   const [messages, setMessages] = useState<Message[]>(() => {
     if (savedSession && savedSession.messages && savedSession.messages.length > 0) {
@@ -225,6 +230,7 @@ export default function Assistant({
   };
 
   const handleClearHistory = () => {
+    conversationIdRef.current = newConversationId();
     clearSecuritySession(currentUser);
     setMessages([
       {
@@ -244,6 +250,7 @@ export default function Assistant({
     if (!currentUser) return;
     const session = loadSecuritySession(currentUser);
     if (session && session.messages && session.messages.length > 1) {
+      conversationIdRef.current = session.conversationId || newConversationId();
       setMessages(session.messages);
       if (session.tableStates) setTableStates(session.tableStates);
       if (session.rolesListStates) setRolesListStates(session.rolesListStates);
@@ -299,6 +306,7 @@ export default function Assistant({
     }
     saveSecuritySession(currentUser, {
       messages,
+      conversationId: conversationIdRef.current,
       tableStates,
       rolesListStates,
       expandedDetails,
@@ -472,7 +480,7 @@ export default function Assistant({
     setMessages(prev => [...prev, { sender: 'assistant', text: '', loading: true }]);
 
     try {
-      const response = await api.sendMessage(text);
+      const response = await api.sendMessage(text, { conversationId: conversationIdRef.current });
 
       // Replace loading bubble with real response
       setMessages(prev => {
@@ -523,7 +531,8 @@ export default function Assistant({
     });
 
     try {
-      const response = await api.sendMessage(text);
+      conversationIdRef.current = newConversationId();
+      const response = await api.sendMessage(text, { conversationId: conversationIdRef.current });
       setMessages(prev => {
         const list = [...prev];
         list.pop(); // remove loading message
@@ -563,6 +572,7 @@ export default function Assistant({
   };
 
   const clearChat = () => {
+    conversationIdRef.current = newConversationId();
     if (currentUser) {
       clearSecuritySession(currentUser);
     }
