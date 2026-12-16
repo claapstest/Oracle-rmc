@@ -588,8 +588,26 @@ export async function getAuditHistoryTool(params: {
   lastWeek?: boolean;
   withinOneWeek?: boolean;
   countOnly?: boolean;
+  groupByProductObject?: boolean;
+  expectedAuditDate?: string;
 } = {}): Promise<ToolExecutionResult> {
   try {
+    if (params.groupByProductObject) {
+      const summary = await auditCountSyncService.getYesterdayCountsSummary();
+      if (params.expectedAuditDate && params.expectedAuditDate !== summary.targetDate) {
+        return createResult('getAuditHistory', params, false, null, `The specified date (${params.expectedAuditDate}) does not match the synced yesterday date (${summary.targetDate}). Please clarify the date.`);
+      }
+      if (!summary.items.length) {
+        return createResult('getAuditHistory', params, false, null, `Yesterday's grouped audit counts are not available in the synced data for ${summary.targetDate}.`);
+      }
+      const items = summary.items.filter(item => item.recordCount > 0);
+      return createResult('getAuditHistory', params, true, {
+        groupedAuditCounts: true, targetDate: summary.targetDate, items,
+        totalRecords: items.reduce((total, item) => total + item.recordCount, 0),
+        lastSyncedAt: summary.lastSyncedAt,
+        syncStatus: summary.syncStatus
+      });
+    }
     if (params.productNamesOnly) {
       // The products Oracle's audit trail can be queried for (the app's audit catalogue).
       let products: string[] = auditProductCatalogService.getAllProducts()

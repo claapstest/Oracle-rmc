@@ -4228,7 +4228,7 @@ function applyRoleModuleRules(message: string, intentData: IntentExtraction): In
 // ---------------------------------------------------------------------------------------------------------
 const LAST_TURN_TTL_MS = 30 * 60 * 1000;
 const MAX_CONVERSATION_TURNS = 10;
-interface ConversationMemoryTurn { question: string; answer: string; at: number; auditContext?: boolean; userId?: string; userRoleFilter?: string; listRequest?: { intent: string; parameters: any } }
+interface ConversationMemoryTurn { question: string; answer: string; at: number; auditContext?: boolean; userId?: string; privilegeName?: string; userRoleFilter?: string; listRequest?: { intent: string; parameters: any } }
 const lastTurnBySession = new Map<string, ConversationMemoryTurn[]>();
 
 function listRequestForCount(intent: string, parameters: any): { intent: string; parameters: any } | undefined {
@@ -4269,6 +4269,20 @@ function findStandaloneAuditObject(message: string) {
       : []
   );
   return matches.length === 1 ? matches[0] : null;
+}
+
+export function parseUserPrivilegeCheck(message: string): { username: string; privilege: string } | null {
+  const match = message.trim().match(/^(?:does|do)\s+(?:the\s+)?(?:user\s+)?([a-z0-9_.@-]+)\s+(?:have|hold|has)\s+(?:the\s+)?(?:privilege\s+)?(.+?)(?:\s+privilege)?\s*[?.!]*$/i);
+  if (!match || /\brole\b/i.test(match[1])) return null;
+  if (!/\bprivilege\b/i.test(message) && !/_PRIV\b/i.test(match[2])) return null;
+  const privilege = match[2].replace(/[?.!]+$/, '').trim();
+  return privilege ? { username: match[1], privilege } : null;
+}
+
+function isGroupedYesterdayAuditQuestion(message: string): boolean {
+  return /\baudit\b/i.test(message) && /\byesterday\b/i.test(message) && /\bproducts?\b/i.test(message) &&
+    /\bbusiness\s+objects?\b/i.test(message) && /\b(?:group(?:ed|ing)?|breakdown|per|by)\b/i.test(message) &&
+    /\b(?:all|across|every)\b/i.test(message);
 }
 
 export function replaceAuditDate(question: string, date: string): string {
@@ -4337,12 +4351,18 @@ export async function processUserMessage(
   let question = message;
   let rewrittenFrom: string | null = null;
   let resolvedStatusUserId: string | undefined;
+  let referencedPrivilege: string | undefined;
   let listRequest: { intent: string; parameters: any } | undefined;
   let history: ConversationMemoryTurn[] = [];
   if (key) {
     history = (lastTurnBySession.get(key) || []).filter(turn => Date.now() - turn.at < LAST_TURN_TTL_MS);
     const last = history[history.length - 1];
-    if (last?.listRequest && /^(?:(?:and|also|please)\s+)?(?:show|list|display|give)(?:\s+(?:me|out))?(?:\s+(?:them|those|these|those users|these users|the users|the results|the records|the list))?\s*[?.!]*$/i.test(message.trim())) {
+    if (last?.privilegeName && /\broles?\b/i.test(message) && /\b(?:this|that|those|these|the same)\s+privileges?\b/i.test(message)) {
+      referencedPrivilege = last.privilegeName;
+      listRequest = { intent: 'ROLES_BY_PRIVILEGE', parameters: { privilegeName: referencedPrivilege } };
+      rewrittenFrom = message;
+      question = `Which roles have the privilege ${referencedPrivilege}?`;
+    } else if (last?.listRequest && /^(?:(?:and|also|please)\s+)?(?:show|list|display|give)(?:\s+(?:me|out))?(?:\s+(?:them|those|these|those users|these users|the users|the results|the records|the list))?\s*[?.!]*$/i.test(message.trim())) {
       listRequest = last.listRequest;
       rewrittenFrom = message;
       question = `Show the records for: ${last.question}`;
@@ -4357,7 +4377,7 @@ export async function processUserMessage(
     } else if (last && Date.now() - last.at < LAST_TURN_TTL_MS && last.auditContext && isAuditDateFollowUp(message)) {
       rewrittenFrom = message;
       question = replaceAuditDate(last.question, message);
-    } else if (last && Date.now() - last.at < LAST_TURN_TTL_MS && !findStandaloneAuditObject(message) && !isConversationalTurn(message) && getLlmEgressPolicy().enabled) {
+    } else if (last && Date.now() - last.at < LAST_TURN_TTL_MS && !isGroupedYesterdayAuditQuestion(message) && !findStandaloneAuditObject(message) && !isConversationalTurn(message) && getLlmEgressPolicy().enabled) {
       const standalone = await rewriteFollowUp(history, message);
       if (standalone) {
         rewrittenFrom = message;
@@ -4386,6 +4406,8 @@ export async function processUserMessage(
       answer: String(res.message || '').slice(0, 600),
       at: Date.now(),
       auditContext: res.intent === 'AUDIT_HISTORY' && res.toolResult?.success === true,
+      privilegeName: referencedPrivilege || (res.intent === 'PRIVILEGES_BY_USER' && res.toolResult?.success && typeof res.parameters?.privilege === 'string' ? res.parameters.privilege : undefined) ||
+        (res.intent === 'ROLES_BY_PRIVILEGE' && res.toolResult?.success && typeof res.parameters?.privilegeName === 'string' ? res.parameters.privilegeName : undefined),
       listRequest: res.toolResult?.success ? (listRequest || listRequestForCount(res.intent, res.parameters)) : undefined,
       userRoleFilter: res.toolResult?.success ? ({ SINGLE_ROLE_USERS: 'SINGLE_ROLE', MULTIPLE_ROLE_USERS: 'MULTIPLE_ROLES', USERS_WITHOUT_ROLES: 'NO_ROLES' } as Record<string, string>)[res.parameters?.targetMetric] ||
         (res.intent === 'LIST_USERS' && ['SINGLE_ROLE', 'MULTIPLE_ROLES', 'NO_ROLES'].includes(res.parameters?.filterType) ? res.parameters.filterType : undefined) : undefined,
@@ -4475,6 +4497,25 @@ async function callGroqCompletions(payload: any): Promise<any> {
 
   // Helper to detect if a query is requesting deep qualitative reasoning / investigation
   const cleanUserQuery = message.toLowerCase().trim();
+
+  if (isGroupedYesterdayAuditQuestion(message)) {
+    const explicitDate = message.match(/\b(\d{2})[-/](\d{2})[-/](\d{4})\b/);
+    const isoDate = message.match(/\b(\d{4})-(\d{2})-(\d{2})\b/);
+    const expectedAuditDate = explicitDate ? `${explicitDate[3]}-${explicitDate[2]}-${explicitDate[1]}` : isoDate?.[0];
+    const params = { groupByProductObject: true, ...(expectedAuditDate ? { expectedAuditDate } : {}) };
+    const result = await dispatchTool({ toolId: 'AUDIT_HISTORY', params, caller });
+    if (!result.success) {
+      const summary = result.error || 'The grouped audit counts are currently unavailable.';
+      return { message: summary, intent: 'AUDIT_HISTORY', parameters: params, toolResult: result,
+        structuredData: { title: 'Audit Counts Unavailable', summary, keyFindings: [], riskHighlights: [] } };
+    }
+    const data = result.data;
+    const rows = (data.items || []).map((item: any, index: number) => ({ id: `${item.productId}:${item.businessObjectId}:${index}`, product: item.productName, businessObject: item.businessObjectName, events: Number(item.recordCount) }));
+    const summary = `The synced audit counts for ${data.targetDate} show ${Number(data.totalRecords).toLocaleString()} records across ${rows.length.toLocaleString()} product and business object combinations. Only objects with records are shown. Results depend on the latest sync and may be incomplete.`;
+    return { message: summary, intent: 'AUDIT_HISTORY', parameters: params, toolResult: result,
+      structuredData: { title: `Audit counts by product and business object (${data.targetDate})`, summary, keyFindings: [], riskHighlights: [],
+        table: { type: 'general', columns: ['Product', 'Business Object', 'Events'], rows } } };
+  }
 
   // A standalone exact audit object name is unambiguous when it belongs to one
   // catalog product. Resolve it before model classification or SQL generation.
@@ -4823,7 +4864,7 @@ Only output valid JSON matching the schema. Do not include markdown formatting o
     }
   }
 
-  if (intentData.intent === 'CONVERSATIONAL' && !forcedListRequest) {
+  if (intentData.intent === 'CONVERSATIONAL' && !forcedListRequest && !parseUserPrivilegeCheck(message)) {
     return await answerConversationally(message, callGroqCompletions);
   }
 
@@ -5080,6 +5121,11 @@ Only output valid JSON matching the schema. Do not include markdown formatting o
     intentData = { intent: forcedListRequest.intent as IntentExtraction['intent'], parameters: forcedListRequest.parameters, explanation: 'Listing the population from the preceding count.' };
   }
 
+  const privilegeCheck = parseUserPrivilegeCheck(message);
+  if (privilegeCheck && !forcedListRequest) {
+    intentData = { intent: 'PRIVILEGES_BY_USER', parameters: { username: privilegeCheck.username, privilegeName: privilegeCheck.privilege }, explanation: 'Checking one named privilege for a specific user.' };
+  }
+
   if (intentData.intent === 'UNKNOWN') {
     const metricFallback = resolveMetricFromQuery(message);
     if (metricFallback.matched) {
@@ -5147,6 +5193,32 @@ Only output valid JSON matching the schema. Do not include markdown formatting o
       params: intentData.parameters,
       caller
     });
+    if (privilegeCheck && !forcedListRequest && toolResult?.success && !toolResult.ambiguous) {
+      const data = toolResult.data || {};
+      const normalize = (value: unknown) => String(value || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+      const requested = normalize(privilegeCheck.privilege);
+      const rows = Array.isArray(data.privileges) ? data.privileges : [];
+      const matches = rows.filter((row: any) => normalize(row.privilegeName) === requested || normalize(row.privilegeCode) === requested);
+      const missing = Array.isArray(data.rolesWithoutPrivilegeData) ? data.rolesWithoutPrivilegeData : [];
+      let summary: string;
+      if (data.notFound) {
+        summary = `I couldn't find user ${privilegeCheck.username}. Please check the username.`;
+      } else if (!Array.isArray(data.privileges)) {
+        summary = `I couldn't verify whether ${privilegeCheck.username} has ${privilegeCheck.privilege} from the available privilege data.`;
+      } else if (matches.length) {
+        const grants = matches.map((row: any) => {
+          const roles = Array.isArray(row.grantingRoles) ? row.grantingRoles.map((role: any) => `${role.roleName} (${role.type})`).join(', ') : '';
+          return [row.privilegeName || row.privilegeCode, roles ? `via ${roles}` : row.grantedViaRoleName ? `via ${row.grantedViaRoleName}` : '', !roles && row.type ? `(${row.type})` : ''].filter(Boolean).join(' ');
+        }).join('. ');
+        summary = `Yes. ${data.displayName || data.username || privilegeCheck.username} has ${privilegeCheck.privilege}. ${grants}.`;
+      } else if (missing.length) {
+        summary = `I couldn't confirm whether ${data.displayName || data.username || privilegeCheck.username} has ${privilegeCheck.privilege} because privilege data is missing for ${missing.length} assigned role(s).`;
+      } else {
+        summary = `I couldn't find ${privilegeCheck.privilege} among ${data.displayName || data.username || privilegeCheck.username}'s synced effective privileges.`;
+      }
+      return { message: summary, intent: 'PRIVILEGES_BY_USER', parameters: { ...intentData.parameters, privilege: privilegeCheck.privilege }, toolResult,
+        structuredData: { title: 'Privilege Check', summary, keyFindings: [], riskHighlights: [] } };
+    }
     // A missing named entity is different from a successful query with zero rows.
     // Check the audit catalog before offering the schema-aware database fallback.
     if (toolResult?.success && toolResult.data?.notFound === true && !toolResult.ambiguous) {

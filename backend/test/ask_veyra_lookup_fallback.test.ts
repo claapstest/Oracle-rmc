@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
 import axios from 'axios';
 import { config } from '../src/config.js';
-import { processUserMessage, isAuditDateFollowUp } from '../src/ai/orchestrator.js';
+import { processUserMessage, isAuditDateFollowUp, parseUserPrivilegeCheck } from '../src/ai/orchestrator.js';
 import { TOOL_DESCRIPTORS } from '../src/tools/dispatcher.js';
 import { universalDatabaseChatbotService } from '../src/services/universalDatabaseChatbotService.js';
 import { pool, readOnlyPool } from '../src/db.js';
+import { auditCountSyncService } from '../src/services/auditCountSyncService.js';
+import { userPrivilegesTool } from '../src/tools/roleAccessTool.js';
+import { userRoleRawDbService } from '../src/services/userRoleRawDbService.js';
 
 async function main() {
   const oldPost = axios.post;
@@ -18,6 +21,11 @@ async function main() {
   const oldRoles = TOOL_DESCRIPTORS.LIST_ROLES.handler;
   const oldControls = TOOL_DESCRIPTORS.CONTROLS_LIST.handler;
   const oldInsight = TOOL_DESCRIPTORS.SECURITY_INSIGHT.handler;
+  const oldUserPrivileges = TOOL_DESCRIPTORS.PRIVILEGES_BY_USER.handler;
+  const oldRolesByPrivilege = TOOL_DESCRIPTORS.ROLES_BY_PRIVILEGE.handler;
+  const oldAuditSummary = auditCountSyncService.getYesterdayCountsSummary;
+  const oldRawUser = userRoleRawDbService.getRawUser;
+  const oldPrivilegeDetails = userRoleRawDbService.getRolePrivilegeDetails;
   const oldUniversal = universalDatabaseChatbotService.processQuery;
   const caller = { userId: 'test', sessionId: 'audit-date-test', role: 'ADMIN', permissions: ['ASK_VEYRA'] };
   const auditCalls: any[] = [];
@@ -26,6 +34,8 @@ async function main() {
   const roleCalls: any[] = [];
   const controlCalls: any[] = [];
   const insightCalls: any[] = [];
+  let privilegeData: any;
+  const rolesByPrivilegeCalls: any[] = [];
   let universalCalls = 0;
   let rewriteCalls = 0;
   const rewriteInputs: string[] = [];
@@ -93,6 +103,14 @@ async function main() {
       return { tool: 'securityInsight', parameters: params, dataSource: 'test', timestamp: new Date().toISOString(), success: true,
         data: { insight: 'USERS_BY_ATTRIBUTE', attribute: 'DEPARTMENT', label: 'Department', mode: 'LIST', value: params.value,
           total: 1, active: 1, matchedValues: ['HR Department'], table: { type: 'insight_users', columns: ['Username'], rows: [{ userName: 'adfd', displayName: 'Gopal Kumar', department: 'HR Department' }] } } };
+    }) as any;
+    TOOL_DESCRIPTORS.PRIVILEGES_BY_USER.handler = (async (params: any) => ({
+      tool: 'getPrivilegesByUser', parameters: params, dataSource: 'test', timestamp: new Date().toISOString(), success: true, data: privilegeData
+    })) as any;
+    TOOL_DESCRIPTORS.ROLES_BY_PRIVILEGE.handler = (async (params: any) => {
+      rolesByPrivilegeCalls.push(params);
+      return { tool: 'getRolesByPrivilege', parameters: params, dataSource: 'test', timestamp: new Date().toISOString(), success: true,
+        data: { privilegeName: params.privilegeName, count: 1, roles: [{ roleName: 'Risk Manager', roleCode: 'RISK_MANAGER', type: 'Direct' }] } };
     }) as any;
     universalDatabaseChatbotService.processQuery = (async (_q: any, _c: any, opts: any) => {
       universalCalls++;
@@ -214,6 +232,51 @@ async function main() {
     assert.equal(insightCalls[insightCalls.length - 1].value, 'NG Test Dep Admin');
     assert.equal(insightCalls[insightCalls.length - 1].countOnly, undefined);
     assert.equal(deptList.structuredData?.table?.rows[0].userName, 'adfd');
+    const privilegeQuestion = 'does karthika.claaps have the view risk management dashboard privilege?';
+    assert.deepEqual(parseUserPrivilegeCheck(privilegeQuestion), { username: 'karthika.claaps', privilege: 'view risk management dashboard' });
+    assert.equal(parseUserPrivilegeCheck('what privileges does karthika.claaps have?'), null);
+    privilegeData = { username: 'karthika.claaps', displayName: 'Karthika Claaps', privileges: [{ privilegeName: 'View Risk Management Dashboard', privilegeCode: 'VIEW_RISK_PRIV', type: 'Direct', grantedViaRoleName: 'Risk Manager +2 more', grantingRoles: [{ roleName: 'Risk Manager', type: 'Direct' }, { roleName: 'Role Four', type: 'Direct' }, { roleName: 'Role Five', type: 'Inherited' }] }], rolesWithoutPrivilegeData: [] };
+    const hasPrivilege = await processUserMessage(privilegeQuestion, { conversationId: 'privilege-yes' }, caller);
+    assert.match(hasPrivilege.message, /^Yes\..*Risk Manager/i);
+    assert.match(hasPrivilege.message, /Role Four \(Direct\).*Role Five \(Inherited\)/);
+    assert.doesNotMatch(hasPrivilege.message, /\+2 more/);
+    assert.equal(hasPrivilege.structuredData?.table, undefined);
+    for (const followUp of ['Which roles does this privilege contain', 'Display the roles which are having those privilege?']) {
+      const relatedRoles = await processUserMessage(followUp, { conversationId: 'privilege-yes' }, caller);
+      assert.equal(relatedRoles.intent, 'ROLES_BY_PRIVILEGE');
+      assert.equal(rolesByPrivilegeCalls[rolesByPrivilegeCalls.length - 1].privilegeName, 'view risk management dashboard');
+      assert.equal(relatedRoles.structuredData?.table?.rows[0].roleName, 'Risk Manager');
+    }
+    privilegeData = { ...privilegeData, privileges: [] };
+    const absentPrivilege = await processUserMessage(privilegeQuestion, { conversationId: 'privilege-no' }, caller);
+    assert.match(absentPrivilege.message, /couldn't find.*synced effective privileges/i);
+    privilegeData = { ...privilegeData, rolesWithoutPrivilegeData: ['Unknown Role'] };
+    const missingData = await processUserMessage(privilegeQuestion, { conversationId: 'privilege-unknown' }, caller);
+    assert.match(missingData.message, /couldn't confirm.*missing/i);
+    TOOL_DESCRIPTORS.AUDIT_HISTORY.handler = oldAudit;
+    auditCountSyncService.getYesterdayCountsSummary = (async () => ({
+      targetDate: '2026-12-15', lastSyncedAt: '2026-12-16T01:00:00Z', syncStatus: {}, totalBusinessObjects: 3, totalRecords: 5,
+      items: [
+        { productId: 'gl', productName: 'General Ledger', businessObjectId: 'journal', businessObjectName: 'Journal', recordCount: 3, syncedAt: '' },
+        { productId: 'hr', productName: 'Human Resources', businessObjectId: 'person', businessObjectName: 'Person', recordCount: 2, syncedAt: '' },
+        { productId: 'hr', productName: 'Human Resources', businessObjectId: 'empty', businessObjectName: 'Empty', recordCount: 0, syncedAt: '' }
+      ], analytics: {} as any
+    })) as any;
+    const groupedQuestion = 'Display the total number of audit records recorded yesterday (15-12-2026) across all Oracle Fusion products, grouped by product and business object. Include only products and business objects that have audit records, along with the respective audit record counts.';
+    const grouped = await processUserMessage(groupedQuestion, { conversationId: 'grouped-audit' }, caller);
+    assert.equal(grouped.intent, 'AUDIT_HISTORY');
+    assert.match(grouped.message, /5 records/);
+    assert.equal(grouped.structuredData?.table?.rows.length, 2);
+    assert.deepEqual(grouped.structuredData?.table?.rows.map((r: any) => r.events), [3, 2]);
+    const wrongDate = await processUserMessage(groupedQuestion.replace('15-12-2026', '14-12-2026'), { conversationId: 'grouped-audit-other-date' }, caller);
+    assert.equal(wrongDate.toolResult?.success, false);
+    assert.match(wrongDate.message, /does not match/);
+    userRoleRawDbService.getRawUser = (async () => ({ userName: 'test', displayName: 'Test User', roles: [1, 2, 3, 4, 5].map(i => ({ value: `ROLE_${i}`, displayName: `Role ${i}` })) })) as any;
+    userRoleRawDbService.getRolePrivilegeDetails = (async () => [1, 2, 3, 4, 5].map(i => ({ roleCode: `ROLE_${i}`, details: [{ privilegeCode: 'VIEW_RISK_PRIV', privilegeName: 'View Risk Management Dashboard', type: i === 5 ? 'INDIRECT' : 'DIRECT' }] }))) as any;
+    const fullGrants = await userPrivilegesTool({ username: 'test', privilegeName: 'View Risk Management Dashboard' });
+    assert.equal(fullGrants.data.privileges[0].grantingRoles.length, 5);
+    assert.equal(fullGrants.data.privileges[0].grantingRoles[4].roleName, 'Role 5');
+    assert.equal(fullGrants.data.privileges[0].grantingRoles[4].type, 'Inherited');
     console.log('Ask VEYRA lookup fallback and audit date follow-up passed.');
   } finally {
     axios.post = oldPost;
@@ -227,6 +290,11 @@ async function main() {
     TOOL_DESCRIPTORS.LIST_ROLES.handler = oldRoles;
     TOOL_DESCRIPTORS.CONTROLS_LIST.handler = oldControls;
     TOOL_DESCRIPTORS.SECURITY_INSIGHT.handler = oldInsight;
+    TOOL_DESCRIPTORS.PRIVILEGES_BY_USER.handler = oldUserPrivileges;
+    TOOL_DESCRIPTORS.ROLES_BY_PRIVILEGE.handler = oldRolesByPrivilege;
+    auditCountSyncService.getYesterdayCountsSummary = oldAuditSummary;
+    userRoleRawDbService.getRawUser = oldRawUser;
+    userRoleRawDbService.getRolePrivilegeDetails = oldPrivilegeDetails;
     universalDatabaseChatbotService.processQuery = oldUniversal;
     await pool.end();
     if (readOnlyPool && readOnlyPool !== pool) await readOnlyPool.end();

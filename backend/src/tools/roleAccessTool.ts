@@ -185,7 +185,7 @@ export async function roleHierarchyTool(params: { roleName?: string; roleCode?: 
  * when an assigned role grants it itself, "inherited" when it only arrives through a role that
  * an assigned role inherits.
  */
-export async function userPrivilegesTool(params: { username?: string; userId?: string; scope?: string }): Promise<ToolExecutionResult> {
+export async function userPrivilegesTool(params: { username?: string; userId?: string; scope?: string; privilegeName?: string }): Promise<ToolExecutionResult> {
   const ref = String(params?.username || params?.userId || '').trim();
   const scope = normalizeScope(params?.scope);
   if (!ref) return result('getPrivilegesByUser', params, false, null, 'Username or email is required.');
@@ -225,6 +225,8 @@ export async function userPrivilegesTool(params: { username?: string; userId?: s
         if (String(d.type).toUpperCase() === 'DIRECT') e.directVia.add(roleLabel); else e.inheritedVia.add(roleLabel);
       }
     }
+    const normalizePrivilege = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+    const requestedPrivilege = normalizePrivilege(String(params.privilegeName || ''));
     const all = [...agg.values()].map(e => {
       const direct = e.directVia.size > 0;
       const via = [...(direct ? e.directVia : e.inheritedVia)];
@@ -233,13 +235,20 @@ export async function userPrivilegesTool(params: { username?: string; userId?: s
         privilegeCode: e.code,
         type: direct ? 'Direct' : 'Inherited',
         grantedViaRoleName: via.slice(0, 3).join(', ') + (via.length > 3 ? ` +${via.length - 3} more` : ''),
+        ...(requestedPrivilege && [e.name, e.code].some(value => normalizePrivilege(value) === requestedPrivilege) ? {
+          grantingRoles: [
+            ...[...e.directVia].map(roleName => ({ roleName, type: 'Direct' })),
+            ...[...e.inheritedVia].map(roleName => ({ roleName, type: 'Inherited' }))
+          ]
+        } : {}),
         description: direct ? 'Granted directly by an assigned role' : 'Inherited through the role hierarchy',
       };
     }).sort((a, b) => (a.type === b.type ? a.privilegeName.localeCompare(b.privilegeName) : a.type === 'Direct' ? -1 : 1));
 
     const directCount = all.filter(p => p.type === 'Direct').length;
-    const privileges = scope === 'DIRECT' ? all.filter(p => p.type === 'Direct')
+    let privileges = scope === 'DIRECT' ? all.filter(p => p.type === 'Direct')
       : scope === 'INDIRECT' ? all.filter(p => p.type === 'Inherited') : all;
+    if (requestedPrivilege) privileges = privileges.filter(p => [p.privilegeName, p.privilegeCode].some(value => normalizePrivilege(value) === requestedPrivilege));
     const missing = codes.filter(c => !rows.some(r => r.role_code === c));
 
     return result('getPrivilegesByUser', params, true, {
