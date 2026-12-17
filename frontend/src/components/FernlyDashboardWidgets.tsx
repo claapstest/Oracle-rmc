@@ -328,6 +328,7 @@ function FyLegendRow({
       <button
         type="button"
         className={`fy-legend-row${on ? ' is-on' : ''}`}
+        data-tooltip={seg.label}
         aria-pressed={on}
         onMouseEnter={() => onHover(true)}
         onMouseLeave={() => onHover(false)}

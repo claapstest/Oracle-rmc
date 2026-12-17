@@ -2189,8 +2189,10 @@ details div.glass-panel div {
 .fy-dash .fy-c-risk { stroke: #e05252; } .fy-dash .fy-c-risk-bg { background: #e05252; }
 
 .fy-dash .fy-legend-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; min-width: 0; }
-.fy-dash .fy-legend-row { display: grid; grid-template-columns: 14px minmax(0,1fr) auto 52px; align-items: center; gap: 12px; width: 100%; padding: 10px 12px; border: 0; border-radius: 14px; background: transparent; text-align: left; cursor: pointer; font-size: 14.5px; color: #334155; transition: background .2s ease; }
+.fy-dash .fy-legend-row { position: relative; display: grid; grid-template-columns: 14px minmax(0,1fr) auto 52px; align-items: center; gap: 12px; width: 100%; padding: 10px 12px; border: 0; border-radius: 14px; background: transparent; text-align: left; cursor: pointer; font-size: 14.5px; color: #334155; transition: background .2s ease; }
 .fy-dash .fy-legend-row:hover, .fy-dash .fy-legend-row.is-on { background: var(--fy-soft); }
+.fy-dash .fy-legend-row[data-tooltip]::after { content: attr(data-tooltip); position: absolute; left: 34px; bottom: calc(100% + 4px); padding: 5px 10px; border-radius: 8px; background: #0f172a; color: #f8fafc; font-size: 12.5px; font-weight: 500; white-space: nowrap; box-shadow: 0 4px 12px rgb(15 23 42 / 0.18); opacity: 0; pointer-events: none; transform: translateY(4px); transition: opacity .15s ease, transform .15s ease; z-index: 20; }
+.fy-dash .fy-legend-row[data-tooltip]:hover::after, .fy-dash .fy-legend-row[data-tooltip]:focus-visible::after { opacity: 1; transform: translateY(0); }
 .fy-dash .fy-legend-row b { font-size: 15px; color: #0f172a; }
 .fy-dash .fy-legend-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
 .fy-dash .fy-legend-pct { justify-self: end; font-size: 12.5px; font-weight: 600; color: #64748b; }
