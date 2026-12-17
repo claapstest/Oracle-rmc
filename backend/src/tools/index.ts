@@ -3325,15 +3325,13 @@ export const TOOLS_REGISTRY: Record<string, (params: any) => Promise<ToolExecuti
     const dutyRolesCount = pickCount(dbStats?.dutyRoles, cachedCounts?.dutyRolesCount);
     const abstractRolesCount = pickCount(dbStats?.abstractRoles, cachedCounts?.abstractRolesCount);
     const dataRolesCount = pickCount(dbStats?.dataRoles, cachedCounts?.dataRolesCount);
-    const grcRolesCount = pickCount(dbStats?.grcRoles, cachedCounts?.grcRolesCount);
-    const otherRolesCount = pickCount((dbStats as any)?.otherRoles, cachedCounts?.otherRolesCount);
-    const categorySum = jobRolesCount + dutyRolesCount + dataRolesCount + abstractRolesCount + grcRolesCount + otherRolesCount;
-    const totalRoles = Math.max(pickCount(dbStats?.totalRoles, cachedCounts?.totalRoles), categorySum);
+    const grcRolesCount = 0;
+    const otherRolesCount = 0;
+    const categorySum = jobRolesCount + dutyRolesCount + dataRolesCount + abstractRolesCount;
+    const totalRoles = categorySum > 0 ? categorySum : pickCount(dbStats?.totalRoles, cachedCounts?.totalRoles);
 
-    const dbRolesWithout = (dbStats as any)?.rolesWithoutUsers;
-    const dbRolesWith = (dbStats as any)?.rolesWithUsers;
-    const rolesWithoutUsersCount = pickCount(dbRolesWithout, cachedCounts?.rolesWithoutUsersCount);
-    const rolesWithUsersCount = pickCount(dbRolesWith, cachedCounts?.rolesWithUsersCount);
+    const rolesWithoutUsersCount = pickCount(cachedCounts?.rolesWithoutUsersCount, (dbStats as any)?.rolesWithoutUsers);
+    const rolesWithUsersCount = Math.max(0, totalRoles - rolesWithoutUsersCount);
     const noPrivs = await oracleService.countRolesWithoutPrivileges().catch(() => null);
 
     const dbSecAdmins = (dbStats as any)?.securityAdmins;

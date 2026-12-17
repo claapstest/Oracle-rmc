@@ -323,15 +323,17 @@ export default function Roles({
                   }}
                   style={{ 
                     marginLeft: '0.6rem', 
-                    padding: '0.15rem 0.6rem', 
-                    backgroundColor: 'rgba(255, 255, 255, 0.2)', 
+                    padding: '0.22rem 0.75rem', 
+                    backgroundColor: '#ffffff', 
+                    color: '#1D4ED8',
                     borderRadius: '9999px', 
-                    fontSize: '0.75rem', 
-                    fontWeight: 600,
+                    fontSize: '0.78rem', 
+                    fontWeight: 700,
                     cursor: 'pointer',
                     display: 'inline-flex',
                     alignItems: 'center',
-                    gap: '0.3rem'
+                    gap: '0.35rem',
+                    boxShadow: '0 2px 8px rgba(15, 23, 42, 0.2)'
                   }}
                   title="Click to reset filter to All Categories"
                 >
@@ -347,15 +349,17 @@ export default function Roles({
                   }}
                   style={{ 
                     marginLeft: '0.6rem', 
-                    padding: '0.15rem 0.6rem', 
-                    backgroundColor: 'rgba(255, 255, 255, 0.2)', 
+                    padding: '0.22rem 0.75rem', 
+                    backgroundColor: '#ffffff', 
+                    color: '#1D4ED8',
                     borderRadius: '9999px', 
-                    fontSize: '0.75rem', 
-                    fontWeight: 600,
+                    fontSize: '0.78rem', 
+                    fontWeight: 700,
                     cursor: 'pointer',
                     display: 'inline-flex',
                     alignItems: 'center',
-                    gap: '0.3rem'
+                    gap: '0.35rem',
+                    boxShadow: '0 2px 8px rgba(15, 23, 42, 0.2)'
                   }}
                   title="Click to reset filter to All Modules"
                 >
