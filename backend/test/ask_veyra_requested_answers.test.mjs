@@ -3,12 +3,12 @@ import { oracleService } from '../dist/services/oracleService.js';
 import { userRoleRawDbService } from '../dist/services/userRoleRawDbService.js';
 import { getCertifierWorksheetTool, getAuditHistoryTool } from '../dist/tools/index.js';
 import { auditCountSyncService, AuditCountsIncompleteError } from '../dist/services/auditCountSyncService.js';
-import { processUserMessage, fallbackNLU, isAuditDateFollowUp, replaceAuditDate } from '../dist/ai/orchestrator.js';
+import { processUserMessage, fallbackNLU, isAuditDateFollowUp, replaceAuditDate, isListFollowUpRequest } from '../dist/ai/orchestrator.js';
 import { TOOL_DESCRIPTORS } from '../dist/tools/dispatcher.js';
 import { dispatchTool } from '../dist/tools/dispatcher.js';
 import { securityInsightTool } from '../dist/tools/insightTool.js';
 
-const saved = { certs: oracleService.getAccessCertifications, worksheet: oracleService.getAccessCertificationDetails, user: userRoleRawDbService.getRawUser, audit: TOOL_DESCRIPTORS.AUDIT_HISTORY.handler, insight: TOOL_DESCRIPTORS.SECURITY_INSIGHT.handler, usersByRole: TOOL_DESCRIPTORS.USERS_BY_ROLE.handler, auditHistory: oracleService.getAuditHistory, ranking: auditCountSyncService.getProductRanking, startRanking: auditCountSyncService.startRankingSync, progress: auditCountSyncService.getRankingProgress };
+const saved = { certs: oracleService.getAccessCertifications, worksheet: oracleService.getAccessCertificationDetails, user: userRoleRawDbService.getRawUser, audit: TOOL_DESCRIPTORS.AUDIT_HISTORY.handler, insight: TOOL_DESCRIPTORS.SECURITY_INSIGHT.handler, usersByRole: TOOL_DESCRIPTORS.USERS_BY_ROLE.handler, incidentsList: TOOL_DESCRIPTORS.INCIDENTS_LIST.handler, auditHistory: oracleService.getAuditHistory, ranking: auditCountSyncService.getProductRanking, startRanking: auditCountSyncService.startRankingSync, progress: auditCountSyncService.getRankingProgress };
 const caller = { userId: 'test', email: 'test@example.com', role: 'AUDIT_MANAGER', permissions: ['ASK_VEYRA'] };
 try {
   for (const phrase of ['is involved', 'was involved', 'involved']) {
@@ -18,8 +18,14 @@ try {
     assert.equal(parsed.parameters.product, 'AI');
     assert.equal(parsed.parameters.businessObjectType, 'AI Agents V2');
   }
-  oracleService.getAccessCertifications = async () => ({ success: true, data: [{ certificationId: '123', certificationName: 'Example Certification', managerName: 'karthika.claaps', certifierName: 'karthika.claaps' }, { certificationId: '124', certificationName: 'Another Certification', managerName: 'other.manager', certifierName: 'other.certifier' }] });
-  oracleService.getAccessCertificationDetails = async id => id === '124' ? { success: false, message: 'Worksheet unavailable' } : ({ success: true, data: [
+  oracleService.getAccessCertifications = async () => ({ success: true, data: [{ certificationId: '123', certificationName: 'Example Certification', managerName: 'karthika.claaps', certifierName: 'karthika.claaps' }, { certificationId: '124', certificationName: 'Another Certification', managerName: 'other.manager', certifierName: 'other.certifier' }, { certificationId: '2', certificationName: 'FY26_QTR3_CLAAPS IT Security Manager Certification', managerName: 'fy26.manager', certifierName: 'fy26.certifier' }, { certificationId: '1', certificationName: 'FY26_QTR3_ Claaps Advanced Access control Certification', managerName: 'claaps.manager', certifierName: 'Test1.Claaps' }] });
+  oracleService.getAccessCertificationDetails = async id => id === '124'
+    ? { success: false, message: 'Worksheet unavailable' }
+    : id === '2'
+    ? ({ success: true, data: [{ userName: 'alice', roleName: 'Role X', 'User Manager Name': 'fy26.manager', 'Certifier Name': 'fy26.certifier' }, { userName: 'bob', roleName: 'Role Y', 'User Manager Name': 'fy26.manager', 'Certifier Name': 'fy26.certifier' }] })
+    : id === '1'
+    ? ({ success: true, data: [{ userName: 'u1', roleName: 'Role 1', userBusinessUnit: 'US1 Business Unit' }, { userName: 'u2', roleName: 'Role 2', userBusinessUnit: 'US1 Business Unit' }] })
+    : ({ success: true, data: [
     { userName: 'karthika.claaps', roleName: 'Role A', 'User Manager Name': 'karthika.claaps', 'Certifier Name': 'karthika.claaps' },
     { userName: 'other', roleName: 'role a', 'User Manager Name': 'someone', 'Certifier Name': 'someone' },
     { userName: 'other', roleName: 'Role B', 'User Manager Name': 'someone', 'Certifier Name': 'someone' },
@@ -38,9 +44,47 @@ try {
   assert.equal(headerOnly.data.worksheetComplete, false);
   const userCount = await processUserMessage('what is the user count of Example Certification?', undefined, caller);
   assert.match(userCount.message, /2 distinct user/);
-  TOOL_DESCRIPTORS.USERS_BY_ROLE.handler = async p => ({ tool: 'getUsersByRole', success: true, status: 'success', parameters: p, dataSource: 'test', timestamp: new Date().toISOString(), data: { totalMatching: 507, users: Array.from({ length: 507 }, (_, i) => ({ userName: `u${i}` })) } });
+  const certBu = await processUserMessage('for FY26_QTR3_ Claaps Advanced Access control Certification give me the business unit?', undefined, caller);
+  assert.match(certBu.message, /US1 Business Unit/);
+  assert.equal(certBu.structuredData.table, undefined);
+  const certCountSession = { conversationId: 'cert-user-count-list' };
+  const thisCertCount = await processUserMessage('What is the user count of this FY26_QTR3_CLAAPS IT Security Manager Certification?', certCountSession, caller);
+  assert.match(thisCertCount.message, /2 distinct user/);
+  const howManyCertCount = await processUserMessage('how many user are in FY26_QTR3_CLAAPS IT Security Manager Certification?', certCountSession, caller);
+  assert.match(howManyCertCount.message, /2 distinct user/);
+  for (const followUp of ['show them', 'list all those users in a table', 'who are they?']) {
+    const listedUsers = await processUserMessage(followUp, certCountSession, caller);
+    assert.deepEqual(listedUsers.structuredData.table.columns, ['User']);
+    assert.deepEqual(listedUsers.structuredData.table.rows.map(r => r.user), ['alice', 'bob']);
+  }
+  assert.equal(isListFollowUpRequest('list all users'), false);
+  TOOL_DESCRIPTORS.USERS_BY_ROLE.handler = async p => ({ tool: 'getUsersByRole', success: true, status: 'success', parameters: p, dataSource: 'test', timestamp: new Date().toISOString(), data: { totalMatching: 507, users: Array.from({ length: 507 }, (_, i) => ({ userName: `u${i}`, displayName: `User ${i}`, active: true })) } });
   const allMembers = await dispatchTool({ toolId: 'USERS_BY_ROLE', params: { roleName: 'IT Security Manager' }, caller });
   assert.equal(allMembers.data.users.length, 507);
+  const compactRoleUsers = await processUserMessage('Display the users who are having IT Security manager role?', undefined, caller);
+  assert.deepEqual(compactRoleUsers.structuredData.table.columns, ['Display Name', 'Username', 'Status', 'Actions']);
+  const deptRiskRoleUsers = await processUserMessage('Display the users who are having IT Security manager role with department and risk level', undefined, caller);
+  assert.deepEqual(deptRiskRoleUsers.structuredData.table.columns, ['Display Name', 'Username', 'Status', 'Risk Level', 'Department', 'Actions']);
+  let lastIncidentParams;
+  TOOL_DESCRIPTORS.INCIDENTS_LIST.handler = async p => {
+    lastIncidentParams = p;
+    return {
+      tool: 'listIncidents', success: true, status: 'success', parameters: p, dataSource: 'test', timestamp: new Date().toISOString(),
+      data: {
+        scopeLabel: 'control 11025 (Item Costing and Pick Release Goods)',
+        controlType: 'ACCESS',
+        isTransactionControl: false,
+        totalMatching: 1,
+        authoritativeTotal: 8,
+        returned: 1,
+        incidents: [{ incident: '11025:1', control: '11025', user: 'Demouser1', info: 'Conflicting access to Item Costing and Pick Release Goods', status: 'Assigned', state: 'OPEN', priority: '1' }]
+      }
+    };
+  };
+  const incidentInfoRes = await processUserMessage('Display the incident information of Demouser1 in Item Costing and Pick Release Goods control?', undefined, caller);
+  assert.equal(String(lastIncidentParams.username || '').toLowerCase(), 'demouser1');
+  assert.deepEqual(incidentInfoRes.structuredData.table.columns, ['Incident', 'User', 'Incident Information', 'Control', 'Status']);
+  assert.equal(incidentInfoRes.structuredData.table.rows[0].incidentInformation, 'Conflicting access to Item Costing and Pick Release Goods');
   oracleService.getAuditHistory = async () => ({ success: true, logs: Array.from({ length: 1635 }, (_, i) => ({ id: `event-${i}`, eventType: 'RoleMembershipAdd', description: 'test' })), totalRecords: 1635 });
   const securityChanges = await securityInsightTool({ insight: 'SECURITY_CHANGES' });
   assert.equal(securityChanges.data.total, 1635);
@@ -145,6 +189,7 @@ try {
   TOOL_DESCRIPTORS.AUDIT_HISTORY.handler = saved.audit;
   TOOL_DESCRIPTORS.SECURITY_INSIGHT.handler = saved.insight;
   TOOL_DESCRIPTORS.USERS_BY_ROLE.handler = saved.usersByRole;
+  TOOL_DESCRIPTORS.INCIDENTS_LIST.handler = saved.incidentsList;
   oracleService.getAuditHistory = saved.auditHistory;
   auditCountSyncService.getProductRanking = saved.ranking;
   auditCountSyncService.startRankingSync = saved.startRanking;

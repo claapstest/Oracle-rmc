@@ -1591,17 +1591,19 @@ async function getWorksheetCached(certId: string): Promise<{ rows: any[]; certNa
 }
 
 function resolveCertification(ref: string, list: any[]): { cert?: any; ambiguous?: any[] } {
-  const q = String(ref || '').trim();
+  const q = String(ref || '').trim().replace(/^(?:(?:the|this|that|these|those|a|an|my)\s+)+/i, '').trim();
   if (!q) return {};
   const byId = list.find(c => String(c.certificate) === q);
   if (byId) return { cert: byId };
-  const stop = new Set(['certification', 'cert', 'worksheet', 'details', 'detail', 'the', 'for', 'with', 'id']);
+  const stop = new Set(['certification', 'cert', 'worksheet', 'details', 'detail', 'the', 'this', 'that', 'these', 'those', 'campaign', 'a', 'an', 'my', 'for', 'with', 'id']);
   const needle = q.toLowerCase().split(/[\s_]+/).filter(w => w && !stop.has(w)).join(' ');
+  const compactQ = q.toLowerCase().replace(/[\s_]+/g, '');
   const matches = list.filter(c => {
     const n = String(c.name || '').toLowerCase();
     if (!n) return false;
-    if (needle && n.includes(needle)) return true;
-    return q.length > 3 && n.replace(/[\s_]+/g, '').includes(q.toLowerCase().replace(/[\s_]+/g, ''));
+    const spacedN = n.replace(/[\s_]+/g, ' ');
+    if (needle && (n.includes(needle) || spacedN.includes(needle))) return true;
+    return q.length > 3 && n.replace(/[\s_]+/g, '').includes(compactQ);
   });
   if (matches.length === 1) return { cert: matches[0] };
   if (matches.length > 1) return { ambiguous: matches.slice(0, 8) };

@@ -115,7 +115,17 @@ function getTableColumns(
   rows: any[] = []
 ): TableColumnSchema[] {
   if (tableType === 'users') {
-    return [
+    const declaredUserCols = (Array.isArray(rawColumns) ? rawColumns : [])
+      .map(normalizeRawColumn)
+      .filter((c): c is { key: string; header: string } => c !== null);
+    const requestedCols = declaredUserCols.length > 0
+      ? new Set(declaredUserCols.map(c => canonicalizeColumnName(c.header)))
+      : null;
+    const isFullSchema = !requestedCols || requestedCols.size >= 11;
+    const hasMeaningfulRisk = rows.some((r) => r && r.riskLevel && !/^not\s+assessed$/i.test(String(r.riskLevel).trim()));
+    const hasRoleCount = rows.some((r) => r && (r.roleCount !== undefined || Array.isArray(r.roles) || Array.isArray(r.assignedRoles)));
+
+    const allUserCols: TableColumnSchema[] = [
       {
         key: 'displayName',
         header: 'DISPLAY NAME',
@@ -127,13 +137,13 @@ function getTableColumns(
           </span>
         )
       },
-      {
+      ...((!isFullSchema || hasMeaningfulRisk) ? [{
         key: 'riskLevel',
         header: 'RISK LEVEL',
         width: '12%',
-        align: 'center',
-        render: (row) => <RiskBadge level={row.riskLevel} />
-      },
+        align: 'center' as const,
+        render: (row: any) => <RiskBadge level={row.riskLevel} />
+      }] : []),
       {
         key: 'userName',
         header: 'USERNAME',
@@ -159,7 +169,7 @@ function getTableColumns(
         align: 'center',
         render: (row) => <StatusBadge active={row.active} />
       },
-      // HR profile columns from the User Access report, shown when the rows carry them.
+      // HR profile columns from the User Access report, shown when requested or when full rows carry them.
       ...([
         ['businessUnit', 'BUSINESS UNIT'],
         ['department', 'DEPARTMENT'],
@@ -167,7 +177,7 @@ function getTableColumns(
         ['location', 'LOCATION'],
         ['manager', 'MANAGER'],
       ] as const)
-        .filter(([key]) => rows.some((r) => r && r[key] && r[key] !== '—'))
+        .filter(([key, header]) => (!isFullSchema && requestedCols?.has(canonicalizeColumnName(header))) || rows.some((r) => r && r[key] && r[key] !== '—'))
         .map(([key, header]) => ({
           key,
           header,
@@ -179,17 +189,17 @@ function getTableColumns(
             </span>
           )
         })),
-      {
+      ...((!isFullSchema || hasRoleCount) ? [{
         key: 'assignedRoles',
         header: 'ASSIGNED ROLES',
         width: '14%',
-        align: 'center',
-        render: (row) => (
+        align: 'center' as const,
+        render: (row: any) => (
           <span style={{ fontWeight: 700, color: 'var(--text-primary)', fontSize: '0.85rem' }}>
             {row.roleCount !== undefined ? row.roleCount : (Array.isArray(row.roles) ? row.roles.length : (row.assignedRoles ? row.assignedRoles.length : 0))}
           </span>
         )
-      },
+      }] : []),
       {
         key: 'actions',
         header: 'ACTIONS',
@@ -242,6 +252,10 @@ function getTableColumns(
         )
       }
     ];
+
+    if (!requestedCols) return allUserCols;
+    const filtered = allUserCols.filter(col => requestedCols.has(canonicalizeColumnName(col.header)));
+    return filtered.length > 0 ? filtered : allUserCols;
   }
 
   if (tableType === 'roles') {

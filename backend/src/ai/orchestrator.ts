@@ -774,11 +774,11 @@ export function fallbackNLU(message: string, context?: any): IntentExtraction {
       const extractUsername = (): string => {
         const email = clean.match(/\b([a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,})\b/);
         if (email) return email[1];
-        const m = clean.match(/(?:\buser\s+|\busername\s+|\bfor\s+|\bby\s+)([a-z0-9_\.\@\-]+)/);
+        const m = clean.match(/(?:\buser\s+|\busername\s+|\bfor\s+|\bby\s+|\bof\s+)([a-z0-9_.\-@]+)/);
         if (m && m[1]) {
-          const stop = new Set(['control', 'controls', 'incident', 'incidents', 'role', 'roles', 'status', 'state', 'for', 'with', 'and', 'the', 'all', 'show', 'list']);
+          const stop = new Set(['control', 'controls', 'incident', 'incidents', 'role', 'roles', 'status', 'state', 'for', 'with', 'and', 'the', 'all', 'show', 'list', 'information', 'info', 'details']);
           const tok = stripPunct(m[1]).split(/\s+/)[0] || '';
-          if (tok && !stop.has(tok) && (tok.includes('.') || tok.includes('_') || tok.includes('@'))) return tok;
+          if (tok && !stop.has(tok) && !/^\d+$/.test(tok) && (tok.includes('.') || tok.includes('_') || tok.includes('@') || /\d/.test(tok))) return tok;
         }
         return '';
       };
@@ -4323,9 +4323,49 @@ function isDutyRoleModuleQuestion(message: string): boolean {
 }
 
 function certificationUserCountRef(message: string): string | undefined {
-  const match = message.match(/\b(?:user\s+count|count\s+of\s+(?:distinct\s+)?users?|number\s+of\s+(?:distinct\s+)?users?)\s+(?:of|in|for|under)\s+(?:the\s+)?["']?(.+?\bcertification)["']?\s*[?.!]*$/i)
-    || message.match(/\bhow\s+many\s+(?:distinct\s+)?users?\s+(?:are\s+in|are\s+included\s+in|does)\s+(?:the\s+)?["']?(.+?\bcertification)["']?\s*(?:have|include)?\s*[?.!]*$/i);
-  return match?.[1]?.trim();
+  const stripLead = (value?: string) => value
+    ?.trim()
+    .replace(/^["'“”‘’]+|["'“”‘’]+$/g, '')
+    .replace(/^(?:(?:the|this|that|these|those|a|an)\s+)+(?:(?:certification\s+)?campaign\s+)?/i, '')
+    .replace(/^["'“”‘’]+|["'“”‘’]+$/g, '')
+    .trim();
+  const match = message.match(/\b(?:user\s+count|count\s+of\s+(?:distinct\s+)?users?|number\s+of\s+(?:distinct\s+)?users?)\s+(?:of|in|for|under)\s+(.+?\bcertification["']?)\s*[?.!]*$/i)
+    || message.match(/\bhow\s+many\s+(?:distinct\s+)?users?\s+(?:(?:are\s+)?(?:present\s+|included\s+|there\s+)?in|of|for|under|does)\s+(.+?\bcertification["']?)\s*(?:have|include)?\s*[?.!]*$/i);
+  const cleaned = stripLead(match?.[1]);
+  return cleaned || undefined;
+}
+
+function certificationBusinessUnitRef(message: string): string | undefined {
+  if (!/\bbusiness\s+units?\b/i.test(message) || !/\bcertif(?:ication|icate)\b/i.test(message)) return undefined;
+  if (/\b(?:most|highest|top|users?|roles?|worksheet|line\s+items?)\b/i.test(message)) return undefined;
+  const stripLead = (value?: string) => value
+    ?.trim()
+    .replace(/^["'“”‘’]+|["'“”‘’]+$/g, '')
+    .replace(/^(?:(?:the|this|that|these|those|a|an)\s+)+(?:(?:certification\s+)?campaign\s+)?/i, '')
+    .replace(/^["'“”‘’]+|["'“”‘’]+$/g, '')
+    .trim();
+  const match =
+    message.match(/\b(?:for|of|in|from)\s+(.+?\bcertification["']?)(?=\s+(?:give|show|what|tell|list|get|find|is|are|the\s+business|business)\b|\s*[?.!]*$)/i) ||
+    message.match(/\bbusiness\s+units?\s+(?:of|for|in|under|from)\s+(.+?\bcertification["']?)\s*[?.!]*$/i) ||
+    message.match(/\b(?:certification|certificate)\s*#?\s*(\d{1,7})\b/i);
+  const cleaned = stripLead(match?.[1]);
+  return cleaned || undefined;
+}
+
+export function isListFollowUpRequest(message: string): boolean {
+  const t = message.trim();
+  if (!t) return false;
+  const prefix = '(?:(?:and|also|please|ok(?:ay)?|can\\s+you|could\\s+you|would\\s+you)\\s+)*';
+  const verb = '(?:show|list|display|give|fetch|get|print)(?:\\s+(?:me|us|out))?';
+  const bareFollowUp = new RegExp(`^${prefix}${verb}(?:\\s+all)?(?:\\s+in\\s+(?:a\\s+|the\\s+)?table)?\\s*[?.!]*$`, 'i');
+  if (bareFollowUp.test(t)) return true;
+  const whoFollowUp = new RegExp(`^${prefix}(?:who\\s+are\\s+(?:they|them|those|these|all\\s+of\\s+them|(?:all\\s+)?(?:the|those|these)\\s+users?)|what\\s+are\\s+their\\s+names?)\\s*[?.!]*$`, 'i');
+  if (whoFollowUp.test(t)) return true;
+  const anaphoricFollowUp = new RegExp(
+    `^${prefix}${verb}(?:\\s+all)?\\s+(?:of\\s+)?(?:them|those(?:\\s+\\d+)?|these(?:\\s+\\d+)?|the\\s+\\d+|\\d+)(?:\\s+(?:users?|roles?|controls?|incidents?|certifications?|results?|records?|rows?|items?|names?|list))?(?:\\s+all)?(?:\\s+in\\s+(?:a\\s+|the\\s+)?table)?\\s*[?.!]*$`,
+    'i'
+  );
+  return anaphoricFollowUp.test(t);
 }
 
 function controlStatusHistoryId(message: string): string | undefined {
@@ -4395,6 +4435,52 @@ async function rewriteFollowUp(history: ConversationMemoryTurn[], followUp: stri
   }
 }
 
+function requestedTableColumns(message: string, intent: string, parameters: any): string[] | undefined {
+  if (intent === 'INCIDENTS_LIST') {
+    const lower = message.toLowerCase();
+    if (/\b(?:full|complete|all)\s+(?:details|info|information|columns)\b/i.test(lower)) return undefined;
+    if (/\bincident\s+(?:information|info)\b/i.test(lower)) {
+      const cols = ['Incident', 'User', 'Incident Information', 'Control'];
+      if (/\brole\b/i.test(lower)) cols.push('Role');
+      if (/\baccess\s*point\b/i.test(lower)) cols.push('AccessPoint');
+      cols.push('Status');
+      if (/\bstate\b/i.test(lower)) cols.push('State');
+      if (/\bpriority\b/i.test(lower)) cols.push('Priority');
+      return cols;
+    }
+    return undefined;
+  }
+  if (intent !== 'USERS_BY_ROLE' && intent !== 'LIST_USERS') return undefined;
+  let lower = message.toLowerCase();
+  if (/\b(?:full|complete|all)\s+(?:details|info|information|columns|profile)|(?:with|including)\s+hr\b/i.test(lower)) {
+    return undefined;
+  }
+  const roleTerms = [
+    parameters?.roleName,
+    ...(Array.isArray(parameters?.roles) ? parameters.roles : [])
+  ]
+    .filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+    .map(v => v.toLowerCase().trim());
+  for (const term of roleTerms) {
+    lower = lower.split(term).join(' ');
+  }
+  const cols = ['Display Name', 'Username', 'Status'];
+  if (/\brisk\b/i.test(lower) || parameters?.filterType === 'HIGH_RISK') cols.push('Risk Level');
+  if (/\bbusiness\s*unit\b/i.test(lower)) cols.push('Business Unit');
+  if (/\bdepartment\b/i.test(lower)) cols.push('Department');
+  if (/\bjob\b/i.test(lower)) cols.push('Job');
+  if (/\blocation\b/i.test(lower)) cols.push('Location');
+  if (/\bmanager\b/i.test(lower)) cols.push('Manager');
+  if (
+    /\b(?:assigned\s+roles?|role\s+count|how\s+many\s+roles?)\b/i.test(lower) ||
+    ['SINGLE_ROLE', 'MULTIPLE_ROLES', 'NO_ROLES', 'ADMIN_ROLES', 'SECURITY_ADMINS'].includes(String(parameters?.filterType || ''))
+  ) {
+    cols.push('Assigned Roles');
+  }
+  cols.push('Actions');
+  return cols;
+}
+
 export async function processUserMessage(
   message: string,
   context?: any,
@@ -4417,11 +4503,11 @@ export async function processUserMessage(
       listRequest = { intent: 'ROLES_BY_PRIVILEGE', parameters: { privilegeName: referencedPrivilege } };
       rewrittenFrom = message;
       question = `Which roles have the privilege ${referencedPrivilege}?`;
-    } else if (last?.listRequest && /^(?:(?:and|also|please)\s+)?(?:show|list|display|give)(?:\s+(?:me|out))?(?:\s+(?:them|those|these|those users|these users|the users|the results|the records|the list))?\s*[?.!]*$/i.test(message.trim())) {
+    } else if (last?.listRequest && isListFollowUpRequest(message)) {
       listRequest = last.listRequest;
       rewrittenFrom = message;
       question = `Show the records for: ${last.question}`;
-    } else if (last?.userRoleFilter && /^(?:(?:and|also)\s+)?(?:show|list|display|give|show me|list out)(?:\s+me)?\s+(?:them|those|these|those users|these users|the users)\s*[?.!]*$/i.test(message.trim())) {
+    } else if (last?.userRoleFilter && isListFollowUpRequest(message)) {
       const roleScope = last.userRoleFilter === 'SINGLE_ROLE' ? 'exactly one role' : last.userRoleFilter === 'MULTIPLE_ROLES' ? 'multiple roles' : 'no roles';
       rewrittenFrom = message;
       question = `List users with ${roleScope}`;
@@ -4439,6 +4525,7 @@ export async function processUserMessage(
       !ambiguousControlStatusCountId(message) &&
       !controlStatusHistoryId(message) &&
       !certificationUserCountRef(message) &&
+      !certificationBusinessUnitRef(message) &&
       !isDutyRoleModuleQuestion(message) &&
       !isGroupedYesterdayAuditQuestion(message) &&
       !parseUserPrivilegeCheck(message) &&
@@ -4447,7 +4534,7 @@ export async function processUserMessage(
       isTableFollowUpQuestion(message, last.table)
     ) {
       tableFollowUpSource = { table: last.table, intent: last.intent };
-    } else if (last && Date.now() - last.at < LAST_TURN_TTL_MS && !ambiguousControlStatusCountId(message) && !controlStatusHistoryId(message) && !certificationUserCountRef(message) && !isDutyRoleModuleQuestion(message) && !isGroupedYesterdayAuditQuestion(message) && !parseUserPrivilegeCheck(message) && !findStandaloneAuditObject(message) && !isConversationalTurn(message) && getLlmEgressPolicy().enabled) {
+    } else if (last && Date.now() - last.at < LAST_TURN_TTL_MS && !ambiguousControlStatusCountId(message) && !controlStatusHistoryId(message) && !certificationUserCountRef(message) && !certificationBusinessUnitRef(message) && !isDutyRoleModuleQuestion(message) && !isGroupedYesterdayAuditQuestion(message) && !parseUserPrivilegeCheck(message) && !findStandaloneAuditObject(message) && !isConversationalTurn(message) && getLlmEgressPolicy().enabled) {
       const standalone = await rewriteFollowUp(history, message);
       if (standalone) {
         rewrittenFrom = message;
@@ -4492,7 +4579,9 @@ export async function processUserMessage(
       auditContext: tableFollowUpSource ? previousTurn?.auditContext : (res.intent === 'AUDIT_HISTORY' && res.toolResult?.success === true),
       privilegeName: referencedPrivilege || (res.intent === 'PRIVILEGES_BY_USER' && res.toolResult?.success && typeof res.parameters?.privilege === 'string' ? res.parameters.privilege : undefined) ||
         (res.intent === 'ROLES_BY_PRIVILEGE' && res.toolResult?.success && typeof res.parameters?.privilegeName === 'string' ? res.parameters.privilegeName : undefined),
-      listRequest: res.toolResult?.success ? (listRequest || listRequestForCount(res.intent, res.parameters)) : undefined,
+      listRequest: res.toolResult?.success && !res.toolResult?.data?.notFound && !res.toolResult?.data?.ambiguous
+        ? (listRequest || listRequestForCount(res.intent, res.parameters))
+        : undefined,
       userRoleFilter: res.toolResult?.success ? ({ SINGLE_ROLE_USERS: 'SINGLE_ROLE', MULTIPLE_ROLE_USERS: 'MULTIPLE_ROLES', USERS_WITHOUT_ROLES: 'NO_ROLES' } as Record<string, string>)[res.parameters?.targetMetric] ||
         (res.intent === 'LIST_USERS' && ['SINGLE_ROLE', 'MULTIPLE_ROLES', 'NO_ROLES'].includes(res.parameters?.filterType) ? res.parameters.filterType : undefined) : undefined,
       userId: (res.intent === 'GET_USER' || res.intent === 'ROLES_BY_USER') && res.toolResult?.success &&
@@ -4630,6 +4719,37 @@ async function callGroqCompletions(payload: any): Promise<any> {
     return { message: summary, intent: 'AUDIT_HISTORY', parameters: params, toolResult: result,
       structuredData: { title: `Control ${statusHistoryControl} status history`, summary, keyFindings: [], riskHighlights: [],
         table: { type: 'general', columns: ['Date', 'User', 'Event', 'Attribute', 'Old', 'New'], rows: entries.map((r: any, i: number) => ({ id: String(i), date: r.date, user: r.user, event: r.event, attribute: r.attribute, old: r.old, new: r.new })) } } };
+  }
+
+  const certificationBuRef = certificationBusinessUnitRef(message);
+  if (certificationBuRef) {
+    const isId = /^\d+$/.test(certificationBuRef);
+    const params = { ...(isId ? { certificationId: certificationBuRef } : { certificationName: certificationBuRef }), aggregate: 'units' };
+    const result = await dispatchTool({ toolId: 'CERTIFIER_WORKSHEET', params, caller });
+    const data = result.data;
+    if (!result.success || data?.notFound || data?.ambiguous) {
+      const summary = data?.message || result.error || 'The certification business unit could not be retrieved.';
+      return { message: summary, intent: 'CERTIFIER_WORKSHEET', parameters: params, toolResult: result,
+        structuredData: { title: 'Certification Business Unit', summary, keyFindings: [], riskHighlights: [] } };
+    }
+    const ranking: Array<{ name: string; count: number }> = Array.isArray(data?.ranking) ? data.ranking : [];
+    const named = ranking.filter(r => r.name && r.name !== '(Blank)');
+    const blankCount = ranking.find(r => r.name === '(Blank)')?.count || 0;
+    const totalRows = Number(data?.totalMatching || 0);
+    if (named.length === 0) {
+      const summary = `No business unit is recorded for ${data.scopeLabel}${totalRows ? ` (all ${totalRows} worksheet row(s) have a blank business unit)` : ''}.`;
+      return { message: summary, intent: 'CERTIFIER_WORKSHEET', parameters: params, toolResult: result,
+        structuredData: { title: 'Certification Business Unit', summary, keyFindings: [], riskHighlights: [] } };
+    }
+    if (named.length === 1) {
+      const summary = `The business unit for ${data.scopeLabel} is ${named[0].name} (${named[0].count} of ${totalRows} worksheet row(s)).`;
+      return { message: summary, intent: 'CERTIFIER_WORKSHEET', parameters: params, toolResult: result,
+        structuredData: { title: 'Certification Business Unit', summary, keyFindings: [], riskHighlights: [] } };
+    }
+    const summary = `${data.scopeLabel} covers ${named.length} business unit(s): ${named.map(u => `${u.name} (${u.count})`).join(', ')}.${blankCount ? ` ${blankCount} row(s) have no business unit.` : ''}`;
+    return { message: summary, intent: 'CERTIFIER_WORKSHEET', parameters: params, toolResult: result,
+      structuredData: { title: 'Certification Business Units', summary, keyFindings: [], riskHighlights: [],
+        table: { type: 'general', columns: ['Business Unit', 'Rows'], rows: named.map((u, i) => ({ id: String(i), businessunit: u.name, rows: u.count })) } } };
   }
 
   const certificationUserRef = certificationUserCountRef(message);
@@ -5812,6 +5932,7 @@ ${isTruncated ? `\n(Note: The data list above was truncated to the first 10 item
     }
   }
 
+  const requestedCols = requestedTableColumns(message, intentData.intent, intentData.parameters);
   return {
     message: businessFriendlyAnswer,
     intent: intentData.intent,
@@ -5820,6 +5941,7 @@ ${isTruncated ? `\n(Note: The data list above was truncated to the first 10 item
     structuredData: toolResult && (toolResult.success || toolResult.ambiguous) && !toolResult.integrationRequired
       ? buildStructuredResponse(intentData.intent, intentData.parameters, toolResult, {
           ...(synthesisJson || {}),
+          ...(requestedCols ? { requestedColumns: requestedCols } : {}),
           isAiInvestigation: isFinalReasoningQuery
         })
       : undefined,
