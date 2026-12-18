@@ -359,9 +359,9 @@ async function main() {
     process.env.LLM_EGRESS_MODE = 'DISABLED';
     const auditTurn3 = await processUserMessage('What are the attributes for it?', { conversationId: 'table-followup-test' }, caller);
     assert.equal(auditTableCalls, 1);
-    assert.match(auditTurn3.message, /Supplier Site/);
-    assert.match(auditTurn3.message, /Supplier/);
+    assert.match(auditTurn3.message, /Showing 2 row\(s\)/);
     assert.deepEqual(auditTurn3.structuredData?.table?.columns, ['Attribute']);
+    assert.deepEqual(auditTurn3.structuredData?.table?.rows?.map((r: any) => r.attribute), ['Supplier Site', 'Supplier']);
     process.env.LLM_EGRESS_MODE = 'APPROVED';
     console.log('Ask VEYRA lookup fallback and audit date follow-up passed.');
   } finally {

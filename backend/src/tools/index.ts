@@ -6,7 +6,7 @@ import { controlRawDbService } from '../services/controlRawDbService.js';
 import { userRoleRawDbService } from '../services/userRoleRawDbService.js';
 import { entitlementService } from '../services/entitlementService.js';
 import { auditRawDbService } from '../services/auditRawDbService.js';
-import { auditCountSyncService } from '../services/auditCountSyncService.js';
+import { auditCountSyncService, AuditCountsIncompleteError } from '../services/auditCountSyncService.js';
 import { certificateHybridRagService } from '../services/certificateHybridRagService.js';
 import { query } from '../db.js';
 import { auditProductCatalogService } from '../services/auditProductCatalogService.js';
@@ -589,9 +589,32 @@ export async function getAuditHistoryTool(params: {
   withinOneWeek?: boolean;
   countOnly?: boolean;
   groupByProductObject?: boolean;
+  rankProducts?: boolean;
+  rankingPollOnly?: boolean;
   expectedAuditDate?: string;
 } = {}): Promise<ToolExecutionResult> {
   try {
+    if (params.rankProducts) {
+      const date = params.expectedAuditDate || '';
+      const parsed = new Date(`${date}T00:00:00Z`);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date || date >= new Date().toISOString().slice(0, 10)) {
+        return createResult('getAuditHistory', params, false, null, 'A valid audit date is required for a product ranking.');
+      }
+      try {
+        const ranking = await auditCountSyncService.getProductRanking(date);
+        return createResult('getAuditHistory', params, true, ranking);
+      } catch (err) {
+        if (!(err instanceof AuditCountsIncompleteError)) throw err;
+        if (params.rankingPollOnly) {
+          const progress = auditCountSyncService.getRankingProgress(date);
+          if (progress.pending) return createResult('getAuditHistory', params, true, { rankingPending: true, targetDate: date, ...progress });
+          return createResult('getAuditHistory', params, false, null, `Audit collection for ${date} ended or was interrupted, but the counts could not be verified.`);
+        }
+        const job = auditCountSyncService.startRankingSync(oracleService, date);
+        if (job.pending) return createResult('getAuditHistory', params, true, { rankingPending: true, targetDate: date, ...auditCountSyncService.getRankingProgress(date) });
+        return createResult('getAuditHistory', params, false, null, `Audit counts for ${date} are not yet complete. ${job.status}`);
+      }
+    }
     if (params.groupByProductObject) {
       const summary = await auditCountSyncService.getYesterdayCountsSummary();
       if (params.expectedAuditDate && params.expectedAuditDate !== summary.targetDate) {
@@ -1502,7 +1525,10 @@ function certCacheValid(at: number): boolean {
 async function getCertListCached(): Promise<any[]> {
   if (certListCache && certCacheValid(certListCache.at)) return certListCache.rows;
   const res = await oracleService.getAccessCertifications();
-  const rows = Array.isArray(res?.data) ? res.data : [];
+  if (!res?.success || !Array.isArray(res.data)) {
+    throw new Error(res?.message || 'Could not retrieve the access certification catalog.');
+  }
+  const rows = res.data;
   certListCache = { at: Date.now(), rows };
   return rows;
 }
@@ -1517,7 +1543,10 @@ function canonCert(c: any): any {
     due: c.dueDate || '',
     created: c.creationDate || '',
     owner: c.ownerName || '',
-    manager: c.managerName || c.certifiedManager || ''
+    manager: c.managerName || c.certifiedManager || '',
+    certifier: c.certifierName || '',
+    managerExplicit: c.managerExplicit ?? Boolean(c.managerName),
+    certifierExplicit: c.certifierExplicit ?? Boolean(c.certifierName)
   };
 }
 
@@ -1532,6 +1561,11 @@ function canonWorksheetRow(r: any): any {
     unit: r.userBusinessUnit || r.businessUnit || '',
     position: r.userPositionName || r.positionName || '',
     manager: r.userManagerName || r.manager || r.certifiedManager || r.directManager || '',
+    certifier: r['Certifier Name'] ?? r['CERTIFIER_NAME'] ?? '',
+    sourceColumns: Array.isArray(r._sourceColumns) ? r._sourceColumns : [],
+    certifierKnown: Object.prototype.hasOwnProperty.call(r, 'Certifier Name') || Object.prototype.hasOwnProperty.call(r, 'CERTIFIER_NAME'),
+    relationshipManager: r['User Manager Name'] ?? r['USER_MANAGER_NAME'] ?? r['Direct Manager'] ?? r['DIRECT_MANAGER'] ?? '',
+    relationshipManagerKnown: ['User Manager Name', 'USER_MANAGER_NAME', 'Direct Manager', 'DIRECT_MANAGER'].some(k => Object.prototype.hasOwnProperty.call(r, k)),
     job: r.userJobName || r.jobName || '',
     location: r.userLocation || r.location || ''
   };
@@ -1542,7 +1576,10 @@ async function getWorksheetCached(certId: string): Promise<{ rows: any[]; certNa
   const hit = certWorksheetCache.get(key);
   if (hit && certCacheValid(hit.at)) return hit;
   const res = await oracleService.getAccessCertificationDetails(key);
-  const rows = (res && res.success && Array.isArray(res.data) ? res.data : []).map(canonWorksheetRow);
+  if (!res?.success || !Array.isArray(res.data)) {
+    throw new Error(res?.message || `Could not retrieve the worksheet for certification ${key}.`);
+  }
+  const rows = res.data.map(canonWorksheetRow);
   const certName = rows[0]?.certificate || '';
   const entry = { rows, certName };
   certWorksheetCache.set(key, { at: Date.now(), ...entry });
@@ -1763,7 +1800,7 @@ function matchWorksheetAction(cell: string, wanted: string): boolean {
 export async function getCertifierWorksheetTool(params: {
   certificationId?: string; certificationName?: string; username?: string; userId?: string; role?: string;
   roleCode?: string; manager?: string; businessUnit?: string; location?: string;
-  action?: string; aggregate?: string; limit?: number;
+  action?: string; aggregate?: string; limit?: number; personRelationships?: boolean; certifierCheck?: boolean;
 } = {}): Promise<ToolExecutionResult> {
   try {
     // Accept Groq-style userId as a username alias.
@@ -1813,9 +1850,35 @@ export async function getCertifierWorksheetTool(params: {
     }
 
     const perCert = await Promise.all(scope.map(async (c) => {
-      const ws = await getWorksheetCached(c.certificate);
-      return { cert: c, rows: ws.rows };
+      try {
+        const ws = await getWorksheetCached(c.certificate);
+        return { cert: c, rows: ws.rows, unavailable: false };
+      } catch (err) {
+        if (!params.personRelationships && !params.certifierCheck) throw err;
+        return { cert: c, rows: [], unavailable: true };
+      }
     }));
+
+    if (params.personRelationships || params.certifierCheck) {
+      const person = String(params.username || '').trim().toLowerCase();
+      if (!person) return createResult('getCertifierWorksheet', params, false, null, 'A user name is required.');
+      const identity = await userRoleRawDbService.getRawUser(person).catch(() => null);
+      const aliases = new Set([person, identity?.userName, identity?.username, identity?.displayName, identity?.email].filter(Boolean).map((v: any) => String(v).trim().toLowerCase()));
+      const samePerson = (v: any) => aliases.has(String(v || '').trim().toLowerCase());
+      const relationships: Array<{ certification: string; relationship: string }> = [];
+      let certifierComplete = Boolean(identity);
+      let worksheetComplete = Boolean(identity);
+      for (const { cert, rows } of perCert) {
+        if (rows.some((r: any) => samePerson(r.user))) relationships.push({ certification: cert.name, relationship: 'User being reviewed' });
+        if ((cert.managerExplicit && samePerson(cert.manager)) || rows.some((r: any) => samePerson(r.relationshipManager))) relationships.push({ certification: cert.name, relationship: 'Manager' });
+        if ((cert.certifierExplicit && samePerson(cert.certifier)) || rows.some((r: any) => samePerson(r.certifier))) relationships.push({ certification: cert.name, relationship: 'Certifier' });
+        if (!rows.length) worksheetComplete = false;
+        if (!cert.certifierExplicit && (!rows.length || rows.some((r: any) => !r.certifierKnown))) certifierComplete = false;
+        if (rows.some((r: any) => !r.user || !r.relationshipManagerKnown)) worksheetComplete = false;
+      }
+      const isCertifier = relationships.some(r => r.relationship === 'Certifier');
+      return createResult('getCertifierWorksheet', params, true, { scopeLabel, relationships, isCertifier, certifierComplete, worksheetComplete });
+    }
 
     let rows = perCert.flatMap(p => p.rows.map(r => ({ ...r, certificate: r.certificate || p.cert.name })));
     const totalRows = rows.length;
@@ -1858,11 +1921,22 @@ export async function getCertifierWorksheetTool(params: {
 
     const agg = (params.aggregate || '').toLowerCase();
     if (agg === 'users-roles') {
-      const users = [...new Set(rows.map(r => r.user).filter(Boolean))].sort();
-      const roles = [...new Set(rows.map(r => r.role).filter(Boolean))].sort();
+      const distinctUsers = new Map<string, string>();
+      for (const row of rows) {
+        const user = String(row.user || '').trim();
+        if (user && !distinctUsers.has(user.toLowerCase())) distinctUsers.set(user.toLowerCase(), user);
+      }
+      const users = [...distinctUsers.values()].sort((a, b) => a.localeCompare(b));
+      const distinctRoles = new Map<string, string>();
+      for (const row of rows) {
+        const role = String(row.role || '').trim();
+        if (role && !distinctRoles.has(role.toLowerCase())) distinctRoles.set(role.toLowerCase(), role);
+      }
+      const roles = [...distinctRoles.values()].sort((a, b) => a.localeCompare(b));
       payload.users = users;
       payload.roles = roles;
       payload.userCount = users.length;
+      payload.missingUserRows = rows.filter(r => !String(r.user || '').trim()).length;
       payload.roleCount = roles.length;
     } else if (agg === 'units' || agg === 'locations') {
       const key = agg === 'units' ? 'unit' : 'location';

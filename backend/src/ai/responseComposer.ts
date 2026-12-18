@@ -396,7 +396,7 @@ export function buildStructuredResponse(
       title = data?.title || 'Security Insight';
       table = data?.table;
       totalCount = typeof data?.total === 'number' ? data.total : (data?.table?.rows?.length || 0);
-      matchingCount = data?.table?.rows?.length ?? totalCount;
+      matchingCount = data?.insight === 'SECURITY_CHANGES' ? totalCount : (data?.table?.rows?.length ?? totalCount);
       break;
     }
 

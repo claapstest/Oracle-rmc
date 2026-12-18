@@ -266,6 +266,11 @@ function applyEverydayPhrasingRules(clean: string): IntentExtraction | null {
   return null;
 }
 
+function extractNamedAuditActor(text: string): string | undefined {
+  const match = text.match(/\buser\s+([a-z][a-z.'-]*(?:\s+[a-z][a-z.'-]*){0,3}?)(?=\s+(?:(?:(?:is|was|has\s+been)\s+)?involved|between|from|on|during|within|for|of|in)\b|[?,]|$)/i);
+  return match?.[1]?.trim().replace(/\s+/g, ' ');
+}
+
 export function fallbackNLU(message: string, context?: any): IntentExtraction {
   let clean = message.toLowerCase().trim()
     // everyday wording -> the terms the rules below look for
@@ -402,7 +407,7 @@ export function fallbackNLU(message: string, context?: any): IntentExtraction {
 
   // G. Navigation / Sitemap
   if (
-    (clean.includes('where') || clean.includes('how do i find') || clean.includes('how to go to') || clean.includes('how to navigate') || clean.includes('sitemap') || clean.includes('how do i access')) &&
+    (/^where\s+(?:do|can|is|are)\s+(?:i\s+)?(?:find|access|see|the|a|my)\b/.test(clean) || clean.includes('how do i find') || clean.includes('how to go to') || clean.includes('how to navigate') || clean.includes('sitemap') || clean.includes('how do i access')) &&
     (clean.includes('role') || clean.includes('user') || clean.includes('incident') || clean.includes('audit') || clean.includes('certif') || clean.includes('page') || clean.includes('screen') || clean.includes('catalog') || clean.includes('dashboard'))
   ) {
     return {
@@ -1328,17 +1333,20 @@ export function fallbackNLU(message: string, context?: any): IntentExtraction {
     if (emailM && emailM[1]) {
       userId = emailM[1];
     } else {
+      const namedActor = extractNamedAuditActor(clean);
       const displayNameMatch = clean.match(/\b(?:done|performed|made|updated|changed|modified)\s+by\s+(?:the\s+)?(?:user\s+)?([a-z][a-z.'-]*(?:\s+[a-z][a-z.'-]*){0,3}?)(?:\s+user)?(?=\s*(?:between|from|on|during|within|for|in|$))/i)
         || clean.match(/\bby\s+(?:the\s+)?(?:user\s+)?([a-z][a-z.'-]*(?:\s+[a-z][a-z.'-]*){0,3}?)(?:\s+user)?(?=\s*(?:between|from|on|during|within|for|in|$))/i);
-      const commonStopWords = new Set(['ALL', 'THE', 'EACH', 'THIS', 'LAST', 'AUDIT', 'EVENTS', 'EVENT', 'LOGS', 'LOG', 'RECORDS', 'RECORD', 'GENERAL', 'LEDGER', 'PAYABLES', 'RECEIVABLES', 'EXPENSES', 'BENEFITS', 'PAYROLL', 'COMPENSATION', 'SECURITY', 'OPSS', 'FUSION', 'ORACLE', 'HCM', 'RACM', 'CONTROLS', 'INCIDENTS', 'ROLES', 'USERS', 'PRODUCT', 'PRODCUT']);
+      const commonStopWords = new Set(['ALL', 'THE', 'EACH', 'THIS', 'LAST', 'AUDIT', 'EVENTS', 'EVENT', 'LOGS', 'LOG', 'RECORDS', 'RECORD', 'GENERAL', 'LEDGER', 'PAYABLES', 'RECEIVABLES', 'EXPENSES', 'BENEFITS', 'PAYROLL', 'COMPENSATION', 'SECURITY', 'OPSS', 'FUSION', 'ORACLE', 'HCM', 'RACM', 'CONTROLS', 'INCIDENTS', 'ROLES', 'USERS', 'PRODUCT', 'PRODCUT', 'BUSINESS', 'OBJECT']);
       let userMatch = clean.match(/(?:for\s+user|by\s+user|user|username)\s+['"]?([a-zA-Z0-9_\.@\-]+)/i);
       if (!userMatch) {
-        const candidate = clean.match(/(?:for|by|of)\s+['"]?([a-zA-Z0-9_\.@\-]+)/i);
+        const candidate = clean.match(/\b(?:for|by)\s+['"]?([a-zA-Z0-9_\.@\-]+)/i);
         if (candidate && candidate[1] && !commonStopWords.has(candidate[1].toUpperCase())) {
           userMatch = candidate;
         }
       }
-      if (displayNameMatch && displayNameMatch[1]) {
+      if (namedActor) {
+        username = namedActor;
+      } else if (displayNameMatch && displayNameMatch[1]) {
         username = displayNameMatch[1].trim().replace(/\s+/g, ' ');
       } else if (userMatch && userMatch[1]) {
         username = userMatch[1].toUpperCase();
@@ -3707,7 +3715,9 @@ function applyAuditHistoryRules(message: string, intentData: IntentExtraction): 
 
   // Words like "product" or a module name are not a user.
   const AUDIT_NON_USER = /^(?:product|products|user|users|all|audit|auditing|system|business|object|risks?|controls?|ledger|payables?|receivables?|compensation|common|general|global|human|resources|security|platform|oracle|components|policies|advanced|accounting|calendar|setup|attributes?|history|trail|fusion|applications?)$/i;
-  if (params.username && AUDIT_NON_USER.test(String(params.username).trim())) delete params.username;
+  for (const key of ['username', 'userId', 'changedBy']) {
+    if (params[key] && AUDIT_NON_USER.test(String(params[key]).trim())) delete params[key];
+  }
   if (!params.username) {
     const actorM =
       t.match(/\b(?:by|for|of)\s+(?:the\s+)?([a-z0-9_.@-]+(?:\s+[a-z0-9_.@-]+){0,3}?)\s+user\b/i) ||
@@ -4238,6 +4248,10 @@ const lastTurnBySession = new Map<string, ConversationMemoryTurn[]>();
 
 function listRequestForCount(intent: string, parameters: any): { intent: string; parameters: any } | undefined {
   const p = parameters || {};
+  if (intent === 'CERTIFIER_WORKSHEET' && p.countOnly && p.aggregate === 'users-roles' && (p.certificationId || p.certificationName)) {
+    const { countOnly, ...filters } = p;
+    return { intent, parameters: { ...filters, listDistinctUsers: true } };
+  }
   if (intent === 'SECURITY_INSIGHT' && p.countOnly && ['USERS_BY_ATTRIBUTE', 'BUSINESS_UNIT_USERS'].includes(p.insight) && p.value) {
     const { countOnly, ...filters } = p;
     return { intent, parameters: filters };
@@ -4259,7 +4273,7 @@ function listRequestForCount(intent: string, parameters: any): { intent: string;
 }
 
 export function isAuditDateFollowUp(message: string): boolean {
-  return /^(?:today|yesterday|last\s+\d+\s+days?|past\s+\d+\s+days?|last\s+week|this\s+week|from\s+\d{4}-\d{2}-\d{2}\s+to\s+\d{4}-\d{2}-\d{2})[?.!\s]*$/i.test(message.trim());
+  return /^(?:today|yesterday|last\s+\d+\s+days?|past\s+\d+\s+days?|last\s+week|this\s+week|from\s+(?:\d{4}-\d{2}-\d{2}|\d{1,2}[-/]\d{1,2}[-/]\d{2,4})\s+to\s+(?:\d{4}-\d{2}-\d{2}|\d{1,2}[-/]\d{1,2}[-/]\d{2,4}))[?.!\s]*$/i.test(message.trim());
 }
 
 function findStandaloneAuditObject(message: string) {
@@ -4304,9 +4318,29 @@ function isGroupedYesterdayAuditQuestion(message: string): boolean {
     /\b(?:all|across|every)\b/i.test(message);
 }
 
+function isDutyRoleModuleQuestion(message: string): boolean {
+  return /\bduty\s+roles?\b/i.test(message) && /\bmodules?\b/i.test(message) && /\b(?:e+a+ch|per|by|all|individual|respective)\b/i.test(message);
+}
+
+function certificationUserCountRef(message: string): string | undefined {
+  const match = message.match(/\b(?:user\s+count|count\s+of\s+(?:distinct\s+)?users?|number\s+of\s+(?:distinct\s+)?users?)\s+(?:of|in|for|under)\s+(?:the\s+)?["']?(.+?\bcertification)["']?\s*[?.!]*$/i)
+    || message.match(/\bhow\s+many\s+(?:distinct\s+)?users?\s+(?:are\s+in|are\s+included\s+in|does)\s+(?:the\s+)?["']?(.+?\bcertification)["']?\s*(?:have|include)?\s*[?.!]*$/i);
+  return match?.[1]?.trim();
+}
+
+function controlStatusHistoryId(message: string): string | undefined {
+  if (!/\bstatus\s+(?:change\s+)?history\b/i.test(message)) return undefined;
+  return message.match(/\bcontrol\s*#?\s*(\d+)\b/i)?.[1];
+}
+
+function ambiguousControlStatusCountId(message: string): string | undefined {
+  if (!/\bstatus(?:es)?\b/i.test(message) || !/\b(?:count|number|how\s+many)\b/i.test(message) || /\bincidents?\b/i.test(message)) return undefined;
+  return message.match(/\bcontrol\s*#?\s*(\d+)\b/i)?.[1];
+}
+
 export function replaceAuditDate(question: string, date: string): string {
   const withoutDate = question
-    .replace(/\bfrom\s+\d{4}-\d{2}-\d{2}\s+to\s+\d{4}-\d{2}-\d{2}\b/gi, ' ')
+    .replace(/\bfrom\s+(?:\d{4}-\d{2}-\d{2}|\d{1,2}[-/]\d{1,2}[-/]\d{2,4})\s+to\s+(?:\d{4}-\d{2}-\d{2}|\d{1,2}[-/]\d{1,2}[-/]\d{2,4})\b/gi, ' ')
     .replace(/\b(?:last|past)\s+\d+\s+days?\b/gi, ' ')
     .replace(/\b(?:last|this|past)\s+week\b/gi, ' ')
     .replace(/\b(?:today|yesterday)\b/gi, ' ')
@@ -4366,6 +4400,7 @@ export async function processUserMessage(
   context?: any,
   caller?: ToolCallerContext
 ): Promise<AIResponse> {
+  if (context?.auditRankingPoll === true) return processUserMessageCore(message, context, caller);
   const key = sessionKeyOf(context, caller);
   let question = message;
   let rewrittenFrom: string | null = null;
@@ -4401,6 +4436,10 @@ export async function processUserMessage(
       last &&
       Date.now() - last.at < LAST_TURN_TTL_MS &&
       last.table &&
+      !ambiguousControlStatusCountId(message) &&
+      !controlStatusHistoryId(message) &&
+      !certificationUserCountRef(message) &&
+      !isDutyRoleModuleQuestion(message) &&
       !isGroupedYesterdayAuditQuestion(message) &&
       !parseUserPrivilegeCheck(message) &&
       !findStandaloneAuditObject(message) &&
@@ -4408,7 +4447,7 @@ export async function processUserMessage(
       isTableFollowUpQuestion(message, last.table)
     ) {
       tableFollowUpSource = { table: last.table, intent: last.intent };
-    } else if (last && Date.now() - last.at < LAST_TURN_TTL_MS && !isGroupedYesterdayAuditQuestion(message) && !parseUserPrivilegeCheck(message) && !findStandaloneAuditObject(message) && !isConversationalTurn(message) && getLlmEgressPolicy().enabled) {
+    } else if (last && Date.now() - last.at < LAST_TURN_TTL_MS && !ambiguousControlStatusCountId(message) && !controlStatusHistoryId(message) && !certificationUserCountRef(message) && !isDutyRoleModuleQuestion(message) && !isGroupedYesterdayAuditQuestion(message) && !parseUserPrivilegeCheck(message) && !findStandaloneAuditObject(message) && !isConversationalTurn(message) && getLlmEgressPolicy().enabled) {
       const standalone = await rewriteFollowUp(history, message);
       if (standalone) {
         rewrittenFrom = message;
@@ -4544,6 +4583,184 @@ async function callGroqCompletions(payload: any): Promise<any> {
   // Helper to detect if a query is requesting deep qualitative reasoning / investigation
   const cleanUserQuery = message.toLowerCase().trim();
 
+  if (forcedListRequest?.intent === 'CERTIFIER_WORKSHEET' && forcedListRequest.parameters?.listDistinctUsers) {
+    const params = forcedListRequest.parameters;
+    const result = await dispatchTool({ toolId: 'CERTIFIER_WORKSHEET', params, caller });
+    const data = result.data;
+    if (!result.success || data?.notFound || data?.ambiguous) {
+      const summary = data?.message || result.error || 'The certification worksheet could not be retrieved.';
+      return { message: summary, intent: 'CERTIFIER_WORKSHEET', parameters: params, toolResult: result,
+        structuredData: { title: 'Certification users', summary, keyFindings: [], riskHighlights: [] } };
+    }
+    const users: string[] = Array.isArray(data?.users) ? data.users : [];
+    const total = Number(data?.userCount ?? users.length);
+    const summary = `${data.scopeLabel} has ${total} distinct user(s).${users.length < total ? ` Showing ${users.length} available user(s).` : ''}${data.missingUserRows ? ` ${data.missingUserRows} worksheet row(s) have no user name, so the count may be incomplete.` : ''}`;
+    return { message: summary, intent: 'CERTIFIER_WORKSHEET', parameters: params, toolResult: result,
+      structuredData: { title: 'Certification users', summary, keyFindings: [], riskHighlights: [],
+        table: { type: 'general', columns: ['User'], rows: users.map((user, index) => ({ id: String(index), user })) },
+        metadata: { matchingCount: total } } };
+  }
+
+  const ambiguousStatusControl = ambiguousControlStatusCountId(message);
+  if (ambiguousStatusControl) {
+    const summary = `For control ${ambiguousStatusControl}, do you want the number of incidents in each status, or the control's own status changes over time?`;
+    return { message: summary, intent: 'CONTROL_STATUS_CLARIFICATION', parameters: { controlId: ambiguousStatusControl }, toolResult: null,
+      structuredData: { title: 'Clarify control statuses', summary, keyFindings: [], riskHighlights: [] } };
+  }
+
+  const statusHistoryControl = controlStatusHistoryId(message);
+  if (statusHistoryControl) {
+    const dmy = message.match(/\b(\d{1,2})[-/](\d{1,2})[-/](\d{2,4})\s+(?:to|until|through)\s+(\d{1,2})[-/](\d{1,2})[-/](\d{2,4})\b/i);
+    const iso = message.match(/\b(\d{4}-\d{2}-\d{2})\s+(?:to|until|through)\s+(\d{4}-\d{2}-\d{2})\b/i);
+    const asIso = (d: string, m: string, y: string) => `${y.length === 2 ? `20${y}` : y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
+    const dates = dmy ? { fromDate: asIso(dmy[1], dmy[2], dmy[3]), toDate: asIso(dmy[4], dmy[5], dmy[6]) }
+      : iso ? { fromDate: iso[1], toDate: iso[2] } : parseRelativeAuditDates(cleanUserQuery);
+    const params = { product: 'Risks and Controls', businessObjectType: 'Advanced Controls', entity: statusHistoryControl, attribute: 'status',
+      ...(dates.fromDate && dates.toDate ? { fromDate: dates.fromDate, toDate: dates.toDate } : {}) };
+    const result = await dispatchTool({ toolId: 'AUDIT_HISTORY', params, caller });
+    const data = result.data;
+    if (!result.success || data?.clarificationRequired) {
+      const summary = !result.success ? (result.error || 'The audit history could not be retrieved.')
+        : `Please specify a date range of up to 30 days for status changes to control ${statusHistoryControl}. A complete history cannot be confirmed without searching the relevant dates.`;
+      return { message: summary, intent: 'AUDIT_HISTORY', parameters: params, toolResult: result,
+        structuredData: { title: `Control ${statusHistoryControl} status history`, summary, keyFindings: [], riskHighlights: [] } };
+    }
+    const entries = (Array.isArray(data?.allLogs) ? data.allLogs : []).filter((row: any) => /status/i.test(String(row.attribute || '')));
+    const summary = `Found ${entries.length} status-change row(s) for control ${statusHistoryControl} in the requested date range.${Number(data?.totalRows || 0) > 2000 ? ' Results may be incomplete because the audit response exceeded the row limit.' : ''}`;
+    return { message: summary, intent: 'AUDIT_HISTORY', parameters: params, toolResult: result,
+      structuredData: { title: `Control ${statusHistoryControl} status history`, summary, keyFindings: [], riskHighlights: [],
+        table: { type: 'general', columns: ['Date', 'User', 'Event', 'Attribute', 'Old', 'New'], rows: entries.map((r: any, i: number) => ({ id: String(i), date: r.date, user: r.user, event: r.event, attribute: r.attribute, old: r.old, new: r.new })) } } };
+  }
+
+  const certificationUserRef = certificationUserCountRef(message);
+  if (certificationUserRef) {
+    const params = { certificationName: certificationUserRef, aggregate: 'users-roles', countOnly: true };
+    const result = await dispatchTool({ toolId: 'CERTIFIER_WORKSHEET', params, caller });
+    const data = result.data;
+    const summary = !result.success || data?.notFound || data?.ambiguous
+      ? (data?.message || result.error || 'The certification worksheet could not be retrieved.')
+      : data.missingUserRows > 0
+        ? `I found ${data.userCount} distinct named user(s) in ${data.scopeLabel}, but ${data.missingUserRows} worksheet row(s) have no user name, so the count may be incomplete.`
+        : `${data.scopeLabel} has ${data.userCount} distinct user(s).`;
+    return { message: summary, intent: 'CERTIFIER_WORKSHEET', parameters: params, toolResult: result,
+      structuredData: { title: 'Certification user count', summary, keyFindings: [], riskHighlights: [] } };
+  }
+
+  const certPerson = message.match(/\b(?:associated\s+with|role\s+of|is)\s+([a-z0-9_+\-]+(?:[.@][a-z0-9_+\-]+)+)/i);
+  if (certPerson && /\bcertif(?:ication|icate|ier|ications|icates|iers)\b/i.test(message)) {
+    const namedCert = message.match(/["']([^"']+certification)["']/i)?.[1] || message.match(/\b(?:in|for)\s+(?:the\s+)?(fy\d{2}[^?]*?certification)\b/i)?.[1];
+    const certifierCheck = /\bassigned\s+as\s+(?:a\s+)?certifier\b/i.test(message);
+    const params = { username: certPerson[1], ...(namedCert ? { certificationName: namedCert } : {}), personRelationships: !certifierCheck, certifierCheck };
+    const result = await dispatchTool({ toolId: 'CERTIFIER_WORKSHEET', params, caller });
+    const data = result.data;
+    if (!result.success || data?.notFound || data?.ambiguous) {
+      const summary = data?.message || result.error || 'Certification relationships are unavailable.';
+      return { message: summary, intent: 'CERTIFIER_WORKSHEET', parameters: params, toolResult: result, structuredData: { title: 'Certification involvement', summary, keyFindings: [], riskHighlights: [] } };
+    }
+    if (certifierCheck) {
+      const summary = data.isCertifier ? 'Yes.' : data.certifierComplete ? 'No.' : 'Unable to determine: certifier information is incomplete or the user could not be resolved.';
+      return { message: summary, intent: 'CERTIFIER_WORKSHEET', parameters: params, toolResult: result, structuredData: { title: 'Certifier assignment', summary, keyFindings: [], riskHighlights: [] } };
+    }
+    const rows = data.relationships.map((r: any, i: number) => ({ id: String(i), certification: r.certification, relationship: r.relationship }));
+    const summary = `${rows.length} verified campaign relationship(s) found for ${certPerson[1]}.${!data.certifierComplete || !data.worksheetComplete ? ' Results may be incomplete because some identity or relationship fields are unavailable.' : ''}`;
+    return { message: summary, intent: 'CERTIFIER_WORKSHEET', parameters: params, toolResult: result, structuredData: { title: 'Certification involvement', summary, keyFindings: [], riskHighlights: [], table: { type: 'general', columns: ['Certification', 'Relationship'], rows } } };
+  }
+
+  if (/\baudit\b/i.test(message) && /\bproducts?\b/i.test(message) && /\b(?:top|highest|most)\b/i.test(message)) {
+    const rawDate = message.match(/\b(\d{1,2})[-/](\d{1,2})[-/](\d{2}|\d{4})\b/);
+    const isoDate = message.match(/\b\d{4}-\d{2}-\d{2}\b/)?.[0];
+    const explicit = rawDate ? `${rawDate[3].length === 2 ? `20${rawDate[3]}` : rawDate[3]}-${rawDate[2].padStart(2, '0')}-${rawDate[1].padStart(2, '0')}` : isoDate;
+    const dates = parseRelativeAuditDates(cleanUserQuery);
+    const expectedAuditDate = explicit || (dates.fromDate === dates.toDate ? dates.fromDate : undefined);
+    if (!expectedAuditDate) {
+      const summary = 'Please specify one date for the audit product ranking.';
+      return { message: summary, intent: 'AUDIT_HISTORY', parameters: {}, toolResult: null, structuredData: { title: 'Audit product ranking', summary, keyFindings: [], riskHighlights: [] } };
+    }
+    const params = { rankProducts: true, expectedAuditDate, ...(context?.auditRankingPoll === true ? { rankingPollOnly: true } : {}) };
+    const result = await dispatchTool({ toolId: 'AUDIT_HISTORY', params, caller });
+    if (result.success && result.data?.rankingPending) {
+      const progress = result.data;
+      const summary = progress.total
+        ? `I'm gathering audit data from Oracle. There's a lot to check, so this may take some time. I've checked ${progress.completed} of ${progress.total} product and business-object combinations so far.`
+        : "I'm gathering audit data from Oracle. There's a lot to check, so this may take some time. I'll show your answer here when it's ready.";
+      return { message: summary, intent: 'AUDIT_HISTORY', parameters: params, toolResult: result,
+        structuredData: { title: 'Audit product ranking', summary, keyFindings: [], riskHighlights: [], pending: { type: 'auditRanking', date: expectedAuditDate, completed: progress.completed, total: progress.total } } };
+    }
+    const limit = Math.min(100, Math.max(1, Number(message.match(/\btop\s+(\d+)\b/i)?.[1] || 1)));
+    const rows = result.success ? result.data.items.slice(0, limit).map((x: any, i: number) => ({ id: String(i), product: x.product, count: x.count })) : [];
+    const summary = result.success ? `Top ${rows.length} products by audit events on ${expectedAuditDate}, across supported product and business-object combinations.` : (result.error || 'Audit counts are unavailable.');
+    return { message: summary, intent: 'AUDIT_HISTORY', parameters: params, toolResult: result,
+      structuredData: { title: 'Audit product ranking', summary, keyFindings: [], riskHighlights: [], ...(result.success ? { table: { type: 'general', columns: ['Product', 'Count'], rows } } : {}) } };
+  }
+
+  const requestedEmail = message.match(/\b[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}\b/i)?.[0];
+  if (requestedEmail && /\bfirst\s+name\b/i.test(message) && /\blast\s+name\b/i.test(message) && /\bemail\b/i.test(message)) {
+    const params = { userId: requestedEmail };
+    const result = await dispatchTool({ toolId: 'GET_USER', params, caller });
+    const u = result.data;
+    if (!result.success || !u || u.message) {
+      const summary = u?.message || result.error || 'The user could not be retrieved.';
+      return { message: summary, intent: 'GET_USER', parameters: params, toolResult: result,
+        structuredData: { title: 'User details', summary, keyFindings: [], riskHighlights: [] } };
+    }
+    const firstName = u.firstName || u.name?.givenName || '';
+    const lastName = u.lastName || u.name?.familyName || '';
+    const email = u.email || (Array.isArray(u.emails) ? (u.emails.find((e: any) => e.primary)?.value || u.emails[0]?.value) : '') || '';
+    const summary = `First name: ${firstName || 'Not available'}\nLast name: ${lastName || 'Not available'}\nEmail: ${email || 'Not available'}`;
+    return { message: summary, intent: 'GET_USER', parameters: params,
+      toolResult: { ...result, data: { firstName, lastName, email } },
+      structuredData: { title: 'User details', summary, keyFindings: [], riskHighlights: [] } };
+  }
+
+  const roleOrigin = message.match(/^\s*["'“”‘’]*\s*(?:is|are)\s+(.+?)\s+roles?\s+(?:(?:is|are)\s+)?(?:a\s+)?custom\s+roles?\s+or\s+(?:delivered\s+by\s+)?oracle\b/i);
+  if (roleOrigin) {
+    const params = { insight: 'ROLE_ORIGIN_SEARCH', roleSearch: roleOrigin[1].trim() };
+    const result = await dispatchTool({ toolId: 'SECURITY_INSIGHT', params, caller });
+    const roles = result.data?.roles || [];
+    const summary = result.success ? `${roles.length} matching role(s) found. Role codes beginning with ORA_ are classified as Oracle-delivered; other known codes are custom.` : (result.error || 'Role classification is unavailable.');
+    return { message: summary, intent: 'SECURITY_INSIGHT', parameters: params, toolResult: result,
+      structuredData: { title: 'Role origin', summary, keyFindings: [], riskHighlights: [],
+        ...(result.success ? { table: { type: 'general', columns: ['Role Name', 'Role Code', 'Origin'], rows: roles.map((r: any, i: number) => ({ id: String(i), ...r })) } } : {}) } };
+  }
+
+  if (isDutyRoleModuleQuestion(message)) {
+    const modules = ['CRM', 'Financials', 'Projects', 'SCM', 'HCM', 'GRC'].filter(m => new RegExp(`\\b${m}\\b`, 'i').test(message));
+    const listRoles = /\b(?:individual|list|display|show)\b/i.test(message) && !/\b(?:count|counts|how many)\b/i.test(message);
+    const params = { insight: 'DUTY_ROLES_BY_MODULE', modules, listRoles };
+    const result = await dispatchTool({ toolId: 'SECURITY_INSIGHT', params, caller });
+    const data = result.data;
+    if (!result.success) {
+      const summary = result.error || 'Duty roles by module are unavailable.';
+      return { message: summary, intent: 'SECURITY_INSIGHT', parameters: params, toolResult: result,
+        structuredData: { title: 'Duty roles by module', summary, keyFindings: [], riskHighlights: [] } };
+    }
+    const rows = listRoles ? data.roles.map((r: any, i: number) => ({ id: String(i), module: r.module, roleName: r.roleName, roleCode: r.roleCode }))
+      : data.groups.map((g: any) => ({ id: g.module, module: g.module, count: g.count }));
+    const missing = modules.filter(m => !data.groups.some((g: any) => g.module.toLowerCase() === m.toLowerCase()));
+    const summary = `${data.total} duty role(s) found in the synced catalog.${missing.length ? ` No matching catalog module was found for: ${missing.join(', ')}.` : ''}`;
+    return { message: summary, intent: 'SECURITY_INSIGHT', parameters: params, toolResult: result,
+      structuredData: { title: 'Duty roles by module', summary, keyFindings: [], riskHighlights: [],
+        table: { type: 'general', columns: listRoles ? ['Module', 'Role Name', 'Role Code'] : ['Module', 'Count'], rows } } };
+  }
+
+  // Count and list the roles in a named campaign, not worksheet entries.
+  const certRoleCount = message.match(/\bhow\s+many\s+(?:distinct\s+)?roles\s+(?:does|are\s+in)\s+(?:the\s+)?(.+?\bcertification)\s*(?:have|contain|include)?\s*[?.!]*$/i);
+  if (certRoleCount) {
+    const params = { certificationName: certRoleCount[1].trim(), aggregate: 'users-roles' };
+    const result = await dispatchTool({ toolId: 'CERTIFIER_WORKSHEET', params, caller });
+    const data = result.data;
+    if (!result.success || data?.notFound || data?.ambiguous) {
+      const summary = data?.message || result.error || 'The certification worksheet could not be retrieved.';
+      return { message: summary, intent: 'CERTIFIER_WORKSHEET', parameters: params, toolResult: result,
+        structuredData: { title: 'Certification roles', summary, keyFindings: [], riskHighlights: [] } };
+    }
+    const roles: string[] = Array.isArray(data?.roles) ? data.roles : [];
+    const summary = `${data.scopeLabel} has ${roles.length} distinct role(s).`;
+    return { message: summary, intent: 'CERTIFIER_WORKSHEET', parameters: params, toolResult: result,
+      structuredData: { title: 'Distinct certification roles', summary, keyFindings: [], riskHighlights: [],
+        table: { type: 'general', columns: ['Role'], rows: roles.map((role, index) => ({ id: String(index), role })) } } };
+  }
+
   if (isGroupedYesterdayAuditQuestion(message)) {
     const explicitDate = message.match(/\b(\d{2})[-/](\d{2})[-/](\d{4})\b/);
     const isoDate = message.match(/\b(\d{4})-(\d{2})-(\d{2})\b/);
@@ -4603,7 +4820,7 @@ async function callGroqCompletions(payload: any): Promise<any> {
   // action and date window). Preserve that result after generic accuracy rules,
   // which otherwise interpret "done by <person>" as a broad security insight.
   const forcedAuditCandidate =
-    isExplicitAuditValueRequest(message) && fastCandidate.intent === 'AUDIT_HISTORY'
+    (isExplicitAuditValueRequest(message) || (/\baudit\b/i.test(message) && /\bproduct\b/i.test(message) && /\bbusiness\s+object\b/i.test(message) && /\buser\b/i.test(message))) && fastCandidate.intent === 'AUDIT_HISTORY'
       ? fastCandidate
       : null;
   // Questions that name a user, role or privilege depend on pulling that name out of free text,
@@ -4918,6 +5135,21 @@ Only output valid JSON matching the schema. Do not include markdown formatting o
   // (skipped when the question is about one person's business objects: no product is named there).
   if (intentData.intent === 'AUDIT_HISTORY' && !intentData.parameters?.businessObjectsForUser) {
     const clean = message.toLowerCase();
+    // Preserve explicitly stated audit filters even when the model classifier
+    // chose the right intent but misread the actor or date range.
+    const parsedAudit = fallbackNLU(message, context);
+    if (parsedAudit.intent === 'AUDIT_HISTORY') {
+      const actor = extractNamedAuditActor(clean);
+      if (actor && parsedAudit.parameters.username) {
+        intentData.parameters.username = parsedAudit.parameters.username;
+        intentData.parameters.changedBy = parsedAudit.parameters.username;
+        delete intentData.parameters.userId;
+      }
+      if (/\b(?:from|between)\s+\d{1,2}[-/]\d{1,2}[-/]\d{2,4}\s*(?:to|and|until|through|-)\s*\d{1,2}[-/]\d{1,2}[-/]\d{2,4}\b/i.test(clean) && parsedAudit.parameters.fromDate && parsedAudit.parameters.toDate) {
+        intentData.parameters.fromDate = parsedAudit.parameters.fromDate;
+        intentData.parameters.toDate = parsedAudit.parameters.toDate;
+      }
+    }
     // Enforce deterministic relative dates; clear LLM-invented dates when user gave no date/time phrase
     const relAuditDates = parseRelativeAuditDates(clean);
     const hasExplicitDatePhrase = Boolean(

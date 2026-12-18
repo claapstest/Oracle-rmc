@@ -1915,6 +1915,9 @@ export const PaginatedTable = React.memo(function PaginatedTable({
           <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginTop: '0.15rem' }}>
             Showing {filteredRows.length > 0 ? startIndex + 1 : 0}–{endIndex} of {filteredRows.length} · Page {validCurrentPage} of {totalPages}
           </div>
+          {totalMatching > rows.length && <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginTop: '0.15rem' }}>
+            {rows.length.toLocaleString()} of {totalMatching.toLocaleString()} matching records are loaded. Export includes loaded records only.
+          </div>}
         </div>
         
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
@@ -1939,7 +1942,7 @@ export const PaginatedTable = React.memo(function PaginatedTable({
           )}
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
-            <span>Per page:</span>
+            <span>Rows per page:</span>
             <select
               className="form-select"
               style={{ 
@@ -1957,6 +1960,8 @@ export const PaginatedTable = React.memo(function PaginatedTable({
               <option value={25}>25</option>
               <option value={50}>50</option>
               <option value={100}>100</option>
+              <option value={500}>500</option>
+              {filteredRows.length > 500 && <option value={filteredRows.length}>All loaded</option>}
             </select>
           </div>
 

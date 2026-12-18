@@ -192,10 +192,10 @@
     "deletes": 0
   },
   "2026-11-17": {
-    "count": 3884,
-    "inserts": 3553,
-    "updates": 46,
-    "deletes": 285
+    "count": 4658,
+    "inserts": 4261,
+    "updates": 55,
+    "deletes": 342
   },
   "2026-11-07": {
     "count": 144,
@@ -252,10 +252,10 @@
     "deletes": 0
   },
   "2026-11-18": {
-    "count": 2534,
-    "inserts": 1470,
-    "updates": 305,
-    "deletes": 759
+    "count": 3020,
+    "inserts": 1766,
+    "updates": 367,
+    "deletes": 887
   },
   "2026-11-12": {
     "count": 223,
@@ -300,22 +300,22 @@
     "deletes": 7
   },
   "2026-11-23": {
-    "count": 3360,
-    "inserts": 3355,
-    "updates": 0,
-    "deletes": 5
+    "count": 4037,
+    "inserts": 4027,
+    "updates": 3,
+    "deletes": 7
   },
   "2026-12-02": {
-    "count": 5760,
-    "inserts": 5750,
-    "updates": 10,
+    "count": 6901,
+    "inserts": 6890,
+    "updates": 11,
     "deletes": 0
   },
   "2026-12-01": {
-    "count": 1654,
-    "inserts": 1364,
+    "count": 1979,
+    "inserts": 1631,
     "updates": 0,
-    "deletes": 290
+    "deletes": 348
   },
   "2026-09-16": {
     "count": 420,
@@ -330,82 +330,82 @@
     "deletes": 0
   },
   "2026-12-10": {
-    "count": 1717,
-    "inserts": 1672,
-    "updates": 15,
-    "deletes": 30
+    "count": 1863,
+    "inserts": 1813,
+    "updates": 17,
+    "deletes": 33
   },
   "2026-12-09": {
-    "count": 2820,
-    "inserts": 2715,
-    "updates": 105,
+    "count": 3092,
+    "inserts": 2980,
+    "updates": 112,
     "deletes": 0
   },
   "2026-12-08": {
-    "count": 1699,
-    "inserts": 1169,
-    "updates": 530,
+    "count": 1869,
+    "inserts": 1286,
+    "updates": 583,
     "deletes": 0
   },
   "2026-12-07": {
-    "count": 6150,
-    "inserts": 6150,
+    "count": 6765,
+    "inserts": 6765,
     "updates": 0,
     "deletes": 0
   },
   "2026-12-04": {
-    "count": 852,
-    "inserts": 667,
+    "count": 1022,
+    "inserts": 800,
     "updates": 0,
-    "deletes": 185
+    "deletes": 222
   },
   "2026-12-03": {
-    "count": 2795,
-    "inserts": 1580,
-    "updates": 565,
-    "deletes": 650
+    "count": 3374,
+    "inserts": 1898,
+    "updates": 678,
+    "deletes": 798
   },
   "2026-11-30": {
-    "count": 185,
-    "inserts": 135,
-    "updates": 45,
-    "deletes": 5
+    "count": 222,
+    "inserts": 162,
+    "updates": 54,
+    "deletes": 6
   },
   "2026-11-26": {
-    "count": 10,
-    "inserts": 5,
-    "updates": 0,
-    "deletes": 5
+    "count": 13,
+    "inserts": 6,
+    "updates": 1,
+    "deletes": 6
   },
   "2026-11-25": {
-    "count": 700,
-    "inserts": 670,
-    "updates": 10,
-    "deletes": 20
+    "count": 849,
+    "inserts": 807,
+    "updates": 17,
+    "deletes": 25
   },
   "2026-11-24": {
-    "count": 1130,
-    "inserts": 905,
-    "updates": 175,
-    "deletes": 50
+    "count": 1358,
+    "inserts": 1087,
+    "updates": 211,
+    "deletes": 60
   },
   "2026-11-21": {
-    "count": 120,
-    "inserts": 120,
+    "count": 144,
+    "inserts": 144,
     "updates": 0,
     "deletes": 0
   },
   "2026-11-20": {
-    "count": 315,
-    "inserts": 315,
+    "count": 378,
+    "inserts": 378,
     "updates": 0,
     "deletes": 0
   },
   "2026-11-19": {
-    "count": 2320,
-    "inserts": 1990,
+    "count": 2784,
+    "inserts": 2388,
     "updates": 0,
-    "deletes": 330
+    "deletes": 396
   },
   "2026-11-16": {
     "count": 8290,
@@ -426,15 +426,33 @@
     "deletes": 20
   },
   "2026-12-11": {
-    "count": 28,
-    "inserts": 28,
-    "updates": 0,
+    "count": 68,
+    "inserts": 67,
+    "updates": 1,
     "deletes": 0
   },
   "2026-12-16": {
-    "count": 43,
-    "inserts": 43,
+    "count": 127,
+    "inserts": 127,
     "updates": 0,
+    "deletes": 0
+  },
+  "2026-12-15": {
+    "count": 618,
+    "inserts": 355,
+    "updates": 259,
+    "deletes": 4
+  },
+  "2026-12-14": {
+    "count": 463,
+    "inserts": 424,
+    "updates": 0,
+    "deletes": 39
+  },
+  "2026-12-12": {
+    "count": 37,
+    "inserts": 6,
+    "updates": 31,
     "deletes": 0
   }
 }
