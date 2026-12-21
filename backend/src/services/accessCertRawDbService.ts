@@ -192,6 +192,8 @@ export class AccessCertRawDbService {
             ownerName: r.owner_name || raw.ownerName,
             managerName: r.manager_name || raw.managerName,
             certifierName: r.certifier_name || raw.certifierName,
+            certifierExplicit: Boolean(String(raw.certifierName || '').trim()),
+            managerExplicit: Boolean(String(raw.managerName || '').trim()),
             source: 'PostgreSQL Database (Synced with BI Publisher)'
           });
         }

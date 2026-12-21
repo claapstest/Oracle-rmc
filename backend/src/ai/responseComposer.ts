@@ -54,7 +54,9 @@ export function buildStructuredResponse(
 
       table = {
         type: 'users',
-        columns: ['Display Name', 'Risk Level', 'Username', 'Status', 'Business Unit', 'Department', 'Job', 'Location', 'Manager', 'Assigned Roles', 'Actions'],
+        columns: Array.isArray(synthesisJson?.requestedColumns) && synthesisJson.requestedColumns.length > 0
+          ? synthesisJson.requestedColumns
+          : ['Display Name', 'Risk Level', 'Username', 'Status', 'Business Unit', 'Department', 'Job', 'Location', 'Manager', 'Assigned Roles', 'Actions'],
         rows: userArray.map((u: any) => ({
           id: u.userName,
           displayName: u.displayName,
@@ -101,7 +103,9 @@ export function buildStructuredResponse(
       matchingCount = totalCount;
       table = {
         type: 'users',
-        columns: ['Display Name', 'Risk Level', 'Username', 'Status', 'Business Unit', 'Department', 'Job', 'Location', 'Manager', 'Assigned Roles', 'Actions'],
+        columns: Array.isArray(synthesisJson?.requestedColumns) && synthesisJson.requestedColumns.length > 0
+          ? synthesisJson.requestedColumns
+          : ['Display Name', 'Risk Level', 'Username', 'Status', 'Business Unit', 'Department', 'Job', 'Location', 'Manager', 'Assigned Roles', 'Actions'],
         rows: memberArray.map((u: any) => ({
           id: u.userName,
           displayName: u.displayName,
@@ -336,14 +340,18 @@ export function buildStructuredResponse(
           }))
         };
       } else {
+        const defaultCols = ['Incident', 'Control', 'User', 'Incident Information', 'Role', 'AccessPoint', 'Status', 'State', 'Priority'];
         table = {
           type: 'control_incidents',
-          columns: ['Incident', 'Control', 'User', 'Role', 'AccessPoint', 'Status', 'State', 'Priority'],
+          columns: Array.isArray(synthesisJson?.requestedColumns) && synthesisJson.requestedColumns.length > 0
+            ? synthesisJson.requestedColumns
+            : defaultCols,
           rows: iList.map((inc: any) => ({
             id: inc.incident,
             incident: inc.incident,
             control: inc.control,
             user: inc.user || '—',
+            incidentInformation: inc.info || '—',
             role: inc.role || '—',
             accesspoint: inc.accessPoint || '—',
             status: inc.status || '—',
@@ -396,7 +404,7 @@ export function buildStructuredResponse(
       title = data?.title || 'Security Insight';
       table = data?.table;
       totalCount = typeof data?.total === 'number' ? data.total : (data?.table?.rows?.length || 0);
-      matchingCount = data?.table?.rows?.length ?? totalCount;
+      matchingCount = data?.insight === 'SECURITY_CHANGES' ? totalCount : (data?.table?.rows?.length ?? totalCount);
       break;
     }
 
@@ -1288,13 +1296,19 @@ export function buildStructuredResponse(
         ['Supervising Manager', c.manager || '—'], ['Campaign Owner', c.owner || '—'],
         ['Assigned Certifier', c.certifier || '—']
       ];
-      table = {
-        type: 'general',
-        columns: ['Attribute', 'Value'],
-        rows: cRows.map(([attribute, value], i) => ({ id: `c${i}`, attribute, value }))
-      };
-      totalCount = cRows.length;
-      matchingCount = cRows.length;
+      if (!parameters?.targetField || parameters.targetField === 'all') {
+        table = {
+          type: 'general',
+          columns: ['Attribute', 'Value'],
+          rows: cRows.map(([attribute, value], i) => ({ id: `c${i}`, attribute, value }))
+        };
+        totalCount = cRows.length;
+        matchingCount = cRows.length;
+      } else {
+        table = undefined;
+        totalCount = 1;
+        matchingCount = 1;
+      }
       actions = [
         { label: 'Open Access Certificates', actionType: 'NAVIGATE', params: { page: 'risk-certificates' } }
       ];

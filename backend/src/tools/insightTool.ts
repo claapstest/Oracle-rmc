@@ -18,6 +18,8 @@ import type { ToolExecutionResult } from './index.js';
 
 export type InsightKind =
   | 'HIGH_RISK_ROLES'
+  | 'DUTY_ROLES_BY_MODULE'
+  | 'ROLE_ORIGIN_SEARCH'
   | 'PRIVILEGE_COUNT'
   | 'CUSTOM_ROLES'
   | 'INCIDENT_STATUS'
@@ -36,6 +38,9 @@ export type InsightKind =
 export interface InsightParams {
   insight: InsightKind;
   module?: string;
+  modules?: string[];
+  listRoles?: boolean;
+  roleSearch?: string;
   businessUnit?: string;
   days?: number;
   eventFilter?: 'ROLE_ADD' | 'ROLE_REMOVE' | 'ROLE_ANY' | 'ALL';
@@ -83,6 +88,30 @@ function result(params: any, success: boolean, data: any, error?: string): ToolE
 
 const n = (v: any) => Number(v || 0);
 const isoDay = (d: Date) => d.toISOString().slice(0, 10);
+
+async function dutyRolesByModule(p: InsightParams) {
+  const requested = Array.isArray(p.modules) ? p.modules.map(x => String(x).trim().toUpperCase()).filter(Boolean) : [];
+  const res = await query(
+    `SELECT role_code, role_name, module FROM oracle_raw_roles
+      WHERE environment_host = $1 AND UPPER(TRIM(category)) = 'DUTY'
+      ORDER BY module, role_name, role_code`, [host()]);
+  const all = res.rows.map((r: any) => ({ roleCode: String(r.role_code || ''), roleName: String(r.role_name || ''), module: String(r.module || '').trim() || '(Unassigned)' }));
+  if (!all.length) throw new Error('The synced duty-role catalog is empty or unavailable; module counts cannot be verified.');
+  const selected = requested.length ? all.filter((r: any) => requested.includes(r.module.toUpperCase())) : all;
+  const counts = new Map<string, number>();
+  for (const r of selected) counts.set(r.module, (counts.get(r.module) || 0) + 1);
+  const groups = [...counts].map(([module, count]) => ({ module, count })).sort((a, b) => b.count - a.count || a.module.localeCompare(b.module));
+  return { groups, roles: p.listRoles ? selected : [], requestedModules: requested, total: selected.length };
+}
+
+async function roleOriginSearch(p: InsightParams) {
+  const terms = String(p.roleSearch || '').trim().split(/\s+/).filter(Boolean);
+  if (!terms.length) throw new Error('A role name is required.');
+  const params: string[] = [host(), ...terms.map(term => `%${term.replace(/[\\%_]/g, '\\$&')}%`)];
+  const conditions = terms.map((_, i) => `(role_name ILIKE $${i + 2} OR role_code ILIKE $${i + 2})`).join(' AND ');
+  const res = await query(`SELECT role_code, role_name FROM oracle_raw_roles WHERE environment_host = $1 AND ${conditions} ORDER BY role_name, role_code`, params);
+  return { roles: res.rows.map((r: any) => ({ roleName: r.role_name, roleCode: r.role_code, origin: !r.role_code ? 'Unknown' : /^ORA_/i.test(r.role_code) ? 'Oracle-delivered' : 'Custom' })) };
+}
 
 // ---------------------------------------------------------------------------------------------------------
 let privilegeCountCache: { at: number; value: any } | null = null;
@@ -594,7 +623,7 @@ async function securityChanges(p: InsightParams) {
     table: {
       type: 'insight_audit',
       columns: ['When', 'Changed By', 'Change', 'Details'],
-      rows: logs.slice(0, 500).map((l: any, i: number) => ({
+      rows: logs.slice(0, 5000).map((l: any, i: number) => ({
         id: l.id || `e${i}`,
         when: l.timestamp || l.date,
         changedBy: l.userInternalName || l.userId || l.username,
@@ -954,6 +983,8 @@ export async function securityInsightTool(params: InsightParams): Promise<ToolEx
     const p = params || ({} as InsightParams);
     let data: any;
     switch (p.insight) {
+      case 'DUTY_ROLES_BY_MODULE': data = await dutyRolesByModule(p); break;
+      case 'ROLE_ORIGIN_SEARCH': data = await roleOriginSearch(p); break;
       case 'PRIVILEGE_COUNT': data = { ...(await privilegeCount()), scope: p.scope ? String(p.scope).toUpperCase() : undefined }; break;
       case 'CUSTOM_ROLES': data = await customRoles(); break;
       case 'INCIDENT_STATUS': data = await incidentStatus(p); break;

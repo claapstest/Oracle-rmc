@@ -367,7 +367,7 @@ export class OracleFusionClient {
   async getAuditHistoryCountFast(
     payload: Record<string, any>,
     timeout = 30000
-  ): Promise<{ count: number }> {
+  ): Promise<{ count: number; verified: boolean }> {
     const path = `/fscmRestApi/fndAuditRESTService/audittrail/getaudithistory`;
     try {
       const response = await this.client.post(path, payload, {
@@ -376,17 +376,17 @@ export class OracleFusionClient {
       });
 
       const stream = response.data as NodeJS.ReadableStream & { destroy?: () => void };
-      return await new Promise<{ count: number }>((resolve, reject) => {
+      return await new Promise<{ count: number; verified: boolean }>((resolve, reject) => {
         let headBuffer = '';
         let settled = false;
 
-        const finish = (count: number) => {
+        const finish = (count: number, verified = false) => {
           if (settled) return;
           settled = true;
           try {
             stream.destroy?.();
           } catch (_) {}
-          resolve({ count });
+          resolve({ count, verified });
         };
 
         const fail = (err: Error) => {
@@ -402,20 +402,20 @@ export class OracleFusionClient {
           if (settled) return;
           headBuffer += typeof chunk === 'string' ? chunk : chunk.toString('utf8');
 
+          if (/"status"\s*:\s*"FAIL"/i.test(headBuffer)) {
+            fail(new Error('Oracle audit count request returned a failure status.'));
+            return;
+          }
+
           const totalMatch = headBuffer.match(/"totalResults"\s*:\s*"?(\d+)"?/i);
           if (totalMatch) {
-            finish(parseInt(totalMatch[1], 10) || 0);
+            finish(parseInt(totalMatch[1], 10) || 0, true);
             return;
           }
 
           const pageSizeMatch = headBuffer.match(/"pageSize"\s*:\s*"?(\d+)"?/i);
           if (pageSizeMatch) {
             finish(parseInt(pageSizeMatch[1], 10) || 0);
-            return;
-          }
-
-          if (/"auditData"\s*:\s*\[\s*\]/i.test(headBuffer) || /"status"\s*:\s*"FAIL"/i.test(headBuffer)) {
-            finish(0);
             return;
           }
 
@@ -429,10 +429,19 @@ export class OracleFusionClient {
           if (settled) return;
           const totalMatch = headBuffer.match(/"totalResults"\s*:\s*"?(\d+)"?/i);
           if (totalMatch) {
-            finish(parseInt(totalMatch[1], 10) || 0);
+            finish(parseInt(totalMatch[1], 10) || 0, true);
             return;
           }
           const pageSizeMatch = headBuffer.match(/"pageSize"\s*:\s*"?(\d+)"?/i);
+          if (!pageSizeMatch) {
+            try {
+              const body = JSON.parse(headBuffer);
+              if (String(body?.status || '').toUpperCase() !== 'FAIL' && Array.isArray(body?.auditData) && body.auditData.length === 0) {
+                finish(0, true);
+                return;
+              }
+            } catch { /* unrecognized response remains unverified */ }
+          }
           finish(pageSizeMatch ? parseInt(pageSizeMatch[1], 10) || 0 : 0);
         });
 

@@ -133,7 +133,8 @@ export function isTableFollowUpQuestion(message: string, table?: ConversationMem
   const hasQuestionOrActionCue = /\b(?:what|which|who|when|where|how|show|give|list|display|tell|explain|summarize|filter|count|check|are|is|do|does|did|compare|find|values?)\b/i.test(trimmed);
   if (!hasQuestionOrActionCue) return false;
 
-  const hasExplicitTableRef = /\b(?:from\s+above|above|(?:in|on|from|of)\s+(?:this|that|the)\s+(?:table|list|results?|records?|rows?|output|data)|(?:for|of|in|from)\s+(?:it|them|those|these)|their|columns?)\b/i.test(trimmed);
+  const hasExplicitTableRef = /\b(?:from\s+above|above|(?:in|on|from|of)\s+(?:this|that|the)\s+(?:table|list|results?|records?|rows?|output|data)|(?:for|of|in|from)\s+(?:it|them|those|these)|columns?)\b/i.test(trimmed) ||
+    (/\btheir\b/i.test(trimmed) && !/\bwith\s+their\b/i.test(trimmed));
   if (hasExplicitTableRef) {
     return true;
   }
@@ -234,23 +235,8 @@ function buildDeterministicTableAnswer(
   }
 
   const targetCols = mentionedCols.length > 0 ? mentionedCols : cols;
-  // Include a primary label column in prose when projecting narrow columns (e.g. Attribute for Old/New)
-  const labelCol = targetCols.length < cols.length
-    ? cols.find(c => !targetCols.includes(c) && /^(?:attribute|object|display name|user|username|role name|privilege name|name)$/i.test(c.header))
-    : undefined;
-
-  const preview = effectiveRows.slice(0, 10).map((row, idx) => {
-    const prefix = labelCol && row[labelCol.header] && row[labelCol.header] !== '—'
-      ? `${row[labelCol.header]}: `
-      : `Row ${idx + 1}: `;
-    const fields = targetCols.map(c => `${c.header} = ${row[c.header]}`).join(', ');
-    return `${prefix}${fields}`;
-  });
-  const more = effectiveRows.length > 10 ? ` (showing first 10 of ${effectiveRows.length} rows)` : '';
-  const colLabel = targetCols.map(c => c.header).join(', ');
-
   return {
-    answer: `From ${table.title || 'the previous result'} (${colLabel}): ${preview.join('; ')}.${more}`,
+    answer: `Showing ${effectiveRows.length.toLocaleString()} row(s) from ${table.title || 'the previous result'} in the table below.`,
     selectedCols: targetCols,
     selectedRows: effectiveRows,
     showTable: true

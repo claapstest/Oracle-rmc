@@ -5,7 +5,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { DonutChart } from './ui/dashboardcn-donut-chart';
-import { ArrowUpRight, ShieldCheck, ArrowRight, UserMinus, Users, UserX, ShieldAlert, Activity, Layers, X } from 'lucide-react';
+import { ArrowUpRight, ShieldCheck, ArrowRight, UserMinus, Users, UserX, UserCheck, ShieldAlert, ShieldOff, Activity, Layers, X } from 'lucide-react';
 import { api } from '../services/api.js';
 
 type Nav = (pageId: string, filter?: any) => void;
@@ -328,6 +328,7 @@ function FyLegendRow({
       <button
         type="button"
         className={`fy-legend-row${on ? ' is-on' : ''}`}
+        data-tooltip={seg.label}
         aria-pressed={on}
         onMouseEnter={() => onHover(true)}
         onMouseLeave={() => onHover(false)}
@@ -441,6 +442,8 @@ export function FyAccountHealth({ stats, onNavigatePage }: { stats: any; onNavig
   const h = stats.userAccountHealth ?? {};
   const total = num(stats.totalUsers);
   const inactive = num(stats.inactiveUsers ?? h.inactiveUsers);
+  const activeUsers = num(stats.activeUsers ?? h.activeUsers);
+  const rolesWithoutUsers = num(stats.rolesWithoutUsersCount ?? h.rolesWithoutUsers);
   const usersNoRoles = num(stats.usersWithoutRolesCount ?? h.usersWithoutRoles);
   const multipleRoles = num(stats.multipleRoleUsersCount ?? h.multipleRoleUsers);
   const singleRole = num(stats.singleRoleUsersCount ?? h.singleRoleUsers);
@@ -452,8 +455,8 @@ export function FyAccountHealth({ stats, onNavigatePage }: { stats: any; onNavig
     { key: 'NO_ROLES', label: 'Users Without Roles', count: usersNoRoles, cls: 'fy-c-risk', color: '#EF4444' },
   ];
   const insights = [
-    { label: 'Users Without Roles', count: usersNoRoles, desc: 'Identities holding no assigned security roles', page: 'users', filter: 'NO_ROLES', tone: 'risk', Icon: UserMinus },
-    { label: 'Multiple Role Users', count: multipleRoles, desc: 'Accounts holding >1 active security role', page: 'users', filter: 'MULTIPLE_ROLES', tone: 'info', Icon: Users },
+    { label: 'Active Users', count: activeUsers, desc: 'Currently enabled user accounts', page: 'users', filter: 'ACTIVE', tone: 'ok', Icon: UserCheck },
+    { label: 'Roles Without Users', count: rolesWithoutUsers, desc: 'Security roles with no assigned users', page: 'roles', filter: 'NO_USERS', tone: 'warn', Icon: ShieldOff },
     { label: 'Inactive Users', count: inactive, desc: 'Dormant or de-provisioned accounts', page: 'users', filter: 'INACTIVE', tone: 'risk', Icon: UserX },
     { label: 'Security Administrators', count: securityAdmins, desc: 'Privileged accounts with security management access', page: 'users', filter: 'ADMIN_ROLES', tone: 'ok', Icon: ShieldAlert },
   ];

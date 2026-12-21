@@ -47,7 +47,7 @@ import {
   type TablePaginationState
 } from '../services/securitySessionService';
 
-function ChatLoader() {
+function ChatLoader({ status, onStop }: { status?: string; onStop?: () => void }) {
   const [stage, setStage] = useState(0);
   const stages = [
     'Understanding your security query...',
@@ -68,13 +68,14 @@ function ChatLoader() {
       <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
         <RefreshCw size={14} className="animate-spin" style={{ color: 'var(--accent-blue)', animation: 'spin 2s linear infinite' }} />
         <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', fontWeight: 500 }}>
-          {stages[stage]}
+          {status || stages[stage]}
         </span>
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', opacity: 0.5 }}>
         <div style={{ height: '12px', width: '95%' }} className="skeleton" />
         <div style={{ height: '12px', width: '75%' }} className="skeleton" />
       </div>
+      {status && onStop && <button type="button" className="btn btn-secondary" onClick={onStop} style={{ alignSelf: 'flex-start' }}>Stop waiting</button>}
     </div>
   );
 }
@@ -118,7 +119,7 @@ export default function Assistant({
 
   const [messages, setMessages] = useState<Message[]>(() => {
     if (savedSession && savedSession.messages && savedSession.messages.length > 0) {
-      return savedSession.messages;
+      return savedSession.messages.map((m: Message) => m.loading ? { ...m, loading: false, text: 'The previous request was interrupted. Please ask again.' } : m);
     }
     return [
       {
@@ -135,6 +136,8 @@ export default function Assistant({
   const isInitialRestoreRef = useRef<boolean>(true);
 
   const [sending, setSending] = useState(false);
+  const requestGenerationRef = useRef(0);
+  useEffect(() => () => { requestGenerationRef.current++; }, []);
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
   const [editingText, setEditingText] = useState<string>('');
@@ -209,6 +212,8 @@ export default function Assistant({
   };
 
   const handleClearHistory = () => {
+    requestGenerationRef.current++;
+    setSending(false);
     conversationIdRef.current = newConversationId();
     clearSecuritySession(currentUser);
     setMessages([
@@ -230,7 +235,7 @@ export default function Assistant({
     const session = loadSecuritySession(currentUser);
     if (session && session.messages && session.messages.length > 1) {
       conversationIdRef.current = session.conversationId || newConversationId();
-      setMessages(session.messages);
+      setMessages(session.messages.map((m: Message) => m.loading ? { ...m, loading: false, text: 'The previous request was interrupted. Please ask again.' } : m));
       if (session.tableStates) setTableStates(session.tableStates);
       if (session.rolesListStates) setRolesListStates(session.rolesListStates);
       if (session.expandedDetails) setExpandedDetails(session.expandedDetails);
@@ -443,9 +448,29 @@ export default function Assistant({
     }
   }, [initialQuestion, showCommandCenter]);
 
+  const waitForAnswer = async (text: string, generation: number) => {
+    const conversationId = conversationIdRef.current;
+    let response = await api.sendMessage(text, { conversationId });
+    const deadline = Date.now() + 60 * 60 * 1000;
+    while (response?.structuredData?.pending?.type === 'auditRanking') {
+      if (generation !== requestGenerationRef.current) return null;
+      const status = response.message || 'Collecting audit counts...';
+      setMessages(prev => {
+        if (generation !== requestGenerationRef.current || !prev[prev.length - 1]?.loading) return prev;
+        return [...prev.slice(0, -1), { ...prev[prev.length - 1], text: status }];
+      });
+      if (Date.now() >= deadline) return { message: 'Audit collection is taking longer than expected. Please check again later.', intent: 'AUDIT_HISTORY' };
+      await new Promise(resolve => setTimeout(resolve, 15000));
+      if (generation !== requestGenerationRef.current) return null;
+      response = await api.sendMessage(text, { conversationId, auditRankingPoll: true });
+    }
+    return generation === requestGenerationRef.current ? response : null;
+  };
+
   const handleSend = async (textToSend: string) => {
     const text = textToSend.trim();
-    if (!text) return;
+    if (!text || sending) return;
+    const generation = ++requestGenerationRef.current;
 
     // Check if user is typing a direct role/user name search in command bar
     // e.g. "AP Manager" or "JSMITH". We can route to NLU first, but let's allow NLU to handle it.
@@ -459,7 +484,8 @@ export default function Assistant({
     setMessages(prev => [...prev, { sender: 'assistant', text: '', loading: true }]);
 
     try {
-      const response = await api.sendMessage(text, { conversationId: conversationIdRef.current });
+      const response = await waitForAnswer(text, generation);
+      if (!response) return;
 
       // Replace loading bubble with real response
       setMessages(prev => {
@@ -475,6 +501,7 @@ export default function Assistant({
         }];
       });
     } catch (err) {
+      if (generation !== requestGenerationRef.current) return;
       console.error('Chat error:', err);
 
       setMessages(prev => {
@@ -490,13 +517,14 @@ export default function Assistant({
         }];
       });
     } finally {
-      setSending(false);
+      if (generation === requestGenerationRef.current) setSending(false);
     }
   };
 
   const handleEditAndResubmit = async (index: number, newText: string) => {
     const text = newText.trim();
     if (!text) return;
+    const generation = ++requestGenerationRef.current;
 
     setSending(true);
     setEditingIndex(null);
@@ -511,7 +539,8 @@ export default function Assistant({
 
     try {
       conversationIdRef.current = newConversationId();
-      const response = await api.sendMessage(text, { conversationId: conversationIdRef.current });
+      const response = await waitForAnswer(text, generation);
+      if (!response) return;
       setMessages(prev => {
         const list = [...prev];
         list.pop(); // remove loading message
@@ -525,6 +554,7 @@ export default function Assistant({
         }];
       });
     } catch (err) {
+      if (generation !== requestGenerationRef.current) return;
       console.error('Chat error during resubmit:', err);
       setMessages(prev => {
         const list = [...prev];
@@ -539,7 +569,7 @@ export default function Assistant({
         }];
       });
     } finally {
-      setSending(false);
+      if (generation === requestGenerationRef.current) setSending(false);
     }
   };
 
@@ -551,6 +581,8 @@ export default function Assistant({
   };
 
   const clearChat = () => {
+    requestGenerationRef.current++;
+    setSending(false);
     conversationIdRef.current = newConversationId();
     if (currentUser) {
       clearSecuritySession(currentUser);
@@ -1910,7 +1942,13 @@ export default function Assistant({
                   )}
 
                   {msg.loading ? (
-                    <ChatLoader />
+                    <ChatLoader status={msg.text || undefined} onStop={() => {
+                      requestGenerationRef.current++;
+                      setSending(false);
+                      setMessages(prev => prev.map((item, i) => i === index && item.loading
+                        ? { ...item, loading: false, text: 'Stopped waiting. Audit collection may still be running; ask again later to check.' }
+                        : item));
+                    }} />
                   ) : msg.sender === 'user' ? (
                     editingIndex === index ? (
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', width: '100%' }}>

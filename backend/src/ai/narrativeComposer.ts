@@ -690,9 +690,10 @@ export function composeNarrative(intent: string, parameters: any, toolResult: To
       if (data.message && !Array.isArray(data.incidents)) return null;
       const total = num(data.totalMatching);
       const scope = data.scopeLabel ? ` for ${b(data.scopeLabel)}` : '';
-      if (total === 0) return `I didn't find any incidents${scope} with those filters.`;
+      const userBit = p.username ? ` matching ${b(String(p.username))}` : '';
+      if (total === 0) return `I didn't find any incidents${scope}${userBit} with those filters.`;
       const shown = num(data.returned ?? (Array.isArray(data.incidents) ? data.incidents.length : 0));
-      return `I found ${b(plural(total, 'incident'))}${scope}.` +
+      return `I found ${b(plural(total, 'incident'))}${scope}${userBit}.` +
         (shown > 0 && shown < total ? ` The table below shows them ${fmt(shown)} at a time, starting with page ${fmt(data.page || 1)}.` : ' They\'re all in the table below.');
     }
 

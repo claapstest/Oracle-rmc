@@ -1030,7 +1030,7 @@ export class UserRoleRawDbService {
   /**
    * Users holding exactly this role (role_names_text is pipe-separated), with the true total.
    */
-  public async getRawUsersByExactRole(roleName: string, limit = 2000): Promise<{ users: any[]; totalCount: number }> {
+  public async getRawUsersByExactRole(roleName: string, limit = 5000): Promise<{ users: any[]; totalCount: number }> {
     return this.getRawUsersByExactRoles([roleName], 'AND', limit);
   }
 
@@ -1038,7 +1038,7 @@ export class UserRoleRawDbService {
    * Users holding ALL (AND) or ANY (OR) of the given exact role names, computed in SQL,
    * with the true total. Returned rows are capped (tool payloads are size-bounded).
    */
-  public async getRawUsersByExactRoles(roleNames: string[], mode: 'AND' | 'OR' = 'AND', limit = 2000): Promise<{ users: any[]; totalCount: number }> {
+  public async getRawUsersByExactRoles(roleNames: string[], mode: 'AND' | 'OR' = 'AND', limit = 5000): Promise<{ users: any[]; totalCount: number }> {
     const host = this.getHost();
     const names = (roleNames || []).map(n => (n || '').trim()).filter(Boolean);
     if (names.length === 0) return { users: [], totalCount: 0 };

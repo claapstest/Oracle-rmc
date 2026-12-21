@@ -1934,7 +1934,7 @@ export class BipClient {
       jobRoleName: jobRole || role,
       roleCode: row['Role Code'] || row['roleCode'] || '',
       certifiedManager: manager,
-      certifierName: manager || owner,
+      certifierName: String(row['Certifier Name'] ?? row['certifierName'] ?? row['CERTIFIER_NAME'] ?? '').trim(),
       certifierId: row['Certifier ID'] || row['certifierId'] || '',
       userBusinessUnit: bu,
       businessUnit: bu,
