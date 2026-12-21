@@ -3769,3 +3769,9 @@ details div.glass-panel div {
   .auth-page-intro { transition-duration: 0.01ms; }
   .veyra-intro-cta:hover { transform: none; }
 }
+
+.visible-table-scrollbar { position: fixed; z-index: 100; height: 14px; overflow-x: scroll; overflow-y: hidden; background: #e2e8f0; scrollbar-color: #64748b #e2e8f0; }
+.visible-table-scrollbar[hidden] { display: none; }
+.visible-table-scrollbar > div { height: 1px; }
+.visible-table-scrollbar::-webkit-scrollbar { height: 14px; }
+.visible-table-scrollbar::-webkit-scrollbar-thumb { background: #64748b; border-radius: 7px; }

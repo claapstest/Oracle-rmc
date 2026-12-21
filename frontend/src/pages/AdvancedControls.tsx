@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { AlertCircle } from 'lucide-react';
 import { api } from '../services/api.js';
-import { AdvancedControlsModule, type AdvancedControlRecord } from '../components/AdvancedControlsModule';
+import { AdvancedControlsModule, type AdvancedControlRecord, type LifecycleNavigationFilter } from '../components/AdvancedControlsModule';
 
 interface AdvancedControlsProps {
   environmentMode: 'DEMO' | 'ORACLE_FUSION';
@@ -20,6 +20,8 @@ interface AdvancedControlsProps {
   useTanstackBars?: boolean;
   /** Compact segmented Access/Transaction switch. */
   compactSwitch?: boolean;
+  initialLifecycleFilter?: LifecycleNavigationFilter;
+  onLifecycleFilterSelect?: (filter: LifecycleNavigationFilter) => void;
 }
 
 export default function AdvancedControls({
@@ -33,7 +35,9 @@ export default function AdvancedControls({
   hideControlsTable = false,
   useDonutChart = false,
   useTanstackBars = false,
-  compactSwitch = false
+  compactSwitch = false,
+  initialLifecycleFilter,
+  onLifecycleFilterSelect
 }: AdvancedControlsProps) {
   const [controls, setControls] = useState<AdvancedControlRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -166,6 +170,8 @@ export default function AdvancedControls({
           useDonutChart={useDonutChart}
           useTanstackBars={useTanstackBars}
           compactSwitch={compactSwitch}
+          initialLifecycleFilter={initialLifecycleFilter}
+          onLifecycleFilterSelect={onLifecycleFilterSelect}
         />
       </div>
     </div>

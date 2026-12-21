@@ -36,9 +36,14 @@ const isRemoteDb = Boolean(
   !connectionString.includes('localhost')
 );
 
+function resolvePoolMax(envValue: string | undefined, fallback: number): number {
+  const parsed = envValue ? parseInt(envValue, 10) : NaN;
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+}
+
 export const pool = new pg.Pool({
   connectionString,
-  max: isRemoteDb ? 4 : 10,
+  max: resolvePoolMax(process.env.DB_POOL_MAX, isRemoteDb ? 20 : 10),
   idleTimeoutMillis: 30000,
   connectionTimeoutMillis: 10000,
   ssl: isRemoteDb || process.env.DATABASE_SSL === 'true' ? { rejectUnauthorized: false } : undefined,

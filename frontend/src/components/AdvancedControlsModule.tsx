@@ -104,6 +104,8 @@ export interface AdvancedControlsModuleProps {
   useTanstackBars?: boolean;
   /** Render the Access/Transaction switch as a compact segmented pill (Dashboard only). */
   compactSwitch?: boolean;
+  initialLifecycleFilter?: LifecycleNavigationFilter;
+  onLifecycleFilterSelect?: (filter: LifecycleNavigationFilter) => void;
   isActive?: boolean;
   onBack?: () => void;
   onRegisterBack?: (config: { canGoBack: boolean; onBack: () => void; label?: string } | null) => void;
@@ -112,6 +114,11 @@ export interface AdvancedControlsModuleProps {
 }
 
 type SubSectionType = 'ACCESS' | 'TRANSACTION';
+export type LifecycleNavigationFilter = {
+  domain: SubSectionType;
+  kind: 'control' | 'incident';
+  status: string;
+};
 
 type SortField = 'id' | 'name' | 'status' | 'lastRunDate' | 'lastUpdateDate' | 'incidentCount';
 type SortDirection = 'asc' | 'desc';
@@ -217,6 +224,8 @@ export const AdvancedControlsModule: React.FC<AdvancedControlsModuleProps> = ({
   useDonutChart = false,
   useTanstackBars = false,
   compactSwitch = false,
+  initialLifecycleFilter,
+  onLifecycleFilterSelect,
   isActive = true,
   onBack,
   onRegisterBack,
@@ -224,12 +233,12 @@ export const AdvancedControlsModule: React.FC<AdvancedControlsModuleProps> = ({
   onSetSidebarOpen,
 }) => {
   // Active internal subsection tab
-  const [activeSubSection, setActiveSubSection] = useState<SubSectionType>('ACCESS');
+  const [activeSubSection, setActiveSubSection] = useState<SubSectionType>(initialLifecycleFilter?.domain ?? 'ACCESS');
   const activeEntityName = activeSubSection === 'ACCESS' ? 'Access Controls' : 'Transaction Controls';
 
   // Search & Filter states
   const [searchQuery, setSearchQuery] = useState<string>('');
-  const [statusFilter, setStatusFilter] = useState<string>('ALL');
+  const [statusFilter, setStatusFilter] = useState<string>(initialLifecycleFilter?.kind === 'control' ? initialLifecycleFilter.status : 'ALL');
   const [stateFilter, setStateFilter] = useState<string>('ALL');
   const [incidentFilter, setIncidentFilter] = useState<string>('ALL');
 
@@ -333,7 +342,18 @@ export const AdvancedControlsModule: React.FC<AdvancedControlsModuleProps> = ({
   const unfilteredPageSampleRef = useRef<any[]>([]);
 
   // Catalog / Domain Incident Status Analytics & Filter state (Assigned, Accepted, Remediate, Resolved)
-  const [domainIncidentLifecycleFilter, setDomainIncidentLifecycleFilter] = useState<'ALL' | 'ASSIGNED' | 'ACCEPTED' | 'REMEDIATE' | 'RESOLVED'>('ALL');
+  const [domainIncidentLifecycleFilter, setDomainIncidentLifecycleFilter] = useState<'ALL' | 'ASSIGNED' | 'ACCEPTED' | 'REMEDIATE' | 'RESOLVED'>(() => {
+    const status = initialLifecycleFilter?.kind === 'incident' ? initialLifecycleFilter.status : 'ALL';
+    return status === 'ASSIGNED' || status === 'ACCEPTED' || status === 'REMEDIATE' || status === 'RESOLVED' ? status : 'ALL';
+  });
+  const selectControlStatus = (status: string) => {
+    if (onLifecycleFilterSelect) onLifecycleFilterSelect({ domain: activeSubSection, kind: 'control', status });
+    else setStatusFilter(prev => prev === status ? 'ALL' : status);
+  };
+  const selectIncidentStatus = (status: 'ASSIGNED' | 'ACCEPTED' | 'REMEDIATE' | 'RESOLVED') => {
+    if (onLifecycleFilterSelect) onLifecycleFilterSelect({ domain: activeSubSection, kind: 'incident', status });
+    else setDomainIncidentLifecycleFilter(prev => prev === status ? 'ALL' : status);
+  };
   const [hoveredDomainLifecycleKey, setHoveredDomainLifecycleKey] = useState<string | null>(null);
   const [hoveredControlStatusKey, setHoveredControlStatusKey] = useState<string | null>(null);
   // Domain card chart view: lifecycle donut vs embedded top-violators bar analytics
@@ -4254,7 +4274,7 @@ export const AdvancedControlsModule: React.FC<AdvancedControlsModuleProps> = ({
                               activeIndex={hovIdx >= 0 ? hovIdx : filtIdx >= 0 ? filtIdx : null}
                               centerIndex={hovIdx >= 0 ? hovIdx : filtIdx >= 0 ? filtIdx : 0}
                               onSliceHover={(i) => setHoveredControlStatusKey(i === null ? null : items[i].key)}
-                              onSliceClick={(i) => setStatusFilter(prev => prev === items[i].key ? 'ALL' : items[i].key)}
+                              onSliceClick={(i) => selectControlStatus(items[i].key)}
                             />
                           </div>
                         );
@@ -4299,7 +4319,7 @@ export const AdvancedControlsModule: React.FC<AdvancedControlsModuleProps> = ({
                                   }}
                                   onMouseEnter={() => setHoveredControlStatusKey(seg.key)}
                                   onMouseLeave={() => setHoveredControlStatusKey(null)}
-                                  onClick={() => setStatusFilter(prev => prev === seg.key ? 'ALL' : seg.key)}
+                                  onClick={() => selectControlStatus(seg.key)}
                                 />
                               );
                             })}
@@ -4339,7 +4359,7 @@ export const AdvancedControlsModule: React.FC<AdvancedControlsModuleProps> = ({
                         return (
                           <div className={`fy-x-tile${isSelected ? ' is-on' : ''}`}
                             key={item.key}
-                            onClick={() => setStatusFilter(prev => prev === item.key ? 'ALL' : item.key)}
+                            onClick={() => selectControlStatus(item.key)}
                             onMouseEnter={() => setHoveredControlStatusKey(item.key)}
                             onMouseLeave={() => setHoveredControlStatusKey(null)}
                             style={{
@@ -4504,7 +4524,7 @@ export const AdvancedControlsModule: React.FC<AdvancedControlsModuleProps> = ({
                               activeIndex={hovIdx >= 0 ? hovIdx : filtIdx >= 0 ? filtIdx : null}
                               centerIndex={hovIdx >= 0 ? hovIdx : filtIdx >= 0 ? filtIdx : 0}
                               onSliceHover={(i) => setHoveredDomainLifecycleKey(i === null ? null : items[i].key)}
-                              onSliceClick={(i) => setDomainIncidentLifecycleFilter(prev => prev === items[i].key ? 'ALL' : items[i].key)}
+                              onSliceClick={(i) => selectIncidentStatus(items[i].key)}
                             />
                           </div>
                         );
@@ -4550,7 +4570,7 @@ export const AdvancedControlsModule: React.FC<AdvancedControlsModuleProps> = ({
                                   }}
                                   onMouseEnter={() => setHoveredDomainLifecycleKey(seg.key)}
                                   onMouseLeave={() => setHoveredDomainLifecycleKey(null)}
-                                  onClick={() => setDomainIncidentLifecycleFilter(prev => prev === seg.key ? 'ALL' : seg.key)}
+                                  onClick={() => selectIncidentStatus(seg.key)}
                                 />
                               );
                             })}
@@ -4590,7 +4610,7 @@ export const AdvancedControlsModule: React.FC<AdvancedControlsModuleProps> = ({
                         return (
                           <div className="fy-x-tile"
                             key={st.key}
-                            onClick={() => setDomainIncidentLifecycleFilter(prev => prev === st.key ? 'ALL' : st.key)}
+                            onClick={() => selectIncidentStatus(st.key)}
                             onMouseEnter={() => setHoveredDomainLifecycleKey(st.key)}
                             onMouseLeave={() => setHoveredDomainLifecycleKey(null)}
                             style={{
