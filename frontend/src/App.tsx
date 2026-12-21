@@ -33,6 +33,7 @@ import UserManagementPage from './pages/UserManagement';
 import RolesPage from './pages/Roles';
 import AuditPage from './pages/Audit';
 import AdvancedControlsPage from './pages/AdvancedControls';
+import type { LifecycleNavigationFilter } from './components/AdvancedControlsModule';
 import AccessCertificatesPage from './pages/AccessCertificates';
 import ReportsPage from './pages/Reports';
 import SettingsPage from './pages/Settings';
@@ -287,6 +288,7 @@ export default function App() {
   const [initialAuditToDate, setInitialAuditToDate] = useState<string | undefined>(undefined);
   const [auditNavKey, setAuditNavKey] = useState(0);
   const [riskControlsNavKey, setRiskControlsNavKey] = useState(0);
+  const [initialRiskLifecycleFilter, setInitialRiskLifecycleFilter] = useState<LifecycleNavigationFilter | undefined>();
   const [reportsNavKey, setReportsNavKey] = useState(0);
   const [initialCertId, setInitialCertId] = useState<string | null>(null);
 
@@ -629,6 +631,7 @@ export default function App() {
       setAuditNavKey(prev => prev + 1);
     }
     if (pageId === 'risk-controls') {
+      setInitialRiskLifecycleFilter(filter && typeof filter === 'object' && (filter.domain === 'ACCESS' || filter.domain === 'TRANSACTION') && (filter.kind === 'control' || filter.kind === 'incident') && typeof filter.status === 'string' ? filter : undefined);
       setRiskControlsNavKey(prev => prev + 1);
     }
     if (pageId === 'reports') {
@@ -1281,6 +1284,7 @@ export default function App() {
                       key={`risk-controls-${riskControlsNavKey}`}
                       environmentMode={environmentMode}
                       useDonutChart
+                      initialLifecycleFilter={initialRiskLifecycleFilter}
                       isActive={currentPage === 'risk-controls'}
                       onBack={handleNavigateBack}
                       onRegisterBack={setInternalPageBack}
