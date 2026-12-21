@@ -803,7 +803,7 @@ export default function Dashboard({
           )}
         </div>
         <div className="fy-controls-body">
-          <AdvancedControlsPage environmentMode={environmentMode} hideHeader hideControlsTable useDonutChart useTanstackBars compactSwitch />
+          <AdvancedControlsPage environmentMode={environmentMode} hideHeader hideControlsTable useDonutChart useTanstackBars compactSwitch onLifecycleFilterSelect={onNavigatePage && can('risk-controls') ? (filter) => onNavigatePage('risk-controls', filter) : undefined} />
         </div>
       </div>
 

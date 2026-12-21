@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { BarChart3, ChevronLeft, ChevronRight, Key, MousePointerClick, RefreshCw, Users, X } from 'lucide-react';
 import { api } from '../services/api';
 
@@ -187,17 +188,16 @@ export function RankingDrilldownModal({ selection, controlIds, scopeCaption, onC
   const KindIcon = selection.kind === 'user' ? Users : Key;
   const accent = selection.kind === 'user' ? '#1D4ED8' : '#7C3AED';
 
-  return (
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
       aria-label={`Incidents for ${selection.item.label}`}
-      style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(15, 23, 42, 0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: '1rem' }}
+      style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(15, 23, 42, 0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 2000, padding: '1rem' }}
       onClick={onClose}
     >
       <div
-        className="glass-panel"
-        style={{ width: '100%', maxWidth: '860px', maxHeight: '85vh', display: 'flex', flexDirection: 'column', padding: 0, overflow: 'hidden' }}
+        style={{ width: '100%', maxWidth: '860px', maxHeight: '85vh', display: 'flex', flexDirection: 'column', padding: 0, overflow: 'hidden', background: 'var(--bg-secondary, #fff)', border: '1px solid var(--border-color)', borderRadius: '16px', boxShadow: '0 24px 60px rgba(15, 23, 42, 0.25)' }}
         onClick={(e) => e.stopPropagation()}
       >
         <div style={{ padding: '1.1rem 1.4rem', borderBottom: '1px solid var(--border-color)', backgroundColor: 'var(--bg-secondary)', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '1rem' }}>
@@ -220,7 +220,7 @@ export function RankingDrilldownModal({ selection, controlIds, scopeCaption, onC
           </button>
         </div>
 
-        <div style={{ padding: '1rem 1.4rem', overflowY: 'auto' }}>
+        <div style={{ padding: '1rem 1.4rem', overflowY: 'auto', minHeight: 0 }}>
           {loading ? (
             <div style={{ height: '220px', borderRadius: '10px' }} className="skeleton" />
           ) : error ? (
@@ -236,7 +236,7 @@ export function RankingDrilldownModal({ selection, controlIds, scopeCaption, onC
             </div>
           ) : (
             <div style={{ overflowX: 'auto' }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.78rem' }}>
+              <table style={{ width: '100%', minWidth: '650px', borderCollapse: 'collapse', fontSize: '0.78rem' }}>
                 <thead>
                   <tr style={{ textAlign: 'left', color: 'var(--text-muted)', borderBottom: '1px solid var(--border-color)' }}>
                     <th style={{ padding: '0.5rem 0.6rem', fontWeight: 700 }}>Incident</th>
@@ -289,7 +289,8 @@ export function RankingDrilldownModal({ selection, controlIds, scopeCaption, onC
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 
