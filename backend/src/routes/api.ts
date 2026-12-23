@@ -7,7 +7,7 @@ import { redactForAuditLog, ToolCallerContext } from '../tools/dispatcher.js';
 import { validateAndNormalizeUrl } from '../security/urlPolicy.js';
 import { maskSensitive } from '../security/cryptoFailure.js';
 import { securityEventLogger } from '../security/securityEventLogger.js';
-import { config, savePersistedConfig } from '../config.js';
+import { config, environmentTogetherModel, savePersistedConfig } from '../config.js';
 import { mockUsers, mockAuditTrail } from '../services/mockData.js';
 import { authService, getInactivityTimeoutMs } from '../services/authService.js';
 import { tools } from '../tools/index.js';
@@ -1123,7 +1123,7 @@ apiRouter.post('/settings/toggle-mode', requirePrivilege('ORACLE_INTEGRATION'), 
     if (authType !== undefined) {
       config.oracle.authType = authType.toUpperCase() as 'BASIC' | 'BEARER';
     }
-    if (groqModel !== undefined) {
+    if (groqModel !== undefined && !environmentTogetherModel) {
       config.groqModel = groqModel;
       config.togetherModel = groqModel;
     }
@@ -2063,7 +2063,7 @@ apiRouter.post('/admin/oracle/integration', requireAdmin, enforceBodySizeLimit('
     if (authType !== undefined) {
       config.oracle.authType = authType.toUpperCase() as 'BASIC' | 'BEARER';
     }
-    if (groqModel !== undefined) {
+    if (groqModel !== undefined && !environmentTogetherModel) {
       config.groqModel = groqModel;
       config.togetherModel = groqModel;
     }
