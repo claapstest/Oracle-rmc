@@ -182,12 +182,13 @@ async function main() {
     assert.equal(rewriteCalls, 1);
     const freshQuestion = await processUserMessage('show audit history', { conversationId: 'new-topic' }, caller);
     assert.equal((freshQuestion as any).interpretedQuestion, undefined);
-    assert.equal(rewriteCalls, 2);
+    assert.equal(rewriteCalls, 1);
     assert.match(rewriteInputs[0], /Question: made up control/);
     assert.match(rewriteInputs[0], /Answer:/);
     for (let index = 0; index < 12; index++) {
       await processUserMessage(`unique missing control number ${index}`, { conversationId: 'bounded-memory' }, caller);
     }
+    await processUserMessage('and what about Finance?', { conversationId: 'bounded-memory' }, caller);
     const bounded = rewriteInputs[rewriteInputs.length - 1];
     assert.doesNotMatch(bounded, /Question: unique missing control number 0(?:\n|$)/);
     assert.match(bounded, /Question: unique missing control number 1(?:\n|$)/);
@@ -324,6 +325,11 @@ async function main() {
     assert.equal(isTableFollowUpQuestion('what is the user id from above?', sampleAuditTable), true);
     assert.equal(isTableFollowUpQuestion('show recent security changes.', sampleAuditTable), false);
     assert.equal(isTableFollowUpQuestion('what about yesterday?', sampleAuditTable), false);
+    const userTable = { title: 'Users with Business Unit US1', columns: ['Display Name', 'User Name', 'Job', 'Manager', 'Roles'], rows: [{ displayname: 'Example', username: 'example', job: 'Analyst', manager: 'Someone', roles: 3 }] };
+    assert.equal(isTableFollowUpQuestion('Give me inherited roles for IT security manager', userTable), false);
+    assert.equal(isTableFollowUpQuestion('Give me the list of user who have IT security manager and Application implementation consultant', userTable), false);
+    assert.equal(isTableFollowUpQuestion('What are the privileges present in IT security manager role?', userTable), false);
+    assert.equal(isTableFollowUpQuestion('Show the manager from above', userTable), true);
 
     let auditTableCalls = 0;
     const insightCallsBeforeTable = insightCalls.length;

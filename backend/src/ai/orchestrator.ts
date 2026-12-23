@@ -4534,7 +4534,7 @@ export async function processUserMessage(
       isTableFollowUpQuestion(message, last.table)
     ) {
       tableFollowUpSource = { table: last.table, intent: last.intent };
-    } else if (last && Date.now() - last.at < LAST_TURN_TTL_MS && !ambiguousControlStatusCountId(message) && !controlStatusHistoryId(message) && !certificationUserCountRef(message) && !certificationBusinessUnitRef(message) && !isDutyRoleModuleQuestion(message) && !isGroupedYesterdayAuditQuestion(message) && !parseUserPrivilegeCheck(message) && !findStandaloneAuditObject(message) && !isConversationalTurn(message) && getLlmEgressPolicy().enabled) {
+    } else if (last && Date.now() - last.at < LAST_TURN_TTL_MS && looksLikeFollowUp(message) && !ambiguousControlStatusCountId(message) && !controlStatusHistoryId(message) && !certificationUserCountRef(message) && !certificationBusinessUnitRef(message) && !isDutyRoleModuleQuestion(message) && !isGroupedYesterdayAuditQuestion(message) && !parseUserPrivilegeCheck(message) && !findStandaloneAuditObject(message) && !isConversationalTurn(message) && getLlmEgressPolicy().enabled) {
       const standalone = await rewriteFollowUp(history, message);
       if (standalone) {
         rewrittenFrom = message;

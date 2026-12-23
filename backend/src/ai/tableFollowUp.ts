@@ -22,13 +22,6 @@ const COLUMN_KEY_ALIASES: Record<string, string[]> = {
   username: ['username', 'user']
 };
 
-const GENERIC_DOMAIN_COLUMN_WORDS = new Set([
-  'user', 'users', 'role', 'roles', 'product', 'products', 'object', 'objects',
-  'incident', 'incidents', 'control', 'controls', 'report', 'reports',
-  'certification', 'certifications', 'event', 'events', 'date', 'status',
-  'name', 'id', 'type', 'action', 'actions'
-]);
-
 const STOPWORDS = new Set([
   'a', 'an', 'the', 'and', 'or', 'of', 'for', 'to', 'in', 'on', 'at', 'by', 'with',
   'from', 'above', 'this', 'that', 'these', 'those', 'it', 'them', 'they', 'their',
@@ -143,16 +136,10 @@ export function isTableFollowUpQuestion(message: string, table?: ConversationMem
     return false;
   }
 
-  const cols = resolveTableColumns(table);
-  const mentioned = findMentionedColumns(trimmed, cols);
-  if (mentioned.length === 0) return false;
-
-  // If no explicit "above/for it/this table" cue, require either a non-generic column name
-  // (e.g. "old", "new", "attribute", "description", "department", "business unit")
-  // or explicit table/value phrasing.
-  const hasSpecificColumn = mentioned.some(c => !GENERIC_DOMAIN_COLUMN_WORDS.has(c.header.toLowerCase()));
-  const hasTableValueCue = /\b(?:values?|rows?|unique|distinct|filter|group\s+by|sort\s+by|where)\b/i.test(trimmed);
-  return hasSpecificColumn || hasTableValueCue;
+  // A column name alone does not establish that a new question is about the
+  // previous table (for example, "IT Security Manager" matches a Manager column).
+  // Ambiguous contextual questions can still be resolved by the follow-up rewriter.
+  return false;
 }
 
 function buildDisplayRow(row: Record<string, any>, cols: TableColumnMapping[]): Record<string, string> {
