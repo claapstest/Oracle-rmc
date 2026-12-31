@@ -690,10 +690,34 @@ export function composeNarrative(intent: string, parameters: any, toolResult: To
       if (data.message && !Array.isArray(data.incidents)) return null;
       const total = num(data.totalMatching);
       const scope = data.scopeLabel ? ` for ${b(data.scopeLabel)}` : '';
-      const userBit = p.username ? ` matching ${b(String(p.username))}` : '';
-      if (total === 0) return `I didn't find any incidents${scope}${userBit} with those filters.`;
+      const filters: string[] = [];
+      if (p.status) filters.push(`status ${b(String(p.status).toUpperCase())}`);
+      if (p.state) filters.push(`state ${b(String(p.state).toUpperCase())}`);
+      if (p.role) filters.push(`role ${b(String(p.role))}`);
+      if (p.accessPoint) filters.push(`access point ${b(String(p.accessPoint))}`);
+      if (p.investigator) filters.push(`investigator ${b(String(p.investigator))}`);
+      if (p.group) filters.push(`group ${b(String(p.group))}`);
+      if (p.username) filters.push(`user ${b(String(p.username))}`);
+      if (p.fromDate || p.toDate) {
+        const df = p.dateField === 'LAST_UPDATED' ? 'last updated'
+          : p.dateField === 'LAST_RUN' ? 'last run'
+          : p.dateField === 'CLOSED' ? 'closed'
+          : p.dateField === 'CREATION' ? 'created'
+          : 'dated';
+        if (p.fromDate && p.toDate && p.fromDate === p.toDate) {
+          filters.push(`${df} on ${b(String(p.fromDate))}`);
+        } else if (p.fromDate && p.toDate) {
+          filters.push(`${df} between ${b(String(p.fromDate))} and ${b(String(p.toDate))}`);
+        } else if (p.fromDate) {
+          filters.push(`${df} from ${b(String(p.fromDate))}`);
+        } else if (p.toDate) {
+          filters.push(`${df} through ${b(String(p.toDate))}`);
+        }
+      }
+      const filterBit = filters.length > 0 ? ` with ${filters.join(', ')}` : '';
+      if (total === 0) return `I didn't find any incidents${scope}${filterBit}.`;
       const shown = num(data.returned ?? (Array.isArray(data.incidents) ? data.incidents.length : 0));
-      return `I found ${b(plural(total, 'incident'))}${scope}${userBit}.` +
+      return `I found ${b(plural(total, 'incident'))}${scope}${filterBit}.` +
         (shown > 0 && shown < total ? ` The table below shows them ${fmt(shown)} at a time, starting with page ${fmt(data.page || 1)}.` : ' They\'re all in the table below.');
     }
 

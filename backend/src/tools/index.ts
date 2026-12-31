@@ -2089,7 +2089,7 @@ export async function listControlsTool(params: {
       } catch (_) { }
       let totalControls = 0;
       try {
-        const cnt = await query(`SELECT count(*)::int AS n FROM oracle_raw_controls`);
+        const cnt = await query(`SELECT count(*)::int AS n FROM oracle_raw_controls WHERE name IS NOT NULL AND TRIM(name) <> '' AND status IS NOT NULL`);
         totalControls = Number(cnt.rows[0]?.n || 0);
       } catch (_) { }
       return createResult('listControls', params, true, {
@@ -2218,6 +2218,7 @@ export async function listIncidentsTool(params: {
   controlId?: string; controlName?: string; controlType?: 'ACCESS' | 'TRANSACTION'; username?: string; role?: string;
   accessPoint?: string; accessPointType?: string; group?: string; investigator?: string; incidentInformation?: string;
   status?: string; state?: string; priority?: string;
+  fromDate?: string; toDate?: string; dateField?: 'CREATION' | 'CLOSED' | 'LAST_RUN' | 'LAST_UPDATED' | 'ANY';
   page?: number; limit?: number;
 } = {}): Promise<ToolExecutionResult> {
   try {
@@ -2281,7 +2282,10 @@ export async function listIncidentsTool(params: {
       incidentInformation: params.incidentInformation,
       status: params.status,
       state: params.state,
-      priority: params.priority
+      priority: params.priority,
+      fromDate: params.fromDate,
+      toDate: params.toDate,
+      dateField: params.dateField
     });
 
     // Authoritative total for the scope from lightweight per-control counts
@@ -2370,9 +2374,13 @@ export async function getIncidentDetailsTool(params: { incidentId?: string } = {
     const catalog = oracleService.getControlCatalogService();
     const n = catalog.normalizeIncident(hit.raw, hit.controlId, hit.controlName || undefined);
     const raw = hit.raw || {};
+    const hasAacFields = Boolean(n.globalUserName || n.globalUser || n.accessPointName || n.accessPoint || n.role);
+    const isTransactionControl = (n.controlType && String(n.controlType) !== '173') || !hasAacFields;
     return createResult('getIncidentDetails', params, true, {
       incident: {
         incident: n.id, control: n.controlId, controlName: n.controlName || hit.controlName || null,
+        controlType: n.controlType || (isTransactionControl ? 'TRANSACTION' : 'ACCESS'),
+        isTransactionControl,
         priority: raw.Priority ?? raw.priority ?? n.priority ?? null,
         user: n.globalUserName || n.globalUser || null, userId: n.globalUserId || null,
         userFirst: n.userFirstName || null, userLast: n.userLastName || null,
@@ -2383,10 +2391,13 @@ export async function getIncidentDetailsTool(params: { incidentId?: string } = {
         status: n.status || null, state: n.state || null,
         created: n.creationDate || null, createdBy: n.createdBy || null,
         updated: n.lastUpdateDate || null, updatedBy: n.lastUpdatedBy || null,
+        lastRunDate: n.lastRunDate || null,
         closed: n.closedDate || null, closedBy: n.closedBy || null,
         investigator: n.resultInvestigator || n.investigator || null,
         group: n.resultGroup || n.group || null,
-        grouping: n.groupingValue || n.group || null, dataSource: n.dataSource || 'Oracle Cloud'
+        groupingValue: n.groupingValue || null,
+        grouping: n.groupingValue || null,
+        dataSource: n.dataSource || 'Oracle Cloud'
       }
     });
   } catch (err) {

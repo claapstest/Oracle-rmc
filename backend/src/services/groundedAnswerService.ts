@@ -252,7 +252,7 @@ export class GroundedAnswerService {
     verification: VerifiedResultAnalysis
   ): Promise<GroundedAnswerResult> {
     const promptRows = rows.slice(0, 15); // Truncate safely for prompt context efficiency
-    const model = config.groqModel || config.togetherModel || DEFAULT_LLM_MODEL;
+    const model = config.togetherModel || config.groqModel || DEFAULT_LLM_MODEL;
 
     const response = await invokeApprovedLlmCompletion({
       purpose: 'GROUNDED_SYNTHESIS',

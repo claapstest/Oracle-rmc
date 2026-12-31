@@ -73,7 +73,7 @@ CRITICAL RULES:
 }
 8. If the requested information is fundamentally impossible to answer with the accessible tables, set "sql": "", "isAmbiguous": true, "clarificationMessage": "Explanation of what is missing."`;
 
-      const model = config.groqModel || config.togetherModel || DEFAULT_LLM_MODEL;
+      const model = config.togetherModel || config.groqModel || DEFAULT_LLM_MODEL;
 
       const response = await invokeApprovedLlmCompletion({
         purpose: 'TEXT_TO_SQL',
@@ -203,7 +203,7 @@ CRITICAL RULES:
     // 4. Advanced Controls / Incidents
     if (q.includes('control') && (q.includes('how many') || q.includes('total') || q.includes('count') || q.includes('summary report') || q.includes('number of'))) {
       return {
-        sql: `SELECT count(*) AS total_controls FROM oracle_raw_controls;`,
+        sql: `SELECT count(*) AS total_controls FROM oracle_raw_controls WHERE name IS NOT NULL AND TRIM(name) <> '' AND status IS NOT NULL;`,
         parameters: [],
         explanation: 'Total count of Advanced Controls in control summary report',
         targetEntity: 'controls',
