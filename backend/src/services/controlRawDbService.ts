@@ -74,6 +74,9 @@ export interface IncidentQueryFilters {
   createdBy?: string;
   investigator?: string;
   lastUpdatedBy?: string;
+  fromDate?: string;
+  toDate?: string;
+  dateField?: 'CREATION' | 'CLOSED' | 'LAST_RUN' | 'LAST_UPDATED' | 'ANY';
 }
 
 export interface ControlIncidentFacets {
@@ -288,6 +291,7 @@ export class ControlRawDbService {
     const res = await query<{ raw_payload: any; is_encrypted: boolean; control_id: string }>(
       `SELECT raw_payload, is_encrypted, control_id FROM oracle_raw_controls
        WHERE (environment_host = $1 OR environment_host = 'eiiv-dev14.fa.us6.oraclecloud.com')
+         AND name IS NOT NULL AND TRIM(name) <> '' AND status IS NOT NULL
        ORDER BY (CASE WHEN environment_host = $1 THEN 0 ELSE 1 END), name ASC`,
       [host]
     );
@@ -366,6 +370,11 @@ export class ControlRawDbService {
          last_synced_at
        FROM oracle_control_incidents
        WHERE (environment_host = $1 OR environment_host = 'eiiv-dev14.fa.us6.oraclecloud.com')
+         AND control_id IN (
+           SELECT control_id FROM oracle_raw_controls
+           WHERE (environment_host = $1 OR environment_host = 'eiiv-dev14.fa.us6.oraclecloud.com')
+             AND name IS NOT NULL AND TRIM(name) <> '' AND status IS NOT NULL
+         )
        ORDER BY (CASE WHEN environment_host = $1 THEN 0 ELSE 1 END), control_id ASC`,
       [host]
     );
@@ -766,8 +775,8 @@ export class ControlRawDbService {
       for (const statusKey of cleanStatuses) {
         if (statusKey === 'ACCEPTED') lifecycles.add('ACCEPTED');
         else if (statusKey === 'REMEDIATE' || statusKey === 'IN_REMEDIATION' || statusKey === 'REMEDIATION') lifecycles.add('REMEDIATE');
-        else if (statusKey === 'RESOLVED' || statusKey === 'CLOSED') lifecycles.add('RESOLVED');
-        else if (statusKey === 'ASSIGNED') lifecycles.add('ASSIGNED');
+        else if (statusKey === 'RESOLVED' || statusKey === 'CLOSED') rawStatusLiterals.push(statusKey);
+        else if (statusKey === 'ASSIGNED') rawStatusLiterals.push('ASSIGNED');
         else rawStatusLiterals.push(statusKey);
       }
 
@@ -905,6 +914,47 @@ export class ControlRawDbService {
       conds.push(`(r.priority = $${p})`);
       params.push(prioVal);
       p++;
+    }
+
+    // Unified date filter treating all 4 incident date columns equally:
+    // Creation Date, Closed Date, Last Run Date (from parent control), Last Updated Date.
+    const fromD = (options.fromDate || '').trim();
+    const toD = (options.toDate || '').trim();
+    const isoRe = /^\d{4}-\d{2}-\d{2}$/;
+    if ((fromD && isoRe.test(fromD)) || (toD && isoRe.test(toD))) {
+      const creationExpr = `LEFT(COALESCE(NULLIF(r.raw->>'CreationDate', ''), NULLIF(r.raw->>'creationDate', '')), 10)`;
+      const closedExpr = `LEFT(COALESCE(NULLIF(r.raw->>'ClosedDate', ''), NULLIF(r.raw->>'closedDate', '')), 10)`;
+      const lastUpdatedExpr = `LEFT(COALESCE(NULLIF(r.raw->>'LastUpdateDate', ''), NULLIF(r.raw->>'lastUpdateDate', ''), NULLIF(r.raw->>'RevisionDate', '')), 10)`;
+      const lastRunExpr = `LEFT((SELECT c.oracle_last_run_date::text FROM oracle_raw_controls c WHERE c.control_id = r.control_id LIMIT 1), 10)`;
+
+      const field = options.dateField || 'ANY';
+      const targetExprs =
+        field === 'CREATION' ? [creationExpr]
+        : field === 'CLOSED' ? [closedExpr]
+        : field === 'LAST_RUN' ? [lastRunExpr]
+        : field === 'LAST_UPDATED' ? [lastUpdatedExpr]
+        : [lastUpdatedExpr, creationExpr, closedExpr, lastRunExpr];
+
+      const dateOrParts: string[] = [];
+      for (const expr of targetExprs) {
+        const bounds: string[] = [];
+        if (fromD && isoRe.test(fromD)) {
+          bounds.push(`${expr} >= $${p}`);
+          params.push(fromD);
+          p++;
+        }
+        if (toD && isoRe.test(toD)) {
+          bounds.push(`${expr} <= $${p}`);
+          params.push(toD);
+          p++;
+        }
+        if (bounds.length > 0) {
+          dateOrParts.push(`(${bounds.join(' AND ')})`);
+        }
+      }
+      if (dateOrParts.length > 0) {
+        conds.push(`(${dateOrParts.join(' OR ')})`);
+      }
     }
 
     return { conds, params, nextParam: p };

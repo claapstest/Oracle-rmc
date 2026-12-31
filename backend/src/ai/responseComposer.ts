@@ -340,7 +340,12 @@ export function buildStructuredResponse(
           }))
         };
       } else {
-        const defaultCols = ['Incident', 'Control', 'User', 'Incident Information', 'Role', 'AccessPoint', 'Status', 'State', 'Priority'];
+        const fmtDate = (v: any) => (v ? String(v).slice(0, 10) : '—');
+        const defaultCols = [
+          'Incident', 'Control', 'User', 'Incident Information', 'Role', 'AccessPoint',
+          'Status', 'State', 'Priority',
+          'Created', 'Closed', 'Last Run', 'Last Updated'
+        ];
         table = {
           type: 'control_incidents',
           columns: Array.isArray(synthesisJson?.requestedColumns) && synthesisJson.requestedColumns.length > 0
@@ -356,7 +361,11 @@ export function buildStructuredResponse(
             accesspoint: inc.accessPoint || '—',
             status: inc.status || '—',
             state: inc.state || '—',
-            priority: inc.priority !== null && inc.priority !== undefined ? String(inc.priority) : '—'
+            priority: inc.priority !== null && inc.priority !== undefined ? String(inc.priority) : '—',
+            created: fmtDate(inc.created),
+            closed: fmtDate(inc.closed),
+            lastRun: fmtDate(inc.lastRunDate),
+            lastUpdated: fmtDate(inc.lastUpdatedDate)
           }))
         };
       }
@@ -373,20 +382,40 @@ export function buildStructuredResponse(
       }
       const i = data.incident;
       title = `Incident: ${i.incident}`;
-      const iRows: any[] = [
-        ['Incident ID', i.incident], ['Control ID', i.control], ['Control Name', i.controlName || '—'],
-        ['Priority', i.priority !== null && i.priority !== undefined ? String(i.priority) : '—'],
-        ['User', i.user || '—'], ['User ID', i.userId || '—'],
-        ['First Name', i.userFirst || '—'], ['Last Name', i.userLast || '—'],
-        ['Role', i.role || '—'], ['Conflicting Roles', i.conflictingRoles || '—'],
-        ['Access Point', i.accessPoint || '—'], ['Access Point Type', i.accessPointType || '—'],
-        ['Entitlement', i.entitlement || '—'], ['Group', i.group || i.grouping || '—'],
-        ['Incident Information', i.info || '—'],
-        ['Status', i.status || '—'], ['State', i.state || '—'],
-        ['Created Date', i.created || '—'], ['Created By', i.createdBy || '—'],
-        ['Last Updated', i.updated || '—'], ['Last Updated By', i.updatedBy || '—'],
-        ['Closed Date', i.closed || '—'], ['Investigator', i.investigator || '—']
-      ];
+      const isTc = i.isTransactionControl === true || (!i.user && !i.accessPoint && !i.role);
+      const groupingVal = i.groupingValue ?? i.grouping ?? null;
+      const iRows: any[] = isTc
+        ? [
+            ['Incident ID', i.incident], ['Control ID', i.control], ['Control Name', i.controlName || '—'],
+            ['Control Type', 'Transaction Control'],
+            ['Priority', i.priority !== null && i.priority !== undefined ? String(i.priority) : '—'],
+            ['Group', i.group || '—'], ['Grouping Value', groupingVal || '—'],
+            ['Incident Information', i.info || '—'], ['Incident Information Codes', i.infoCodes || '—'],
+            ['Status', i.status || '—'], ['State', i.state || '—'],
+            ['Created Date', i.created || '—'], ['Created By', i.createdBy || '—'],
+            ['Last Updated', i.updated || '—'], ['Last Updated By', i.updatedBy || '—'],
+            ['Closed Date', i.closed || '—'], ['Closed By', i.closedBy || '—'],
+            ['Investigator', i.investigator || '—'],
+            ['Data Source', i.dataSource || 'Oracle Cloud']
+          ]
+        : [
+            ['Incident ID', i.incident], ['Control ID', i.control], ['Control Name', i.controlName || '—'],
+            ['Control Type', 'Access Control'],
+            ['Priority', i.priority !== null && i.priority !== undefined ? String(i.priority) : '—'],
+            ['User', i.user || '—'], ['User ID', i.userId || '—'],
+            ['First Name', i.userFirst || '—'], ['Last Name', i.userLast || '—'],
+            ['Role', i.role || '—'], ['Conflicting Roles', i.conflictingRoles || '—'],
+            ['Access Point', i.accessPoint || '—'], ['Access Point Type', i.accessPointType || '—'],
+            ['Entitlement', i.entitlement || '—'],
+            ['Group', i.group || '—'], ['Grouping Value', groupingVal || '—'],
+            ['Incident Information', i.info || '—'], ['Incident Information Codes', i.infoCodes || '—'],
+            ['Status', i.status || '—'], ['State', i.state || '—'],
+            ['Created Date', i.created || '—'], ['Created By', i.createdBy || '—'],
+            ['Last Updated', i.updated || '—'], ['Last Updated By', i.updatedBy || '—'],
+            ['Closed Date', i.closed || '—'], ['Closed By', i.closedBy || '—'],
+            ['Investigator', i.investigator || '—'],
+            ['Data Source', i.dataSource || 'Oracle Cloud']
+          ];
       table = {
         type: 'general',
         columns: ['Attribute', 'Value'],

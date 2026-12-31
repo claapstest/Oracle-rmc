@@ -10,6 +10,13 @@ import { dispatchTool, ToolCallerContext, authorizeToolCall, TOOL_DESCRIPTORS } 
 import { oracleService } from '../services/oracleService.js';
 import { auditProductCatalogService } from '../services/auditProductCatalogService.js';
 import { universalDatabaseChatbotService } from '../services/universalDatabaseChatbotService.js';
+import {
+  advancedControlsModule,
+  isAccessPointOrEntitlementQuery,
+  extractPerControlIncidentCountTarget,
+  extractDistinctColumnForControl
+} from './modules/advancedControlsModule.js';
+import { applyFieldFocus } from './fieldFocus.js';
 import { buildStructuredResponse } from './responseComposer.js';
 import { composeNarrative, ANSWER_VOICE_GUIDE } from './narrativeComposer.js';
 import { resolveMetricFromQuery, resolveCanonicalMetricId } from './metricCatalog.js';
@@ -745,7 +752,18 @@ export function fallbackNLU(message: string, context?: any): IntentExtraction {
 
       const incidentIdMatch = clean.match(/\b(\d{3,7}:\d+)\b/);
       const cleanNoInc = clean.replace(/\b\d{3,7}:\d+\b/g, ' ');
-      const controlNumMatch = cleanNoInc.match(/\b(\d{4,6})\b/);
+      // Match explicit "control <id>" first so legitimate IDs like "control 2026" still work;
+      // otherwise strip real date expressions before scanning for bare 4-6 digit control IDs.
+      const MONTH_RE = '(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)';
+      const cleanNoDates = cleanNoInc
+        .replace(new RegExp(`\\b\\d{1,2}(?:st|nd|rd|th)?[\\s\\-/]+${MONTH_RE}[,\\s\\-/]+\\d{4}\\b`, 'gi'), ' ')
+        .replace(new RegExp(`\\b${MONTH_RE}[\\s\\-/]+\\d{1,2}(?:st|nd|rd|th)?[,\\s\\-/]+\\d{4}\\b`, 'gi'), ' ')
+        .replace(new RegExp(`\\b${MONTH_RE}[\\s\\-/]+\\d{4}\\b`, 'gi'), ' ')
+        .replace(/\b\d{4}[\/\-]\d{1,2}[\/\-]\d{1,2}\b/g, ' ')
+        .replace(/\b\d{1,2}[\/\-]\d{1,2}[\/\-]\d{4}\b/g, ' ')
+        .replace(/\b(?:in|year|since|before|after|until|by|from|to)\s+\d{4}\b/gi, ' ');
+      const explicitControlIdMatch = cleanNoInc.match(/\bcontrols?(?:\s+id|\s+number)?\s*[:#]?\s*(\d{3,10})\b/i);
+      const controlNumMatch = explicitControlIdMatch || cleanNoDates.match(/\b(\d{4,6})\b/);
       const quotedMatch = clean.match(/"([^"]{2,80})"/);
 
       const extractControlName = (): string => {
@@ -1636,20 +1654,34 @@ export function fallbackNLU(message: string, context?: any): IntentExtraction {
     };
   }
 
-  // 5a-1. Privilege / Access Point -> Users ("who has privilege X", "how many users have X access point")
-  const privUserMatch = 
-    clean.match(/(?:who\s+has|which\s+users?\s+(?:have|has)|how\s+many\s+users?\s+(?:have|has)|users?\s+with|users?\s+having|who\s+holds|users?\s+holding)\s+(?:the\s+|this\s+)?(?:privilege|access\s+point)\s+["']?([^"']+)["']?/i) ||
-    clean.match(/(?:who\s+has|which\s+users?\s+(?:have|has)|how\s+many\s+users?\s+(?:have|has)|users?\s+(?:with|having|holding))\s+(?:this\s+|the\s+)?["']?([^"']+)["']?\s+(?:privilege|access\s+point)\b/i);
+  // 5a-1. Privilege -> Users ("who has privilege X", "how many users have X privilege")
+  // Note: "access point" / "access entitlement" belong to Advanced Controls (oracle_incident_rows),
+  // NOT Users & Roles privileges — do NOT hijack them into USERS_BY_PRIVILEGE.
+  const hasStrongOtherDomainAnchor = /\b(?:access\s+points?|access\s+entitlements?|incident|incidents|violation|violations|control|controls|sod|audit\s+trail|audit\s+log|audit\s+record|worksheet|certification|certifier)\b/i.test(clean);
+  if (!hasStrongOtherDomainAnchor) {
+    const privUserMatch = 
+      clean.match(/(?:who\s+has|which\s+users?\s+(?:have|has)|how\s+many\s+users?\s+(?:have|has)|users?\s+with|users?\s+having|who\s+holds|users?\s+holding)\s+(?:the\s+|this\s+)?privilege\s+["']?([^"']+)["']?/i) ||
+      clean.match(/(?:who\s+has|which\s+users?\s+(?:have|has)|how\s+many\s+users?\s+(?:have|has)|users?\s+(?:with|having|holding))\s+(?:this\s+|the\s+)?["']?([^"']+)["']?\s+privilege\b/i);
 
-  if (privUserMatch && privUserMatch[1]) {
-    const rawPriv = privUserMatch[1].replace(/["'<>?]/g, '').trim();
-    if (rawPriv && !rawPriv.startsWith('does') && !rawPriv.startsWith('of') && !rawPriv.startsWith('for')) {
-      return {
-        intent: 'USERS_BY_PRIVILEGE',
-        parameters: { privilege: rawPriv },
-        explanation: `Checking which users possess functional privilege "${rawPriv}".`
-      };
+    if (privUserMatch && privUserMatch[1]) {
+      const rawPriv = privUserMatch[1].replace(/["'<>?]/g, '').trim();
+      if (rawPriv && !rawPriv.startsWith('does') && !rawPriv.startsWith('of') && !rawPriv.startsWith('for')) {
+        return {
+          intent: 'USERS_BY_PRIVILEGE',
+          parameters: { privilege: rawPriv },
+          explanation: `Checking which users possess functional privilege "${rawPriv}".`
+        };
+      }
     }
+  }
+
+  // 5a-1b. Access Point / Access Entitlement queries -> route to isolated Advanced Controls module
+  if (/\b(?:access\s+points?|access\s+entitlements?)\b/i.test(clean) && !/\b(?:incident\s+list|list\s+incidents|show\s+incidents)\b/i.test(clean)) {
+    return {
+      intent: 'ADVANCED_CONTROLS_QUERY',
+      parameters: { query: clean, module: 'advanced_controls' },
+      explanation: 'Detected Advanced Controls access point / entitlement query — routing to isolated Advanced Controls module.'
+    };
   }
 
   // 5a-2. User -> Privileges ("what privileges does user X have", "privileges for user X", "privileges of user X", "show privileges for user X")
@@ -5059,7 +5091,8 @@ Intent definitions:
 - ROLE_HIERARCHY: Show role children, parent, and hierarchy.
 - ROLE_PRIVILEGES: Show privileges assigned to a role.
 - ROLES_BY_PRIVILEGE: Find which roles grant or have a specific privilege (e.g. "Which roles have privilege Maintain Supplier Contact?", "Can you give me the roles which have privilege Create Purchase Order?").
-- USERS_BY_PRIVILEGE: Find which users hold a specific privilege (e.g. "Who has privilege ZMS_MOBILE_ACCESS_PRIV?", "Which users have privilege View All Suppliers?", "Users with privilege X"). Use "privilege" parameter.
+- USERS_BY_PRIVILEGE: Find which users hold a specific privilege (e.g. "Who has privilege ZMS_MOBILE_ACCESS_PRIV?", "Which users have privilege View All Suppliers?", "Users with privilege X"). Use "privilege" parameter. Do NOT use for "access point" or "access entitlement" queries — those belong to Advanced Controls Incidents (use UNIVERSAL_DATABASE_QUERY so schema linking queries oracle_incident_rows.access_point_name / global_user).
+- UNIVERSAL_DATABASE_QUERY: Cross-table or Advanced Controls access point / entitlement queries (e.g. "How many users have the Create Users access point?", "How many users have this Create Position access point?").
 - PRIVILEGES_BY_USER: Find all effective functional privileges assigned to a specific user (e.g. "What privileges does user BAKER_DEV have?", "Show privileges for user JSMITH", "Privileges for user X"). Use "username" parameter.
 - USER_ACCESS: Find who can perform an action / has privilege (e.g. "Who has payroll access?", "Who can create invoices?").
  - AUDIT_HISTORY: Show live audit trail across Oracle Fusion products and date ranges — who changed what, attribute old/new values, inserts/updates/deletes (e.g. "Who modified this role?", "Show insert events for Payables for last 30 days", "Which attributes of control 31004 were modified?", "Show all inserts this week").
@@ -5448,6 +5481,58 @@ Only output valid JSON matching the schema. Do not include markdown formatting o
     }
   }
 
+  // Guard: domain-level lock so NO Users & Roles intent (USERS_BY_PRIVILEGE, USER_ACCESS, etc.)
+  // can hijack Advanced Controls "access point" / "access entitlement" questions.
+  const USERS_ROLES_INTENTS = new Set([
+    'USERS_BY_PRIVILEGE',
+    'USER_ACCESS',
+    'PRIVILEGES_BY_USER',
+    'ROLES_BY_PRIVILEGE',
+    'USERS_BY_ROLE',
+    'LIST_USERS',
+    'UNIVERSAL_DATABASE_QUERY'
+  ]);
+  if (USERS_ROLES_INTENTS.has(intentData.intent) && isAccessPointOrEntitlementQuery(message)) {
+    intentData.intent = 'ADVANCED_CONTROLS_QUERY';
+    intentData.parameters = { query: message, module: 'advanced_controls' };
+    intentData.explanation = 'Redirected access point / entitlement query to the isolated Advanced Controls module.';
+  }
+
+  // Guard: when a SPECIFIC control is named and the user asks for values of ANY incident column,
+  // route to the isolated Advanced Controls module for exact DISTINCT values.
+  // Questions WITHOUT a specific control (or with an incident ID like 106263:1000) stay untouched.
+  if (intentData.intent !== 'ADVANCED_CONTROLS_QUERY' && extractDistinctColumnForControl(message)) {
+    intentData.intent = 'ADVANCED_CONTROLS_QUERY';
+    intentData.parameters = { query: message, module: 'advanced_controls' };
+    intentData.explanation = 'Redirected per-control distinct incident column query to Advanced Controls module.';
+  }
+
+  // Guard: never let global SECURITY_STATISTICS swallow a per-control incident count question
+  // (e.g. "count of assigned, remdiate and resolved incidents in control 4079: Sensitive Human Resource Privileges").
+  if (
+    (intentData.intent === 'SECURITY_STATISTICS' || intentData.intent === 'INCIDENTS_LIST' || intentData.intent === 'UNKNOWN') &&
+    extractPerControlIncidentCountTarget(message)
+  ) {
+    intentData.intent = 'ADVANCED_CONTROLS_QUERY';
+    intentData.parameters = { query: message, module: 'advanced_controls' };
+    intentData.explanation = 'Redirected per-control incident count breakdown to the isolated Advanced Controls module.';
+  }
+
+  // Infer which incident date column the user meant (treating all 4 date columns equally)
+  if (intentData.intent === 'INCIDENTS_LIST' && (intentData.parameters?.fromDate || intentData.parameters?.toDate) && !intentData.parameters?.dateField) {
+    if (/\b(?:last\s+updated|updated\s+on|updated\s+date|modified)\b/i.test(message)) {
+      intentData.parameters.dateField = 'LAST_UPDATED';
+    } else if (/\b(?:last\s+run|run\s+date|executed)\b/i.test(message)) {
+      intentData.parameters.dateField = 'LAST_RUN';
+    } else if (/\b(?:closed\s+on|closed\s+date|\bclosed\b)\b/i.test(message)) {
+      intentData.parameters.dateField = 'CLOSED';
+    } else if (/\b(?:created\s+on|creation\s+date|created\s+date|\bcreated\b)\b/i.test(message)) {
+      intentData.parameters.dateField = 'CREATION';
+    } else {
+      intentData.parameters.dateField = 'ANY';
+    }
+  }
+
   // Only normalize broad unfiltered incident/control count queries if not already specifically targeted
   if (!intentData.parameters?.targetMetric && (intentData.intent === 'INCIDENTS_LIST' || intentData.intent === 'CONTROLS_LIST' || intentData.intent === 'UNKNOWN')) {
     const cleanMsg = message.toLowerCase();
@@ -5584,6 +5669,15 @@ Only output valid JSON matching the schema. Do not include markdown formatting o
     intentKey === 'UNKNOWN' ||
     intentKey === 'CONVERSATIONAL' ||
     intentKey === 'GENERAL_CONVERSATION';
+
+  // Route isolated Advanced Controls module queries before the typed allowlisted dispatcher
+  if (intentKey === 'ADVANCED_CONTROLS_QUERY') {
+    const databaseContext = {
+      ...(context || {}),
+      sessionId: (context && (context.sessionId || context.conversationId || context.username || context.userId)) || 'default_session'
+    };
+    return await advancedControlsModule.processQuery(message, databaseContext);
+  }
 
   if (!isNonToolIntent) {
     toolResult = await dispatchTool({
@@ -5903,6 +5997,9 @@ ${isTruncated ? `\n(Note: The data list above was truncated to the first 10 item
         };
       }
     } else {
+      if (intentKey === 'ADVANCED_CONTROLS_QUERY') {
+        return await advancedControlsModule.processQuery(message, databaseContext);
+      }
       // Unmapped or open-ended schema query: delegate to Universal Schema-Aware Database Engine
       return await universalDatabaseChatbotService.processQuery(message, databaseContext);
     }
@@ -5933,18 +6030,28 @@ ${isTruncated ? `\n(Note: The data list above was truncated to the first 10 item
   }
 
   const requestedCols = requestedTableColumns(message, intentData.intent, intentData.parameters);
+  const rawStructured = toolResult && (toolResult.success || toolResult.ambiguous) && !toolResult.integrationRequired
+    ? buildStructuredResponse(intentData.intent, intentData.parameters, toolResult, {
+        ...(synthesisJson || {}),
+        ...(requestedCols ? { requestedColumns: requestedCols } : {}),
+        isAiInvestigation: isFinalReasoningQuery
+      })
+    : undefined;
+
+  const focused = applyFieldFocus(
+    message,
+    intentData.intent,
+    intentData.parameters,
+    businessFriendlyAnswer,
+    rawStructured
+  );
+
   return {
-    message: businessFriendlyAnswer,
+    message: focused.message,
     intent: intentData.intent,
     parameters: intentData.parameters,
     toolResult,
-    structuredData: toolResult && (toolResult.success || toolResult.ambiguous) && !toolResult.integrationRequired
-      ? buildStructuredResponse(intentData.intent, intentData.parameters, toolResult, {
-          ...(synthesisJson || {}),
-          ...(requestedCols ? { requestedColumns: requestedCols } : {}),
-          isAiInvestigation: isFinalReasoningQuery
-        })
-      : undefined,
+    structuredData: focused.structuredData,
     aiExplanation: intentData.explanation
   };
 }
